@@ -5,8 +5,12 @@
 // leaves the line, written as that canonical day (see plainDateRewrite), so it never slides to next week. Pure, so
 // the tests check it without a window.
 
+import { MARK } from './step-marks';
 import { DAY_PHRASE, PART_OF_DAY_RE, isoDay, looseDayWords, readDay } from './days';
 import { TASK_LINE } from './markdown';
+import { dueDayWords, isoOf, midDay } from './hub';
+import { readTaskRepeat, repeatBadge } from './task-plan';
+import { shortTime } from './task-said';
 import { parseTaskLine } from './tasks';
 const WEEKDAY = '(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
@@ -46,6 +50,33 @@ export interface TaskChips {
   /** Separators the chips replace (the tail's dash, the dots between chips): hidden where chips show, so no
    *  stray "–" or "·" sits beside them. Only separators and spaces, never prose ([from, to) in the line). */
   hideSpans: [number, number][];
+}
+
+export interface TaskMark {
+  /** Where it is written in the line, the space before it included. */
+  at: number;
+  end: number;
+  /** What it says, or '' for one that is only a machine's (a task's own id). */
+  words: string;
+}
+const SAYS: Record<string, string> = { '✅': 'done', '❌': 'dropped', '➕': 'added', '⏳': 'planned', '🛫': 'starts', '🔺': 'most pressing', '⏫': 'pressing', '🔼': 'in between', '🔽': 'can wait', '⏬': 'can wait' };
+
+/** The other marks on a task's line, in words: when it was done, when it starts, that it repeats, how pressing it is. The
+ *  day it is for has its own chip, and what it waits on is said at the line's end. */
+export function taskMarks(line: string, ref: Date = new Date()): TaskMark[] {
+  const head = TASK_LINE.exec(line);
+  if (!head || line.includes('⏰')) return [];
+  const from = head[1].length + head[2].length + head[3].length;
+  return marksIn(line.slice(from), ref).map((m) => ({ ...m, at: from + m.at, end: from + m.end }));
+}
+/** The same, of a task's words alone. */
+export function marksIn(text: string, ref: Date = new Date()): TaskMark[] {
+  const today = isoOf(ref);
+  return [...text.matchAll(MARK)].map((m) => {
+    const raw = m[0].trimEnd();
+    const words = m[1] ? `${SAYS[m[1]]} ${midDay(dueDayWords(m[2], today))}` : m[3] ? SAYS[m[3]] : /^\s*🔁/u.test(raw) ? ((r) => (r ? repeatBadge(r).toLowerCase().replace(/\b(sun|mon|tue|wed|thu|fri|sat)\b/g, (d) => d[0].toUpperCase() + d.slice(1)) : 'repeats'))(readTaskRepeat(raw)) : '';
+    return { at: m.index, end: m.index + raw.length, words };
+  });
 }
 
 /** A due day's tone, the one colour rule for Live chips and Reading spans (10.0 third round F9): done dims
@@ -115,8 +146,13 @@ export function taskChips(line: string, ref: Date = new Date(), ownNames: readon
   let dueSpan: [number, number] | null = null;
   let plain = false;
   const canonical = CANONICAL_DUE.exec(text);
+  // The time written straight after its day belongs to it: "Today at 1 pm", never a chip and then "13:00".
+  let clock = '';
   if (canonical && due) {
-    dueSpan = [textAt + canonical.index, textAt + canonical.index + canonical[0].length];
+    const after = canonical.index + canonical[0].length;
+    const time = parsed.time ? /^\s+\d{1,2}:\d{2}(?=\s|$)/.exec(text.slice(after)) : null;
+    if (time) clock = ` at ${shortTime(new Date(`${due}T${parsed.time}`))}`;
+    dueSpan = [textAt + canonical.index, textAt + after + (time?.[0].length ?? 0)];
   } else {
     // A "by …" day, or a plain-words day standing at the end. When tasks.ts already read the due, the span
     // must read that same day (p16): the first phrase in the words ("failed on Friday") is not the due when
@@ -213,7 +249,7 @@ export function taskChips(line: string, ref: Date = new Date(), ownNames: readon
     ownerRaw,
     ownerSpan: ownerAt,
     due,
-    dueWords: due ? dueChipWords(due, ref) : null,
+    dueWords: due ? `${dueChipWords(due, ref)}${clock}` : null,
     dueSpan,
     plain,
     hideSpans,

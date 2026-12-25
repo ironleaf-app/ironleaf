@@ -31,7 +31,7 @@ const PARTS = [
 export const leftSaid = (names: string[]) => (!names.length ? 'Nothing is left to tick today.' : names.length > 2 ? `${cap(many(names.length))} habits are left to tick today.` : `${listed(names)} ${names.length === 1 ? 'is' : 'are'} left to tick today.`);
 export const part = (n: number | null) => (n === null ? '' : `${Math.round(n * 100)}%`);
 
-function habitMenu(h: Habit, goals: readonly Goal[]): MenuItem[] {
+export function habitMenu(h: Habit, goals: readonly Goal[]): MenuItem[] {
   const canEdit = getState().canEdit;
   if (h.source === 'health') return [{ label: 'Open Health’s habits', icon: 'heart', run: () => openModule('health', 'habits') }];
   return [

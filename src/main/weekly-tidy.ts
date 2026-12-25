@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { VaultIndex } from './indexer';
 import { mergeNote } from '../shared/vault-merge';
+import { isFinished } from '../shared/finished';
 import { suggestInboxHome } from '../shared/inbox-suggest';
 import { titleFromPath } from '../shared/markdown';
 import { isPrivatePath } from '../shared/private';
@@ -34,6 +35,8 @@ import {
   type TidyNote,
 } from '../shared/weekly-tidy';
 import type { TidyNeed } from '../shared/weekly-tidy';
+import { tidyPiles } from '../shared/tidy-piles';
+import type { PackNotice } from '../shared/notices';
 
 export type { TidyNeed };
 
@@ -57,7 +60,7 @@ export interface WeeklyTidyHost {
   /** Today's daily note (Settings' Daily notes). */
   dailyToday(): string;
   /** One bell notice per proposal (Reminders.post: said once for its key). */
-  post(items: { key: string; kind: string; title: string; body: string; path: string }[]): number;
+  post(items: PackNotice[]): number;
   /** The proposal changed (prepared, applied, skipped, undone): the window asks again. */
   changed(): void;
   /** A Systems list row a link names (a link to a folded record is not broken). */
@@ -96,7 +99,7 @@ export interface TidyJournal {
 }
 
 export interface TidyStatus {
-  /** Whether a proposal waits (its week, when prepared, how many lines still wait). */
+  /** Whether a proposal waits (its week, when prepared, how many things still wait, as its page counts them). */
   ready: boolean;
   week: string | null;
   preparedAt: number | null;
@@ -191,14 +194,14 @@ export class WeeklyTidy {
   status(): TidyStatus {
     const v = this.vault();
     const p = v?.proposal ?? null;
-    const waiting = p?.lines.filter((l) => l.status === 'waiting').length ?? 0;
+    const waiting = tidyPiles(p?.lines.filter((l) => l.status === 'waiting') ?? []);
     const byKind: Record<TidyKind, number> = { duplicate: 0, 'broken-link': 0, empty: 0, thin: 0, 'wrong-place': 0, 'stale-reminder': 0 };
-    for (const l of p?.lines ?? []) if (l.status === 'waiting') byKind[l.kind]++;
+    for (const w of waiting) byKind[w.kind]++;
     return {
-      ready: !!p && waiting > 0,
+      ready: waiting.length > 0,
       week: p?.week ?? null,
       preparedAt: p?.preparedAt ?? null,
-      waiting,
+      waiting: waiting.length,
       applied: p?.lines.filter((l) => l.status === 'applied').length ?? 0,
       skipped: p?.lines.filter((l) => l.status === 'skipped').length ?? 0,
       byKind,
@@ -260,7 +263,7 @@ export class WeeklyTidy {
     for (const [k, at] of Object.entries(v.skipped)) if (now - at >= SKIP_MS) delete v.skipped[k];
     this.save();
     if (lines.length) {
-      const n = lines.length;
+      const n = tidyPiles(lines).length;
       this.host.post([
         {
           key: `tidy:${week}`,
@@ -292,7 +295,7 @@ export class WeeklyTidy {
     const index = this.host.index;
     const metas = index.allMeta();
     return {
-      projects: metas.filter((m) => isProjectProps(m.props)).map((m) => ({ path: m.path, name: m.label || m.title, people: [] as string[], tags: [] as string[], modified: m.mtime })),
+      projects: metas.filter((m) => isProjectProps(m.props) && !isFinished(m.props?.status)).map((m) => ({ path: m.path, name: m.label || m.title, people: [] as string[], tags: [] as string[], modified: m.mtime })),
       people: metas
         .filter((m) => (typeof m.props?.type === 'string' ? m.props.type.toLowerCase() : '') === 'person' && !isPrivatePath(m.path) && !index.isExcluded(m.path))
         .map((m) => ({ name: m.label || m.title, path: m.path, names: [] as string[] })),
@@ -371,6 +374,21 @@ export class WeeklyTidy {
       line.status = 'skipped';
       line.at = this.now();
       v.skipped[line.key] = this.now();
+      this.save();
+      this.host.changed();
+    }
+    return line;
+  }
+
+  /** A line left as it was, or undone, among the ones that wait again: it can be put right after all. */
+  async again(id: string): Promise<TidyLine> {
+    const v = this.vault();
+    const line = v?.proposal?.lines.find((l) => l.id === id);
+    if (!v?.proposal || !line) throw new Error('That tidy line is not in this week’s proposal.');
+    if (line.status === 'skipped' || line.status === 'undone') {
+      line.status = 'waiting';
+      delete line.at;
+      delete v.skipped[line.key];
       this.save();
       this.host.changed();
     }

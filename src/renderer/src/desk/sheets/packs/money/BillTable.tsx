@@ -1,4 +1,4 @@
-// Bills as a ruled table: ticked when paid, with the day and the amount changed where they stand.
+// Bills as a ruled list: ticked when paid, with the day and the amount changed where they stand.
 
 import { splitBillRow } from '../../../../../../shared/bills-table';
 import { BILL_CYCLES } from '../../../../../../shared/module-records';
@@ -10,7 +10,7 @@ import { moduleChanged, openModule } from '../../../../state/modules';
 import { showError, toast, useApp } from '../../../../state/store';
 import { justPaid, payableByHand } from '../../../../views/modules/billRow';
 import { billPayMenu, keepFileWith, markPaid, openBill } from '../../../../views/modules/recordActions';
-import { cash, Change, Ledger, Mark, When, wrote } from '../pw/parts';
+import { cash, Change, type Col, Ledger, Mark, When, wrote } from '../pw/parts';
 
 export const saveBill = (b: Bill, field: string) => (v: string) => wrote(window.nv.recmod.setField('bill', b.path, field, v));
 export const stopped = (b: Bill) => /^(paused|cancelled|canceled|stopped|ended)$/i.test(b.status);
@@ -37,28 +37,29 @@ export function BillTable({ f, of, brief }: { f: FinanceView; of: Bill[]; brief?
   const cur = f.currency;
   return (
     <Ledger
-      name="Bills"
+      name={brief ? 'Bills due' : 'Bills'}
       first="Bill"
       of={of}
       id={(b) => b.path}
       title={(b) => b.name}
-      say={(b) => (brief ? [b.cycle, b.autopay && 'paid automatically'].filter(Boolean).join(', ') : [b.category, b.autopay && 'paid automatically', b.supplier].filter(Boolean).join(', '))}
+      say={(b) => [brief ? b.cycle : b.category, b.autopay && 'paid automatically', !brief && b.supplier, !brief && f.priceChanges.includes(b) && b.change && `${b.change.to > b.change.from ? 'up' : 'down'} from ${cash(b.change.from, cur)}${b.change.date ? ` on ${dueWords(b.change.date, f.today)}` : ''}`]}
       done={(b) => justPaid(b, f.today) || stopped(b)}
-      tick={(b) => (payableByHand(b, f.today) || justPaid(b, f.today) ? <Mark on={justPaid(b, f.today)} at={b.next} name={`Mark ${b.name} paid`} disabled={!canEdit} job={() => markPaid(b)} /> : <span className="pw-notick" />)}
+      tick={(b) => (payableByHand(b, f.today) || justPaid(b, f.today) ? <Mark on={justPaid(b, f.today)} at={b.next} name={`Mark ${b.name} paid`} disabled={!canEdit} job={() => markPaid(b)} /> : null)}
       open={(b) => openBill(b.path, b.name)}
+      near={(b) => (splitBillRow(b.path) ? null : b.path)}
       menu={(b) => billMenu(b, f, canEdit)}
       cols={[
-        { name: 'Due', cell: (b) => <Change name="Due day" kind="date" value={b.anchor ?? ''} shown={dueWord(b, f.today)} none={stopped(b) ? b.status : 'Add its day'} save={saveBill(b, 'due')} /> },
+        { name: 'Due', w: 'minmax(110px, max-content)', by: (b) => b.next, cell: (b) => <Change name="Due day" kind="date" value={b.anchor ?? ''} shown={dueWord(b, f.today)} none={stopped(b) ? b.status : 'Add its day'} save={saveBill(b, 'due')} /> },
         ...(brief
           ? []
-          : [
-              { name: 'How often', wide: true, cell: (b: Bill) => <Change name="How often" value={b.cycle} of={BILL_CYCLES} save={saveBill(b, 'cycle')} /> },
-              { name: 'Paid from', wide: true, cell: (b: Bill) => <Change name="Paid from" value={b.account ?? ''} of={f.accounts.length ? ['', ...f.accounts.map((a) => a.name)] : undefined} own save={saveBill(b, 'account')} /> },
-              { name: 'A month', n: true, wide: true, sum: cash(f.committed, cur), cell: (b: Bill) => (b.monthly !== null && b.cycle !== 'Monthly' ? cash(b.monthly, cur) : '') },
-            ]),
-        { name: 'Amount', n: true, cell: (b) => <Change name="Amount" kind="number" value={b.amount === null ? '' : String(b.amount)} shown={cash(b.amount, cur)} save={saveBill(b, 'amount')} /> },
+          : ([
+              { name: 'How often', from: 'm', by: (b) => b.cycle, cell: (b) => <Change name="How often" value={b.cycle} of={BILL_CYCLES} save={saveBill(b, 'cycle')} /> },
+              { name: 'Paid from', from: 'l', by: (b) => b.account, under: 'from', cell: (b) => <Change name="Paid from" value={b.account ?? ''} of={f.accounts.length ? ['', ...f.accounts.map((a) => a.name)] : undefined} own save={saveBill(b, 'account')} /> },
+              { name: 'A month', n: true, from: 'l', under: false, by: (b) => b.monthly, sum: cash(f.committed, cur), cell: (b) => (b.monthly !== null && b.cycle !== 'Monthly' ? cash(b.monthly, cur) : '') },
+            ] satisfies Col<Bill>[])),
+        { name: 'Amount', n: true, by: (b) => b.amount, sum: brief ? cash(of.filter((b) => !justPaid(b, f.today)).reduce((s, b) => s + (b.amount ?? 0), 0), cur) : '', cell: (b) => <Change name="Amount" kind="number" value={b.amount === null ? '' : String(b.amount)} shown={cash(b.amount, cur)} save={saveBill(b, 'amount')} /> },
       ]}
-      foot={!brief && of.length > 1 && 'In all'}
+      foot={of.length > 1 && 'In all'}
     />
   );
 }

@@ -135,6 +135,8 @@ export interface Client {
   entities: ClientEntity[];
   contacts: ClientContact[];
   documents: ChaseRow[];
+  /** The ticked tasks on its page, with the day each was done: one that is the words of a date says that date is done. */
+  ticked: { words: string; day: string }[];
 }
 
 export interface ClientNoteInput {
@@ -224,6 +226,7 @@ export function readClient(n: ClientNoteInput): Client {
     entities,
     contacts,
     documents: readChase(text),
+    ticked: [...text.matchAll(/^\s*[-*+]\s+\[[xX]\]\s+(.+)$/gm)].map(([, words]) => ({ words, day: /✅\uFE0F?\s*(\d{4}-\d{2}-\d{2})/u.exec(words)?.[1] ?? '' })),
   };
 }
 
@@ -240,6 +243,16 @@ export interface Deadline {
   kind: AtoKind;
   source: string;
   id: string;
+  /** The day its task was ticked on the client's page, or "Yes" when the tick has no day. */
+  done?: string;
+}
+
+/** Whether a task on a client's page is one of its dates: the date's own words, then nothing but a name, a day or marks. */
+export function isDateTask(task: string, d: Pick<Deadline, 'what' | 'entity'>): boolean {
+  const said = task.trim().toLowerCase();
+  const is = (words: string, after: RegExp) => said.startsWith(words.toLowerCase()) && after.test(said.slice(words.length));
+  // Without its entity in brackets it is from when the client had only one; with another's, it is that one's.
+  return is(deadlineWords(d), /^(?:\s*$|[.,;:]|\s+[^\p{L}\p{N}])/u) || (!!d.entity && is(d.what, /^(?:\s*$|[.,;:]|\s+[^\p{L}\p{N}(])/u));
 }
 
 const pick = (d: AtoDate, agent: boolean) => d.via === 'all' || d.via === (agent ? 'agent' : 'self');
@@ -281,12 +294,13 @@ export function clientDeadlines(client: Client, from = '2026-07-01', to = '2027-
   const seen = new Set<string>();
   return out
     .filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)))
+    .map((d) => ((t) => (t ? { ...d, done: t.day || 'Yes' } : d))(client.ticked.find((t) => isDateTask(t.words, d))))
     .sort((a, b) => a.date.localeCompare(b.date) || a.what.localeCompare(b.what));
 }
 
-/** The next deadline on or after `today`. */
+/** The next deadline on or after `today` that isn't done. */
 export function nextDeadline(client: Client, today: string): Deadline | null {
-  return clientDeadlines(client, today)[0] ?? null;
+  return clientDeadlines(client, today).find((d) => !d.done) ?? null;
 }
 
 /** Each deadline with its words: "Quarterly BAS for July to September 2026 (Harbour Bakery Pty Ltd)". */
@@ -298,10 +312,10 @@ export const movedDeadline = (d: Pick<Deadline, 'date' | 'listed'>) => d.date !=
 /** The Payday Super line, for a client with payroll. */
 export const paydaySuperWords = (client: Pick<Client, 'payroll'>) => (client.payroll ? PAYDAY_SUPER.words : '');
 
-/** Deadlines across every client between `from` and `to` (inclusive, YYYY-MM-DD), soonest first. */
+/** Deadlines across every client between `from` and `to` (inclusive, YYYY-MM-DD) that aren't done, soonest first. */
 export function deadlinesInRange(clients: readonly Client[], from: string, to: string): (Deadline & { client: string; path: string })[] {
   return clients
-    .flatMap((c) => clientDeadlines(c, from, to).map((d) => ({ ...d, client: c.name, path: c.path })))
+    .flatMap((c) => clientDeadlines(c, from, to).filter((d) => !d.done).map((d) => ({ ...d, client: c.name, path: c.path })))
     .sort((a, b) => a.date.localeCompare(b.date) || a.client.localeCompare(b.client));
 }
 
@@ -420,14 +434,17 @@ export interface ClientRow {
   next: Deadline | null;
   outstanding: number;
   openTasks: number;
+  /** How far its engagement letter is, by its place in ENGAGEMENT_STATES; null when its page doesn't say. */
+  letter: number | null;
   fee: number | null;
 }
 
-export type ClientSort = 'name' | 'next' | 'outstanding' | 'openTasks' | 'fee';
+export type ClientSort = 'name' | 'next' | 'outstanding' | 'openTasks' | 'letter' | 'fee';
 
 export function clientRow(client: Client, today: string, openTasks: number): ClientRow {
   const types = [...new Set(client.entities.map((e) => e.type))];
   const cycles = [...new Set(client.entities.map((e) => e.bas).filter((b) => b !== 'None'))];
+  const letter = ENGAGEMENT_STATES.findIndex((s) => s.toLowerCase() === client.engagement.toLowerCase());
   return {
     path: client.path,
     name: client.name,
@@ -436,14 +453,15 @@ export function clientRow(client: Client, today: string, openTasks: number): Cli
     next: nextDeadline(client, today),
     outstanding: outstanding(client.documents).length,
     openTasks,
+    letter: letter < 0 ? null : letter,
     fee: client.fee,
   };
 }
 
-/** The rows sorted by one column; ties go by name. Empty values (no next date, no fee) go last either way. */
+/** The rows sorted by one column; ties go by name. Empty values (no next date, no letter, no fee) go last either way. */
 export function sortClientRows(rows: readonly ClientRow[], by: ClientSort, dir: 'asc' | 'desc' = 'asc'): ClientRow[] {
   const sign = dir === 'asc' ? 1 : -1;
-  const val = (r: ClientRow): string | number | null => (by === 'name' ? r.name.toLowerCase() : by === 'next' ? (r.next?.date ?? null) : by === 'fee' ? r.fee : r[by]);
+  const val = (r: ClientRow): string | number | null => (by === 'name' ? r.name.toLowerCase() : by === 'next' ? (r.next?.date ?? null) : r[by]);
   return [...rows].sort((a, b) => {
     const x = val(a);
     const y = val(b);
@@ -459,7 +477,7 @@ export function sortClientRows(rows: readonly ClientRow[], by: ClientSort, dir: 
 /** What the assistant reads after a client note's words: its next deadlines and the documents still to come, worked
  *  out from the page (src/main/agent.ts read_note), so "Get ready for <client>" needs no tool of its own. */
 export function clientFactsWords(client: Client, today: string, count = 5): string {
-  const next = clientDeadlines(client, today).slice(0, count);
+  const next = clientDeadlines(client, today).filter((d) => !d.done).slice(0, count);
   const waiting = outstanding(client.documents);
   return [
     `(Worked out by Ironleaf from this client page on ${today}, from the ATO's 2026-27 dates and the page's settings.)`,

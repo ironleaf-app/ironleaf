@@ -5,16 +5,17 @@ import { useState } from 'react';
 import { moduleInfo, resolveModule } from '../../../../../shared/life-modules';
 import { MODULE_TOOLS } from '../../../../../shared/module-tools';
 import { isProjectProps } from '../../../../../shared/project-file';
-import { dayStarters, suggestQuestions } from '../../../../../shared/search-ask-87';
+import { suggestQuestions } from '../../../../../shared/search-ask-87';
 import { AiSetup } from '../../../components/AiSetup';
 import { confirm } from '../../../components/Dialogs';
 import * as A from '../../../state/actions';
 import { askInChat, forgetPastChats, openPastChat, pastChats, pastWhen, useChat } from '../../../state/chat';
 import { useApp, usePrefs } from '../../../state/store';
-import { begin, useDayFacts } from '../../asks';
+import { begin } from '../../asks';
 import { focusLine } from '../../lineFocus';
 import { Btn, Part, Row, Rows } from '../../kit/parts';
 import { Waiting } from './Cards';
+import { Starters } from './Starters';
 
 /** Bigger jobs, asked for in plain words. Each goes away with the ability behind it. */
 const JOBS: { ability: string; name: string; say: string; ask: string; needs?: 'note' | 'project' }[] = [
@@ -74,23 +75,22 @@ export function Start({ note }: { note?: string }) {
   const hasProjects = useApp((s) => s.notes.some((n) => isProjectProps(n.props)));
   const ready = ai?.ready !== false;
   const suggest = ready && !!prefs.chatSuggestions && !chat.pack;
-  const day = useDayFacts(suggest && !note);
-  const starters = note ? suggestQuestions({ title: A.titleOf(note), type: typeof kind === 'string' ? kind : undefined, hasProjects }) : dayStarters(day, hasProjects);
   const jobs = JOBS.filter((j) => canEdit && !prefs.skillsOff.includes(j.ability) && (!j.needs || (j.needs === 'note' ? note : hasProjects)));
   return (
     <>
       <header className="d-page-top">
         <div>
           <h1 className="d-title" tabIndex={-1}>Ask your notes</h1>
-          <p className="d-lede">It reads them before it answers, and numbers each fact so you can see the line it came from.</p>
+          <p className="d-lede">It reads them before it answers, and numbers each fact so you can see the line it came from.{ready && canEdit && <> {prefs.askBeforeChanges ? 'It asks before it changes one.' : 'It changes them without asking.'} <button type="button" className="d-link" onClick={(e) => A.openSettings('models', A.whereOf(e), 'Ask before the assistant changes a note')}>{prefs.askBeforeChanges ? 'Change that' : 'Have it ask first'}</button></>}</p>
         </div>
       </header>
       {!ready && <AiSetup why={ai?.note} />}
       {chat.waiting.length > 0 && <Part name="Waiting for your yes"><Waiting cards={chat.waiting} /></Part>}
       {ready && chat.pack && <InPack id={chat.pack} />}
-      {suggest && (
-        <Part name={note ? `About “${A.titleOf(note)}”` : 'To start with'}>
-          <Rows name="Questions to start with">{starters.map((s) => <Row key={s} name={s} onOpen={() => begin(s, note)} />)}</Rows>
+      {suggest && !note && <Starters hasProjects={hasProjects} />}
+      {suggest && note && (
+        <Part name={`About “${A.titleOf(note)}”`}>
+          <Rows name="Questions to start with">{suggestQuestions({ title: A.titleOf(note), type: typeof kind === 'string' ? kind : undefined, hasProjects }).map((s) => <Row key={s} name={s} onOpen={() => begin(s, note)} />)}</Rows>
         </Part>
       )}
       {suggest && jobs.length > 0 && (

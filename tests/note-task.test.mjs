@@ -237,3 +237,22 @@ test('hold5: Thursday the 19th is the 19th, whole, or stays words', () => {
   assert.equal(M.taskChips('- [ ] Open on Tuesday the 1st', new Date(2026, 10, 27)).due, '2026-12-01', 'across a month end');
   assert.equal(M.taskChips('- [ ] Open on Friday the 1st', new Date(2026, 11, 28)).due, '2027-01-01', 'across a year end');
 });
+
+// 25 Dec 2026: a line ticked, planned or made pressing in the app kept its marks raw in the note ("✅ 2026-10-29", "🆔 wall1").
+test('the other marks on a line are said in words, and a machine’s own mark is only hidden', () => {
+  const says = (line) => M.taskMarks(line, REF).map((m) => [line.slice(m.at, m.end).trim(), m.words]);
+  assert.deepEqual(says('- [x] Order oat milk 📅 2026-10-29 08:30 ✅ 2026-10-29'), [['✅ 2026-10-29', 'done today']]);
+  assert.deepEqual(says('- [ ] Hang the menu boards 🔽 ⛔ wall1 — due 2026-12-12'), [['🔽', 'can wait'], ['⛔ wall1', '']]);
+  assert.deepEqual(says('- [ ] Paint the back wall 🆔 wall1 ⏫ ⏳ 2026-10-30'), [['🆔 wall1', ''], ['⏫', 'pressing'], ['⏳ 2026-10-30', 'planned tomorrow']]);
+  assert.deepEqual(says('- [ ] Clean the grinder 🔁 every week on Friday 📅 2026-10-30'), [['🔁 every week on Friday', 'every Fri']]);
+  assert.deepEqual(says('- [ ] Water the plants 🔁 every day 🛫 2026-11-12 #home'), [['🔁 every day', 'daily'], ['🛫 2026-11-12', 'starts Thu 12 Nov']]);
+  assert.deepEqual(says('- [ ] Just words'), []);
+  assert.deepEqual(says('Not a task ⏫ ✅ 2026-10-29'), []);
+});
+
+test('a time written after its day is part of the chip', () => {
+  const at = (line) => ((c) => [line.slice(...c.dueSpan), c.dueWords])(M.taskChips(line, REF));
+  assert.deepEqual(at('- [ ] Ring the signwriter 📅 2026-10-29 13:00'), ['📅 2026-10-29 13:00', 'Today at 1 pm']);
+  assert.deepEqual(at('- [x] Order oat milk 📅 2026-10-30 08:30 ✅ 2026-10-29'), ['📅 2026-10-30 08:30', 'Tomorrow at 8:30 am']);
+  assert.deepEqual(at('- [ ] Ring the signwriter 📅 2026-10-29'), ['📅 2026-10-29', 'Today']);
+});

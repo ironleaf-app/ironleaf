@@ -1,8 +1,9 @@
-// The map: every note where it belongs, near what it links to, with its name. Point at one for its links, press it for
-// what they are, press again to open it. Choose two and it shows the way between them.
+// The map: every note where it belongs, near what it links to, in the colour of its area or its kind. Press a line of the
+// key and only those stay lit. Point at a note for its links, press it for what they are, press again to open it. Choose
+// two and it shows the way between them.
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { changedWords, snippetFor } from '../../../../shared/notes-list';
+import { fitsKey, inksOf, type Keyed, type KeyPicks, type KeyShelf, keySums, NO_KEYS } from '../../../../shared/map-key';
 import type { GraphLink, GraphNode, NoteMeta } from '../../../../shared/types';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import * as A from '../../state/actions';
@@ -12,12 +13,18 @@ import { getState, showError, useApp } from '../../state/store';
 import * as W from '../../state/workspace';
 import { ViewHeader } from '../../views/ViewHeader';
 import type { SheetProps } from '../sheet';
+import type { OnShelf } from '../kit/figures';
 import { Btn, Find, None, Pick, Tool, Wait } from '../kit/parts';
-import { LEADING, NAME, surveyed, wrap, type Drawn, type Scene } from '../map/draw';
+import { LEADING, NAME, namePlaces, surveyed, wrap, type Drawn, type Scene } from '../map/draw';
 import { layMap, route, type MapLayout, type Place } from '../map/lay';
 import { Stage } from '../map/stage';
 import { saidTitle } from '../work/notes';
+import { type Choice, ShelfAside, ShelfBar } from './library/Shelves';
+import { Card } from './map/Card';
+import { savePicture } from './map/picture';
+import { type By, useSorting } from './map/sorts';
 import { many } from './today/say';
+import { keep, kept as keptAs } from './view/book';
 
 /** What the map shows beside plain notes. */
 interface Show {
@@ -31,6 +38,10 @@ interface Show {
 }
 const SHOW: Show = { days: true, people: true, files: false, missing: false, alone: true, hidden: false };
 const SHOW_WORDS: Record<keyof Show, string> = { days: 'Days', people: 'People and organisations', files: 'Files', missing: 'Notes not written yet', alone: 'Notes linked to nothing', hidden: 'Templates and hidden folders' };
+const BYS: Record<By, string> = { area: 'Colour by area', kind: 'Colour by kind' };
+/** The mark each sort of thing is drawn with, for the key. */
+const SHAPE: Record<Drawn['kind'], OnShelf['shape']> = { note: 'dot', project: undefined, person: 'ring', day: 'bar', file: 'dot', missing: 'dash' };
+const SHAPE_WORDS: Partial<Record<Drawn['kind'], string>> = { project: 'A project', person: 'A person or organisation', day: 'A day', missing: 'Not written yet' };
 const SINCE: [string, number][] = [['Any time', 0], ['This week', 7], ['This month', 31], ['This year', 366]];
 
 const readShow = (): Show => {
@@ -112,20 +123,24 @@ function useScene(show: Show): { scene: Scene | null; links: GraphLink[]; failed
       const notes: Drawn[] = nodes.map((n) => {
         const meta = byPath.get(n.id);
         const days = meta ? (now - meta.mtime) / 864e5 : 400;
-        return { id: n.id, ...named(saidTitle(n.title, meta?.label)), kind: kindOf(n, meta), weight: near.get(n.id)?.size ?? 0, age: days < 8 ? 0 : days < 92 ? 1 : 2, late: n.health === 'off track' || n.health === 'at risk' };
+        return { id: n.id, ...named(saidTitle(n.title, meta?.label)), kind: kindOf(n, meta), weight: near.get(n.id)?.size ?? 0, age: days < 8 ? 0 : days < 92 ? 1 : 2, late: n.health === 'off track' || n.health === 'at risk', tags: n.tags };
       });
       const owner = new Map(nodes.map((n) => [n.id, n.owner]));
       const layout: MapLayout = layMap(notes.map((n) => ({ id: n.id, w: n.w, h: n.lines.length * LEADING, owner: owner.get(n.id) })), lines, was.at, was.pins);
       const by = new Map(notes.map((n) => [n.id, n]));
+      const heads = new Set<string>();
       const names = layout.regions.map((r) => {
         if (!r.hub) return r.ids.length ? 'On their own' : '';
         // A project gives its country its name, if it is anything like the heart of it.
         const hub = by.get(r.hub)!;
         const project = r.ids.map((id) => by.get(id)!).filter((n) => n.kind === 'project').sort((a, b) => b.weight - a.weight)[0];
-        return (project && project.weight * 2.2 >= hub.weight ? project : hub).lines.join(' ');
+        const head = project && project.weight * 2.2 >= hub.weight ? project : hub;
+        heads.add(head.id);
+        return head.lines.join(' ');
       });
       keepPlaces(layout.at, was.pins);
-      setScene({ notes, by, lines, near, layout, land: surveyed(notes, layout), names });
+      const where = namePlaces(pen ?? document.createElement('canvas').getContext('2d')!, notes, layout, names, getComputedStyle(document.documentElement).getPropertyValue('--head'), Math.max(500, innerWidth - 560), Math.max(320, innerHeight - 280));
+      setScene({ notes, by, lines, near, layout, land: surveyed(notes, layout, where), names, heads, places: where });
     });
     return () => void (live = false);
   }, [data, byPath, show]);
@@ -133,7 +148,7 @@ function useScene(show: Show): { scene: Scene | null; links: GraphLink[]; failed
     void places().then(({ pins }) => {
       if (!scene) return;
       keepPlaces(scene.layout.at, new Set([...pins, id]));
-      setScene({ ...scene, land: surveyed(scene.notes, scene.layout) });
+      setScene({ ...scene, land: surveyed(scene.notes, scene.layout, scene.places) });
     });
   return { scene, links, failed, reload, moved };
 }
@@ -148,6 +163,8 @@ export function MapSheet({ tab }: SheetProps) {
   const [to, setTo] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [since, setSince] = useState(0);
+  const [picks, setPicks] = useState<KeyPicks>(NO_KEYS);
+  const [asked, setAsked] = useState<By | null>(() => keptAs<By | null>('nv-map-by', null));
   const hits = useHits(query);
   const chosen = useRef(on);
   chosen.current = on;
@@ -181,31 +198,41 @@ export function MapSheet({ tab }: SheetProps) {
   useEffect(() => void (scene && stage.current?.set(scene)), [scene]);
 
   // Opened on a note: the map comes to it.
-  const asked = tab.path && scene?.by.has(tab.path) ? tab.path : null;
+  const about = tab.path && scene?.by.has(tab.path) ? tab.path : null;
   useEffect(() => {
-    if (!asked || !scene) return;
-    choose(asked);
-    stage.current?.see([asked, ...(scene.near.get(asked) ?? [])], false);
+    if (!about || !scene) return;
+    choose(about);
+    stage.current?.see([about, ...(scene.near.get(about) ?? [])], false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked, !!scene]);
+  }, [about, !!scene]);
+
+  // ── The key ──
+  const sorting = useSorting();
+  const drawn = useMemo(() => scene?.notes ?? [], [scene]);
+  // By area where most of them are in one; else by what they are.
+  const inAreas = useMemo(() => drawn.filter((n) => sorting.area.of(n)).length, [drawn, sorting]);
+  const by: By = !inAreas ? 'kind' : (asked ?? (inAreas * 2 >= drawn.length ? 'area' : 'kind'));
+  const { of, name, own } = sorting[by];
+  const keyed = useMemo(() => drawn.map((n): Keyed => ({ id: n.id, sort: of(n), tags: n.tags })), [drawn, of]);
+  const inks = useMemo(() => inksOf(keySums(keyed, 'sort', NO_KEYS).filter((s) => s.id).map((s) => ({ id: s.id, own: own(s.id) }))), [keyed, own]);
+  useEffect(() => stage.current?.tint(new Map(keyed.flatMap((n) => (inks.has(n.sort) ? [[n.id, inks.get(n.sort)!] as const] : [])))), [keyed, inks]);
 
   const way = useMemo(() => (scene && on && to ? route(scene.lines, on, to) : null), [scene, on, to]);
-  const found = useMemo(() => {
-    if (!scene || (!hits && !since)) return null;
+  const also = useMemo(() => {
+    if (!hits && !since) return undefined;
     const from = Date.now() - since * 864e5;
     const byPath = getState().byPath;
-    return new Set(scene.notes.filter((n) => (!hits || hits.has(n.id)) && (!since || (byPath.get(n.id)?.mtime ?? 0) >= from)).map((n) => n.id));
-  }, [scene, hits, since]);
+    return (n: Keyed) => (!hits || hits.has(n.id)) && (!since || (byPath.get(n.id)?.mtime ?? 0) >= from);
+  }, [hits, since]);
+  const found = useMemo(() => (also || picks.sort.length || picks.tag.length ? new Set(keyed.filter((n) => fitsKey(n, picks) && (!also || also(n))).map((n) => n.id)) : null), [keyed, picks, also]);
   useEffect(() => stage.current?.mark({ on: scene && on && scene.by.has(on) ? on : null, route: way, found }), [scene, on, way, found]);
   useEffect(() => {
     if (way) stage.current?.see(way);
   }, [way]);
   useEffect(() => {
-    if (query) choose(null);
-  }, [query]);
-  useEffect(() => {
-    if (found?.size && found.size < 40) stage.current?.see(found);
-  }, [found]);
+    if (query || picks !== NO_KEYS) choose(null);
+  }, [query, picks]);
+  useEffect(() => stage.current?.only(found), [found]);
   // The card takes the right-hand side (the foot, on a narrow sheet), so what is chosen moves out from under it.
   useEffect(() => {
     const wide = canvas.current?.clientWidth ?? 0;
@@ -226,9 +253,22 @@ export function MapSheet({ tab }: SheetProps) {
     }
   };
   const showing = Object.entries(SHOW_WORDS) as [keyof Show, string][];
+  const inkOf = (sort: string) => (inks.has(sort) ? `var(--m-${inks.get(sort)})` : 'var(--ink-4)');
+  const written = new Map(drawn.flatMap((n) => n.tags.map((t) => [t.toLowerCase(), t] as const)));
+  const kindBy = new Map(keyed.map((k, i) => [k.sort, drawn[i].kind]));
+  const shelf = (id: KeyShelf, words: [many: string, one: string], line: (id: string) => Omit<OnShelf, 'id' | 'n' | 'name'> & { name: string }): Choice => {
+    const sums = keySums(keyed, id, picks, also);
+    return { id, many: words[0], one: words[1], of: sums.map((s) => ({ id: s.id, n: s.n, ...line(s.id) })), top: sums[0]?.all, value: picks[id], onChange: (next) => setPicks({ ...picks, [id]: next }) };
+  };
+  const key = [
+    shelf('sort', by === 'area' ? ['Areas', 'Area'] : ['Kinds', 'Kind'], (id) => ({ name: name(id), mark: inkOf(id), shape: by === 'area' ? 'dot' : SHAPE[kindBy.get(id) ?? 'note'] })),
+    shelf('tag', ['Tags', 'Tag'], (id) => ({ name: written.get(id) ?? id, menu: () => [{ label: 'Open the tag’s page', icon: 'tag', run: () => A.openTag(written.get(id) ?? id) }] })),
+  ].filter((s) => s.of.length > (s.id === 'sort' ? 1 : 0));
+  const shapes = (Object.keys(SHAPE_WORDS) as Drawn['kind'][]).filter((k) => drawn.some((n) => n.kind === k));
+  const showAll = () => (setQuery(''), setSince(0), setPicks(NO_KEYS));
   const menu = (): MenuItem[] => [
     { label: 'Lay it out afresh', icon: 'refresh', run: () => ((kept = Promise.resolve(NOWHERE)), setShow({ ...show }), stage.current?.home()) },
-    { label: 'Save as a picture', icon: 'image', run: () => void savePicture(canvas.current) },
+    { label: 'Save as a picture', icon: 'image', run: () => savePicture(canvas.current, Array.from(inks, ([sort, ink]) => ({ name: name(sort), ink: stage.current?.inks[ink] ?? '' }))) },
   ];
 
   return (
@@ -240,13 +280,16 @@ export function MapSheet({ tab }: SheetProps) {
         <header className="m-top">
           <h1 className="d-title" tabIndex={-1}>Map</h1>
           <p className="d-lede">
-            {!scene ? '' : count < 3 ? 'It draws itself as your notes link to each other.' : <>{`${many(count, true)} notes in ${many(land)} ${land === 1 ? 'group' : 'groups'}.`} {alone && <button type="button" className="d-link" onClick={() => stage.current?.see(alone.ids)}>{`${many(alone.ids.length, true)} ${alone.ids.length === 1 ? 'is' : 'are'} linked to nothing.`}</button>}</>}
+            {!scene ? '' : count < 3 ? 'It draws itself as your notes link to each other.' : found ? <>{`${found.size ? many(found.size, true) : 'None'} of ${count.toLocaleString('en-AU')} notes.`} <button type="button" className="d-link" onClick={showAll}>Show them all</button></> : <>{`${many(count, true)} notes in ${many(land)} ${land === 1 ? 'group' : 'groups'}.`} {alone && <button type="button" className="d-link" onClick={() => stage.current?.see(alone.ids)}>{`${many(alone.ids.length, true)} ${alone.ids.length === 1 ? 'is' : 'are'} linked to nothing.`}</button>}</>}
           </p>
           <span className="d-gap" />
           <Find value={query} onChange={setQuery} placeholder="Find on the map" box={find} onDown={() => canvas.current?.focus()} />
+          {count >= 3 && <ShelfBar of={key.filter((s) => s.id === 'tag')} />}
+          {inAreas > 0 && count >= 3 && <Pick name="How it is coloured" menu={() => (Object.keys(BYS) as By[]).map((id) => ({ label: BYS[id], checked: id === by, run: () => (setAsked(id), keep('nv-map-by', id), setPicks({ ...picks, sort: [] })) }))}>{BYS[by]}</Pick>}
           <Pick name="Changed" menu={() => SINCE.map(([label, days]) => ({ label, icon: since === days ? 'check' : undefined, run: () => setSince(days) }))}>{SINCE.find(([, d]) => d === since)![0]}</Pick>
           <Pick name="What it shows" menu={() => showing.map(([k, label]) => ({ label, icon: show[k] ? 'check' : undefined, run: () => set({ ...show, [k]: !show[k] }) }))}>Show</Pick>
         </header>
+        <div className="m-body" data-key={count >= 3 || undefined}>
         <div className="m-field" data-busy={!scene || undefined}>
           {failed ? (
             <None title="The map couldn’t be read." act={<Btn onClick={reload}>Try again</Btn>} />
@@ -273,8 +316,27 @@ export function MapSheet({ tab }: SheetProps) {
               <Tool icon="minus" name="Further back" onClick={() => stage.current?.closer(1 / 1.5)} />
             </div>
           )}
-          {scene && on && scene.by.has(on) && <Card key={on} id={on} to={to} way={way} scene={scene} links={links} onGo={choose} onTo={setTo} onClose={() => (choose(null), canvas.current?.focus())} onOpen={open} />}
+          {scene && on && scene.by.has(on) && <Card key={on} id={on} to={to} way={way} scene={scene} links={links} sort={{ name: name(of(scene.by.get(on)!)), ink: inkOf(of(scene.by.get(on)!)) }} onGo={choose} onTo={setTo} onClose={() => (choose(null), canvas.current?.focus())} onOpen={open} />}
+          {count >= 3 && key[0]?.id === 'sort' && (
+            <div className="m-strip" role="group" aria-label={key[0].many}>
+              {key[0].of.filter((s) => inks.has(s.id)).map((s) => <button key={s.id} type="button" aria-pressed={picks.sort.includes(s.id)} title={`${s.name}: ${s.n}`} onClick={() => key[0].onChange(picks.sort.includes(s.id) ? picks.sort.filter((x) => x !== s.id) : [...picks.sort, s.id])}><i data-shape={s.shape} style={{ color: s.mark }} />{s.name}</button>)}
+            </div>
+          )}
           {found && !found.size && <p className="m-said d-said" role="status">Nothing on the map for that.</p>}
+        </div>
+        {count >= 3 && (
+          <ShelfAside
+            name="The key to the map"
+            of={key}
+            foot={
+              <ul className="m-marks">
+                {by === 'area' && shapes.map((k) => <li key={k}><i data-shape={SHAPE[k]} />{SHAPE_WORDS[k]}</li>)}
+                {drawn.some((n) => n.late) && <li><i data-late />Late, or at risk</li>}
+                <li>A name fades as its note goes unchanged.</li>
+              </ul>
+            }
+          />
+        )}
         </div>
       </div>
     </>
@@ -295,74 +357,4 @@ function useHits(query: string): ReadonlySet<string> | null {
     };
   }, [typed]);
   return hits;
-}
-
-/** What is chosen: what it says, and what it is linked to and why. With a second one, the way there. */
-function Card({ id, to, way, scene, links, onGo, onTo, onClose, onOpen }: { id: string; to: string | null; way: string[] | null; scene: Scene; links: GraphLink[]; onGo(id: string): void; onTo(id: string | null): void; onClose(): void; onOpen(id: string, where?: W.Where): void }) {
-  const meta = useApp((s) => s.byPath.get(id));
-  const [say, setSay] = useState('');
-  useEffect(() => {
-    let live = true;
-    if (meta) void window.nv.notes.read(id).then((text) => live && setSay(snippetFor(meta, text)), () => undefined);
-    return () => void (live = false);
-  }, [id, meta]);
-  const name = (x: string) => scene.by.get(x)?.lines.join(' ') ?? A.titleOf(x);
-  const why = (a: string, b: string) => {
-    const l = links.find((x) => (x.source === a && x.target === b) || (x.source === b && x.target === a));
-    const r = l?.reasons?.find((x) => !/ links to /.test(x));
-    return r ?? (l?.source === a ? 'Linked from here' : 'Links here');
-  };
-  const near = Array.from(scene.near.get(id) ?? []).toSorted((a, b) => scene.by.get(b)!.weight - scene.by.get(a)!.weight);
-  const folder = id.split('/').slice(0, -1).join(' / ');
-  return (
-    <aside className="m-card d-scroll" aria-label={name(id)}>
-      <Tool icon="close" name="Put it away" className="m-close" onClick={onClose} />
-      <h2>{name(id)}</h2>
-      <p className="m-facts">{[folder, meta && changedWords(meta.mtime)].filter(Boolean).map((f) => <span key={f as string}>{f}</span>)}</p>
-      {to ? (
-        <>
-          <p className="d-said">{way ? `${many(way.length - 1, true)} ${way.length === 2 ? 'step' : 'steps'} to ${name(to)}.` : `Nothing joins it to ${name(to)}.`}</p>
-          {way && (
-            <ol className="m-way">
-              {way.slice(1).map((x, i) => (
-                <li key={x}><button type="button" onClick={() => onOpen(x)}><b>{name(x)}</b><small>{why(way[i], x)}</small></button></li>
-              ))}
-            </ol>
-          )}
-          <Btn kind="quiet" onClick={() => onTo(null)}>Back to its links</Btn>
-        </>
-      ) : (
-        <>
-          {say && <p className="m-say">{say}</p>}
-          <Btn kind="main" onClick={(e) => onOpen(id, A.whereOf(e))}>Open</Btn>
-          {near.length > 0 && (
-            <>
-              <h3>{`${many(near.length, true)} ${near.length === 1 ? 'link' : 'links'}`}</h3>
-              <ul>
-                {near.slice(0, 40).map((x) => (
-                  <li key={x}><button type="button" onClick={() => onGo(x)} onDoubleClick={() => onOpen(x)}><b>{name(x)}</b><small>{why(id, x)}</small></button></li>
-                ))}
-              </ul>
-              <p className="d-said m-hint">Hold Shift and press another note to see the way between them.</p>
-            </>
-          )}
-        </>
-      )}
-    </aside>
-  );
-}
-
-async function savePicture(canvas: HTMLCanvasElement | null): Promise<void> {
-  if (!canvas) return;
-  const flat = document.createElement('canvas');
-  flat.width = canvas.width;
-  flat.height = canvas.height;
-  const ctx = flat.getContext('2d')!;
-  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sheet');
-  ctx.fillRect(0, 0, flat.width, flat.height);
-  ctx.drawImage(canvas, 0, 0);
-  const a = document.createElement('a');
-  a.href = flat.toDataURL('image/png');
-  a.download = 'Map of my notes.png';
-  a.click();
 }

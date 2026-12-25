@@ -48,7 +48,7 @@ test('waiting lines are said by kind, most useful first, singular and plural', (
   assert.equal(S.tidyKindCountWords({ empty: 1, thin: 1 }), '1 empty note, 1 thin note');
   assert.equal(S.tidyKindCountWords({}), '');
   const page = read('src/renderer/src/desk/sheets/Tidy.tsx');
-  for (const kind of ['duplicate', 'broken-link', 'stale-reminder', 'wrong-place', 'empty', 'thin']) assert.ok(page.includes(`['${kind}', '`), `the page has a heading for ${kind}`);
+  for (const kind of ['duplicate', 'broken-link', 'stale-reminder', 'wrong-place', 'empty', 'thin']) assert.ok(page.includes(`{ id: '${kind}', name: '`), `the page has a heading for ${kind}`);
 });
 
 test('the new words carry no em dashes, no engine names and no dollars', () => {
@@ -68,7 +68,7 @@ test('the new words carry no em dashes, no engine names and no dollars', () => {
 });
 
 test('the tab, the review row and Settings read the shared words (one button, one line, one home)', () => {
-  assert.ok(read('src/renderer/src/desk/sheets/Tidy.tsx').includes('tidyApplyWords(l.action)'), 'each line’s button comes from the shared helper');
+  assert.ok(read('src/renderer/src/desk/sheets/Tidy.tsx').includes('tidyApplyWords(action)'), 'each line’s button comes from the shared helper');
   const commands = read('src/renderer/src/state/commands.ts');
   assert.ok(commands.includes("'weekly-tidy'") && commands.includes('Open Tidy up'), 'Ctrl+K opens the tidy');
   const settings = read('src/renderer/src/desk/sheets/settings/Notes.tsx');

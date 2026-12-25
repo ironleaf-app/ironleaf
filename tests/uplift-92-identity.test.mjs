@@ -23,7 +23,7 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 
 test('module rows join by note path through one helper (F49)', () => {
-  assert.ok(read('src/renderer/src/desk/sheets/packs/suppliers/pages.tsx').includes('v.path && x.vendorPath ? x.vendorPath === v.path'), 'a supplier’s quotes, orders and contracts too');
+  assert.ok(read('src/renderer/src/desk/sheets/packs/suppliers/sums.ts').includes('v.path && x.vendorPath ? x.vendorPath === v.path'), 'a supplier’s quotes, orders and contracts too');
   for (const page of ['Update', 'Streams']) assert.match(read(`src/renderer/src/desk/sheets/packs/weekly/${page}.tsx`), /linkedWeeklyProject\(/, `${page} uses the shared resolver`);
 });
 

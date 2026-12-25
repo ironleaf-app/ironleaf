@@ -130,3 +130,8 @@ button.a-mark:is(:hover, :focus-visible, [data-on]) { background: var(--leaf); c
 .d-line-with img { width: 24px; height: 24px; border-radius: var(--r-s); object-fit: cover; }
 .d-line-with .d-tool { width: 22px; height: 22px; margin-inline-start: -4px; }
 .d-line-with > p { color: var(--amber); }
+
+/* What a starting question is about, in a column of its own so the questions line up. */
+.a-starts .a-lead { flex: none; display: grid; place-items: center; width: var(--g-leaf); min-height: 38px; }
+.a-starts .d-row { align-items: center; }
+

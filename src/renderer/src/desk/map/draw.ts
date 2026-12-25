@@ -1,9 +1,10 @@
-// The map drawn: land under the notes as contour lines, thin paths between them, a mark and a name for each. Near, every
-// name shows; from further off only the ones that matter and the regions' own. Nothing here runs by itself: the sheet
+// The map drawn: land under the notes as contour lines, thin paths between them, a mark in the ink of its sort and a name
+// for each. Near, every name shows; from further off only the ones that matter and the regions' own. Nothing here runs by itself: the sheet
 // asks for a drawing when something has changed.
 
 import { contourDensity, type ContourMultiPolygon } from 'd3-contour';
-import type { MapLayout, Place, Region } from './lay';
+import type { TypeColor } from '../../../../shared/note-types';
+import { clearSpot, type MapLayout, type Patch, type Place, type Region } from './lay';
 
 export interface Drawn {
   id: string;
@@ -13,9 +14,12 @@ export interface Drawn {
   kind: 'note' | 'project' | 'person' | 'day' | 'file' | 'missing';
   /** How much hangs on it: the size of its mark, and who gives way when names meet. */
   weight: number;
-  /** 0 changed lately, 1 this season, 2 longer ago: the ink fades. */
+  /** 0 changed lately, 1 this season, 2 longer ago: its name fades. */
   age: 0 | 1 | 2;
   late?: boolean;
+  tags: readonly string[];
+  /** The ink of its area or its kind, which the key gives it. */
+  tint?: TypeColor;
 }
 export interface Line {
   a: string;
@@ -29,7 +33,11 @@ export interface Scene {
   near: Map<string, Set<string>>;
   layout: MapLayout;
   land: Land;
+  /** What each region goes by, and the notes those names are taken from. */
   names: string[];
+  heads: ReadonlySet<string>;
+  /** Where each of those names stands. */
+  places: Patch[];
 }
 export interface View {
   x: number;
@@ -61,6 +69,7 @@ export interface Ink {
   red: string;
   head: string;
   fact: string;
+  tints: Readonly<Partial<Record<TypeColor, string>>>;
 }
 interface Land {
   shapes: Path2D[];
@@ -69,28 +78,33 @@ interface Land {
 export const NAME = 13.5;
 export const LEADING = 17;
 
-/** The land: where names stand close together, drawn as a surveyor would. */
-export function surveyed(notes: readonly Drawn[], layout: MapLayout): Land {
+/** On a map seen from very far off a name is wider than its land could be: it stands across the lot, as in any atlas. */
+export const onLand = (p: Patch): boolean => p.w > 0 && p.w < 700;
+/** The land: where names stand close together, drawn as a surveyor would. A region's own name (`places`) is on it too. */
+export function surveyed(notes: readonly Drawn[], layout: MapLayout, places: readonly Patch[] = []): Land {
   const all = notes.map((n) => layout.at.get(n.id)).filter((p): p is Place => !!p);
   if (!all.length) return { shapes: [] };
+  const own = places.filter(onLand);
   const pad = 190;
-  const x0 = Math.min(...all.map((p) => p.x)) - pad;
-  const y0 = Math.min(...all.map((p) => p.y)) - pad;
-  const w = Math.max(...notes.map((n) => (layout.at.get(n.id)?.x ?? x0) + n.w)) + pad - x0;
-  const h = Math.max(...all.map((p) => p.y)) + pad - y0;
+  const x0 = Math.min(...all.map((p) => p.x), ...own.map((p) => p.x)) - pad;
+  const y0 = Math.min(...all.map((p) => p.y), ...own.map((p) => p.y)) - pad;
+  const w = Math.max(...notes.map((n) => (layout.at.get(n.id)?.x ?? x0) + n.w), ...own.map((p) => p.x + p.w)) + pad - x0;
+  const h = Math.max(...all.map((p) => p.y), ...own.map((p) => p.y + p.h)) + pad - y0;
   // A cell of about ten units, or more on a very large map.
   const cell = Math.max(8, 2 ** Math.ceil(Math.log2(Math.max(w, h) / 420)));
-  const points: { x: number; y: number }[] = [];
+  const points: { x: number; y: number; much?: number }[] = [];
   for (const n of notes) {
     const p = layout.at.get(n.id);
     if (!p) continue;
     for (let along = 0; along <= n.w; along += 46) points.push({ x: p.x + along - x0, y: p.y - y0 });
   }
+  for (const p of own) for (let down = 40; down < p.h; down += 66) for (let along = 30; along < p.w - 10; along += 46) points.push({ x: p.x + along - x0, y: p.y + down - y0, much: 0.6 });
   const one = 1 / (2 * Math.PI * 46 * 46);
   const levels = [0.62, 1.5, 2.7, 4.1, 5.8, 8, 11].map((v) => v * one);
-  const made = contourDensity<{ x: number; y: number }>()
+  const made = contourDensity<{ x: number; y: number; much?: number }>()
     .x((p) => p.x)
     .y((p) => p.y)
+    .weight((p) => p.much ?? 1)
     .size([w, h])
     .cellSize(cell)
     .bandwidth(46)
@@ -113,12 +127,16 @@ function pathOf(c: ContourMultiPolygon, x0: number, y0: number): Path2D {
   return path;
 }
 
+/** No mark is smaller than its colour can be told at. */
+const LEAST = 2.8;
 export const markSize = (n: Drawn): number => (n.kind === 'project' ? 6.2 : 2.3) + Math.min(3.6, Math.sqrt(n.weight) * 0.75);
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** From this near, even a note that nothing links to is named. */
 const LONE = 0.86;
+/** From this near, a name has room to be read. */
+const READ = 0.45;
 
 /** Which names are on screen after the last drawing, for the pointer: a name can be pressed as well as its mark. */
 export interface Shown {
@@ -157,7 +175,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, sce
   const focus = marks.on ?? marks.at;
   const lit = focus ? scene.near.get(focus) : undefined;
   const way = marks.route && marks.route.length > 1 ? new Set(marks.route) : null;
-  const quiet = (id: string): boolean => (way ? !way.has(id) : marks.found ? !marks.found.has(id) : marks.on ? id !== marks.on && !scene.near.get(marks.on)?.has(id) : false);
+  const quiet = (id: string): boolean => (way ? !way.has(id) : id !== focus && !lit?.has(id) && (marks.found ? !marks.found.has(id) : !!marks.on));
   const out = (p: Place, room = 40) => p.x < -room || p.y < -room || p.x > w + room || p.y > h + room;
 
   // ── The paths: near ones in a region, and between regions only when asked for ──
@@ -197,16 +215,20 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, sce
   for (const n of scene.notes) {
     const p = at(n.id);
     if (out(p)) continue;
-    const r = Math.max(1.4, markSize(n) * scale);
-    const strong = n.id === focus || way?.has(n.id) || lit?.has(n.id) || marks.found?.has(n.id);
+    const r = Math.max(LEAST, markSize(n) * scale);
     // Far off, the places step back behind the names of the countries.
-    ctx.globalAlpha = quiet(n.id) ? 0.35 : strong ? 1 : 0.42 + 0.58 * near;
-    ctx.fillStyle = strong ? ink.leaf : n.late ? ink.red : [ink.ink, ink.ink2, ink.ink4][n.age];
+    ctx.globalAlpha = quiet(n.id) ? 0.3 : 0.85 + 0.15 * near;
+    ctx.fillStyle = (n.tint && ink.tints[n.tint]) || ink.ink4;
     ctx.strokeStyle = ctx.fillStyle;
     ctx.beginPath();
     if (n.kind === 'project') {
       ctx.rect(p.x - r, p.y - r, r * 2, r * 2);
       ctx.fill();
+      if (n.late) {
+        ctx.strokeStyle = ink.red;
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(p.x - r - 2.6, p.y - r - 2.6, r * 2 + 5.2, r * 2 + 5.2);
+      }
     } else if (n.kind === 'person' && !far) {
       ctx.lineWidth = 1.7;
       ctx.arc(p.x, p.y, r + 0.6, 0, 7);
@@ -230,6 +252,14 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, sce
     }
   }
   ctx.globalAlpha = 1;
+  if (focus) {
+    const p = at(focus);
+    ctx.strokeStyle = ink.leaf;
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(LEAST, markSize(scene.by.get(focus)!) * scale) + 3, 0, 7);
+    ctx.stroke();
+  }
 
   // ── The names ──
   const taken = new Taken(w, h);
@@ -243,17 +273,17 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, sce
   const size = NAME * clamp(k, 0.9, 1.12);
   for (const n of order) {
     const strong = n.id === focus || way?.has(n.id) || lit?.has(n.id) || marks.found?.has(n.id);
-    // How far off a name can be read from grows with how much hangs on it.
-    if (!strong && (near === 0 || (k < LONE && n.weight < (LONE - k) * 20 && n.kind !== 'project'))) continue;
+    // How far off a name shows from grows with how much hangs on it; one its region goes by isn't said twice.
+    if (!strong && (k < READ || (k < LONE && n.weight < (LONE - k) * 20 && n.kind !== 'project') || (near < 1 && scene.heads.has(n.id)))) continue;
     const p = at(n.id);
     const r = markSize(n) * scale;
     const wide = (n.w * size) / NAME;
     const tall = n.lines.length * LEADING * (size / NAME);
-    const box = { x: p.x + r + 6, y: p.y - tall / 2, w: wide, h: tall };
+    const box = { x: p.x + r + (n.id === focus ? 9 : 6), y: p.y - tall / 2, w: wide, h: tall };
     if (!taken.free(box.x - 3, box.y, box.w + 6, box.h) && n.id !== focus) continue;
     taken.take(box.x - 3, box.y, box.w + 6, box.h);
     shown.push({ id: n.id, ...box });
-    ctx.globalAlpha = quiet(n.id) ? 0.4 : strong ? 1 : 0.45 + 0.55 * near;
+    ctx.globalAlpha = quiet(n.id) ? 0.4 : 1;
     ctx.font = `${n.kind === 'project' || n.id === focus ? 650 : strong ? 600 : 500} ${size}px ${ink.head}`;
     ctx.fillStyle = n.id === focus ? ink.leaf : [ink.ink, ink.ink2, ink.ink3][n.age];
     if (n.kind === 'missing') ctx.fillStyle = ink.ink3;
@@ -270,6 +300,47 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: number, h: number, sce
   return shown;
 }
 
+/** A region's name at a size, in lines: how it is set, and the room it takes. */
+function nameOf(ctx: CanvasRenderingContext2D, r: Region, name: string, k: number, head: string): { lines: string[]; size: number; wide: number; tall: number } {
+  // As large as its notes are many, but no larger than its land can carry.
+  const size = Math.min(clamp(12 + Math.sqrt(r.ids.length) * 2.3, 14, 27), Math.max(14, (r.w * k) / 5.6));
+  ctx.font = `650 ${size}px ${head}`;
+  const lines = wrap(ctx, name, clamp(r.w * k * 0.95, 130, 260));
+  return { lines, size, wide: Math.max(...lines.map((l) => ctx.measureText(l).width)), tall: lines.length * size * 1.14 };
+}
+/**
+ * Where each region's name goes, in the map's own measure: clear of the marks, with the whole map in sight on `w` by `h`.
+ * Worked out once, so none wanders as the map is moved about, and the land is drawn to reach under it.
+ */
+export function namePlaces(ctx: CanvasRenderingContext2D, notes: readonly Drawn[], layout: MapLayout, names: readonly string[], head: string, w: number, h: number): Patch[] {
+  const { regions, at } = layout;
+  if (!regions.length) return [];
+  const big = [...regions.keys()].sort((a, b) => regions[b].ids.length - regions[a].ids.length);
+  const lands: Patch[] = regions.map((r) => ({ x: r.x - r.w / 2, y: r.y - r.h / 2, w: r.w, h: r.h }));
+  const set = (all: readonly Patch[]): Patch[] => {
+    const span = (from: (p: Patch) => number, to: (p: Patch) => number) => Math.max(...all.map(to)) - Math.min(...all.map(from)) + 40;
+    const k = Math.min(LONE, w / span((p) => p.x, (p) => p.x + p.w), h / span((p) => p.y, (p) => p.y + p.h));
+    // A project's square is the last thing a name should stand on.
+    const marks = notes.flatMap((n) => {
+      const p = at.get(n.id);
+      const half = (markSize(n) + (n.kind === 'project' ? 5 : 2)) / k;
+      return p ? [{ x: p.x - half, y: p.y - half, w: 2 * half, h: 2 * half, much: n.kind === 'project' ? 4 : 1 }] : [];
+    });
+    const out: Patch[] = regions.map((r) => ({ x: r.x, y: r.y, w: 0, h: 0 }));
+    for (const i of big) {
+      if (!names[i]) continue;
+      const r = regions[i];
+      const { wide, tall } = nameOf(ctx, r, names[i], k, head);
+      const box = { w: (wide + 8) / k, h: (tall + 2) / k };
+      const air = 11 / k;
+      const off = clearSpot(r, box.w, box.h, marks, out.filter((p) => p.w).map((p) => ({ x: p.x - air, y: p.y - air, w: p.w + 2 * air, h: p.h + 2 * air })));
+      out[i] = { x: r.x + off.x - box.w / 2, y: r.y + off.y - box.h / 2, ...box };
+    }
+    return out;
+  };
+  // The names take room of their own, so the whole map is a little smaller with them than without.
+  return set([...lands, ...set(lands).filter(onLand)]);
+}
 function regionNames(ctx: CanvasRenderingContext2D, scene: Scene, view: View, ink: Ink, alpha: number, taken: Taken, w: number, h: number): void {
   const { k } = view;
   const big = [...scene.layout.regions.keys()].sort((a, b) => scene.layout.regions[b].ids.length - scene.layout.regions[a].ids.length);
@@ -279,13 +350,10 @@ function regionNames(ctx: CanvasRenderingContext2D, scene: Scene, view: View, in
     // Notes nothing links to are named last of all, so where they stand keeps its own name until then.
     const seen = r.hub === null ? clamp((LONE - k) / 0.06, 0, 1) : alpha;
     if (!name || !seen) continue;
-    const size = clamp(12 + Math.sqrt(r.ids.length) * 2.3, 14, 27);
-    ctx.font = `650 ${size}px ${ink.head}`;
-    const lines = wrap(ctx, name, clamp(r.w * k * 0.95, 130, 260));
-    const wide = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    const tall = lines.length * size * 1.14;
-    const x = r.x * k + view.x;
-    const y = r.y * k + view.y;
+    const { lines, size, wide, tall } = nameOf(ctx, r, name, k, ink.head);
+    const at = scene.places[i];
+    const x = (at.x + at.w / 2) * k + view.x;
+    const y = (at.y + at.h / 2) * k + view.y;
     const box = { x: x - wide / 2 - 5, y: y - tall / 2 - 2, w: wide + 10, h: tall + 4 };
     if (box.x > w || box.y > h || box.x + box.w < 0 || box.y + box.h < 0 || !taken.free(box.x, box.y, box.w, box.h)) continue;
     taken.take(box.x, box.y, box.w, box.h);

@@ -76,6 +76,9 @@ test('a daily note shows its day in words, not its ISO name (sweep 049/057)', ()
   assert.equal(N.dailyTitleWords('2026-10-28'), 'Wed 28 Oct 2026');
   assert.equal(N.dailyTitleWords('2026-02-30'), '');
   assert.equal(N.dailyTitleWords('Weekly review'), '');
+  const now = new Date(2026, 11, 10);
+  const inLine = (...names) => names.map((n) => N.nameInLine(n, now));
+  assert.deepEqual(inLine('2026-10-28', '2025-10-28', '2026-W44', '2026-12-10 Winter blend tasting', 'Weekly review'), ['28 Oct', '28 Oct 2025', 'Week 44', 'Winter blend tasting', 'Weekly review']);
   const row = N.noteRow({ path: 'Daily/2026-10-28.md', title: '2026-10-28', typeId: 'daily', mtime: 1 });
   assert.equal(row.displayTitle, 'Wed 28 Oct 2026');
   const plain = N.noteRow({ path: 'Notes/2026-10-28.md', title: '2026-10-28', typeId: 'note', mtime: 1 });

@@ -422,9 +422,9 @@ export class Hands {
     const parts: string[] = [];
     if (!place) parts.push(`There is no folder, note or project called ${where}, so this looked everywhere.`);
     if (found.passages.length) parts.push(this.show(found.passages));
-    // The words read in pictures and scans, and in the documents in projects' folders.
+    // The words in pictures and PDFs, and in the documents in projects' folders.
     const pictures = place?.within ? [] : (host.pictureWords?.search(words, 4) ?? []);
-    if (pictures.length) parts.push(this.o.fence(pictures.map((p) => `${p.path}${p.page ? ` (page ${p.page})` : ''}\n${p.lines.slice(0, 3).map((l) => `  ${l.slice(0, 200)}`).join('\n')}`).join('\n'), { from: 'pictures and scans', kind: 'file' }));
+    if (pictures.length) parts.push(this.o.fence(pictures.map((p) => `${p.path}${p.page ? ` (page ${p.page})` : ''}\n${p.lines.slice(0, 3).map((l) => `  ${l.slice(0, 200)}`).join('\n')}`).join('\n'), { from: 'pictures and PDFs', kind: 'file' }));
     const pf = host.projectFiles;
     if (pf?.status().on && (!place?.within || place.project)) {
       const files = await this.acts.run({ id: 'files', name: 'search_project_files', arguments: JSON.stringify({ query: words, limit: 5, ...(place?.project ? { project: place.project } : {}) }) });

@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { daysFrom } from '../../../../../shared/personal-records';
 import { defaultRecordView } from '../../../../../shared/record-views';
-import { mondayOf, type WeeklyUpdate } from '../../../../../shared/weekly-updates';
+import { FLAGS, mondayOf, type WeeklyUpdate } from '../../../../../shared/weekly-updates';
 import { plural } from '../../../../../shared/words';
 import { WEEKDAYS } from '../../../../../shared/work-modules';
 import type { MenuItem } from '../../../components/Menu';
@@ -13,15 +13,17 @@ import { openModule } from '../../../state/modules';
 import { useApp } from '../../../state/store';
 import { useWork, workDid } from '../../../state/workModules';
 import { openRecordForm, valueWords } from '../../../views/modules/RecordForm';
-import { PackSheet, PackStart } from '../../kit/pack';
+import { Shape, State } from '../../kit/figures';
+import { LIST_KEYS, Numbers, PackSheet, PackStart } from '../../kit/pack';
 import { Btn, None, Row, Rows, Tool } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
-import { cap } from '../today/Line';
-import { day, dueIn, listed, lower, placeIn, Reading, RecordTables, shortDay, useAsTable } from './ph';
+import { Ledger } from './ledger';
+import { day, dueIn, listed, placeIn, Reading, RecordTables, shortDay, useAsTable } from './ph';
 import { ImportSlip, SendSlip } from './weekly/Slips';
 import { StreamPage, Streams, weeklyRecords } from './weekly/Streams';
+import { WeekStrip } from './weekly/Strip';
 import { StartWeek, Update } from './weekly/Update';
-import { call, change, changeWithUndo, hintsFor, keepHints, markSent, openWeek, start, useRubbed, weekName, written, type WeeklyView } from './weekly/week';
+import { call, change, changeWithUndo, flagTone, hintsFor, justNotes, keepHints, markSent, openWeek, shapeOf, start, useRubbed, weekName, written, type WeeklyView } from './weekly/week';
 
 const PARTS = [{ id: 'overview', label: 'This week' }, { id: 'history', label: 'History' }, { id: 'workstreams', label: 'Workstreams' }];
 
@@ -33,6 +35,7 @@ export function WeeklyPack({ tab }: SheetProps) {
   const [asTable, tableTool] = useAsTable(`weekly-${part}`);
   const [bringing, setBringing] = useState('');
   const [sending, setSending] = useState(false);
+  const [only, setOnly] = useState('');
   const week = place.part === 'week' && place.key ? mondayOf(place.key) : (view?.thisWeek ?? '');
   const u = view?.updates.find((x) => x.week === week);
   const { rubbed, rub, bringBack } = useRubbed(u?.path ?? '');
@@ -54,7 +57,7 @@ export function WeeklyPack({ tab }: SheetProps) {
   const slip = bringing && <ImportSlip view={view} path={bringing} onClose={() => setBringing('')} />;
   if (part !== 'overview')
     return (
-      <PackSheet tab={tab} parts={PARTS} here={part} menu={menu} tools={tableTool}>
+      <PackSheet tab={tab} parts={PARTS} here={part} menu={menu} ways={tableTool} keys={LIST_KEYS}>
         {part === 'history' ? <Earlier view={view} asTable={asTable} /> : <Streams view={view} asTable={asTable} />}
         {slip}
       </PackSheet>
@@ -81,6 +84,8 @@ export function WeeklyPack({ tab }: SheetProps) {
     ...menu(),
   ];
   const empty = now && !view.updates.length;
+  const left = u?.sections.filter((w) => !written(w)).length ?? 0;
+  const flagged = (f: string) => u?.sections.filter((w) => w.flag === f).length ?? 0;
   const first = view.importable[0];
   return (
     <PackSheet
@@ -98,18 +103,35 @@ export function WeeklyPack({ tab }: SheetProps) {
         !empty && (
           <>
             <Said view={view} u={u} week={week} />
-            {pencil > 0 && <> {plural(pencil, 'line')} from your projects {pencil === 1 ? 'is' : 'are'} in pencil. <button type="button" className="d-link" onClick={() => void changeWithUndo(u!, hints.flatMap((h, i) => keepHints(i, h)), `Kept ${plural(pencil, 'line')}.`)}>{pencil === 1 ? 'Keep it' : 'Keep them all'}</button></>}
+            {pencil > 0 && <> What your projects say is in pencil. <button type="button" className="d-link" onClick={() => void changeWithUndo(u!, hints.flatMap((h, i) => keepHints(i, h)), `Kept ${plural(pencil, 'line')}.`)}>{pencil === 1 ? 'Keep it' : 'Keep it all'}</button></>}
           </>
         )
       }
       acts={u && <Btn kind={u.status === 'Sent' ? undefined : 'main'} disabled={!u.sections.length} onClick={() => setSending(true)}>{u.status === 'Sent' ? 'Copy or save it' : 'Send it'}</Btn>}
+      top={
+        !empty && (
+          <>
+            <Numbers
+              name="This update in numbers"
+              value={only || undefined}
+              onChange={(id) => setOnly(id === only ? '' : id)}
+              of={[
+                ...FLAGS.map((f) => flagged(f) > 0 && { id: f as string, n: flagged(f), label: f.toLowerCase(), tone: flagTone(f) }),
+                now && left > 0 && { id: 'left', n: left, label: 'still to write' },
+                pencil > 0 && { id: 'pencil', n: pencil, label: pencil === 1 ? 'line in pencil' : 'lines in pencil' },
+              ]}
+            />
+            <WeekStrip view={view} week={week} />
+          </>
+        )
+      }
     >
       {now && first && (
         <Rows name="Written before this pack">
           <Row name={`Bring in ${first.title}`} say={`${plural(first.new, 'week')} of updates written by hand. Every line is kept, and the note stays as it is.`} onOpen={canEdit ? () => setBringing(first.path) : undefined} />
         </Rows>
       )}
-      {u ? <Update key={u.path} view={view} u={u} rubbed={rubbed} rub={rub} /> : empty ? (
+      {u ? <Update key={u.path} view={view} u={u} rubbed={rubbed} rub={rub} only={only} /> : empty ? (
         <PackStart
           id="weekly"
           title="The update you owe someone each week"
@@ -134,7 +156,7 @@ function Said({ view, u, week }: { view: WeeklyView; u?: WeeklyUpdate; week: str
   const left = u?.sections.filter((w) => !written(w)).map((w) => w.name) ?? [];
   return (
     <>
-      {weekName(week, view.today)}{to}, due {day(view.due.dueDay, view.today)}, <span className={days < 0 ? 'd-late' : undefined}>{dueIn(days)}</span>.{' '}
+      {weekName(week, view.today)}{to}, due {days !== 0 && `${shortDay(view.due.dueDay, view.today)}, `}<span className={days < 0 ? 'd-late' : undefined}>{dueIn(days)}</span>.{' '}
       {!u ? 'It isn’t started.' : !u.sections.length ? 'It has no parts yet.' : !left.length ? 'Every part is written.' : left.length === u.sections.length ? 'Nothing is written yet.' : `${listed(left)} ${left.length === 1 ? 'is' : 'are'} still to write.`}
     </>
   );
@@ -142,33 +164,54 @@ function Said({ view, u, week }: { view: WeeklyView; u?: WeeklyUpdate; week: str
 
 function Earlier({ view, asTable }: { view: WeeklyView; asTable: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
-  const [all, setAll] = useState(false);
+  const [which, setWhich] = useState('');
   const records = useMemo(() => weeklyRecords(view).filter((r) => r.kind === 'weekly'), [view]);
   const weeks = view.updates.filter((u) => u.week !== view.thisWeek);
   if (!weeks.length) return <None title="No earlier weeks yet">Each week’s update is kept here once the next one begins.</None>;
   if (asTable)
     return <RecordTables module="weekly" part="history" records={records} editable={{ weekly: ['audience', 'status', 'sent', 'sent_by'] }} open={(r) => openWeek(view, String(r.fields.week))} made={[{ ...defaultRecordView(['weekly'], 'table', 'Every week'), scope: 'vault', fields: ['audience', 'status', 'sent', 'sent_by', 'workstreams', 'flag'], sort: { field: 'week', dir: 'desc' }, showDone: true }]} />;
+  const worst = (u: WeeklyUpdate) => ['Blocked', 'At risk'].find((f) => u.sections.some((w) => w.flag === f)) ?? '';
+  const shown = weeks.filter((u) => !which || (which === 'sent' ? u.status === 'Sent' : which === 'never' ? u.status !== 'Sent' : u.sections.some((w) => w.flag === which)));
+  const count = (f: string) => weeks.filter((u) => u.sections.some((w) => w.flag === f)).length;
+  const sent = weeks.filter((u) => u.status === 'Sent').length;
   return (
     <>
-      <Rows name="Earlier weeks">
-        {(all ? weeks : weeks.slice(0, 26)).map((u) => (
-          <Row
-            key={u.path}
-            name={weekName(u.week, view.today)}
-            say={listed(u.sections.map((w) => w.name))}
-            facts={u.sections.filter((w) => w.flag === 'At risk' || w.flag === 'Blocked').map((w) => <span key={w.name}>{w.name} {lower(w.flag)}</span>)}
-            aside={u.status === 'Sent' ? cap(`sent ${shortDay(u.sent, view.today)}`.trim()) : 'Never sent'}
-            onOpen={(e) => openWeek(view, u.week, A.whereOf(e))}
-            menu={() => [
-              { label: 'Copy as text', icon: 'copy', run: () => void workDid(call<string>('export-text', u.path).then((t) => navigator.clipboard.writeText(t)), 'Copied as text.') },
-              { label: 'Open its note', icon: 'notes', run: () => A.openPath(u.path, { where: 'tab' }) },
-              { separator: true },
-              { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(u.path) },
-            ]}
-          />
-        ))}
-      </Rows>
-      {!all && weeks.length > 26 && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>Show all {weeks.length}</Btn>}
+      <Numbers
+        name="Earlier weeks in numbers"
+        value={which || undefined}
+        onChange={(id) => setWhich(id === which ? '' : id)}
+        of={[
+          { id: 'sent', n: sent, label: sent === 1 ? 'week sent' : 'weeks sent' },
+          weeks.length > sent && { id: 'never', n: weeks.length - sent, label: 'never sent' },
+          count('At risk') > 0 && { id: 'At risk', n: count('At risk'), label: 'with something at risk' },
+          count('Blocked') > 0 && { id: 'Blocked', n: count('Blocked'), label: 'with something blocked' },
+        ]}
+      />
+      <Ledger
+        name="Earlier weeks"
+        first="Week"
+        of={shown}
+        id={(u) => u.path}
+        title={(u) => weekName(u.week, view.today)}
+        by={(u) => u.week}
+        near={(u) => u.path}
+        cap={26}
+        w="minmax(min(170px, 42%), 2.2fr)"
+        open={(u, e) => openWeek(view, u.week, A.whereOf(e))}
+        say={(u) => listed(u.sections.filter((w) => !justNotes(w)).map((w) => w.name))}
+        cols={[
+          { name: 'How it stood', from: 'm', w: 'max-content', under: false, by: worst, cell: (u) => <span className="ph-shapes">{u.sections.filter((w) => w.flag).map((w) => <span key={w.name} title={`${w.name}: ${w.flag}`}><Shape of={shapeOf(w.flag)} /></span>)}</span> },
+          { name: 'What stood out', from: 'l', w: 'minmax(220px, 1.1fr)', by: worst, cell: (u) => <span className="ph-shapes">{u.sections.filter((w) => w.flag === 'At risk' || w.flag === 'Blocked').map((w) => <State key={w.name} of={shapeOf(w.flag)}>{w.name}</State>)}</span> },
+          { name: 'Went to', from: 'xl', under: false, w: 'minmax(92px, max-content)', by: (u) => u.audience, cell: (u) => u.audience },
+          { name: 'Sent', n: true, by: (u) => u.sent, cell: (u) => (u.status === 'Sent' ? shortDay(u.sent, view.today) || 'Sent' : 'Never sent') },
+        ]}
+        menu={(u) => [
+          { label: 'Copy as text', icon: 'copy', run: () => void workDid(call<string>('export-text', u.path).then((t) => navigator.clipboard.writeText(t)), 'Copied as text.') },
+          { label: 'Open its note', icon: 'notes', run: () => A.openPath(u.path, { where: 'tab' }) },
+          { separator: true },
+          { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(u.path) },
+        ]}
+      />
     </>
   );
 }

@@ -788,10 +788,10 @@ export function makeSystems(w: WorkModules): PersonalPart {
       const m = await model();
       const out: WorkNotice[] = [];
       if (partOn(sw, 'systems', 'monitoring')) {
-        for (const t of m.trouble.filter((x) => /^(down|degraded)$/i.test(x.status))) out.push({ key: `sys-down:${t.path}:${t.status}:${t.checked ?? ''}`, kind: 'systems', title: `${t.name} is ${t.status.toLowerCase()}`, body: [t.kind === 'machine' ? 'Machine' : 'Service', t.note].filter(Boolean).join(' · '), path: t.path });
+        for (const t of m.trouble.filter((x) => /^(down|degraded)$/i.test(x.status))) out.push({ key: `sys-down:${t.path}:${t.status}:${t.checked ?? ''}`, kind: 'systems', title: `${t.name} is ${t.status.toLowerCase()}`, body: [t.kind === 'machine' ? 'Machine' : 'Service', t.note].filter(Boolean).join(' · '), path: t.path, wrong: true });
         for (const a of alertsOf(m).filter((x) => !x.key.startsWith('down:'))) out.push({ key: `sys-alert:${a.key}`, kind: 'systems', title: a.title, body: `Next step: ${a.nextStep}`, path: a.path });
       }
-      if (partOn(sw, 'systems', 'runbooks')) for (const r of m.runbooksDue.filter((x) => x.days !== null && x.days <= 0)) out.push({ key: `sys-runbook:${r.path}:${r.nextDue}`, kind: 'systems', title: `Time to run ${r.name}`, body: [r.every, r.lastRun ? `last run ${dayWords(r.lastRun, m.today)}` : 'never run yet'].join(' · '), path: r.path });
+      if (partOn(sw, 'systems', 'runbooks')) for (const r of m.runbooksDue.filter((x) => x.days !== null && x.days <= 0)) out.push({ key: `sys-runbook:${r.path}:${r.nextDue}`, kind: 'systems', title: `Runbook due: ${r.name}`, body: [r.every, r.lastRun ? `last run ${dayWords(r.lastRun, m.today)}` : 'never run yet'].join(' · '), path: r.path, day: r.nextDue });
       return out;
     },
     async tool(name, args, ctx) {

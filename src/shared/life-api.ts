@@ -6,6 +6,7 @@ import type { Area } from './areas';
 import type { FoldPlan, FoldState } from './area-fold';
 import type { MigrationPlan } from './area-migration';
 import type { FilingTarget, InboxItem, InboxSuggestion } from './inbox';
+import type { AwayRecord } from './inbox-away';
 import type { CardSuggestion, MergePreview, PersonCard, SamePerson } from './people';
 import type { TagUse } from './tags';
 
@@ -85,6 +86,12 @@ export function lifeApi(invoke: <T>(channel: string, ...args: unknown[]) => Prom
       remove: (id: string) => invoke<{ words: string }>('inbox:delete', id),
       /** What a tap filed, put back. */
       undoAuto: (id: string) => invoke<{ words: string }>('inbox:undo-auto', id),
+      /** What left the Inbox in the last twelve weeks, newest first, and from when that is known. */
+      away: () => invoke<AwayRecord>('inbox:away'),
+      /** Said before a note or a file goes to Recently deleted, so it is counted. */
+      thrown: (id: string) => invoke<void>('inbox:thrown', id),
+      /** What was done with or thrown away, waiting again. */
+      back: (id: string) => invoke<{ words: string }>('inbox:back', id),
     },
     tags: {
       list: () => invoke<TagUse[]>('tags:list'),

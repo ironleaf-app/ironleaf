@@ -94,9 +94,11 @@ import {
   type SectionFit,
   type SolveBoard,
 } from '../shared/publications';
+import { wordsToRead } from '../shared/pack-sums';
 import { isPublicationTool, PUBLICATION_TOOLS } from '../shared/publication-tools';
 import { checkPuzzle, makeCrossword, makeDailyWord, makeSudoku, makeWordSearch, readClueLines, readSolveTime, seedOf, solveTimeWords, type Puzzle } from '../shared/puzzles';
 import { setNoteProp } from '../shared/views';
+import type { PackNotice } from '../shared/notices';
 import { gateIndex, levelRefusal, type Gate } from './agent-gate';
 import type { EditionPrinter, PrinterInfo } from './edition-print';
 import type { VaultIndex } from './indexer';
@@ -133,7 +135,7 @@ export interface PublicationsDeps {
   trash?(rel: string): Promise<void>;
   /** Inside the former host app: a PDF sent by a chat bot (Telegram) or from the bot's email address. */
   deliver?(r: DeliverRequest): Promise<{ ok: boolean; words: string }>;
-  post(items: { key: string; kind: string; title: string; body: string; path: string }[]): number;
+  post(items: PackNotice[]): number;
   changed(): void;
   log?(m: string): void;
   now?(): Date;
@@ -157,6 +159,8 @@ export interface ItemView {
   puzzle: string | null;
   problems: string[];
   solves: number;
+  /** Who solved it the quickest, and in how long. */
+  quickest: { who: string; seconds: number } | null;
 }
 
 export interface EditionView {
@@ -170,6 +174,8 @@ export interface EditionView {
   pages: number | null;
   lead: string;
   pieces: number;
+  /** Words to read in it: its stories, not its tables or puzzles. */
+  words: number;
   delivered: string;
   template: string;
   imported: boolean;
@@ -213,6 +219,7 @@ export interface EditionDetail {
 const S = (v: unknown, max = 400): string => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, max) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const baseOf = (p: string) => p.split('/').pop() ?? p;
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 /** An item as the input that writes it again (a piece copied into an edition). */
 const itemInputOf = (it: Item): ItemInput => ({ kind: it.kind, headline: it.headline, section: it.section, body: it.body, deck: it.deck, source: it.source, sourceUrl: it.sourceUrl, credit: it.credit, who: it.who, image: it.image, lead: it.lead, date: it.date ?? undefined, puzzle: it.puzzle });
 const isoDay = (v: unknown): string | null => (/^\d{4}-\d{2}-\d{2}$/.test(S(v, 20)) ? S(v, 20) : null);
@@ -346,13 +353,13 @@ export class Publications {
     const ran = editions.filter((e) => e.sections.some((s) => s.items.some((t) => findItem(items, t, e.path)?.path === it.path)));
     const p = it.puzzle;
     const pz = p ? (p.kind === 'crossword' ? `${p.width}×${p.height}, ${p.across.length + p.down.length} clues` : p.kind === 'sudoku' ? `${p.difficulty}, ${p.clues} given` : p.kind === 'wordsearch' ? `${p.size}×${p.size}, ${p.words.length} words` : `${p.length} letters, ${p.guesses.length} guesses`) : null;
-    return { path: it.path, kind: it.kind, kindName: kindInfo(it.kind)?.name ?? 'Piece', headline: it.headline, section: it.section, source: it.source, credit: it.credit, date: it.date, image: it.image, lead: it.lead, words: it.body.split(/\s+/).filter(Boolean).length, editions: sortEditions(ran).map(editionLabel), puzzle: pz, problems: p ? checkPuzzle(p) : [], solves: it.solves.length };
+    return { path: it.path, kind: it.kind, kindName: kindInfo(it.kind)?.name ?? 'Piece', headline: it.headline, section: it.section, source: it.source, credit: it.credit, date: it.date, image: it.image, lead: it.lead, words: wordCount(it.body), editions: sortEditions(ran).map(editionLabel), puzzle: pz, problems: p ? checkPuzzle(p) : [], solves: it.solves.length, quickest: it.solves.toSorted((a, b) => a.seconds - b.seconds).map(({ who, seconds }) => ({ who, seconds }))[0] ?? null };
   }
 
   private editionView(e: Edition, items: Item[], filed = ''): EditionView {
-    const pieces = e.sections.reduce((a, s) => a + s.items.filter((t) => findItem(items, t, e.path)).length, 0);
+    const pieces = e.sections.flatMap((s) => s.items.flatMap((t) => findItem(items, t, e.path) ?? []));
     const last = e.delivery.at(-1);
-    return { path: e.path, label: editionLabel(e), number: e.number, date: e.date, status: e.status, preview: e.preview, pdf: e.pdf ? this.fileRel(e.pdf, e.path) : filed, pages: e.pages, lead: e.lead || this.leadOf(e, items), pieces, delivered: last ? `${last.how}: ${last.result}` : '', template: e.template, imported: e.imported };
+    return { path: e.path, label: editionLabel(e), number: e.number, date: e.date, status: e.status, preview: e.preview, pdf: e.pdf ? this.fileRel(e.pdf, e.path) : filed, pages: e.pages, lead: e.lead || this.leadOf(e, items), pieces: pieces.length, words: wordsToRead(pieces.map((i) => ({ kind: i.kind, words: wordCount(i.body) }))), delivered: last ? `${last.how}: ${last.result}` : '', template: e.template, imported: e.imported };
   }
 
   private leadOf(e: Edition, items: Item[]): string {
@@ -1208,7 +1215,7 @@ export class Publications {
         if (!ed) {
           if (this.saidNone.has(key)) continue;
           this.saidNone.add(key);
-          this.d.post([{ key: `pub:none:${key}`, kind: 'publications', title: day === isoOf(now) ? `No edition of ${pub.title} for today` : `No edition of ${pub.title} for ${shortDate(day)}`, body: `${pub.title} is due ${scheduleWords(pub.schedule).toLowerCase()}, and no edition is dated ${shortDate(day)}.${day === isoOf(now) ? '' : ' It was missed while Ironleaf was closed; later missed days are not made one by one.'}`, path: pub.path }]);
+          this.d.post([{ key: `pub:none:${key}`, kind: 'publications', title: day === isoOf(now) ? `No edition of ${pub.title} today` : `No edition of ${pub.title} for ${shortDate(day)}`, body: `${pub.title} is due ${scheduleWords(pub.schedule).toLowerCase()}, and no edition is dated ${shortDate(day)}.${day === isoOf(now) ? '' : ' It was missed while Ironleaf was closed; later missed days are not made one by one.'}`, path: pub.path, day }]);
           continue;
         }
         // Done already (by hand, or before a restart): its delivery log or its Delivered status says so.
@@ -1223,13 +1230,13 @@ export class Publications {
           const failed = fresh.filter((r) => /not (sent|printed)/i.test(r.result));
           const result = !fresh.length || failed.length === fresh.length ? 'Not sent' : failed.length ? 'Partially sent' : 'Done';
           await this.d.writeNote(ed.path, withDeliveryRow(this.text(ed.path), { when: `${day} ${now.toTimeString().slice(0, 5)}`, how: 'Scheduled', to: scheduleText(pub.schedule), result }), 'automation');
-          if (result === 'Not sent') this.d.post([{ key: `pub:failed:${key}`, kind: 'publications', title: `${pub.title} ${editionLabel(ed)} didn’t go out`, body: words, path: ed.path }]);
+          if (result === 'Not sent') this.d.post([{ key: `pub:failed:${key}`, kind: 'publications', title: `${pub.title} ${editionLabel(ed)} didn’t go out`, body: words, path: ed.path, wrong: true }]);
           else {
             this.d.post([{ key: `pub:done:${key}`, kind: 'publications', title: result === 'Done' ? `${pub.title} ${editionLabel(ed)} went out` : `${pub.title} ${editionLabel(ed)} partly went out`, body: words, path: ed.path }]);
             done++;
           }
         } catch (e) {
-          this.d.post([{ key: `pub:failed:${key}`, kind: 'publications', title: `${pub.title} ${editionLabel(ed)} didn’t go out`, body: e instanceof Error ? e.message : String(e), path: ed.path }]);
+          this.d.post([{ key: `pub:failed:${key}`, kind: 'publications', title: `${pub.title} ${editionLabel(ed)} didn’t go out`, body: e instanceof Error ? e.message : String(e), path: ed.path, wrong: true }]);
         }
       }
       return done;

@@ -1,8 +1,9 @@
 // The map under your hands: moving over it, coming closer, pointing, choosing, and the keys that do the same. It draws
 // when something changes and is otherwise still.
 
+import { TYPE_COLORS, type TypeColor } from '../../../../shared/note-types';
 import { onWorn } from '../../lib/wear';
-import { drawMap, markSize, type Ink, type Marks, type Scene, type Shown, type View } from './draw';
+import { drawMap, markSize, onLand, type Ink, type Marks, type Scene, type Shown, type View } from './draw';
 
 export interface StageCalls {
   onChoose(id: string | null, to: boolean): void;
@@ -30,6 +31,8 @@ export class Stage {
   private readonly undo: (() => void)[] = [];
   /** What the view keeps to while the sheet changes size: all of it, these notes, or wherever the person left it. */
   private held: 'all' | string[] | null = 'all';
+  /** Where the view was before it went to what was asked for. */
+  private before: { view: View; held: 'all' | string[] | null } | null = null;
   private low = 0.1;
 
   constructor(
@@ -48,11 +51,20 @@ export class Stage {
     for (const u of this.undo) u();
   }
 
+  /** What the nine colours come out as in the look that is worn. */
+  get inks(): Ink['tints'] {
+    return this.ink.tints;
+  }
+
   /** The colours of the day. */
   private dip(): void {
     const css = getComputedStyle(document.documentElement);
     const c = (name: string) => css.getPropertyValue(name).trim();
-    this.ink = { ink: c('--ink'), ink2: c('--ink-2'), ink3: c('--ink-3'), ink4: c('--ink-4'), rule: c('--rule'), rule2: c('--rule-2'), sheet: c('--sheet'), land: c('--sheet-2'), high: c('--sheet-3'), leaf: c('--leaf'), wash: c('--wash'), red: c('--red'), head: c('--head'), fact: c('--fact') };
+    // The nine inks are worked out from the look's own (css/map.css), so they are asked for as they come out.
+    const swatch = this.canvas.parentElement!.appendChild(document.createElement('i'));
+    const tints = Object.fromEntries(TYPE_COLORS.map((name) => ((swatch.style.color = `var(--m-${name})`), [name, getComputedStyle(swatch).color])));
+    swatch.remove();
+    this.ink = { ink: c('--ink'), ink2: c('--ink-2'), ink3: c('--ink-3'), ink4: c('--ink-4'), rule: c('--rule'), rule2: c('--rule-2'), sheet: c('--sheet'), land: c('--sheet-2'), high: c('--sheet-3'), leaf: c('--leaf'), wash: c('--wash'), red: c('--red'), head: c('--head'), fact: c('--fact'), tints };
   }
 
   private fitTo(): void {
@@ -86,6 +98,12 @@ export class Stage {
     this.low = Math.min(0.5, this.whole().k * 0.7);
     if (this.held === 'all') this.keep();
     else this.draw();
+  }
+
+  /** The ink each note is drawn in. */
+  tint(of: ReadonlyMap<string, TypeColor>): void {
+    for (const n of this.scene?.notes ?? []) n.tint = of.get(n.id);
+    this.draw();
   }
 
   mark(next: Partial<Marks>): void {
@@ -143,6 +161,12 @@ export class Stage {
     this.draw();
   }
 
+  /** What the key's strip covers at the foot of a narrow sheet. */
+  private strip(): number {
+    const high = this.canvas.parentElement?.querySelector<HTMLElement>('.m-strip')?.offsetHeight;
+    return high ? high + 12 : 0;
+  }
+
   /** The view that shows these notes, or all of them. */
   private whole(ids?: Iterable<string>): View {
     const s = this.scene;
@@ -161,10 +185,18 @@ export class Stage {
       y1 = Math.max(y1, p.y + 20);
     }
     if (x0 > x1) return this.view;
+    // The whole map has the names of its regions in sight too.
+    for (const p of ids ? [] : s.places.filter(onLand)) {
+      x0 = Math.min(x0, p.x);
+      y0 = Math.min(y0, p.y);
+      x1 = Math.max(x1, p.x + p.w);
+      y1 = Math.max(y1, p.y + p.h);
+    }
     const w = this.w - this.side;
+    const h = this.h - this.strip();
     const pad = Math.min(56, w * 0.07);
-    const k = Math.min((w - pad * 2) / (x1 - x0), (this.h - pad * 1.5) / (y1 - y0), ids ? 1.25 : 1.05);
-    return { k, x: w / 2 - ((x0 + x1) / 2) * k, y: this.h / 2 - ((y0 + y1) / 2) * k };
+    const k = Math.min((w - pad * 2) / (x1 - x0), (h - pad * 1.5) / (y1 - y0), ids ? 1.25 : 1.05);
+    return { k, x: w / 2 - ((x0 + x1) / 2) * k, y: h / 2 - ((y0 + y1) / 2) * k };
   }
 
   home(move = true): void {
@@ -175,6 +207,20 @@ export class Stage {
   see(ids: Iterable<string>, move = true): void {
     this.held = [...ids];
     this.to(this.whole(this.held), move);
+  }
+
+  /** Goes to what was asked for; with nothing asked for any more, back to where it was, unless it has been moved since. */
+  only(ids: ReadonlySet<string> | null): void {
+    if (ids?.size) {
+      this.before ??= { view: this.flight?.to ?? this.view, held: this.held };
+      this.see(ids);
+    } else if (!ids && this.before) {
+      const { view, held } = this.before;
+      this.before = null;
+      if (!this.held) return;
+      this.held = held;
+      this.to(held ? this.whole(held === 'all' ? undefined : held) : view);
+    }
   }
 
   closer(by: number, x = (this.w - this.side) / 2, y = this.h / 2, move = true): void {

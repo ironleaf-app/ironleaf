@@ -9,7 +9,8 @@ import { dayDue, deadlinesAcross } from '../../../../../shared/client-practice';
 import { todayIso } from '../../../../../shared/health';
 import type { KeepInTouchView } from '../../../../../shared/keep-in-touch';
 import type { ProjectCheckState } from '../../../../../shared/project-checks';
-import type { TodayData } from '../../../../../shared/today';
+import { plainText } from '../../../../../shared/plain-text';
+import type { DueItem, TodayData } from '../../../../../shared/today';
 import { agoWords, type Highlight } from '../../../../../shared/resurface';
 import { readDismissedKeys } from '../../../state/projectChecks';
 import * as A from '../../../state/actions';
@@ -21,10 +22,15 @@ import { openModal } from '../../../state/modals';
 import { openPersonPage } from '../../../state/openRef';
 import { isReviewDue, useReviewStanding } from '../../../state/reviews';
 import { showError, toast, useApp } from '../../../state/store';
+import { useWork } from '../../../state/workModules';
+import { Btn } from '../../kit/parts';
+import type { MeetingsView } from '../meetings/data';
+import { openMeetingsAt } from '../meetings/open';
 import { BusinessLine } from '../packs/today/Business';
 import { CareerLine } from '../packs/today/Career';
 import { DocumentsLine } from '../packs/today/Documents';
 import { FamilyLine } from '../packs/today/Family';
+import { called } from '../places/parts';
 import { FinanceLine } from '../packs/today/Finance';
 import { GoalsLine } from '../packs/today/Goals';
 import { HealthLine } from '../packs/today/Health';
@@ -38,8 +44,10 @@ import { TravelLine } from '../packs/today/Travel';
 import { VehiclesLine } from '../packs/today/Vehicles';
 import { VendorsLine } from '../packs/today/Vendors';
 import { WeeklyLine } from '../packs/today/Weekly';
+import { changeCard } from '../projects/acts';
+import { useProjectCloser } from '../projects/closing';
 import { cap, Line } from './Line';
-import { many } from './say';
+import { many, some } from './say';
 
 /** Something read when the notes change, a moment after. */
 function useRead<T>(read: () => Promise<T>, wait = 500): T | null {
@@ -72,11 +80,47 @@ function Changes() {
   return <>{sets.filter((s) => s.waiting > 0).map((s) => <Line key={s.id} say={`${cap(many(s.waiting))} ${s.waiting === 1 ? 'change waits' : 'changes wait'} for your say.`} more={`${setAskWords(s)}, asked by ${s.askedBy}`} open={() => A.openChanges(s.id)} />)}</>;
 }
 
-function Risk({ data }: { data: TodayData | null }) {
-  const at = data?.atRisk ?? [];
-  if (!at.length) return null;
-  if (at.length > 3) return <Line say={`${cap(many(at.length))} projects are at risk.`} more={at.map((r) => r.projectName).join(', ')} open={() => A.openProjects('current', { filter: 'risk' })} />;
-  return <>{at.map((r) => <Line key={r.id} say={`${r.projectName} is at risk.`} more={r.risks[0]?.what ?? (r.next ? `Next: ${r.next}` : undefined)} open={(e) => A.openPath(r.project, { where: A.whereOf(e) })} />)}</>;
+/** Dates of projects that have gone by and nobody has said whether they happened. */
+function Passed({ data }: { data: TodayData | null }) {
+  const canEdit = useApp((s) => s.canEdit);
+  const [all, setAll] = useState(false);
+  const { closer, requestDone } = useProjectCloser();
+  const of = data?.due.passed ?? [];
+  const yes = (d: DueItem) => void changeCard({ path: d.project, name: d.projectName }, [{ kind: 'change', list: 'dates', index: d.index!, item: { status: 'done' } }], requestDone, `${d.what} is marked as done.`, d.version);
+  return (
+    <>
+      {(all || of.length < 4 ? of : of.slice(0, 2)).map((d) => (
+        <Line
+          key={d.id}
+          say={`Did this happen? ${plainText(d.what)}`}
+          more={`${d.projectName}, ${d.offset === -1 ? 'yesterday' : `${-d.offset} days ago`}.`}
+          open={(e) => A.openProjectAt(d.project, `dates:${d.index}`, A.whereOf(e))}
+          always
+          acts={d.index !== undefined && <Btn kind="quiet" disabled={!canEdit} onClick={() => yes(d)}>It did</Btn>}
+        />
+      ))}
+      {!all && of.length > 3 && <Line say={`${cap(many(of.length - 2))} more dates have gone by.`} more="Did they happen?" open={() => setAll(true)} />}
+      {closer}
+    </>
+  );
+}
+
+/** Asked in a meeting, and nobody has answered. */
+function Asked() {
+  const { data } = useWork<MeetingsView>('meetings');
+  const asked = (data?.meetings ?? []).flatMap((m) => m.questions.filter((q) => !q.answered));
+  return asked.length ? <Line say={`${cap(many(asked.length))} ${asked.length === 1 ? 'question from a meeting is' : 'questions from meetings are'} waiting for an answer.`} more={asked.length === 1 ? asked[0].what : undefined} open={(e) => openMeetingsAt('questions', A.whereOf(e))} /> : null;
+}
+
+function NoDay({ n }: { n: number }) {
+  return n ? <Line say={`${cap(many(n))} ${n === 1 ? 'task has' : 'tasks have'} no day.`} open={(e) => A.openTasks(A.whereOf(e), { when: 'none' })} /> : null;
+}
+
+/** Finished or on hold, with something in it that still needs doing. */
+function Resting({ data }: { data: TodayData | null }) {
+  const of = data?.dormantOpen ?? [];
+  if (of.length > 3) return <Line say={`${cap(many(of.length))} projects that are finished or on hold still have tasks to do.`} more={of.map((p) => p.projectName).join(', ')} open={() => A.openProjects()} />;
+  return <>{of.map((p) => <Line key={p.project} say={`${p.projectName} is ${p.finished ? 'finished' : 'on hold'}, with ${some(p.open, 'task')} still to do.`} open={(e) => A.openPath(p.project, { where: A.whereOf(e) })} />)}</>;
 }
 
 function Checks() {
@@ -110,7 +154,7 @@ function Touch() {
         <Line
           key={p.id}
           say={p.line}
-          more={p.last ? `Last time: ${p.last.what}` : undefined}
+          more={p.last ? `Last time: ${called(p.last.what)}` : undefined}
           open={(e) => openPersonPage(p.id, A.whereOf(e))}
           acts={
             <>
@@ -149,15 +193,19 @@ function Remembered() {
 /** The packs' lines, in the order they matter. */
 const PACK_LINES = [FinanceLine, DocumentsLine, Clients, FamilyLine, MeetingsLine, WeeklyLine, SitesLine, VendorsLine, HouseLine, VehiclesLine, TravelLine, CareerLine, PublicationsLine, BusinessLine, SystemsLine, GoalsLine, ListsLine, HealthLine];
 
-export function Also({ data }: { data: TodayData | null }) {
+/** `data`: what the projects say about dates and tasks; `noDay`: how many tasks have none. */
+export function Also({ data, noDay }: { data: TodayData | null; noDay: number }) {
   return (
     <>
       <Changes />
-      <Risk data={data} />
+      <Passed data={data} />
+      <Asked />
       {PACK_LINES.map((Pack, i) => <Pack key={i} />)}
       <Inbox />
       <Review />
       <Checks />
+      <Resting data={data} />
+      <NoDay n={noDay} />
       <Touch />
       <Cards />
       <Remembered />

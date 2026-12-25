@@ -8,8 +8,10 @@ import type { DashQueryCache, DashSnapshot } from '../../../../../shared/dash-qu
 import { WIDGET_KIND_INFO, type DashboardWidget, type DashFilterBarState } from '../../../../../shared/dash-widgets';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { Tool } from '../../kit/parts';
+import { chartOf, figuresOf } from './chart';
+import { saysItsName } from './Figures';
 import type { Found } from './Found';
-import { chartOf, figuresOf, PieceBody } from './Piece';
+import { PieceBody } from './Piece';
 
 export interface PiecesProps {
   widgets: DashboardWidget[];
@@ -107,7 +109,7 @@ export function Pieces({ widgets, from, snapshot, cache, filters, onFound, onCha
         const drawn = w.kind === 'chart' && !w.needsSetup ? chartOf({ piece: w, snapshot, cache, filters }) : null;
         const chart = drawn?.data.points.length ? drawn : null;
         // A figure says its own name, under its number.
-        const plain = w.kind === 'divider' || (['number', 'goal', 'countdown'].includes(w.kind) && !w.needsSetup) || ((w.kind === 'text' || w.kind === 'picture' || w.kind === 'buttons') && usual);
+        const plain = w.kind === 'divider' || saysItsName(w) || ((w.kind === 'text' || w.kind === 'picture' || w.kind === 'buttons') && usual);
         return (
           <section key={w.id} className="rc-piece" data-kind={w.kind} data-half={w.w <= 6 || undefined} aria-label={w.title} style={{ '--x': w.x + 1, '--y': w.y + 1, '--w': w.w, '--h': w.h } as CSSProperties} onContextMenu={(e) => edit && !(e.target as HTMLElement).closest('.rc-grid, .d-row, input, a') && (e.preventDefault(), openMenu(e, edit.menu(w)))}>
             {!plain && (

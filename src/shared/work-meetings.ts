@@ -15,6 +15,7 @@ import { isIsoDay } from './hub';
 import { isoDay, readDay } from './days';
 import { clockWords, readClockTime } from './clock';
 import { readTranscript, wholeSentences } from './meeting-notes';
+import { lengthMs } from './meeting-words';
 import { QUESTION_HEADING, findQuestions } from './questions';
 import type { TranscriptLine } from './recorder';
 import type { WorkToolDef } from './work-module-tools';
@@ -81,6 +82,8 @@ export interface MeetingRec {
   /** Recordings and transcript parts written into it. */
   transcripts: number;
   recordings: number;
+  /** How many minutes it ran, when a recording of it says. */
+  minutes?: number;
   /** When the note last changed (8.9, ms, 0 when unknown): for last change wins with the calendar. */
   mtime: number;
   /** The linked event and calendar (8.9, '' when not on a calendar). */
@@ -129,7 +132,9 @@ export function lineInAgenda(text: string, line: number): boolean {
 const DECISIONS = DECISION_HEADING;
 const ACTIONS = ACTION_HEADING;
 const SUMMARY = /^(meeting\s+)?summary$/i;
-const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[([ xX\-~>])\]\s+)?(.*)$/;
+const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[([ xX\-~>/])\]\s+)?(.*)$/;
+/** Ticked, cancelled or moved on; one only started ("[/]") is still open. */
+const isOver = (mark: string | undefined) => !!mark && mark !== ' ' && mark !== '/';
 const EMPTY_LINE = /^(no (decisions|actions) were recorded\.?|what needs doing\s*[—–-]+\s*who\s*[—–-]+\s*by when|-+)$/i;
 
 /** The sections of a note: each heading's words, level and lines [start, end) (lines counted from the top). */
@@ -169,7 +174,7 @@ function itemsOf(lines: string[], s: { start: number; end: number }): MeetingIte
     if (!m || m[1].replace(/\t/g, '  ').length >= 2) continue;
     const text = tidy(m[3]);
     if (!text || EMPTY_LINE.test(text)) continue;
-    out.push({ text, done: !!m[2] && m[2] !== ' ', line: i, raw: lines[i] });
+    out.push({ text, done: isOver(m[2]), line: i, raw: lines[i] });
   }
   return out;
 }
@@ -221,8 +226,8 @@ export function readMeeting(n: { path: string; title: string; props: Record<stri
   const opts = { date: d, people: [...new Set([...people, ...known])] };
   const open = findActions(text, opts).filter((a) => !inAgenda(a.line));
   const actions: MeetingActionRec[] = open.map((a) => ({ line: a.line, raw: a.raw, what: a.what, ...(a.who ? { who: a.who } : {}), ...(a.due ? { due: a.due } : {}), ...(a.whenWords ? { whenWords: a.whenWords } : {}), done: false, ...(a.filedTo ? { filedTo: a.filedTo } : {}) }));
-  // Ticked actions (findActions leaves them out): under an Actions heading, each once — another owner's same
-  // words their own row, as above (t179).
+  // Ticked and started actions (findActions leaves them out): under an Actions heading, each once — another owner's
+  // same words their own row, as above (t179).
   const seen: { key: string; who?: string }[] = actions.map((a) => ({ key: sameWhat(a.what), ...(a.who ? { who: a.who } : {}) }));
   for (const s of secs.filter((x) => ACTIONS.test(x.words)))
     for (let i = s.start + 1; i < s.end; i++) {
@@ -232,12 +237,13 @@ export function readMeeting(n: { path: string; title: string; props: Record<stri
       const r = readAction(filed ? m[3].slice(0, filed.index) : m[3], opts);
       if (!r || seen.some((s) => s.key === sameWhat(r.what) && ownerCompatible(s.who, r.who))) continue;
       seen.push({ key: sameWhat(r.what), ...(r.who ? { who: r.who } : {}) });
-      actions.push({ line: i, raw: lines[i], what: r.what, ...(r.who ? { who: r.who } : {}), ...(r.due ? { due: r.due } : {}), ...(r.whenWords ? { whenWords: r.whenWords } : {}), done: true, ...(filed ? { filedTo: filed[1].trim().split('/').pop()!.replace(/\.md$/i, '') } : {}) });
+      actions.push({ line: i, raw: lines[i], what: r.what, ...(r.who ? { who: r.who } : {}), ...(r.due ? { due: r.due } : {}), ...(r.whenWords ? { whenWords: r.whenWords } : {}), done: isOver(m[2]), ...(filed ? { filedTo: filed[1].trim().split('/').pop()!.replace(/\.md$/i, '') } : {}) });
     }
   actions.sort((a, b) => a.line - b.line);
   const questions: MeetingQuestionRec[] = findQuestions(text).map((q) => ({ line: q.line, raw: q.raw, what: q.what, ...(q.askedBy ? { askedBy: q.askedBy } : {}), ...(q.owner ? { owner: q.owner } : {}), ...(q.answer ? { answer: q.answer } : {}), answered: q.answered }));
   const sum = secs.find((s) => SUMMARY.test(s.words));
   const parts = readTranscript(text);
+  const ran = parts.reduce((sum, p) => sum + (lengthMs(p.length) ?? 0), 0);
   const whereLine = /^\s*(?:\*\*)?where(?:\*\*)?\s*:?\s*(?:\*\*)?\s*:?\s*(.+)$/im.exec(text);
   const syncedRaw = props['calendar-synced'];
   const syncedAt = typeof syncedRaw === 'number' && Number.isFinite(syncedRaw) ? Math.floor(syncedRaw) : typeof syncedRaw === 'string' && syncedRaw.trim() ? (Number.isNaN(Date.parse(syncedRaw)) ? 0 : Date.parse(syncedRaw)) : 0;
@@ -274,6 +280,7 @@ export function readMeeting(n: { path: string; title: string; props: Record<stri
     })(),
     transcripts: parts.filter((p) => p.lines.length).length,
     recordings: parts.filter((p) => p.recording).length,
+    ...(ran ? { minutes: Math.round(ran / 60_000) } : {}),
     mtime: typeof n.mtime === 'number' && Number.isFinite(n.mtime) ? Math.floor(n.mtime) : 0,
     calendarEvent: str(props['calendar-event']).slice(0, 200),
     calendarId: str(props['calendar-id']).slice(0, 200),

@@ -142,7 +142,7 @@ export function makeMemories(w: WorkModules): PersonalPart {
     async check(): Promise<WorkNotice[]> {
       if (!partOn(w.d.prefs().modules, 'family', 'creative')) return [];
       const m = await model();
-      return m.dueSoon.filter((c) => c.dueDays !== null && c.dueDays <= 2).map((c) => ({ key: `mem-due:${c.path}:${c.due}`, kind: 'memories', title: `${c.name} is needed ${c.dueDays! < 0 ? `since ${dayWords(c.due!, m.today)}` : c.dueDays === 0 ? 'today' : c.dueDays === 1 ? 'tomorrow' : `in ${c.dueDays} days`}`, body: [c.kind, c.occasion, c.status].filter(Boolean).join(' · '), path: c.path }));
+      return m.dueSoon.filter((c) => c.dueDays !== null && c.dueDays <= 2).map((c) => ({ key: `mem-due:${c.path}:${c.due}`, kind: 'memories', title: `${c.name} is needed ${c.dueDays! < 0 ? `since ${dayWords(c.due!, m.today)}` : c.dueDays === 0 ? 'today' : c.dueDays === 1 ? 'tomorrow' : `in ${c.dueDays} days`}`, body: [c.kind, c.occasion, c.status].filter(Boolean).join(' · '), path: c.path, day: c.due }));
     },
     async tool(name, args, ctx) {
       const mine = await model(ctx.gated);

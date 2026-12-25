@@ -19,7 +19,7 @@ const says = (s) => {
 
 test('a project says its day, what is late and what comes next', () => {
   assert.equal(says({ due: '2026-12-18', open: 7, late: 7, oldest: 16 }), 'It was due Friday 18 December, six days ago. Seven tasks are late, the oldest by 16 days.');
-  assert.equal(says({ due: '2027-01-22', open: 3, next: { what: 'Shop test orders done', day: T.readDay('2027-01-08', today) } }), 'Due Friday 22 January 2027, in four weeks. Three tasks to do, none late. Shop test orders done is on Friday 8 January 2027.');
+  assert.equal(says({ due: '2027-01-22', open: 3, next: { what: 'Shop test orders done', day: T.readDay('2027-01-08', today) } }), 'Due Friday 22 January 2027, in four weeks. Three tasks to do, none late. Next: Shop test orders done, Friday 8 January 2027.');
   assert.equal(says({ due: '2026-12-25', open: 1 }), 'It is due tomorrow. One task to do, none late.');
   assert.equal(says({}), 'Nothing left to do is written down.');
 });
@@ -79,8 +79,9 @@ test('deleting a project never takes a folder that is not its own', () => {
   assert.ok(sheet('projects/acts.ts').includes('projectOwnsFolder(c.path) ? A.folderOf(c.path) : c.path'));
 });
 test('every place counts a project’s tasks from the one list of tasks', () => {
-  for (const f of ['projects/List.tsx', 'Area.tsx']) assert.ok(sheet(f).includes('useCards()') && !sheet(f).includes('window.nv.projects.list()'), f);
-  assert.ok(sheet('timeline/Many.tsx').includes('useOpenJobs()'));
+  for (const f of ['projects/List.tsx', 'Area.tsx', 'timeline/Many.tsx']) assert.ok(sheet(f).includes('useCards()') && !sheet(f).includes('window.nv.projects.list()'), f);
+  // 7.2: how many are done and late rides on the card, worked out once for every page.
+  assert.ok(sheet('projects/cards.ts').includes('useJobs()'));
 });
 test('of a document’s versions only the newest is listed, with who signed it and when', async () => {
   // held.ts with the notes of the vault stood in for.

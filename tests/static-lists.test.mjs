@@ -60,5 +60,6 @@ test('the pages that read as an open menu are plain lists now', () => {
   const kit = readFileSync(path.join(src, 'desk', 'kit', 'parts.tsx'), 'utf8');
   assert.match(kit, /return <ul className=\{`d-rows/, 'rows are a list');
   assert.match(kit, /<li>\s*<div\s+className="d-row"/, 'each one an item');
-  assert.match(readFileSync(path.join(src, 'desk', 'sheets', 'Library.tsx'), 'utf8'), /<Rows /, 'the notes are rows');
+  assert.match(kit, /children && <Rows name=\{name\}>\{children\}<\/Rows>/, 'a list in columns is rows too');
+  assert.match(readFileSync(path.join(src, 'desk', 'sheets', 'library', 'List.tsx'), 'utf8'), /<Ledger /, 'the notes are rows');
 });

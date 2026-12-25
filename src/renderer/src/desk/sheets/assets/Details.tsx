@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { BRAND_ROLES, isPicture, isSvg, sizeWords, type AssetDetails, type AssetEntry, type AssetPatch } from '../../../../../shared/assets';
 import { whenAgo } from '../../../lib/projectLook';
-import { prompt } from '../../../components/Dialogs';
 import { readersOf, pickLevel } from '../../../components/LevelPicker';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { fileUrl, isAudio, isPdf, isVideo } from '../../../lib/resolve';
@@ -13,10 +12,11 @@ import { getState, showError, toast, useApp } from '../../../state/store';
 import { levelLabel } from '../../../../../shared/sensitivity';
 import { addBrandColour, assetMenu, openAsset } from '../../../views/assets/actions';
 import { insertIntoNote, noteTarget } from '../../../views/assets/insert';
-import { patchAsset, reloadAssets, setAssets, useAssets } from '../../../views/assets/store';
+import { reloadAssets, setAssets, useAssets } from '../../../views/assets/store';
 import { Btn, Pick, PickOne, Tool } from '../../kit/parts';
 import { called, Fact, Facts, Labels, Saved } from '../places/parts';
 import { Art, bareName, groundOf, KINDS } from './Art';
+import { addLabel, saveFile } from './facts';
 
 /** Seen as large as the page allows. A drawing can be laid on paper or on ink. */
 function Large({ a }: { a: AssetEntry }) {
@@ -49,7 +49,6 @@ function Large({ a }: { a: AssetEntry }) {
   );
 }
 
-const add = <T,>(list: readonly T[], one: T) => [...list, one];
 const without = <T,>(list: readonly T[], one: T) => list.filter((x) => x !== one);
 
 /** `page`: beside the file itself, which already shows it and says its name. */
@@ -66,16 +65,7 @@ export function Details({ a: listed, page }: { a: AssetEntry; page?: boolean }) 
   }, [listed, revision]);
   const a: AssetEntry = more?.path === listed.path ? { ...listed, ...more } : listed;
 
-  const save = async (patch: AssetPatch) => {
-    try {
-      const d = await window.nv.assets.update(a.path, patch);
-      setMore(d);
-      patchAsset(a.path, { kind: d.kind, description: d.description, alt: d.alt, tags: d.tags, collections: d.collections, role: d.role });
-      void reloadAssets();
-    } catch (err) {
-      showError(err);
-    }
-  };
+  const save = (patch: AssetPatch) => saveFile(a, patch).then((d) => d && setMore(d));
   const rename = async (name: string) => {
     const next = name && (await A.renamePath(a.path, `${name}${a.name.slice(bareName(a.name).length)}`));
     if (!next) return;
@@ -90,10 +80,7 @@ export function Details({ a: listed, page }: { a: AssetEntry; page?: boolean }) 
         { label: `Everything ${of === 'tags' ? 'tagged' : 'in'} ${l}`, icon: 'search', run: () => setAssets({ kind: 'all', selected: null, section: of === 'tags' ? { kind: 'tag', tag: l } : { kind: 'collection', name: l } }) },
         { label: `Take it ${of === 'tags' ? 'off' : 'out'}`, icon: 'close', disabled: !canEdit, run: () => void save({ [of]: without(a[of], l) }) },
       ]}
-      add={canEdit ? () => [
-        ...known.filter((l) => !a[of].some((x) => x.toLowerCase() === l.toLowerCase())).slice(0, 14).map((l): MenuItem => ({ label: l, run: () => void save({ [of]: add(a[of], l) }) })),
-        { label: of === 'tags' ? 'A new tag' : 'A new collection', icon: 'plus', run: () => void prompt(of === 'tags' ? 'What tag?' : 'What is the collection called?', { ok: 'Add' }).then((l) => void (l?.trim() && save({ [of]: add(a[of], l.trim().replace(/^#+/, '')) }))) },
-      ] : undefined}
+      add={canEdit ? () => addLabel(a, of, known, (patch) => void save(patch)) : undefined}
     />
   );
 

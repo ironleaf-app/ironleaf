@@ -8,9 +8,12 @@ import { moduleChanged } from '../../../../state/modules';
 import { useModuleOptions } from '../../../../state/recordModules';
 import { showError, useApp } from '../../../../state/store';
 import { workCall } from '../../../../state/workModules';
-import { Part, Pick } from '../../../kit/parts';
+import type { IconName } from '../../../../components/Icon';
+import { Ways as Shown } from '../../../kit/figures';
+import { Part } from '../../../kit/parts';
 import { RecordView } from '../../../../views/workspace/RecordView';
 import { RecordContext } from '../../../../views/workspace/recordParts';
+import { keep, kept } from '../../view/book';
 import { wrote } from './parts';
 
 /** `set`: how a value is written. The work packs all have one job for it, so they leave it out. */
@@ -27,15 +30,30 @@ export function Records({ pack, views, records, fields, editable, set = (r, fiel
   );
 }
 
-const LAYOUTS: Record<string, string> = { table: 'As a table', board: 'As a board', timeline: 'As a timeline', calendar: 'As a calendar', list: 'As a plain list', gallery: 'As pictures', chart: 'As a chart' };
+const LAYOUTS: Record<string, { label: string; icon: IconName }> = {
+  table: { label: 'Table', icon: 'table' },
+  board: { label: 'Board', icon: 'board' },
+  timeline: { label: 'Timeline', icon: 'views' },
+  calendar: { label: 'Calendar', icon: 'calendar' },
+  list: { label: 'Plain list', icon: 'outline' },
+  gallery: { label: 'Pictures', icon: 'image' },
+  chart: { label: 'Chart', icon: 'chart' },
+};
+const WAYS = 'nv-packs-ways';
+const DRAWN = -2;
 
-/** A part of a pack shown as its own ruled list, or as one of the full views (`full`, by its place in `made`). */
-export function Ways({ name, count, acts, start = -1, made, full, children }: { name: string; count?: number; acts?: ReactNode; start?: number; made: RecordViewDef[]; full(at: number): ReactNode; children: ReactNode }) {
-  const [way, setWay] = useState(start);
-  const words = (i: number) => (i < 0 ? 'As a list' : (LAYOUTS[made[i].layout] ?? made[i].title ?? 'As a table'));
+/** A part of a pack shown as its own ruled list, drawn another way (`drawn`), or as one of the full views (`full`, by its
+ *  place in `made`). The one last chosen is there the next time; `start` opens it at one of them. */
+export function Ways({ name, count, acts, start, made, full, drawn, children }: { name: string; count?: number; acts?: ReactNode; start?: number; made: RecordViewDef[]; full(at: number): ReactNode; drawn?: { label: string; icon: IconName; show: ReactNode }; children: ReactNode }) {
+  const [way, setWay] = useState(() => start ?? kept<Record<string, number>>(WAYS, {})[name] ?? -1);
+  const at = made[way] || (way === DRAWN && drawn) ? way : -1;
+  const pick = (id: string) => {
+    setWay(Number(id));
+    keep(WAYS, { ...kept<Record<string, number>>(WAYS, {}), [name]: Number(id) });
+  };
   return (
-    <Part name={name} count={count} acts={<>{acts}<Pick name="Show them" menu={() => [-1, ...made.keys()].map((i) => ({ label: words(i), checked: i === way, run: () => setWay(i) }))}>{words(way)}</Pick></>}>
-      {way < 0 ? children : full(way)}
+    <Part name={name} count={count} acts={<>{acts}<Shown value={String(at)} onChange={pick} of={[{ id: '-1', label: 'List', icon: 'list' }, ...(drawn ? [{ id: String(DRAWN), label: drawn.label, icon: drawn.icon }] : []), ...made.map((x, i) => ({ id: String(i), ...(LAYOUTS[x.layout] ?? LAYOUTS.table) }))]} /></>}>
+      {at === DRAWN ? drawn!.show : at < 0 ? children : full(at)}
     </Part>
   );
 }

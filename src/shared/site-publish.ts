@@ -16,6 +16,7 @@ import { linkWords } from './markdown';
 import { isPrivatePath } from './private';
 import { levelLabel, levelOf, type SensitivityStore } from './sensitivity';
 import { saidTask } from './task-said';
+import { rowCells } from './table-row';
 
 export { PRIVATE_STANDIN, SECRET_STANDIN };
 
@@ -430,7 +431,7 @@ export function renderSiteBody(body: string): string {
       flush();
       closeLists();
       const rows: string[][] = [];
-      for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]!); i++) rows.push(lines[i]!.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim()));
+      for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]!); i++) rows.push(rowCells(lines[i]!));
       const ruled = rows.length > 1 && rows[1]!.every((c) => /^:?-{2,}:?$/.test(c));
       const align = ruled ? rows[1]!.map((c) => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : '')) : [];
       const head = ruled ? rows[0]! : null;

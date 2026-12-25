@@ -1,11 +1,11 @@
 // Every note of one kind: every book, every idea, every place. How they are laid out comes from the kind and is kept
 // with it (shared/note-types.ts).
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CLIENT_TYPE } from '../../../../shared/client-practice';
 import type { PropValue } from '../../../../shared/frontmatter';
 import { notesOfType, setTypeDisplay, typeView, type NoteType } from '../../../../shared/note-types';
-import type { ViewDef, ViewNote, ViewRow } from '../../../../shared/views';
+import type { ViewDef, ViewLayout, ViewNote, ViewRow } from '../../../../shared/views';
 import type { MenuItem } from '../../components/Menu';
 import { roomOf } from '../../lib/openRules';
 import * as A from '../../state/actions';
@@ -13,7 +13,7 @@ import { openModule } from '../../state/modules';
 import { changeTypes, newNoteOfType, typeOfTab, typesProblem, useAllNoteTypes } from '../../state/noteTypes';
 import { exportViewCsv } from '../../state/savedViews';
 import { showError, useApp, usePrefs, useReading } from '../../state/store';
-import { setGlance } from '../glance';
+import { setGlance, setWhole } from '../glance';
 import { Btn, None, SheetPage, Wait } from '../kit/parts';
 import type { SheetProps } from '../sheet';
 import { Clients } from './Clients';
@@ -25,12 +25,15 @@ export function KindSheet(p: SheetProps) {
   const id = typeOfTab(p.tab)!;
   const type = useAllNoteTypes().find((t) => t.id === id);
   // The Clients pack has a page of its own for its kind.
-  if (id === CLIENT_TYPE) return <Clients tab={p.tab} />;
+  if (id === CLIENT_TYPE) return <Clients {...p} />;
   if (!type) return <SheetPage tab={p.tab} title="A kind of note"><None title="This kind isn’t here any more">It was taken away in Settings. Its notes are as they were, and show as notes.</None></SheetPage>;
   return <Kind {...p} type={type} />;
 }
 
-function Kind({ tab, type }: SheetProps & { type: NoteType }) {
+/** Laid out over days or in columns they take the whole desk; as a list, the one under the pointer shows beside them. */
+const WIDE: readonly ViewLayout[] = ['board', 'calendar', 'timeline', 'map'];
+
+function Kind({ tab, focused, type }: SheetProps & { type: NoteType }) {
   const { id } = type;
   const types = useAllNoteTypes();
   const canEdit = useApp((s) => s.canEdit);
@@ -50,6 +53,12 @@ function Kind({ tab, type }: SheetProps & { type: NoteType }) {
   const add = useCallback((values: Record<string, PropValue>) => void newNoteOfType(id, { values, where: 'tab' }), [id]);
   const near = useCallback((r: ViewRow) => setGlance(tab.id, { path: r.path }), [tab.id]);
   const { rows, source } = notes;
+  const wide = WIDE.includes(def.layout) && rows.length > 0;
+  useEffect(() => (setWhole(tab.id, wide), () => setWhole(tab.id, false)), [tab.id, wide]);
+  useEffect(() => {
+    if (focused && rows[0]) near(rows[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when it is opened, not each time a note changes
+  }, [tab.id, !!rows.length]);
   const reading = useReading();
   const words: [string, string] = [type.name.toLowerCase(), type.plural.toLowerCase()];
   const room = roomOf(id);
@@ -63,7 +72,8 @@ function Kind({ tab, type }: SheetProps & { type: NoteType }) {
     <NotesPage
       tab={tab}
       title={type.plural}
-      lede={<>{source.length > 0 && `${howMany(source.length, true)} ${source.length === 1 ? words[0] : words[1]}${rows.length < source.length ? `, ${howMany(rows.length)} of them shown` : ''}. `}{type.hint && `${type.hint.replace(/[.!?\s]+$/, '')}.`}</>}
+      lede={source.length > 0 && `${howMany(source.length, true)} ${source.length === 1 ? words[0] : words[1]}${rows.length < source.length ? `, ${howMany(rows.length)} of them shown` : ''}. `}
+      hint={type.hint && `${type.hint.replace(/[.!?\s]+$/, '')}.`}
       words={words}
       def={def}
       notes={notes}
@@ -71,6 +81,7 @@ function Kind({ tab, type }: SheetProps & { type: NoteType }) {
       add={add}
       menu={menu}
       near={near}
+      type={id}
       instead={reading ? <Wait lines={9} name="Reading the notes" /> : !source.length ? <None title={type.empty.title} act={canEdit && <Btn kind="main" onClick={() => add({})}>New {words[0]}</Btn>}>{type.empty.line}</None> : undefined}
     >
       {problem && <p className="d-said rc-loose" role="status">{problem}</p>}

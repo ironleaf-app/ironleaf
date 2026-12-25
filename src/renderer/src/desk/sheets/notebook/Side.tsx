@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { NotebookOutput, NotebookSource, NotebookState } from '../../../../../main/notebook';
-import { extractMindMapConcepts, isImageSourcePath, isSourcePath, NOTEBOOK_FOLDER, STUDIO, type StudioKind } from '../../../../../shared/notebook';
+import { extractMindMapConcepts, isImageSourcePath, isSourcePath, NOTEBOOK_FOLDER } from '../../../../../shared/notebook';
 import { isAudioSourcePath } from '../../../../../shared/notebook-sources';
 import { plural } from '../../../../../shared/words';
 import { prompt } from '../../../components/Dialogs';
@@ -10,10 +10,10 @@ import { openMenu, type MenuItem } from '../../../components/Menu';
 import { pickFile } from '../../../components/Pickers';
 import { whenAgo } from '../../../lib/projectLook';
 import * as A from '../../../state/actions';
-import { openModal } from '../../../state/modals';
 import { addUrlSource, indexDroppedAudioSource, openBeside, openFrom, toggleAudioBriefing, useAudioPlayer } from '../../../state/notebook';
 import { getState, showError, toast, useApp } from '../../../state/store';
 import { Btn, Find, None, Part, Row, Rows, Tick, Tool } from '../../kit/parts';
+import { learnFrom } from './Make';
 
 type Change = (next: NotebookState) => void;
 const kindOf = (p: string): NotebookSource['kind'] => (/\.md$/i.test(p) ? 'note' : /\.pdf$/i.test(p) ? 'pdf' : isAudioSourcePath(p) ? 'audio' : isImageSourcePath(p) ? 'image' : 'doc');
@@ -93,7 +93,7 @@ export function Sources({ nb, onChange }: { nb: NotebookState; onChange: Change 
           <Rows name="Sources">
             {shown.map((s) => (
               <Row
-                key={s.path} name={s.title} done={!on(s)} title={s.missing ? 'It isn’t in your notes any more' : 'Open it beside the notebook'}
+                key={s.path} name={s.title} data={{ 'data-out': on(s) ? undefined : '' }} title={s.missing ? 'It isn’t in your notes any more' : 'Open it beside the notebook'}
                 lead={<Tick on={on(s)} name={`Read ${s.title}`} disabled={!canEdit || s.missing} onChange={(next) => save(nb.sources.map((x) => (x.path === s.path ? { ...x, ticked: next } : x)))} />}
                 facts={s.missing ? 'Gone from your notes' : s.added ? 'Added' : undefined}
                 onOpen={s.missing ? undefined : (e) => openFrom(s.path, e)}
@@ -109,13 +109,7 @@ export function Sources({ nb, onChange }: { nb: NotebookState; onChange: Change 
 
 /** Answers kept as notes, and what the assistant made from the sources: a briefing, cards to learn from, a recording. */
 export function Kept({ nb, why, onAsk }: { nb: NotebookState; why: string; onAsk(about: string): void }) {
-  const [making, setMaking] = useState<StudioKind | null>(null);
   const player = useAudioPlayer();
-  const review = (path: string) => openModal({ kind: 'review-cards', path });
-  const make = (kind: StudioKind, label: string) => {
-    setMaking(kind);
-    window.nv.notebook.make(nb.folder, kind).then((path) => toast(`${label} made.`, { label: 'Open', run: () => (kind === 'flashcards' ? review(path) : openBeside(path)) }), showError).finally(() => setMaking(null));
-  };
   const about = async (o: NotebookOutput, at: HTMLElement) => {
     const { branches, allConcepts } = await window.nv.files.readText(o.path).then(extractMindMapConcepts, () => ({ branches: [], allConcepts: [] as string[] }));
     const one = (label: string): MenuItem => ({ label, run: () => onAsk(label) });
@@ -123,12 +117,12 @@ export function Kept({ nb, why, onAsk }: { nb: NotebookState; why: string; onAsk
     openMenu(at, branches.length ? branches.map((b) => ({ ...one(b.label), ...(b.leaves.length ? { submenu: [one(b.label), { separator: true as const }, ...b.leaves.map(one)] } : {}) })) : allConcepts.map(one));
   };
   const acts = (o: NotebookOutput) =>
-    o.kind === 'flashcards' ? <Btn onClick={() => review(o.path)}>{o.due ? `Learn ${o.due}` : 'Learn'}</Btn>
+    o.kind === 'flashcards' ? <Btn onClick={() => learnFrom(o.path)}>{o.due ? `Learn ${o.due}` : 'Learn'}</Btn>
     : o.kind === 'audio' ? <Tool icon={player.path === o.path && player.playing ? 'pause' : 'play'} name={player.path === o.path && player.playing ? 'Pause' : 'Listen'} onClick={() => void toggleAudioBriefing(o.path).catch(showError)} />
     : o.kind === 'mindmap' ? <Tool icon="chat" name="Ask about something on it" disabled={!!why} onClick={(e) => void about(o, e.currentTarget)} />
     : undefined;
   return (
-    <Part name="Kept" count={nb.outputs.length || undefined} acts={<Btn kind="quiet" disabled={!!making} onClick={(e) => openMenu(e.currentTarget, [...(why ? [{ heading: why }] : []), ...STUDIO.map((s) => ({ label: s.label, disabled: !!why, run: () => make(s.kind, s.label) }))])}>{making ? 'Making it…' : 'Make'}</Btn>}>
+    <Part name="Kept" count={nb.outputs.length || undefined}>
       {!nb.outputs.length ? <p className="d-said">Answers you keep land here as notes, and whatever you have made from the sources: a briefing, a quiz, a mind map.</p> : (
         <Rows name="Kept">{nb.outputs.slice(0, 30).map((o) => <Row key={o.path} name={o.title} facts={whenAgo(o.made)} acts={acts(o)} onOpen={(e) => openFrom(o.path, e)} />)}</Rows>
       )}

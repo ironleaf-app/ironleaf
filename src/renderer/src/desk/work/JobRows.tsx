@@ -9,6 +9,7 @@ import { openMenu } from '../../components/Menu';
 import { repeatWords } from './marks';
 import * as A from '../../state/actions';
 import { dailyPageTitle } from '../../../../shared/notes-list';
+import { keysFree } from '../kit/keys';
 import { Row, Rows, Tick } from '../kit/parts';
 import { setGlance } from '../glance';
 import { whenWords, type Job, type JobsApi } from './jobs';
@@ -99,7 +100,7 @@ export function Words({ job, api, done }: { job: Job; api: JobsApi; done(): void
 }
 
 /** A run of tasks. `limit` shows that many and offers the rest. */
-export function Jobs({ jobs, api, name, where, limit, picked, onPick, glance }: { jobs: readonly Job[]; api: JobsApi; name: string; where?: boolean; limit?: number; picked?: ReadonlySet<string>; onPick?(key: string, shift: boolean): void; glance?: string }) {
+export function Jobs({ jobs, api, name, where, limit, picked, onPick, glance }: { jobs: readonly Job[]; api: JobsApi; name: string; /** Whether to say the note each is written in. */ where?: boolean | ((job: Job) => boolean); limit?: number; picked?: ReadonlySet<string>; onPick?(key: string, shift: boolean): void; glance?: string }) {
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const next = useRef<string | null>(null);
@@ -112,7 +113,7 @@ export function Jobs({ jobs, api, name, where, limit, picked, onPick, glance }: 
     const key = next.current;
     if (!key) return;
     next.current = null;
-    focus(rows().find((r) => r.dataset.key === key));
+    if (keysFree(root.current)) focus(rows().find((r) => r.dataset.key === key));
   }, [jobs]);
   const onKeyDown = (e: KeyboardEvent) => {
     const list = rows();
@@ -133,7 +134,7 @@ export function Jobs({ jobs, api, name, where, limit, picked, onPick, glance }: 
             key={job.t.key}
             job={job}
             api={api}
-            where={where}
+            where={typeof where === 'function' ? where(job) : where}
             glance={glance}
             editing={editing === job.t.key}
             onEdit={(on) => setEditing(on ? job.t.key : null)}

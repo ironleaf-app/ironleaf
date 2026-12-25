@@ -54,6 +54,8 @@ export interface DayStory {
 export interface JournalDay {
   ticked: { path: string; words: string; line: number; at: number }[];
   changed: { path: string; at: number }[];
+  /** Tasks written down that day (src/shared/day-written.ts); absent on days from before they were noted. */
+  written?: { path: string; words: string; at: number }[];
 }
 export type Journal = Record<string, JournalDay>;
 
@@ -107,7 +109,7 @@ export function tickedBetween(before: string, after: string): { words: string; l
 /** The journal with one change put in: a note changed at `at`, with the tasks it ticked. Old days fall off. */
 export function journalAdd(journal: Journal, change: { path: string; at: number; ticked: { words: string; line: number }[] }): Journal {
   const iso = isoOf(change.at);
-  const day: JournalDay = journal[iso] ? { ticked: [...journal[iso].ticked], changed: [...journal[iso].changed] } : { ticked: [], changed: [] };
+  const day: JournalDay = journal[iso] ? { ...journal[iso], ticked: [...journal[iso].ticked], changed: [...journal[iso].changed] } : { ticked: [], changed: [] };
   // One row per note per day for changes: the latest time wins.
   const at = day.changed.findIndex((c) => c.path === change.path);
   if (at >= 0) day.changed[at] = { path: change.path, at: Math.max(day.changed[at].at, change.at) };
@@ -132,12 +134,13 @@ export function readJournal(raw: unknown): Journal {
   if (!days || typeof days !== 'object') return out;
   for (const [iso, d] of Object.entries(days as Record<string, unknown>)) {
     if (!isIsoDay(iso) || !d || typeof d !== 'object') continue;
-    const day = d as { ticked?: unknown; changed?: unknown };
+    const day = d as { ticked?: unknown; changed?: unknown; written?: unknown };
     const ticked = Array.isArray(day.ticked)
       ? day.ticked.filter((t): t is JournalDay['ticked'][number] => !!t && typeof t.path === 'string' && typeof t.words === 'string' && Number.isFinite(t.at)).map((t) => ({ path: t.path, words: t.words, line: Number.isInteger(t.line) ? t.line : 0, at: t.at }))
       : [];
     const changed = Array.isArray(day.changed) ? day.changed.filter((c): c is JournalDay['changed'][number] => !!c && typeof c.path === 'string' && Number.isFinite(c.at)).map((c) => ({ path: c.path, at: c.at })) : [];
-    out[iso] = { ticked, changed };
+    const written = Array.isArray(day.written) ? day.written.filter((t): t is NonNullable<JournalDay['written']>[number] => !!t && typeof t.path === 'string' && typeof t.words === 'string' && Number.isFinite(t.at)).map((t) => ({ path: t.path, words: t.words, at: t.at })) : undefined;
+    out[iso] = { ticked, changed, ...(written && { written }) };
   }
   return out;
 }
@@ -151,6 +154,19 @@ export function doneOnDay(content: string, iso: string): { words: string; line: 
   for (let i = 0; i < lines.length; i++) {
     const m = TASK.exec(lines[i]);
     if (m && isDone(m[1]) && mark.test(lines[i])) out.push({ words: taskWords(m[2]), line: i });
+  }
+  return out;
+}
+
+/** Every task in a note marked done on a day from `from` on ("✅ 2026-12-09"), with that day. */
+export function doneSince(content: string, from: string): { iso: string; words: string }[] {
+  if (!content.includes('✅')) return [];
+  const out: { iso: string; words: string }[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    const at = /✅\uFE0F?\s*(\d{4}-\d{2}-\d{2})/u.exec(line)?.[1];
+    if (!at || at < from || !isIsoDay(at)) continue;
+    const m = TASK.exec(line);
+    if (m && isDone(m[1])) out.push({ iso: at, words: taskWords(m[2]) });
   }
   return out;
 }

@@ -19,6 +19,12 @@ export function splitVarWords(text: string): VarPart[] {
   return out.length ? out : [{ words: '' }];
 }
 
+/** A property that is a {{variable}} waiting to be filled in, as it is written: YAML reads the braces as a thing in a thing. */
+export function varOf(value: unknown): string | null {
+  const [name, ...more] = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : [];
+  return name && !more.length && name[1] === null && /^\{.*\}$/.test(name[0]) ? `{${name[0]}}` : null;
+}
+
 /** A variable's name without its braces, for its chip ({{ date }} reads "date"). */
 export function varInner(name: string): string {
   return name.replace(/^\{\{\s*|\s*\}\}$/g, '');

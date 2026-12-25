@@ -1,7 +1,7 @@
 // The top of a meeting's note: who, when and how long in a sentence, the one thing to do next, and what the assistant
 // has written in pencil until it is kept.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findMomentForText } from '../../../../../shared/meeting-result';
 import { allSpeakerNames } from '../../../../../shared/meeting-speakers';
 import { CHECK_LIMIT, findUncertain } from '../../../../../shared/meeting-words';
@@ -22,6 +22,7 @@ import { savePrefs, showError, toast, usePrefs } from '../../../state/store';
 import { fixesFor, loadWordFixes, minutesCheckSkipped, skipMinutesCheck, transcriptFingerprint, unskipMinutesCheck } from '../../../state/wordFixes';
 import { workCall, workDid } from '../../../state/workModules';
 import { Btn, Meter } from '../../kit/parts';
+import { Band } from './Band';
 import { useInk, useReadingInk, type Ink } from './ink';
 import { Live, micItems } from './Live';
 import type { MeetingNote } from './note';
@@ -58,20 +59,24 @@ function Sentence({ m, onFacts }: { m: MeetingNote; onFacts?(): void }) {
   const project = about?.projects.find((p) => p.why === 'property');
   const shown = rec.people.slice(0, 8);
   const more = rec.people.length - shown.length;
+  const where = rec.where && !parseMeetingJoinUrl({ where: rec.where }) ? `, ${/^(teams|zoom|meet|google|phone|a call)\b/i.test(rec.where) ? 'on ' : 'at '}${rec.where.replace(/^The\b/, 'the')}` : '';
+  const forWhat = project ?? rec.project;
+  // The full stop stays on the line of the last name it follows.
+  const last = (what: ReactNode, end: boolean) => (end ? <span className="pp-stop">{what}.</span> : what);
   return (
     <p className="pp-about">
       {rec.dated ? dayWords(rec.date, today) : 'No day set'}
       {time && ` at ${time}`}
-      {length && `, for ${length}`}
+      {length && !(rec.actions.length || rec.decisions.length || rec.questions.length) && `, for ${length}`}
       {shown.map((who, i) => (
-        <span key={who}>
+        <Fragment key={who}>
           {i === 0 ? ', with ' : i === shown.length - 1 && !more ? ' and ' : ', '}
-          <button type="button" className="d-link" onClick={(e) => void openPersonByName(who, A.whereOf(e))}>{who}</button>
-        </span>
+          {last(<button type="button" className="d-link" onClick={(e) => void openPersonByName(who, A.whereOf(e))}>{who}</button>, i === rec.people.length - 1 && !where && !forWhat)}
+        </Fragment>
       ))}
       {more > 0 && <span title={listWords(rec.people.slice(8))}> and {more} others</span>}
-      {rec.where && !parseMeetingJoinUrl({ where: rec.where }) && `, ${/^(teams|zoom|meet|google|phone|a call)\b/i.test(rec.where) ? 'on ' : 'at '}${rec.where.replace(/^The\b/, 'the')}`}
-      {(project ?? rec.project) && <>, for {project ? <button type="button" className="d-link" onClick={(e) => A.openPath(project.path, { where: A.whereOf(e) })}>{project.name}</button> : rec.project}</>}.
+      {where}
+      {forWhat ? <>, for {last(project ? <button type="button" className="d-link" onClick={(e) => A.openPath(project.path, { where: A.whereOf(e) })}>{project.name}</button> : rec.project, true)}</> : (more > 0 || where || !shown.length) && '.'}
       {onFacts && <> <button type="button" className="pp-change" onClick={onFacts}>Change</button></>}
     </p>
   );
@@ -171,6 +176,8 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
   const unfinished = jobsForNote(recorder.jobs, path).filter((j) => j.interrupted || j.working);
   const told = unfinished.length ? unfinished : job && !(job.phase === 'done' && pencilled) ? [job] : [];
   const past = rec.dated && rec.date < today;
+  // A task noted before a meeting starts doesn't make it one that has been.
+  const ahead = rec.dated && !past && !rec.summary && !parts.length;
   const record = () => void startRecording(path).catch(showError);
   const gaps = written ? thinStretches(m) : [];
   const recap = async (at: HTMLElement) => {
@@ -208,7 +215,7 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
         <div className="pp-do">
           {rel && (written || !lines.length) ? <Btn kind={pencilled ? undefined : 'main'} onClick={() => toggle(sound?.rel ?? rel)}>{sound?.playing ? 'Pause' : 'Play'}</Btn>
             : lines.length && !written ? !told.some((j) => j.canRetry) && <Btn kind="main" disabled={!canEdit || !!doing} onClick={() => void writeUp(m)}>Write it up</Btn>
-            : !written && canEdit && !elsewhere ? (
+            : (!written || ahead) && canEdit && !elsewhere ? (
               join && !past ? <><Btn kind="main" onClick={() => void joinAndRecordMeetingNote({ path, where: rec.where }).catch(showError)}>Join and record</Btn><Btn onClick={record}>Record</Btn></> : <Btn kind={past ? undefined : 'main'} onClick={record}>Record</Btn>
             ) : null}
           {(written || lines.length > 0) && (
@@ -223,6 +230,7 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
       )}
       {elsewhere && !written && <p className="pp-aside">Another meeting is being recorded: <button type="button" className="d-link" onClick={() => A.openPath(recorder.live.note!, { where: 'current' })}>{bare(A.displayName(recorder.live.note!))}</button>.</p>}
       {!written && !parts.length && !past && !elsewhere && status?.transcriber && !status.transcriber.ready && <p className="pp-aside">The sound will be kept, but nothing is set up to write it down. <button type="button" className="d-link" onClick={() => A.openSettings('models')}>Set it up</button></p>}
+      <Band m={m} />
       {(pencilled > 0 || autoTitle) && (
         <div className="n-bar pp-bar" data-pencil role="region" aria-label="What the assistant wrote">
           <p>{pencilled ? `${job?.phase === 'done' && job.words ? job.words : 'What the assistant wrote is in pencil.'} Change any line to make it yours.` : 'The assistant named this from what was said.'}</p>

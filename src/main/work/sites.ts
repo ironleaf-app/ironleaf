@@ -269,10 +269,10 @@ export function makeSites(w: WorkModules): WorkPart {
       if (partOn(sw, 'sites', 'lifecycle'))
         for (const l of m.lifecycle) {
           if (l.days < 0 && l.what === 'warranty') continue; // a warranty already ended is shown on the page, not said again
-          out.push({ key: `site-life:${l.device.path}:${l.what}:${l.date}${l.days < 0 ? ':passed' : ''}`, kind: 'sites', title: l.what === 'warranty' ? `${l.device.name}’s warranty ends ${l.days === 0 ? 'today' : `in ${l.days} days`}` : l.days < 0 ? `${l.device.name} has reached end of life` : `${l.device.name} reaches end of life ${l.days === 0 ? 'today' : `in ${l.days} days`}`, body: [l.device.site, l.device.serial && `serial ${l.device.serial}`, dayWords(l.date, m.today)].filter(Boolean).join(' · '), path: l.device.path });
+          out.push({ key: `site-life:${l.device.path}:${l.what}:${l.date}${l.days < 0 ? ':passed' : ''}`, kind: 'sites', title: l.what === 'warranty' ? `${l.device.name}’s warranty ends ${l.days === 0 ? 'today' : `in ${l.days} days`}` : l.days < 0 ? `${l.device.name} has reached end of life` : `${l.device.name} reaches end of life ${l.days === 0 ? 'today' : `in ${l.days} days`}`, body: [l.device.site, l.device.serial && `serial ${l.device.serial}`, dayWords(l.date, m.today)].filter(Boolean).join(' · '), path: l.device.path, day: l.date });
         }
       if (partOn(sw, 'sites', 'patch'))
-        for (const x of m.toPatch.filter((x) => x.due)) out.push({ key: `site-patch:${x.site}:${x.point}:${x.date}`, kind: 'sites', title: `Patch ${x.point} at ${x.siteName} ${x.days === 0 ? 'today' : 'is overdue'}`, body: [x.room, x.switch && x.port ? `${x.switch} port ${x.port}` : x.port, x.device, dayWords(x.date!, m.today)].filter(Boolean).join(' · '), path: x.site });
+        for (const x of m.toPatch.filter((x) => x.due)) out.push({ key: `site-patch:${x.site}:${x.point}:${x.date}`, kind: 'sites', title: `Patch ${x.point} at ${x.siteName} ${x.days === 0 ? 'today' : 'is late'}`, body: [x.room, x.switch && x.port ? `${x.switch} port ${x.port}` : x.port, x.device, dayWords(x.date!, m.today)].filter(Boolean).join(' · '), path: x.site, day: x.date });
       return out;
     },
     async tool(name, args, ctx) {

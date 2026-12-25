@@ -1,10 +1,12 @@
-// Templates: the starting points for notes, docs, projects and reports, your own and the ready-made ones, each shown
-// beside the list as it would be made today. Opened from a project, what is made goes in that project's folder.
+// Templates: the starting points for notes, docs, projects and reports, your own and the ready-made ones, each a small
+// picture of the page it makes, and shown beside the others as it would be made today. Opened from a project, what is
+// made goes in that project's folder.
 
-import { useEffect, useMemo, useState } from 'react';
-import { filterGallery, GALLERY_KINDS, type GalleryTemplate } from '../../../../shared/template-gallery';
+import { type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { filterGallery, GALLERY_KINDS } from '../../../../shared/template-gallery';
+import { lastUsed, madeFromEach, setHolds } from '../../../../shared/template-makes';
 import { filterTemplates, GROUPS, sortTemplatesByUsed, templateOutline, usedParticularly, type TemplateInfo } from '../../../../shared/templates';
-import { STARTER_TEMPLATES, type StarterTemplate } from '../../../../shared/starter-templates';
+import { STARTER_TEMPLATES } from '../../../../shared/starter-templates';
 import { plural } from '../../../../shared/words';
 import { confirm } from '../../components/Dialogs';
 import type { MenuItem } from '../../components/Menu';
@@ -13,68 +15,25 @@ import * as A from '../../state/actions';
 import { newDoc } from '../../state/docKind';
 import { setWorkspace } from '../../state/layout';
 import { openModal } from '../../state/modals';
+import { todayIso } from '../../state/starterTemplates';
 import { loadNotes, showError, toast, useApp } from '../../state/store';
 import { newTemplate, startFromTemplate } from '../../state/templates';
 import { readTemplateUsed } from '../../state/templateUsed';
 import * as W from '../../state/workspace';
-import { Btn, Find, None, Part, PickOne, Row, Rows, SheetPage, Wait } from '../kit/parts';
-import { Beside, called, Fact, Facts, inWords, opens } from './places/parts';
-import { madeFrom, plainWords } from './templates/made';
+import { type Sum, Tally, Ways } from '../kit/figures';
+import { Btn, Find, Keys, None, type Order, Pick, SheetPage, Wait } from '../kit/parts';
+import { Beside, idAt, opens } from './places/parts';
+import { Look } from './templates/Look';
+import { madeText } from './templates/made';
+import { type Hand, inOrder, Lines, Pictures, type Point } from './templates/Wall';
 import { many } from './today/say';
+import { keep, kept } from './view/book';
 
-/** One line of the list, whoever's template it is. */
-interface Point {
-  id: string;
-  name: string;
-  say: string;
-  group: string;
-  use: string;
-  go(): void;
-  mine?: TemplateInfo;
-  gallery?: GalleryTemplate;
-  set?: StarterTemplate;
-}
 const USE: Record<TemplateInfo['kind'], string> = { note: 'Start a note', doc: 'Start a doc', project: 'Start a project', report: '' };
-
-function MadeOf({ path }: { path: string }) {
-  const notes = useApp((s) => s.notes);
-  const made = useMemo(() => {
-    const want = path.replace(/\.md$/i, '').toLowerCase();
-    return notes
-      .filter((n) => {
-        const from = String(n.props?.made_from ?? '').toLowerCase().replace(/^\[\[|\]\]$/g, '').split('|')[0].trim();
-        return !!from && (from === want || from === want.split('/').pop());
-      })
-      .sort((a, b) => b.mtime - a.mtime);
-  }, [notes, path]);
-  if (!made.length) return null;
-  return (
-    <Fact name="Made from it">
-      <span className="pl-labels">{made.slice(0, 6).map((n) => <button key={n.path} type="button" className="d-link" onClick={(e) => A.openPath(n.path, { where: A.whereOf(e) })}>{called(n.title)}</button>)}</span>
-      {made.length > 6 && <small>and {made.length - 6} more</small>}
-    </Fact>
-  );
-}
-
-function Look({ of, project, canEdit }: { of: Point; project?: string; canEdit: boolean }) {
-  const page = useMemo(() => (of.set ? null : madeFrom(of.mine ?? { kind: 'note', name: of.name, text: of.gallery!.body }, project)), [of, project]);
-  return (
-    <>
-      <h2>{plainWords(of.name)}</h2>
-      <p className="d-facts">{[of.group, of.mine && !of.mine.builtIn && 'Yours'].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>)}</p>
-      <div className="pl-acts">
-        {of.use && <Btn kind="main" disabled={!canEdit} onClick={of.go}>{of.use}</Btn>}
-        {of.mine && <Btn onClick={() => A.openPath(of.mine!.path, { where: 'tab' })}>Change the template</Btn>}
-      </div>
-      <p className="pl-about">{plainWords(of.mine ? [of.mine.description, of.mine.usedFor].filter(Boolean).join('. ').replaceAll('..', '.') : of.say)}</p>
-      <Facts>
-        {page?.facts.map(([k, v]) => <Fact key={k} name={k}>{inWords(v)}</Fact>)}
-        {of.mine && <MadeOf path={of.mine.path} />}
-      </Facts>
-      {page && <div className="markdown pl-leafed" inert dangerouslySetInnerHTML={{ __html: page.html }} />}
-    </>
-  );
-}
+/** Those in your notes, the ones among them that are your own or have been used, the ready-made ones and the sets. */
+type Which = 'yours' | 'own' | 'used' | 'ready' | 'sets';
+type Way = 'pictures' | 'lines';
+const WAY_KEY = 'nv-templates-way';
 
 export function TemplatesSheet({ tab }: { tab: W.TabState; focused: boolean }) {
   const revision = useApp((s) => s.revision);
@@ -84,9 +43,14 @@ export function TemplatesSheet({ tab }: { tab: W.TabState; focused: boolean }) {
   const [data, setData] = useState<{ folder: string; templates: TemplateInfo[] } | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [packs, setPacks] = useState<{ folder: string; count: number }[]>([]);
-  const [which, setWhich] = useState<'yours' | 'ready' | 'sets'>('yours');
+  const [which, setWhich] = useState<Which>('yours');
+  const [kind, setKind] = useState('');
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
+  const [way, setWay] = useState<Way>(() => kept<Way>(WAY_KEY, 'pictures'));
+  const [order, setOrder] = useState<Order>();
+  const find = useRef<HTMLInputElement>(null);
+  const notes = useApp((s) => s.notes);
 
   useEffect(() => {
     let live = true;
@@ -96,9 +60,32 @@ export function TemplatesSheet({ tab }: { tab: W.TabState; focused: boolean }) {
     return () => void (live = false);
   }, [revision]);
 
-  const points = useMemo((): Point[] => {
+  // ── What there is ──
+  const mine = useMemo((): Point[] => {
+    const all = data?.templates ?? [];
+    const made = madeFromEach(notes, all.map((t) => t.path));
+    const here = readTemplateUsed();
+    const used = Object.fromEntries(all.map((t) => [t.path, lastUsed(made.get(t.path)!, here[t.path])]));
+    return sortTemplatesByUsed(all, used).map((t) => ({
+      id: t.path,
+      name: t.name,
+      say: t.description || (usedParticularly(t) ? t.usedFor : templateOutline(t.text) || t.usedFor),
+      group: GROUPS.find((g) => g.id === t.group)?.label ?? '',
+      use: isDailyTemplate(t) && !project ? 'Open today’s note' : USE[t.kind],
+      mine: t,
+      text: madeText(t, projectName),
+      made: made.get(t.path)!,
+      used: used[t.path],
+      go: () => (t.kind === 'doc' ? void newDoc(t.path) : t.kind === 'report' ? A.openPath(t.path) : void startFromTemplate(t, { project })),
+    }));
+  }, [data, notes, project, projectName]);
+  const found = useMemo((): Point[] => {
     const words = query.trim().toLowerCase();
-    if (which === 'sets') return STARTER_TEMPLATES.filter((t) => `${t.name} ${t.words}`.toLowerCase().includes(words)).map((t) => ({ id: t.id, name: t.name, say: t.words, group: 'Notes, views and examples that work together', use: 'Set it up', set: t, go: () => openModal({ kind: 'starter-picker', template: t.id }) }));
+    if (which === 'sets')
+      return STARTER_TEMPLATES.filter((t) => `${t.name} ${t.words}`.toLowerCase().includes(words)).map((t) => {
+        const holds = setHolds(t, todayIso());
+        return { id: t.id, name: t.name, say: t.words, group: 'Notes, views and examples that work together', use: 'Set it up', made: [], holds, text: 'text' in holds.first ? holds.first.text : undefined, go: () => openModal({ kind: 'starter-picker', template: t.id }) };
+      });
     if (which === 'ready')
       return filterGallery(query, 'all').map((g) => ({
         id: g.id,
@@ -107,32 +94,29 @@ export function TemplatesSheet({ tab }: { tab: W.TabState; focused: boolean }) {
         group: GALLERY_KINDS.find((k) => k.id === g.kind)?.label ?? '',
         use: 'Start a note',
         gallery: g,
+        text: madeText({ kind: 'note', name: g.name, text: g.body }, projectName),
+        made: [],
         go: async () => {
           try {
             // It joins your templates first, so it can be changed later.
             const path = await window.nv.waveB.galleryAdd(g.id);
-            const mine = (await window.nv.templates.list()).templates.find((t) => t.path === path);
-            if (mine) await startFromTemplate(mine, { project });
+            const added = (await window.nv.templates.list()).templates.find((t) => t.path === path);
+            if (added) await startFromTemplate(added, { project });
             else toast(`“${g.name}” is with your templates now.`);
           } catch (err) {
             showError(err);
           }
         },
       }));
-    return sortTemplatesByUsed(filterTemplates(data?.templates ?? [], query), readTemplateUsed()).map((t) => ({
-      id: t.path,
-      name: t.name,
-      say: t.description || (usedParticularly(t) ? t.usedFor : templateOutline(t.text) || t.usedFor),
-      group: GROUPS.find((g) => g.id === t.group)?.label ?? '',
-      use: isDailyTemplate(t) && !project ? 'Open today’s note' : USE[t.kind],
-      mine: t,
-      go: () => (t.kind === 'doc' ? void newDoc(t.path) : t.kind === 'report' ? A.openPath(t.path) : void startFromTemplate(t, { project })),
-    }));
-  }, [data, which, query, project]);
-  const groups = [...new Set((which === 'yours' ? GROUPS : which === 'ready' ? GALLERY_KINDS : [{ label: points[0]?.group ?? '' }]).map((g) => g.label))].map((g) => [g, points.filter((p) => p.group === g)] as const).filter(([, of]) => of.length);
+    const fits = new Set(filterTemplates(data?.templates ?? [], query));
+    return mine.filter((p) => fits.has(p.mine!) && (which === 'own' ? !p.mine!.builtIn : which !== 'used' || p.made.length > 0 || !!p.used));
+  }, [mine, data, which, query, project, projectName]);
+  const every = [...new Set((which === 'sets' ? found.map((p) => p.group) : which === 'ready' ? GALLERY_KINDS.map((k) => k.label) : GROUPS.map((g) => g.label)))];
+  const groups = every.filter((g) => !kind || g === kind).map((g) => [g, found.filter((p) => p.group === g)] as const).filter(([, of]) => of.length);
   const flat = groups.flatMap(([, of]) => of);
-  const at = flat.find((p) => p.id === chosen) ?? flat[0];
+  const at = flat.find((p) => p.id === chosen) ?? (order && way === 'lines' ? inOrder(flat, order)[0] : flat[0]);
 
+  // ── What can be done ──
   const restore = () => void window.nv.templates.restore().then((n) => toast(n ? `${plural(n, 'template')} brought back.` : 'They are all here.'), showError);
   const savePack = (folder: string) => void window.nv.waveB.packExport(folder).then((r) => r && toast(`${plural(r.count, 'template')} saved as one file.`), showError);
   const bringPack = async () => {
@@ -160,51 +144,81 @@ export function TemplatesSheet({ tab }: { tab: W.TabState; focused: boolean }) {
     { label: 'Which folder they are in', icon: 'settings', run: () => openModal({ kind: 'settings', section: 'templates' }) },
   ];
   const n = data?.templates.length ?? 0;
-  const off = which === 'yours' && data && !data.folder;
+  const inNotes = which !== 'ready' && which !== 'sets';
+  const off = inNotes && data && !data.folder;
+  const own = mine.filter((p) => !p.mine!.builtIn).length;
+  const used = mine.filter((p) => p.made.length || p.used).length;
+  const sums = ([
+    { id: 'yours', n, label: 'in your notes' },
+    { id: 'own', n: own, label: 'your own' },
+    { id: 'used', n: used, label: 'used so far' },
+    { id: 'ready', n: filterGallery('', 'all').length, label: 'more, ready made' },
+    { id: 'sets', n: STARTER_TEMPLATES.length, label: 'whole sets' },
+  ] satisfies Sum<Which>[]).filter((s) => s.n);
+  const show = (w: Which) => (setWhich(w), setKind(''), setChosen(null), setOrder(undefined));
+  const change = (p: Point) => p.mine && A.openPath(p.mine.path, { where: 'tab' });
+  const hand: Hand = {
+    chosen: at,
+    press: (e, p) => (opens(e) ? p.go() : setChosen(p.id)),
+    menu: (p) => [
+      ...(p.use ? [{ label: p.use, icon: 'plus', disabled: !canEdit, run: p.go } as MenuItem] : []),
+      ...(p.mine
+        ? ([
+            { label: 'Change the template', icon: 'edit', run: () => change(p) },
+            { separator: true },
+            { label: 'Rename', icon: 'edit', disabled: !canEdit, run: () => void A.askRename(p.id) },
+            { label: 'Make a copy', icon: 'copy', disabled: !canEdit, run: () => void A.duplicatePath(p.id) },
+            { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(p.id) },
+          ] as MenuItem[])
+        : []),
+    ],
+  };
+  const onFocus = (e: FocusEvent) => {
+    const id = idAt(e);
+    if (id) setChosen(id);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const p = flat.find((x) => x.id === idAt(e));
+    if (e.key === '/') find.current?.focus();
+    else if (e.key.toLowerCase() === 'e' && p?.mine) change(p);
+    else return;
+    e.preventDefault();
+  };
   return (
     <SheetPage
       tab={tab}
       room="wide"
       title="Templates"
       lede={projectName ? <>What you make here goes in {projectName}. <button type="button" className="d-link" onClick={() => setWorkspace((ws) => W.updateTab(ws, tab.id, { path: undefined }))}>Make it where new notes go</button></> : n ? `${many(n, true)} starting ${n === 1 ? 'point' : 'points'} for something new.` : undefined}
-      acts={<Btn kind={which === 'yours' && data && !n ? undefined : 'main'} disabled={!canEdit || !data?.folder} onClick={() => void newTemplate()}>New template</Btn>}
+      className="lb-page"
+      acts={<Btn kind={inNotes && data && !n ? undefined : 'main'} disabled={!canEdit || !data?.folder} onClick={() => void newTemplate()}>New template</Btn>}
       menu={menu}
     >
-      <Beside name="As it would be made today" look={at && !off && <Look key={at.id} of={at} project={projectName} canEdit={canEdit} />}>
-        <div className="d-bar">
-          <Find value={query} onChange={setQuery} placeholder="Find a template" />
-          <PickOne<'yours' | 'ready' | 'sets'> name="Whose" value={which} onChange={(w) => (setWhich(w), setChosen(null))} of={[{ id: 'yours', label: 'In your notes', count: n || undefined }, { id: 'ready', label: 'Ready made', count: filterGallery('', 'all').length }, { id: 'sets', label: 'Whole sets', count: STARTER_TEMPLATES.length }]} />
-        </div>
-        {!data ? (
-          <Wait name="Reading your templates" />
-        ) : off ? (
-          <None title="There is no folder for templates." act={<Btn kind="main" onClick={() => openModal({ kind: 'settings', section: 'templates' })}>Choose one</Btn>}>Choose a folder and the ready-made ones can go in it.</None>
-        ) : which === 'yours' && !n ? (
-          <None title="No templates yet." act={<Btn kind="main" disabled={!canEdit} onClick={restore}>Add the ready-made ones</Btn>}>For meetings, updates, decisions, site visits, risks, project briefs, reports and more.</None>
-        ) : (
-          groups.map(([name, of]) => (
-            <Part key={name} name={name}>
-              <Rows name={name}>
-                {of.map((p) => (
-                  <Row
-                    key={p.id}
-                    name={plainWords(p.name)}
-                    say={plainWords(p.say)}
-                    facts={p.mine && !p.mine.builtIn && <span>Yours</span>}
-                    on={p === at}
-                    onOpen={(e) => (opens(e) ? p.go() : setChosen(p.id))}
-                    menu={() => [
-                      ...(p.use ? [{ label: p.use, icon: 'plus', disabled: !canEdit, run: p.go } as MenuItem] : []),
-                      ...(p.mine ? [{ label: 'Change the template', icon: 'edit', run: () => A.openPath(p.mine!.path, { where: 'tab' }) } as MenuItem] : []),
-                    ]}
-                  />
-                ))}
-              </Rows>
-            </Part>
-          ))
-        )}
-        {data && !off && query.trim() && !flat.length && <None title={`No template says “${query.trim()}”.`} act={which === 'yours' && <Btn onClick={() => setWhich('ready')}>Look in the ready-made ones</Btn>} />}
-      </Beside>
+      {!!data?.folder && <div className="pl-sums"><Tally<Which> name="Templates in numbers" value={which} onChange={(id) => show(id === which ? 'yours' : id)} of={sums} /></div>}
+      <div onKeyDown={onKeyDown} onFocus={onFocus}>
+        <Beside name="As it would be made today" look={at && !off && <Look key={at.id} of={at} project={projectName} canEdit={canEdit} />}>
+          <div className="d-bar">
+            <Find value={query} onChange={setQuery} placeholder="Find a template" box={find} />
+            {every.length > 1 && <Pick name="Which kind" menu={() => [{ label: 'Every kind', checked: !kind, run: () => setKind('') }, ...every.map((g) => ({ label: g, checked: g === kind, run: () => setKind(g === kind ? '' : g) }))]}>{kind || 'Every kind'}</Pick>}
+            <span className="d-gap" />
+            <Ways<Way> value={way} onChange={(w) => (setWay(w), keep(WAY_KEY, w))} of={[{ id: 'pictures', label: 'Pictures', icon: 'grid' }, { id: 'lines', label: 'List', icon: 'list' }]} />
+          </div>
+          {!data ? (
+            <Wait name="Reading your templates" />
+          ) : off ? (
+            <None title="There is no folder for templates." act={<Btn kind="main" onClick={() => openModal({ kind: 'settings', section: 'templates' })}>Choose one</Btn>}>Choose a folder and the ready-made ones can go in it.</None>
+          ) : inNotes && !n ? (
+            <None title="No templates yet." act={<Btn kind="main" disabled={!canEdit} onClick={restore}>Add the ready-made ones</Btn>}>For meetings, updates, decisions, site visits, risks, project briefs, reports and more.</None>
+          ) : way === 'pictures' ? (
+            <Pictures groups={groups} hand={hand} />
+          ) : (
+            <Lines groups={groups} order={order} onOrder={setOrder} hand={hand} />
+          )}
+          {data && !off && query.trim() && !flat.length && <None title={`No template says “${query.trim()}”.`} act={inNotes && <Btn onClick={() => show('ready')}>Look in the ready-made ones</Btn>} />}
+        </Beside>
+        {flat.length > 0 && <Keys of={[['/', 'find'], [way === 'pictures' ? '← → ↑ ↓' : '↑ ↓', 'move'], ['Enter', 'start it'], ...(inNotes ? [['E', 'change the template'] as const] : []), ['Right click', 'everything else']]} />}
+      </div>
     </SheetPage>
   );
 }

@@ -1,10 +1,11 @@
 // A month: each thing on its day. It is dragged to another day, or moved with Alt and the arrows; what has no day waits
 // beside the month until it is dropped on one.
 
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isoDay } from '../../../../../shared/days';
 import { monthGrid, monthWords, shiftIso } from '../../../../../shared/views';
 import { openMenu } from '../../../components/Menu';
+import { keysFree } from '../../kit/keys';
 import { Btn, Tool } from '../../kit/parts';
 import type { Book } from './book';
 import { useDrop } from './drag';
@@ -28,6 +29,8 @@ export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: 
     }
     return { byDay, undated };
   }, [rows, book, col]);
+  const root = useRef<HTMLElement>(null);
+  const follow = useRef<{ id: string; iso: string } | null>(null);
   // It opens on this month, or the next one with something in it.
   const [month, setMonth] = useState(() => {
     const has = [...byDay.keys()].map((d) => d.slice(0, 7)).sort();
@@ -42,9 +45,18 @@ export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: 
   const move = (t: T, iso: string | null) => {
     if (!book.can(t, col) || book.day(t, col) === iso) return;
     book.set(t, col, iso);
+    follow.current = iso ? { id: book.id(t), iso } : null;
     if (iso) setMonth(iso.slice(0, 7));
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.rc-month [data-id="${CSS.escape(book.id(t))}"]`)?.focus());
   };
+  // The keys go with it once it is on its new day, however long the file takes to be written.
+  useEffect(() => {
+    const at = follow.current;
+    if (!at || !byDay.get(at.iso)?.some((t) => book.id(t) === at.id)) return;
+    const el = root.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(at.id)}"]`);
+    if (!el) return;
+    follow.current = null;
+    if (keysFree(root.current)) el.focus();
+  }, [byDay, month]);
   const keys = (t: T) => (e: KeyboardEvent<HTMLButtonElement>) => {
     const by = JUMP[e.key];
     const all = [...e.currentTarget.closest('.rc-month')!.querySelectorAll<HTMLElement>('[data-id]')];
@@ -64,6 +76,7 @@ export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: 
       data-done={book.done(t) || undefined}
       data-late={book.late?.(t, col) || undefined}
       draggable={book.can(t, col)}
+      data-movable={book.can(t, col) || undefined}
       onDragStart={(e) => book.lift(e, t)}
       onClick={(e) => book.open(t, e)}
       onAuxClick={(e) => e.button === 1 && book.open(t, e)}
@@ -77,7 +90,7 @@ export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: 
 
   return (
     <div className="rc-month-spread" data-tray={(none !== undefined && undated.length > 0) || undefined}>
-      <section className="rc-month" aria-label={monthWords(y, m - 1)}>
+      <section ref={root} className="rc-month" aria-label={monthWords(y, m - 1)}>
         <header className="d-bar">
           <h3 className="d-sub" aria-live="polite">{monthWords(y, m - 1)}</h3>
           <span className="d-count">{here || 'Nothing'} this month</span>

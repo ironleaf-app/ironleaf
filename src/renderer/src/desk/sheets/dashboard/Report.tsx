@@ -15,9 +15,9 @@ import { docs } from '../../../state/docs';
 import { fileMenu } from '../../../state/menus';
 import { showError, toast, useApp } from '../../../state/store';
 import type { TabState } from '../../../state/workspace';
-import { Btn, None, Pick, SheetPage, Wait } from '../../kit/parts';
+import { Btn, Keys, None, Pick, SheetPage, Wait } from '../../kit/parts';
+import { chartOf, figuresOf } from './chart';
 import { FoundSlip, type Found } from './Found';
-import { chartOf, figuresOf } from './Piece';
 import { PieceSlip } from './PieceSlip';
 import { Pieces } from './Pieces';
 import { Show } from './Show';
@@ -124,9 +124,9 @@ export function Report({ tab, path, board, v2, onCanvas }: { tab: TabState; path
     ];
   };
 
-  const print = async () => {
+  const save = async (as: 'printPage' | 'savePicture') => {
     try {
-      const saved = await (await import('./paper')).printPage(page.current!, title, standing(snapshot, filters, true));
+      const saved = await (await import('./paper'))[as](page.current!, title, standing(snapshot, filters, true));
       if (saved) toast(`Saved ${saved.split(/[\\/]/).pop()}.`, { label: 'Show it', run: () => void window.nv.exports.reveal(saved) });
     } catch (err) {
       showError(err);
@@ -137,7 +137,8 @@ export function Report({ tab, path, board, v2, onCanvas }: { tab: TabState; path
     { label: 'Redo', hotkey: 'Ctrl+Shift+Z', disabled: !history.future.length, run: again },
     { separator: true },
     { label: 'Show on a big screen', icon: 'present', run: () => setShowing(true) },
-    { label: 'Print or save as a PDF', icon: 'download', run: () => void print() },
+    { label: 'Save as a picture', icon: 'image', disabled: loading || !now.widgets.length, run: () => void save('savePicture') },
+    { label: 'Print or save as a PDF', icon: 'download', run: () => void save('printPage') },
     { separator: true },
     { label: isDashboardPinned(path) ? 'Unpin it' : 'Pin it', icon: 'pin', run: () => togglePinDashboard(path) },
     { label: 'Open the app on this page', checked: prefs.startPage === path, run: () => setStartDashboard(prefs.startPage === path ? null : path) },
@@ -165,6 +166,7 @@ export function Report({ tab, path, board, v2, onCanvas }: { tab: TabState; path
             {loading ? <Wait lines={9} name="Counting it up" /> : <div className="rc">
               <Pieces widgets={now.widgets} from={path} snapshot={snapshot} cache={cache} filters={filters} onFound={setFound} onChanged={refresh} edit={canEdit ? { move: commit, set: setSlip, menu } : undefined} />
             </div>}
+            {canEdit && <Keys of={[['← → ↑ ↓', 'move the piece you are on'], ['Shift+arrows', 'size it'], ['Enter', 'what can be done'], ['Ctrl+Z', 'take it back']]} />}
           </>
         ) : (
           <None title="An empty page" act={canEdit && <Btn kind="main" onClick={() => setSlip('new')}>Add the first piece</Btn>}>Put a figure, a chart or a list on it, and it stays up to date with your notes and tasks.</None>

@@ -4,7 +4,9 @@
 
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { isFinished } from '../shared/finished';
 import { readProps } from '../shared/frontmatter';
+import { stepWords } from '../shared/tasks';
 import { hasProjectSubstance, isProjectProps, openSteps, parseProject, projectOwnsFolder, serializeProject, textVersion, type Project, type ProjectPerson } from '../shared/project-file';
 import { findTasks } from '../shared/hub';
 import type { FolderProjectOffer, ProjectCard, ProjectFile, ProjectFiles, ProjectView } from '../shared/types';
@@ -74,7 +76,7 @@ export class Projects {
       const dir = projectOwnsFolder(meta.path) ? meta.path.slice(0, meta.path.lastIndexOf('/')) : '';
       const owned = dir ? metas.filter((m) => m.path !== meta.path && m.path.startsWith(`${dir}/`)).length : 0;
       const thin = !hasProjectSubstance(p) && owned === 0 && !meta.path.split('/').some((s) => s.toLowerCase() === 'templates');
-      out.push({ path: meta.path, name: p.name, status: p.status, health: p.health, progress: p.progress, owner: p.owner, due: p.due, updated: p.updated, folder: p.folder, tags: p.tags, next: open[0], ...(own.next ? { nextMine: own.next.what, ...(own.next.when ? { nextMineWhen: own.next.when } : {}) } : {}), lateMine: own.plan.late.length, openNext: counts.mineOpen + counts.othersOpen, risks: p.risks.length, topRisk: top, modified: meta.mtime, ...(layout ? { layout } : {}), ...(line ? { line } : {}), ...(thin ? { thin: true as const } : {}) });
+      out.push({ path: meta.path, name: p.name, status: p.status, health: p.health, progress: p.progress, owner: p.owner, due: p.due, updated: p.updated, folder: p.folder, tags: p.tags, next: open[0] && stepWords(open[0]), ...(own.next ? { nextMine: own.next.what, ...(own.next.when ? { nextMineWhen: own.next.when } : {}) } : {}), lateMine: own.plan.late.length, openNext: counts.mineOpen + counts.othersOpen, risks: p.risks.length, topRisk: top, modified: meta.mtime, ...(layout ? { layout } : {}), ...(line ? { line } : {}), ...(thin ? { thin: true as const } : {}), ...(p.started ? { started: p.started } : {}), people: p.people.map((x) => x.name).slice(0, 12), dates: p.dates.map((d) => ({ what: d.what, when: d.when, done: isFinished(d.status) })).slice(0, 40) });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }

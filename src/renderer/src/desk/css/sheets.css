@@ -10,15 +10,38 @@
 .d-corner { position: fixed; z-index: 24; right: var(--s-4); bottom: 20px; font-size: var(--f-1); color: var(--ink-3); }
 .d-corner[data-tone='late'] { color: var(--red); }
 
-/* Notices hang from the band. */
-.d-notices { margin: calc(var(--band-h) + 2px) var(--s-4) auto auto; width: min(440px, calc(100vw - 32px)); }
+/* Notices hang from the band. What is done there is said at the slip's own foot. */
+.d-notices { margin: calc(var(--band-h) + 2px) var(--s-4) auto auto; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - var(--band-h) - 44px); overflow: clip; }
+.d-notices[open] { display: flex; flex-direction: column; }
 .d-notices::backdrop { background: transparent; }
-.d-notices-top { display: flex; align-items: center; gap: var(--s-1); padding: var(--s-3) var(--s-3) var(--s-2) var(--s-5); }
-.d-notices-list { max-height: min(70vh, 620px); padding: 0 var(--s-3) var(--s-4); }
-.d-notices-list h3 { padding: var(--s-3) var(--s-3) 3px; font-size: var(--f-1); color: var(--ink-3); }
-.d-notices-list .d-none { padding-inline: var(--s-3); }
-.d-notices .d-row { width: 100%; margin-inline: 0; }
+.d-notices > .d-toast { display: none; }
+.d-notices-top { display: flex; align-items: center; gap: var(--s-1); padding: var(--s-4) var(--s-4) var(--s-3) var(--s-5); }
+.d-notices > .g-tally { flex: none; margin: 0 var(--s-5); }
+.d-notices > .g-tally:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.d-notices > .g-tally:has(> :nth-child(6)) > :nth-child(4n + 1) { border-inline-start: 0; }
+.d-notices > .g-tally > :nth-child(n + 5):not(:nth-child(5):last-child) { border-top: 1px solid var(--rule-2); }
+.d-notices .g-sum { align-content: start; min-height: 64px; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); }
+.d-notices .g-sum > span { grid-column: 1 / -1; }
+.d-notices .g-sum > b { font-size: var(--f-5); font-variant-numeric: lining-nums; }
+.d-notices .g-sum > svg { grid-area: 1 / 2; align-self: center; margin: 0; color: var(--ink-3); }
+.d-notices .g-sum > svg.late, .d-notices-draw[data-tone='late'] { color: var(--red); }
+.d-notices .g-sum > svg.soon, .d-notices-draw[data-tone='soon'] { color: var(--amber); }
+.d-notices-draw { flex: none; display: grid; place-items: center; width: 18px; margin-top: var(--s-0); color: var(--ink-3); }
+.d-notices-draw[data-tone='done'] { color: var(--leaf); }
+.d-notices-list { min-height: 0; padding: 0 var(--s-4) var(--s-3) var(--s-5); outline: none; }
+.d-notices-list .d-say { max-height: none; }
+.d-notices-list h3 { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-4) 0 var(--s-1); font-size: var(--f-1); color: var(--ink-3); }
+.d-notices-when { display: inline-flex; align-items: baseline; gap: var(--s-2); }
+.d-notices-when > .d-btn { margin-block: calc(-1 * var(--s-2)); }
+/* The ring goes round the whole line, clear of the buttons that come up on it. */
+.d-notices .d-row-main:focus-visible { outline: none; }
+.d-notices .d-row-main:focus-visible::before { outline: 2px solid var(--leaf); outline-offset: -2px; }
 .d-notices .d-row[data-read] b { font-weight: 450; color: var(--ink-2); }
+.d-notices > footer { flex: none; display: grid; align-items: center; min-height: var(--row); padding: var(--s-1) var(--s-4) var(--s-1) var(--s-5); border-top: 1px solid var(--rule-2); }
+.d-notices > footer:empty { display: none; }
+.d-notices > footer > * { grid-area: 1 / 1; margin: 0; padding: 0; border: 0; }
+.d-notices > footer:has(> .d-notices-said) > .g-keys { visibility: hidden; }
+.d-notices-said { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font: 400 var(--f-3)/1.4 var(--prose); }
 
 /* Nearby. */
 .d-card { display: grid; gap: 5px; width: 100%; padding: 14px 18px 16px; margin-bottom: 12px; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); transition: box-shadow var(--fast), translate 160ms var(--settle); }
@@ -35,13 +58,15 @@
 .d-asks > .d-asks-top { padding-block: var(--s-2) var(--s-1); font: 600 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; color: var(--leaf); }
 .d-near-name { padding: 6px 4px 12px; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
 
-/* The note under the pointer, read before it is opened: a loose leaf, cut off where the desk ends. */
-.d-look { display: block; width: 100%; max-width: 860px; padding: 26px 30px 0; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); text-align: start; overflow: hidden; max-height: calc(100% - 8px); mask: linear-gradient(#000 calc(100% - 90px), transparent); }
+/* The note under the pointer, read before it is opened: a loose leaf, fading out where the desk ends when it is longer. */
+@keyframes d-look-cut { from, to { mask: linear-gradient(#000 calc(100% - 90px), transparent); } }
+.d-look { display: block; width: 100%; max-width: 860px; padding: 26px 30px 0; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); text-align: start; overflow: hidden; max-height: calc(100% - 8px); animation: d-look-cut linear both; animation-timeline: scroll(self); }
 .d-near[data-past] > .d-look { position: sticky; top: 0; }
 .d-look:hover { box-shadow: var(--lift); }
+.d-look + .d-cards { margin-top: var(--s-3); }
 .d-look > b { display: block; font: 650 var(--f-5)/1.22 var(--head); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .d-look > small { display: block; margin: 5px 0 var(--s-4); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
-.d-look > .markdown { font-size: var(--f-3); padding-bottom: 90px; }
+.d-look > .markdown { font-size: var(--f-3); padding-bottom: 26px; }
 .d-look > .markdown h1:first-child { display: none; }
 /* A table keeps its words whole: the first columns, as many as there is room to read. */
 .d-look > .markdown table { width: 100%; }
@@ -50,11 +75,7 @@
 
 /* The notes list. */
 .l-new { display: inline-block; width: 7px; height: 7px; margin-inline-start: 9px; border-radius: 50%; background: var(--leaf); vertical-align: .12em; }
-.l-folders .d-row { align-items: center; padding-block: 8px; }
-.l-folders .d-row > svg { color: var(--ink-3); flex: none; }
 .d-bar[data-picked] { position: sticky; top: 0; z-index: 3; padding: 7px var(--s-3); margin-inline: calc(-1 * var(--s-3)); border-radius: var(--r); background: var(--wash); }
 .d-bar[data-picked] > b { font: 550 var(--f-2)/1.4 var(--head); color: var(--leaf-2); }
 .t-where + .t-where { margin-top: var(--s-4); }
 .t-where > h3 { padding: 6px 0; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
-.t-keys { margin-top: var(--s-5); font-size: var(--f-2); }
-.t-keys .d-key { margin-inline-start: 3px; }

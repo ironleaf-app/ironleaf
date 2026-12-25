@@ -37,7 +37,7 @@ export function dayBeside(iso: string, days: number): string | null {
 /** What Tasks is asked to show: a "when" group, whose, and a project, person or tag. Every count that opens Tasks
  *  passes what it counted, so the list opens on the very items it counted. */
 export interface TasksAsk {
-  when?: 'late' | 'today' | 'week' | 'later' | 'none' | 'stale' | 'earlier';
+  when?: 'late' | 'today' | 'week' | 'later' | 'none' | 'stale' | 'earlier' | 'done';
   ownership?: 'mine' | 'others' | 'everyone';
   /** A project's file. */
   project?: string;
@@ -45,6 +45,9 @@ export interface TasksAsk {
   person?: string;
   /** A tag, without its #. */
   tag?: string;
+  /** How they are laid out, and what they are gathered by, when that is what was asked for. */
+  look?: 'list' | 'board' | 'month';
+  by?: 'person';
 }
 
 /** How Tasks starts for an ask: the filter's narrowing, the "when" group and whose. A project, person or tag ask

@@ -534,3 +534,31 @@ test('entityRefToUri / uriToEntityRef / parseVaultUri round-trips all kinds and 
     assert.equal(M.parseVaultUri(bad).ok, false, `parseVaultUri must reject ${bad}`);
   }
 });
+
+test('the line under a found note starts at a sentence or a whole word, and ends at a whole word', () => {
+  const body = `The first morning went well and everybody came. Hand out the certificates on the last day. ${'Bring the grinder, the scales and the good cups along. '.repeat(6)}`;
+  const said = M.lineOf(body, ['certificates']);
+  assert.match(said, /^Hand out the certificates on the last day\./, 'the sentence it is in');
+  assert.match(said, /(?:Bring|the|grinder,|scales|and|good|cups|along\.)…$/, 'to the end of a word');
+  // No sentence starts near it: a whole word does.
+  const long = `${'Extraordinarily complicated arrangements '.repeat(8)}certificates ${'afterwards '.repeat(30)}`;
+  assert.match(M.lineOf(long, ['certificates']), /^…(?:Extraordinarily|complicated|arrangements) /);
+  assert.match(M.lineOf(long, ['certificates']), /afterwards…$/);
+  assert.equal(M.lineOf('Ring Ana.', ['ana']), 'Ring Ana.');
+  // Of several lines, the one that says most of it; a heading only when nothing else does.
+  const note = '# Training\n\n## Key dates\n\n| When | What |\n| --- | --- |\n| 14 Dec | Third morning |\n\nThe dates are Mia’s to move.\n';
+  assert.equal(M.lineOf(note, ['dates']), 'The dates are Mia’s to move.');
+  assert.equal(M.lineOf(note, ['key', 'dates']), '## Key dates');
+  assert.equal(M.lineOf(note, ['third']), '| 14 Dec | Third morning |');
+});
+
+test('a template is found after what was written, and by its own name first', () => {
+  for (const forceMemory of [false, true]) {
+    const idx = new M.OmniIndex({ forceMemory });
+    const note = (p, content) => ({ path: p, title: p.split('/').pop().replace(/\.md$/, ''), content, aliases: [], headings: [], tags: [], props: {}, mtime: 1 });
+    idx.rebuild({ notes: [note('Layouts/Monthly report.md', '# Monthly report\n\nWhat changed in the shop this month.'), note('Work/March.md', '# March\n\nThe monthly report for the shop went out late.')], templatesFolder: 'Layouts' });
+    assert.deepEqual(idx.quick('shop').map((h) => h.title), ['March', 'Monthly report']);
+    assert.equal(idx.quick('monthly report')[0].title, 'Monthly report');
+    idx.close?.();
+  }
+});

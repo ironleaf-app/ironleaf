@@ -9,8 +9,8 @@
 import { MapMode, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { TASK_LINE } from '../../../shared/markdown';
-import { dueChipTone, plainDateRewrite, taskChips } from '../../../shared/note-task';
-import { setTaskDue } from '../../../shared/tasks';
+import { dueChipTone, plainDateRewrite, taskChips, taskMarks } from '../../../shared/note-task';
+import { itsWords, setTaskDue } from '../../../shared/tasks';
 import { minPopupTop } from '../lib/windowButtons';
 import { toast } from '../state/store';
 import { isEnterKey } from '../lib/enterKey';
@@ -38,6 +38,22 @@ class PartsChip extends WidgetType {
     const words = document.createElement('span');
     words.textContent = `${this.done}/${this.total}`;
     chip.append(dot, words);
+    return chip;
+  }
+}
+
+/** Any other mark on the line, in words: "done today", "pressing", "weekly". */
+class MarkChip extends WidgetType {
+  constructor(readonly words: string) {
+    super();
+  }
+  eq(other: MarkChip) {
+    return other.words === this.words;
+  }
+  toDOM() {
+    const chip = document.createElement('span');
+    chip.className = 'cm-nv-chip cm-nv-chip-mark';
+    chip.textContent = this.words;
     return chip;
   }
 }
@@ -156,13 +172,15 @@ function build(view: EditorView): DecorationSet {
             if (b > a && a >= 0 && b <= line.text.length) out.push(Decoration.replace({}).range(line.from + a, line.from + b));
           }
         }
+        if (!touchesLine(view, line.from, line.to))
+          for (const m of taskMarks(line.text, now)) out.push(Decoration.replace(m.words ? { widget: new MarkChip(m.words) } : {}).range(line.from + m.at, line.from + m.end));
         const node = tree.get(line.number - 1);
         if (node?.total) out.push(Decoration.widget({ widget: new PartsChip(node.doneCount, node.total), side: 1 }).range(line.to));
         if (line.text.includes('⛔') && !node?.done) {
           askIds(view);
           const w = waitingOn(line.text);
           // Nothing open to wait on (or not known yet): no chip.
-          if (w.length) out.push(Decoration.widget({ widget: new WaitChip(w.map((x) => `“${x.words}”`).join(', ')), side: 1 }).range(line.to));
+          if (w.length) out.push(Decoration.widget({ widget: new WaitChip(w.map((x) => `“${itsWords(x.words)}”`).join(', ')), side: 1 }).range(line.to));
         }
       }
       pos = line.to + 1;

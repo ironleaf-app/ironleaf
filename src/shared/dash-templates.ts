@@ -321,7 +321,7 @@ export function buildTemplateDashboard(id: DashTemplateId, ctx: TemplateVaultCon
         widgets: [
           w('number', { title: 'Projects', x: 0, y: 0, w: 3, h: 2, data: { source: 'projects', measure: 'count' } }),
           w('number', { title: 'Open tasks', x: 3, y: 0, w: 3, h: 2, data: { source: 'tasks', taskStatus: 'open', measure: 'count' } }),
-          w('number', { title: 'Overdue tasks', x: 6, y: 0, w: 3, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
+          w('number', { title: 'Late tasks', x: 6, y: 0, w: 3, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
           w('progress', { title: 'Overall completion', x: 9, y: 0, w: 3, h: 2, progressStyle: 'rings', data: { source: 'tasks', taskStatus: 'all' } }),
           w('chart', { title: 'Projects by status', x: 0, y: 2, w: 5, h: 5, chartType: 'donut', data: { source: 'projects', groupBy: 'status', measure: 'count' } }),
           w('progress', { title: 'Progress by project', x: 5, y: 2, w: 7, h: 5, data: { source: 'tasks', taskStatus: 'all', groupBy: 'project' } }),
@@ -453,6 +453,7 @@ export function buildTemplateDashboard(id: DashTemplateId, ctx: TemplateVaultCon
             w: 6,
             h: 5,
             chartType: 'bar',
+            ...(valueProp ? { prefix: '$' } : {}),
             ...(stageProp
               ? {
                   data: { source: 'notes', noteSource, ...(stageFilter ? { filters: stageFilter } : {}), groupBy: stageProp, measure, measureProp: valueProp },
@@ -752,7 +753,7 @@ export function buildTemplateDashboard(id: DashTemplateId, ctx: TemplateVaultCon
         filters: { ...EMPTY_DASH_FILTERS },
         widgets: [
           w('number', { title: 'Open follow-ups', x: 0, y: 0, w: 3, h: 2, data: { source: 'tasks', taskStatus: 'open', measure: 'count' } }),
-          w('number', { title: 'Overdue actions', x: 3, y: 0, w: 3, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
+          w('number', { title: 'Late actions', x: 3, y: 0, w: 3, h: 2, lowerIsBetter: true, data: { source: 'tasks', taskStatus: 'open', taskWhen: 'overdue', measure: 'count' } }),
           w('number', {
             title: 'Meeting notes',
             x: 6,

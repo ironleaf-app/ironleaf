@@ -1,15 +1,21 @@
 // Appointments: what is coming up, what was, and a visit's own page with what was said and its results, kept as the
 // sheet gives them.
 
+import { useState } from 'react';
 import { daysBetween, newId, pastBooked, timeWords, todayIso, upcoming, type Appointment, type HealthResult } from '../../../../../../shared/health';
 import { readTime } from '../../../../../../shared/family';
+import { plural } from '../../../../../../shared/words';
+import type { MenuItem } from '../../../../components/Menu';
 import { openModule } from '../../../../state/modules';
 import { useApp } from '../../../../state/store';
 import { openRecordForm, valueWords } from '../../../../views/modules/RecordForm';
-import { Facts } from '../../../kit/pack';
-import { Btn, None, Part, Row, Rows, Tool } from '../../../kit/parts';
+import { Facts, LIST_KEYS, Numbers } from '../../../kit/pack';
+import { Btn, None, Part, Row, Tool } from '../../../kit/parts';
+import { DayLine } from '../dayline';
 import { cap } from '../../today/Line';
 import { many } from '../../today/say';
+import { Ledger } from '../ledger';
+import { Change } from '../pw/parts';
 import { dayLong, whenSaid } from '../self/days';
 import { Cell, NewLine, Put, PutOne } from '../self/Put';
 import { HealthSheet, NOT_ADVICE, type HealthProps } from './Sheet';
@@ -81,26 +87,78 @@ export const VisitRow = ({ a, act }: { a: Appointment; act: Act }) => (
     facts={[a.where, a.results.length > 0 && `${a.results.length} ${a.results.length === 1 ? 'result' : 'results'}`].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>)}
     aside={cap(visitWhen(a))}
     onOpen={() => openVisit(a.id)}
-    menu={() => [
-      ...(a.status === 'done' ? [{ label: 'It didn’t happen', icon: 'close' as const, run: () => void change(act, a, { status: 'cancelled' }, 'Kept as one that didn’t happen.') }] : [{ label: 'It’s done', icon: 'check' as const, run: () => void change(act, a, { status: 'done' }, 'Kept as done.') }, { label: 'It’s off', icon: 'close' as const, run: () => void change(act, a, { status: 'cancelled' }, 'Kept as one that didn’t happen.') }]),
-      { separator: true },
-      { label: 'Delete', icon: 'trash', danger: true, run: () => remove(act, a) },
-    ]}
+    menu={() => visitMenu(act, a)}
   />
 );
+const visitMenu = (act: Act, a: Appointment): MenuItem[] => [
+  ...(a.status !== 'done' ? [{ label: 'It’s done', icon: 'check' as const, run: () => void change(act, a, { status: 'done' }, 'Kept as done.') }] : []),
+  ...(a.status !== 'cancelled' ? [{ label: a.status === 'done' ? 'It didn’t happen' : 'It’s off', icon: 'close' as const, run: () => void change(act, a, { status: 'cancelled' }, 'Kept as one that didn’t happen.') }] : []),
+  ...(a.status === 'cancelled' ? [{ label: 'It’s on again', icon: 'calendar' as const, run: () => void change(act, a, { status: 'booked' }, 'It is on again.') }] : []),
+  { separator: true },
+  { label: 'Delete', icon: 'trash', danger: true, run: () => remove(act, a) },
+];
 
 const remove = (act: Act, a: Appointment) => void act(H().remove('appointments', a.id), `${a.who} is deleted.`, () => H().put('appointments', { ...a }));
+
+/** Visits in columns, each with its day and time changed where they stand. */
+function Visits({ of, act, name }: { of: readonly Appointment[]; act: Act; name: string }) {
+  const set = (a: Appointment, next: Record<string, unknown>, said?: string) => change(act, a, next, said);
+  return (
+    <Ledger
+      name={name}
+      first="With"
+      of={of}
+      id={(a) => a.id}
+      title={(a) => a.who}
+      open={(a) => openVisit(a.id)}
+      menu={(a) => visitMenu(act, a)}
+      say={(a) => a.results.length > 0 && plural(a.results.length, 'result')}
+      short
+      late={(a) => a.status === 'booked' && a.day < todayIso()}
+      cols={[
+        { name: 'For', from: 'm', by: (a) => a.why, cell: (a) => <Change name="For" value={a.why ?? ''} none="Say what for" save={(why) => set(a, { why })} /> },
+        { name: 'Where', from: 'l', by: (a) => a.where, cell: (a) => <Change name="Where" value={a.where ?? ''} none="Add where" save={(where) => set(a, { where })} /> },
+        { name: 'Time', n: true, from: 'm', by: (a) => a.time, cell: (a) => timeWords(a.time) },
+        { name: 'Day', n: true, by: (a) => a.day, cell: (a) => <Change name="Day" kind="date" value={a.day} shown={cap(whenSaid(a.day))} save={(day) => (day ? set(a, { day }) : Promise.resolve(false))} /> },
+      ]}
+    />
+  );
+}
 
 export function VisitsPage(p: HealthProps) {
   const { db, act } = p;
   const canEdit = useApp((s) => s.canEdit);
-  const soon = upcoming(db, todayIso(), 3650);
+  const today = todayIso();
+  const [which, setWhich] = useState<'soon' | 'been' | ''>('');
+  const soon = upcoming(db, today, 3650);
   const been = db.appointments.filter((a) => a.status === 'done').sort((a, b) => b.day.localeCompare(a.day));
+  const off = db.appointments.filter((a) => a.status === 'cancelled').sort((a, b) => b.day.localeCompare(a.day));
+  const numbers = [
+    soon.length > 0 && { id: 'soon', n: soon.length, label: 'coming up' },
+    been.length > 0 && { id: 'been', n: been.length, label: 'been' },
+    been.length > 0 && { id: 'results', n: been.reduce((n, a) => n + a.results.length, 0), label: 'results kept' },
+  ];
+  const show = (part: 'soon' | 'been') => !which || which === part;
   return (
-    <HealthSheet tab={p.tab} here="appointments" lede={soon.length ? `${soon[0].who} is next, ${visitWhen(soon[0])}.` : 'Nothing is booked.'} acts={<Btn kind="main" disabled={!canEdit} onClick={() => bookVisit(act)}>Book a visit</Btn>}>
+    <HealthSheet
+      tab={p.tab}
+      here="appointments"
+      lede={soon.length ? `${soon[0].who} is next, ${visitWhen(soon[0])}.` : 'Nothing is booked.'}
+      acts={<Btn kind="main" disabled={!canEdit} onClick={() => bookVisit(act)}>Book a visit</Btn>}
+      keys={db.appointments.length > 1 ? LIST_KEYS : undefined}
+      top={
+        db.appointments.length > 1 && (
+          <>
+            <Numbers name="Visits in numbers" of={numbers} value={which || undefined} onChange={(id) => { const to = id === 'soon' ? 'soon' : 'been'; setWhich(which === to ? '' : to); }} />
+            {soon.length > 1 && show('soon') && <DayLine name="Visits coming up" of={soon.slice(0, 10).map((a, i) => ({ id: a.id, iso: a.day, name: a.who, is: i ? 'end' : 'next' }))} today={today} onOpen={openVisit} onMove={canEdit ? (id, day) => { const a = soon.find((x) => x.id === id)!; void change(act, a, { day }, `${a.who} is moved to ${dayLong(day)}.`); } : undefined} />}
+          </>
+        )
+      }
+    >
       <Happened db={db} act={act} />
-      {soon.length > 0 && <Part name="Coming up" count={soon.length}><Rows name="Coming up">{soon.map((a) => <VisitRow key={a.id} a={a} act={act} />)}</Rows></Part>}
-      {been.length > 0 && <Part name="Been" count={been.length}><Rows name="Been">{been.map((a) => <VisitRow key={a.id} a={a} act={act} />)}</Rows></Part>}
+      {soon.length > 0 && show('soon') && <Part name="Coming up" count={soon.length}><Visits name="Visits coming up" of={soon} act={act} /></Part>}
+      {been.length > 0 && show('been') && <Part name="Been" count={been.length}><Visits name="Visits been to" of={been} act={act} /></Part>}
+      {off.length > 0 && !which && <Part name="Didn’t happen" count={off.length}><Visits name="Visits that didn’t happen" of={off} act={act} /></Part>}
       {!db.appointments.length && <None title="Visits, and what they found">Book one and Ironleaf reminds you before it. Afterwards, its page keeps what was said and the results.</None>}
       <p className="d-said ps-foot">Results are kept as the sheet gives them. {NOT_ADVICE}</p>
     </HealthSheet>

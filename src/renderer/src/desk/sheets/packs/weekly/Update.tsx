@@ -11,15 +11,18 @@ import * as A from '../../../../state/actions';
 import { showError, useApp } from '../../../../state/store';
 import { workDid } from '../../../../state/workModules';
 import { openRecordForm, valueWords } from '../../../../views/modules/RecordForm';
-import { Btn, None, Part, Pick, Row, Rows, Tool } from '../../../kit/parts';
+import { State, Stood, Trail } from '../../../kit/figures';
+import { Btn, None, Part, Row, Rows, Tool } from '../../../kit/parts';
 import { cap } from '../../today/Line';
-import { day, FactList, InPlace, Ledger, LineBox, lower, openRecord, plain } from '../ph';
-import { call, change, changeWithUndo, hintsFor, keepHints, tone, type Hint, type WeeklyView } from './week';
+import { day, FactList, InPlace, Ledger, LineBox, lower, openRecord, plain, shortDay } from '../ph';
+import { call, change, changeWithUndo, hintsFor, justNotes, keepHints, openWeek, shapeOf, sinceFirst, stoodIn, written, type Hint, type WeeklyView } from './week';
 
 const ISO = /^\d{4}-\d\d-\d\d$/;
 const NOT_A_NUMBER = new Error('A measure is a number, like 1047 or 96.4%.');
 
-export function Update({ view, u, rubbed, rub }: { view: WeeklyView; u: WeeklyUpdate; rubbed: ReadonlySet<string>; rub(lines: string[]): void }) {
+/** `only`: the parts to show, when the numbers have been pressed: those that stand one way, are still to write, or have
+ *  lines in pencil. */
+export function Update({ view, u, rubbed, rub, only }: { view: WeeklyView; u: WeeklyUpdate; rubbed: ReadonlySet<string>; rub(lines: string[]): void; only: string }) {
   const canEdit = useApp((s) => s.canEdit);
   const [all, setAll] = useState(false);
   const hints = canEdit ? hintsFor(view, u, rubbed) : { parts: [], more: [] };
@@ -27,8 +30,9 @@ export function Update({ view, u, rubbed, rub }: { view: WeeklyView; u: WeeklyUp
   const before = view.workstreams.filter((h) => !here.has(h.key)).slice(0, 8);
   const add = (name: string, project = '') => change(u, { kind: 'add-section', name, project });
   const header = (field: string, value: string) => change(u, { kind: 'header', field: field as 'audience', value });
+  const shown = (w: Workstream, i: number) => !only || w.flag === only || (only === 'left' && !written(w)) || (only === 'pencil' && !!hints.parts[i]?.length);
   return (
-    <>
+    <div>
       <div className="ph-top">
         <FactList
           of={[
@@ -40,44 +44,49 @@ export function Update({ view, u, rubbed, rub }: { view: WeeklyView; u: WeeklyUp
         />
         {(canEdit || u.intro) && <div className="ph-words"><InPlace name="Words at the top" as="long" value={u.intro} empty="Add words at the top" save={(v) => header('intro', v)} /></div>}
       </div>
-      {u.sections.map((w, i) => <Stream key={`${i}:${w.name}`} view={view} u={u} w={w} i={i} hints={hints.parts[i] ?? []} rub={rub} />)}
-      {canEdit && (
+      <div className="ph-parts">{u.sections.map((w, i) => shown(w, i) && <Stream key={`${i}:${w.name}`} view={view} u={u} w={w} i={i} hints={hints.parts[i] ?? []} rub={rub} />)}</div>
+      {canEdit && !only && (
         <div className="ph-newpart">
           <LineBox name="Add a part, like a project or an area" save={(v) => add(v)} />
           {before.length > 0 && <p className="d-said">From earlier weeks: {before.map((h) => <button key={h.key} type="button" className="d-link" onClick={() => void add(h.name, h.project)}>{h.name}</button>)}</p>}
         </div>
       )}
-      {hints.more.length > 0 && (
-        <Part name="Also in your projects" count={hints.more.length}>
-          <Rows name="Projects with no part in this update">
-            {hints.more.slice(0, all ? undefined : 6).map((m) => (
-              <Row
-                key={m.project || m.name}
-                name={<span className="d-pencil">{m.name}</span>}
-                say={plain(m.hints[0].text)}
-                facts={m.hints.length > 1 && <span>and {plural(m.hints.length - 1, 'more line')}</span>}
-                acts={
-                  <>
-                    <Btn kind="quiet" onClick={() => void changeWithUndo(u, [{ kind: 'add-section', name: m.name, project: m.project }, ...keepHints(u.sections.length, m.hints)], `Added ${m.name}.`)}>Keep</Btn>
-                    <Btn kind="quiet" onClick={() => rub(m.hints.map((h) => h.text))}>Rub out</Btn>
-                  </>
-                }
-              />
-            ))}
-          </Rows>
-          {!all && hints.more.length > 6 && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>Show all {hints.more.length}</Btn>}
-        </Part>
-      )}
-      <SentWith u={u} canEdit={canEdit} />
-    </>
+      <div className="d-spread ps-two">
+        {hints.more.length > 0 && (!only || only === 'pencil') && (
+          <Part name="Also in your projects" count={hints.more.length}>
+            <Rows name="Projects with no part in this update">
+              {hints.more.slice(0, all ? undefined : 6).map((m) => (
+                <Row
+                  key={m.project || m.name}
+                  name={<span className="d-pencil">{m.name}</span>}
+                  say={plain(m.hints[0].text)}
+                  facts={m.hints.length > 1 && <span>and {plural(m.hints.length - 1, 'more line')}</span>}
+                  acts={
+                    <>
+                      <Btn kind="quiet" onClick={() => void changeWithUndo(u, [{ kind: 'add-section', name: m.name, project: m.project }, ...keepHints(u.sections.length, m.hints)], `Added ${m.name}.`)}>Keep</Btn>
+                      <Btn kind="quiet" onClick={() => rub(m.hints.map((h) => h.text))}>Rub out</Btn>
+                    </>
+                  }
+                />
+              ))}
+            </Rows>
+            {!all && hints.more.length > 6 && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>Show all {hints.more.length}</Btn>}
+          </Part>
+        )}
+        {!only && <SentWith u={u} canEdit={canEdit} />}
+      </div>
+    </div>
   );
 }
 
 function Stream({ view, u, w, i, hints, rub }: { view: WeeklyView; u: WeeklyUpdate; w: Workstream; i: number; hints: Hint[]; rub(lines: string[]): void }) {
   const canEdit = useApp((s) => s.canEdit);
   const [notes, setNotes] = useState(false);
+  const [full, setFull] = useState(false);
+  const words = justNotes(w) && !full;
   const project = linkedWeeklyProject(w.project, view.projects);
   const history = view.workstreams.find((h) => h.key === streamKey(w.name)) ?? view.workstreams.find((h) => w.project && h.project.toLowerCase() === w.project.toLowerCase());
+  const earlier = history && !words ? sinceFirst(stoodIn(view, history, 30).filter((x) => x.id < u.week)).slice(-8) : [];
   const set = (field: 'name' | 'project' | 'flag' | 'status' | 'notes', value: string, words?: string) => change(u, { kind: 'section', section: i, field, value }, words);
   const link = (): MenuItem[] => {
     const best = suggestProjects(w.name, view.projects).slice(0, 5);
@@ -91,7 +100,7 @@ function Stream({ view, u, w, i, hints, rub }: { view: WeeklyView; u: WeeklyUpda
     { label: 'Its project', icon: 'link', disabled: !canEdit, submenu: link() },
     { separator: true },
     { label: 'Add a measure', icon: 'plus', disabled: !canEdit, run: () => addMeasure(u, i, w) },
-    { label: 'Add notes', icon: 'notes', disabled: !canEdit || !!w.notes.trim(), run: () => setNotes(true) },
+    words ? { label: 'Say how it is going, and what moved', icon: 'pencil', disabled: !canEdit, run: () => setFull(true) } : { label: 'Add notes', icon: 'notes', disabled: !canEdit || !!w.notes.trim(), run: () => setNotes(true) },
     { separator: true },
     { label: 'Move up', disabled: !canEdit || !i, run: () => void change(u, { kind: 'move-section', section: i, to: i - 1 }) },
     { label: 'Move down', disabled: !canEdit || i === u.sections.length - 1, run: () => void change(u, { kind: 'move-section', section: i, to: i + 1 }) },
@@ -104,27 +113,28 @@ function Stream({ view, u, w, i, hints, rub }: { view: WeeklyView; u: WeeklyUpda
       name={<InPlace name="Name" value={w.name} save={(v) => set('name', v)} />}
       acts={
         <>
-          <Pick name="How it is going" disabled={!canEdit} menu={() => [...FLAGS.map((f) => ({ label: f, checked: f === w.flag, run: () => void set('flag', f) })), { separator: true }, { label: 'Not said', checked: !w.flag, run: () => void set('flag', '') }]}>
-            <span className="d-state" data-tone={tone(w.flag)}>{w.flag || 'Not said'}</span>
-          </Pick>
+          {earlier.length > 0 && <span className="ph-was"><Stood name={`${w.name}, the weeks before`} of={earlier} onPick={(week) => openWeek(view, week)} /></span>}
+          {!words && <State of={shapeOf(w.flag)} name="How it is going" menu={canEdit ? () => [...FLAGS.map((f) => ({ label: f, checked: f === w.flag, run: () => void set('flag', f) })), { separator: true }, { label: 'Not said', checked: !w.flag, run: () => void set('flag', '') }] : undefined}>{w.flag || 'Not said'}</State>}
           <Tool icon="more" name={`More for ${w.name}`} aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, more())} />
         </>
       }
     >
-      <div className="ph-words"><InPlace name="How it is going, in a line" as="line" value={w.status} empty="Say how it is going in a line" save={(v) => set('status', v)} /></div>
+      {!words && <div className="ph-words"><InPlace name="How it is going, in a line" as="line" value={w.status} empty="Say how it is going in a line" save={(v) => set('status', v)} /></div>}
       {project && (
         <p className="d-facts">
           <span>Project <button type="button" className="d-link" onClick={(e) => A.openPath(project.path, { where: A.whereOf(e) })}>{project.name}</button></span>
           {project.health && <span>{cap(project.health)}</span>}
-          {project.due && <span>due {ISO.test(project.due) ? day(project.due, view.today) : project.due}</span>}
+          {project.due && <span>due {ISO.test(project.due) ? shortDay(project.due, view.today) : project.due}</span>}
         </p>
       )}
       {!project && w.project && <p className="d-said">Its project, {w.project}, isn’t in your notes now. <button type="button" className="d-link" disabled={!canEdit} onClick={(e) => openMenu(e.currentTarget, link())}>Choose another</button></p>}
-      <div className="ph-three">
-        {lines('progress', 'What moved', 'Add what moved')}
-        {lines('next', 'What is next', 'Add what is next')}
-        {lines('blockers', 'In the way', 'Add what is in the way')}
-      </div>
+      {!words && (
+        <div className="ph-three">
+          {lines('progress', 'What moved', 'Add what moved')}
+          {lines('next', 'What is next', 'Add what is next')}
+          {lines('blockers', 'In the way', 'Add what is in the way')}
+        </div>
+      )}
       {w.metrics.length > 0 && <Measures u={u} i={i} w={w} history={history} />}
       {(notes || w.notes.trim()) && <div className="ph-words ph-notes"><InPlace name="Notes" as="long" value={w.notes} start={notes} onDone={() => setNotes(false)} save={(v) => set('notes', v)} /></div>}
     </Part>
@@ -160,10 +170,8 @@ function Lines({ view, u, i, w, list, name, add, hints, rub }: { view: WeeklyVie
         {hints.slice(0, all ? undefined : 3).map((h) => (
           <li key={h.text} className="ph-hint">
             <span className="d-pencil">{plain(h.text)}</span>
-            <span>
-              <Btn kind="quiet" onClick={() => void change(u, keepHints(i, [h]))}>Keep</Btn>
-              <Btn kind="quiet" onClick={() => rub([h.text])}>Rub out</Btn>
-            </span>
+            <Tool icon="check" size={14} name={`Keep “${plain(h.text)}”`} onClick={() => void change(u, keepHints(i, [h]))} />
+            <Tool icon="close" size={14} name={`Rub out “${plain(h.text)}”`} onClick={() => rub([h.text])} />
           </li>
         ))}
       </ul>
@@ -175,11 +183,12 @@ function Lines({ view, u, i, w, list, name, add, hints, rub }: { view: WeeklyVie
   );
 }
 
-/** A change in a measure: a percentage's in points, anything else as the measure reads. */
-const by = (n: number, unit: string) => (unit === '%' ? `${Math.abs(Math.round(n * 10) / 10)} points` : metricWords({ value: Math.abs(Math.round(n * 100) / 100), unit }));
+/** A change in a measure: a percentage's in points, a count's alone (its column says of what), anything else as it reads. */
+const by = (n: number, unit: string) => (unit === '%' ? `${Math.abs(Math.round(n * 10) / 10)} points` : metricWords({ value: Math.abs(Math.round(n * 100) / 100), unit: /^\p{L}{3,}$/u.test(unit) ? '' : unit }));
 
 function Measures({ u, i, w, history }: { u: WeeklyUpdate; i: number; w: Workstream; history?: WeeklyView['workstreams'][number] }) {
-  const last = (m: Metric) => history?.metrics.find((x) => x.name.toLowerCase() === m.name.toLowerCase() && x.group.toLowerCase() === m.group.toLowerCase())?.points.filter((p) => p.week < u.week).at(-1);
+  const points = (m: Metric) => history?.metrics.find((x) => x.name.toLowerCase() === m.name.toLowerCase() && x.group.toLowerCase() === m.group.toLowerCase())?.points.filter((p) => p.week <= u.week) ?? [];
+  const last = (m: Metric) => points(m).filter((p) => p.week < u.week).at(-1);
   const moved = (m: Metric): string => {
     const was = last(m);
     if (!was || m.value === null) return '';
@@ -203,7 +212,8 @@ function Measures({ u, i, w, history }: { u: WeeklyUpdate; i: number; w: Workstr
         { key: 'value', name: 'This week', n: true },
         { key: 'last', name: 'Last time', n: true, fixed: true },
         { key: 'moved', name: 'Change', n: true, fixed: true },
-        ...(w.metrics.some((m) => m.group) ? [{ key: 'group', name: 'Sent in one line with' }] : []),
+        ...(w.metrics.some((m) => points(m).length > 1) ? [{ key: 'weeks', name: 'Week by week', w: 'max-content', from: 'm' as const, draw: (row: number) => <Trail name={`${w.metrics[row].name}, week by week`} of={points(w.metrics[row]).slice(-10).map((p) => p.value)} /> }] : []),
+        ...(w.metrics.some((m) => m.group) ? [{ key: 'group', name: 'Sent in one line with', under: 'in one line with', w: 'minmax(160px, 1fr)' }] : []),
       ]}
       rows={w.metrics.map((m, row) => ({ row, values: { name: m.name, value: m.value === null ? '' : metricWords(m), last: last(m) ? metricWords({ value: last(m)!.value, unit: m.unit }) : '', moved: moved(m), group: m.group } }))}
       save={save}
@@ -262,7 +272,7 @@ export function StartWeek({ view, week, name, start }: { view: WeeklyView; week:
       </None>
       {carried.length > 0 && (
         <Part name="Carries on" count={carried.length}>
-          <Rows name="Carries on">{carried.map((w) => <Row key={w.name} name={w.name} say={plain(w.status)} aside={w.flag && <span className="d-state" data-tone={tone(w.flag)}>{w.flag}</span>} />)}</Rows>
+          <Rows name="Carries on">{carried.map((w) => <Row key={w.name} name={w.name} say={plain(w.status)} aside={w.flag && <State of={shapeOf(w.flag)}>{w.flag}</State>} />)}</Rows>
         </Part>
       )}
     </>

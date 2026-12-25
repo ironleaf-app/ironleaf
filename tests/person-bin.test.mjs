@@ -69,6 +69,25 @@ test('a note written back word for word brings its Files home too, not just itse
   }
 });
 
+test('who named it goes to the Bin with it and comes back with it; anything odd in there is left out', async () => {
+  const dir = vault();
+  try {
+    putFile(dir, 'People/Mia.md', '# Mia\n');
+    const bin = B.createVaultBin({ root: dir });
+    const item = await bin.put('People/Mia.md', { by: 'You' });
+    const named = [{ path: 'Work/Cafe.md', head: { was: '---\nowner: Mia\n---\n', now: '' }, props: [{ key: 'owner', was: 'Mia', now: null }] }];
+    await bin.keepNamed(item.id, [...named, { path: '../../etc/passwd.md', props: [] }, { path: 'Work/Odd.md', props: [{ was: 1 }] }]);
+    assert.deepEqual((await bin.list()).map((x) => x.id), [item.id]);
+    const back = await bin.restore(item.id);
+    assert.deepEqual(back.named, named);
+    assert.ok(!existsSync(path.join(dir, '.neuralvault', 'bin', item.id)), 'nothing of it is left in the Bin');
+    const plain = await bin.restore((await bin.put('People/Mia.md', { by: 'You' })).id);
+    assert.equal(plain.named, undefined, 'one nobody named, or from before this, says nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The failure is made with a read-only folder: Windows ignores a folder's mode bits and root writes through them.
 const NO_READONLY_DIR = process.platform === 'win32' ? 'Windows cannot make a folder read-only with chmod' : process.getuid?.() === 0 ? 'root writes into a read-only folder' : false;
 test('a failed move to the Bin destroys nothing: the original stays and no half item is listed', { skip: NO_READONLY_DIR }, async () => {
@@ -140,7 +159,9 @@ test('every word a person reads about a vault delete names Recently deleted or t
   const back = actions.slice(actions.indexOf('async function bringBack'), actions.indexOf('export async function duplicatePath'));
   assert.ok(/bin\.call|restore/.test(back), 'Undo restores from Recently deleted, with its Files');
   assert.ok(read('src/renderer/src/state/commands.ts').includes('is in Recently deleted'), 'the merged note says Recently deleted');
-  assert.ok(read('src/renderer/src/desk/sheets/Library.tsx').includes('moved to Recently deleted'), 'the notes page says Recently deleted');
+  // The notes page deletes several through trashPaths, so it is those words, with their Undo, that are said there.
+  assert.ok(read('src/renderer/src/desk/sheets/library/acts.ts').includes('A.trashPaths('), 'the notes page says Recently deleted');
+  assert.ok(bulk.includes("label: 'Undo'"), 'and offers them back');
   // Recently deleted says plainly when something really is gone.
   const binView = read('src/renderer/src/desk/sheets/Bin.tsx');
   assert.ok(/toast\([^;]*gone for good/.test(binView), 'delete for good and emptying say so in a toast');

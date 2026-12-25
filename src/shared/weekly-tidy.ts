@@ -68,6 +68,8 @@ export interface TidyItem {
   /** The notes it touches, the first the one to open. */
   paths: string[];
   action: TidyAction;
+  /** How many notes have the name a link leads to, when that is more than one. */
+  among?: number;
 }
 
 export interface TidyHome {
@@ -250,11 +252,16 @@ const NOTE_EXT = /\.md$/i;
 const FILE_EXT = /\.[A-Za-z0-9]{2,5}$/;
 const baseOf = (t: string) => (t.split('/').pop() ?? t).replace(NOTE_EXT, '');
 
+const DAY_FIRST = /^\d{4}-\d{2}-\d{2}[ _-]+/;
+
 /** Candidates the broken target names: notes whose name says the same (one: relink; none or several: unlink). */
 function relinkCandidates(notes: TidyNote[], target: string): TidyNote[] {
   const base = baseOf(target.split('#')[0]);
   if (!cleanTitle(base)) return [];
-  return notes.filter((n) => sameRecordName(n.title || shortName(n.path), base) || sameRecordName(shortName(n.path), base));
+  const called = (as: (name: string) => string) => notes.filter((n) => [n.title || shortName(n.path), shortName(n.path)].some((name) => sameRecordName(as(name), base)));
+  const exact = called((name) => name);
+  // A meeting is filed under its day, and linked to by its name alone.
+  return exact.length ? exact : called((name) => name.replace(DAY_FIRST, ''));
 }
 
 function findBrokenLinks(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[] {
@@ -292,6 +299,7 @@ function findBrokenLinks(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[] {
           detail: found.length ? `No one note is ${baseOf(target) || target} (several match), so remove the link and keep the words.` : `Nothing is called ${baseOf(target) || target}, so remove the link and keep the words.`,
           paths: [n.path],
           action: { op: 'unlink', path: n.path, target },
+          ...(found.length > 1 && { among: found.length }),
         });
       }
     }
@@ -316,6 +324,24 @@ export function isEmptyNote(content: string): boolean {
   return true;
 }
 
+/** What nearly every note may carry: with nothing else, its properties say nothing of it. */
+const HOUSEKEEPING = /^(?:type|tags?|alias(?:es)?|created|updated|modified|date|id|uid|template|cssclass(?:es)?|publish|pinned|icon|cover|colou?r)$/i;
+const NOTHING = /^(?:""|''|\[\s*\]|\{\s*\}|null|~|false)?$/;
+/** Whether its properties say something of it: a passport's number, where a machine is kept. Many a record is nothing but
+ *  these, and is no more empty than a page of writing (25 Dec 2026: a passport was offered for deleting). */
+export function holdsFacts(content: string): boolean {
+  const range = frontMatterRange(content);
+  if (!range) return false;
+  let of = '';
+  for (const line of range.yaml.split('\n')) {
+    const key = /^([\p{L}\p{N}_][\p{L}\p{N}_ -]*):\s*(.*)$/u.exec(line);
+    const said = key ? key[2] : /^\s*-\s+(.+)$/.exec(line)?.[1];
+    if (key) of = key[1].trim();
+    if (of && !HOUSEKEEPING.test(of) && said !== undefined && !NOTHING.test(said.trim())) return true;
+  }
+  return false;
+}
+
 /** Fewer words than this (and not empty) is almost nothing: the vault check offers it for a look-over. */
 export const THIN_WORDS = 20;
 
@@ -335,7 +361,7 @@ export function bodyWords(content: string): number {
 function findEmpty(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[] {
   const out: TidyItem[] = [];
   for (const n of notes) {
-    if (!settled(n, ctx.now) || !isEmptyNote(n.content)) continue;
+    if (!settled(n, ctx.now) || !isEmptyNote(n.content) || holdsFacts(n.content)) continue;
     out.push({
       id: '',
       key: `empty\n${n.path}`,
@@ -369,7 +395,7 @@ export function isThinNote(content: string, mtime: number | undefined, now: numb
   if (typeof mtime !== 'number' || now - mtime < SETTLED_MS) return false;
   if (isEmptyNote(content)) return false;
   if (bodyWords(content) >= THIN_WORDS) return false;
-  return !holdsMoreThanWords(content);
+  return !holdsFacts(content) && !holdsMoreThanWords(content);
 }
 
 function findThin(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[] {

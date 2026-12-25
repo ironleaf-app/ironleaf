@@ -1,4 +1,4 @@
-// Words in pictures and scans, as the window uses them (src/main/ocr.ts): the reading progress, hits for words typed,
+// Words in pictures and PDFs, as the window uses them (src/main/ocr.ts): the reading progress, hits for words typed,
 // and a picture or scan opened from a hit with the found words marked.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ocrProgressWords, type OcrHit, type OcrStatus } from '../../../shared/ocr';
@@ -30,10 +30,10 @@ export function useOcrStatus(): OcrStatus | null {
   return useSyncExternalStore(watchStatus, () => status);
 }
 
-/** 'Reading words in pictures… 34 of 79' while it reads; '' when it doesn't. */
+/** 'Reading words in pictures and PDFs… 34 of 79 read, Lease.pdf' while it reads; '' when it doesn't. */
 export function ocrProgressLine(s: OcrStatus | null): string {
   if (!s?.on || !s.busy || !s.todo) return '';
-  return `Reading words in pictures… ${ocrProgressWords(Math.min(s.done, s.todo), s.todo)}${s.current ? ` · ${s.current}` : ''}`;
+  return `Reading words in pictures and PDFs… ${ocrProgressWords(Math.min(s.done, s.todo), s.todo)}${s.current ? `, ${s.current}` : ''}`;
 }
 
 // ── Hits for words typed ──────────────────────────────────────────────────────────────────────────────────────────

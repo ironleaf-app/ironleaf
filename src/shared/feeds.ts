@@ -146,6 +146,12 @@ export interface ReadingItem {
   saved?: string;
   /** Kept on purpose, so it is never cleared away. */
   starred?: boolean;
+  /** How many words it has, once they have been here: its note's, or the page's when it was opened. */
+  words?: number;
+  /** How far down it the reading has got, 0 to 1. */
+  far?: number;
+  /** When it was read to the end or marked read (ms). Nothing for one marked with all the others. */
+  done?: number;
 }
 
 export interface FeedEntry {
@@ -196,6 +202,9 @@ export function cleanReading(raw: unknown): ReadingStore {
       read: i.read === true,
       ...(s(i.saved, 1000) ? { saved: s(i.saved, 1000) } : {}),
       ...(i.starred === true ? { starred: true } : {}),
+      ...(num(i.words) > 0 ? { words: num(i.words) } : {}),
+      ...(num(i.far) > 0 && num(i.far) <= 1 ? { far: num(i.far) } : {}),
+      ...(num(i.done) > 0 ? { done: num(i.done) } : {}),
     }));
   return { feeds, items };
 }

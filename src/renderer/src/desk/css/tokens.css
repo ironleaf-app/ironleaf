@@ -161,7 +161,7 @@
   --desk-leaf: #82c4a0;
   --desk-red: #f0917f;
   --grain: var(--linen-dark);
-  --lift-0: 0 0 0 1px rgb(255 255 255 / .05), 0 1px 2px rgb(0 0 0 / .4);
+  --lift-0: 0 0 0 1px rgb(255 255 255 / .1), 0 1px 2px rgb(0 0 0 / .4);
   --lift: 0 0 0 1px rgb(255 255 255 / .06), 0 1px 1px rgb(0 0 0 / .4), 0 14px 30px -16px rgb(0 0 0 / .8);
   --lift-2: 0 0 0 1px rgb(255 255 255 / .09), 0 2px 4px rgb(0 0 0 / .4), 0 34px 64px -26px rgb(0 0 0 / .95);
 }

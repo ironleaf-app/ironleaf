@@ -3,12 +3,13 @@
 
 import { useMemo, useState } from 'react';
 import { capProposals, type CatchProposal } from '../../../../../shared/project-checks';
-import { checklistEdit, closeOutName, closeOutReport, STAGE_LINES, STAGE_WORDS, STAGES, stageChecklists, stageKey, stageOf } from '../../../../../shared/project-hub';
+import { checklistEdit, closeOutName, closeOutReport, STAGE_LINES, STAGE_WORDS, STAGES, stageChecklists, stageKey, stageOf, type Stage as At } from '../../../../../shared/project-hub';
 import * as A from '../../../state/actions';
 import { askInChat } from '../../../state/chat';
 import { docs } from '../../../state/docs';
 import { useDismissedKeys, useProjectCheckState } from '../../../state/projectChecks';
 import { loadNotes, showError, toast, useApp } from '../../../state/store';
+import { Legs } from '../../kit/figures';
 import { Btn, Part, Row, Rows, Tick, Tool } from '../../kit/parts';
 import { saidName } from '../../work/notes';
 import { AddLine, Entry, plain } from './edit';
@@ -47,15 +48,42 @@ export function Found({ api, path, told }: { api: ProjectApi; path: string; told
   );
 }
 
-export function Stage({ api, path }: { api: ProjectApi; path: string }) {
+/** A stage as the board and the rest of the app say it. */
+const SAID: Record<At, string> = { ...STAGE_WORDS, active: 'Under way' };
+
+/** The five stages along the top of the page, and how much of what each asks is done. */
+export function StageLine({ api, value, onPick }: { api: ProjectApi; value: At | null; onPick(stage: At): void }) {
+  const { project: p, props } = api.view!;
+  const now = STAGES.indexOf(stageOf(props, p));
+  const lists = useMemo(() => stageChecklists(p), [p]);
+  return (
+    <Legs
+      name="The stage it is at"
+      value={value ?? undefined}
+      onPick={onPick}
+      of={lists.map((l, i) => {
+        const done = l.items.filter((x) => x.done).length;
+        // Checks nobody has written down or ticked say nothing about a stage that is over.
+        const say = !l.items.length || (!l.written && i < now) ? '' : done ? `${done} of ${l.items.length} checks` : `${l.items.length} ${l.items.length === 1 ? 'check' : 'checks'}`;
+        return { id: l.stage, name: SAID[l.stage], is: i < now || STAGES[now] === 'done' ? 'done' : i === now ? 'now' : 'next', part: l.items.length ? done / l.items.length : 0, say };
+      })}
+    />
+  );
+}
+
+/** What a stage asks, ticked where it stands: the stage the project is at, or the one pressed on the line above. */
+export function Stage({ api, path, of, onShut }: { api: ProjectApi; path: string; of?: At | null; onShut?(): void }) {
   const { view, files, canEdit, edit, today, agents } = api;
   const p = view!.project;
   const byPath = useApp((s) => s.byPath);
   const vault = useApp((s) => s.files);
   const [adding, setAdding] = useState(false);
-  const stage = stageOf(view!.props, p);
+  const at = stageOf(view!.props, p);
+  const stage = of ?? at;
   const list = useMemo(() => stageChecklists(p).find((l) => l.stage === stage)!, [p, stage]);
-  const next = STAGES[STAGES.indexOf(stage) + 1];
+  const next: At | undefined = stage === at ? STAGES[STAGES.indexOf(at) + 1] : stage;
+  const move = canEdit && next && <Btn kind="quiet" onClick={() => void edit({ kind: 'stage', stage: next, key: stageKey(view!.props) })}>{stage === at ? 'Move to' : 'Move it to'} {SAID[next].toLowerCase()}</Btn>;
+  const shut = onShut && <Tool icon="close" name="Put it away" onClick={onShut} />;
   const report = view!.notes.find((n) => /close-out report$/i.test(n.title));
   const run = (change: Parameters<typeof checklistEdit>[1]) => {
     const e = checklistEdit(p, change);
@@ -84,11 +112,11 @@ export function Stage({ api, path }: { api: ProjectApi; path: string }) {
       {report && canEdit && <Btn kind="quiet" onClick={polish}>Polish the words</Btn>}
     </div>
   );
-  if (stage === 'done') return <Part name="Closing it off">{closing}</Part>;
+  if (stage === 'done') return <Part name="Closing it off" acts={<>{at !== 'done' && move}{shut}</>}>{closing}</Part>;
   return (
-    <Part name={`${STAGE_WORDS[stage]} checks`} count={`${list.items.filter((i) => i.done).length} of ${list.items.length}`} acts={canEdit && <>{next && <Btn kind="quiet" onClick={() => void edit({ kind: 'stage', stage: next, key: stageKey(view!.props) })}>Move to {STAGE_WORDS[next].toLowerCase()}</Btn>}<Tool icon="plus" name="Add a check" onClick={() => setAdding(true)} /></>}>
+    <Part name={stage === 'active' ? 'Regular checks' : `${SAID[stage]} checks`} count={`${list.items.filter((i) => i.done).length} of ${list.items.length}`} acts={<>{move}{canEdit && <Tool icon="plus" name="Add a check" onClick={() => setAdding(true)} />}{shut}</>}>
       <p className="d-said">{STAGE_LINES[stage]}</p>
-      <Rows name={`${STAGE_WORDS[stage]} checks`} className="pj-words">
+      <Rows name={`${SAID[stage]} checks`} className="pj-words pj-checks">
         {list.items.map((it, index) => (
           <Entry
             key={`${index}${it.what}`}
@@ -103,7 +131,7 @@ export function Stage({ api, path }: { api: ProjectApi; path: string }) {
           />
         ))}
       </Rows>
-      {adding && <AddLine open say={`Something to check before leaving ${STAGE_WORDS[stage].toLowerCase()}`} onShut={() => setAdding(false)} onAdd={(what) => run({ kind: 'add', stage, what })} />}
+      {adding && <AddLine open say={stage === 'active' ? 'Something to check now and then' : `Something to check before leaving ${SAID[stage].toLowerCase()}`} onShut={() => setAdding(false)} onAdd={(what) => run({ kind: 'add', stage, what })} />}
       {closing}
     </Part>
   );

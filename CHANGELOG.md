@@ -6,6 +6,47 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 7.2.0 — 2026-12-26
+
+- Pages show how things are going, not only what they are called: how far along, what is late, the days ahead on a line, who has how much, and what was finished each week. Press a number, a bar or a day to see just that.
+- Projects as a list, a board, cards or over time. Each says how far along it is beside where it should be by today, what is next, who has it and when it is due. Tick the next step, change how it stands or move its day right there.
+- A project’s page shows what was done over time and where that pace leads, its key dates on one line to drag, and who has what.
+- Tasks opens on the next fortnight, day by day, with the late ones in a pile. Drop a task on a day to move it. See them as a list, a board or a month, or by person.
+- Today is drawn hour by hour: what is on, what is free, and now. Drop a task on an hour to give it one.
+- People says what each of you owes, how often you meet and when you would usually meet again. Press S for “Spoke today”.
+- Meetings shows what is coming, what was agreed and is still open, and what was decided, as a list, a week or a month.
+- The Inbox suggests a place for what you caught when something in it points there, and says why. Press F to put it there, or put them all away at once. One ordinary word in common is no longer enough.
+- The weekly review goes in three steps: look back, put right, set up next week.
+- The map is coloured by area or by kind of note, always named beside it, and red is kept for what is late. A group’s name stands clear of its notes, on land of its own.
+- Every pack opens on a page drawn from what you keep in it: bills against the month, what runs out and when, a house’s jobs along the year, a trip’s costs.
+- Notes, Files and pictures, Highlights, the reading list and Templates can be narrowed by what they are made of, and Notes and Templates have pictures of each page.
+- More room: on a wide screen a page uses the whole desk, with what the pointer is on beside it, ready to tick, move or change.
+- Notices are in the order of the day they are about, and what is late comes first.
+- Beside a note, what names it comes latest first, and a meeting that comes round is one card, with when it last was and when the next is. A day is listed beside another only when one names the other.
+- A PDF is found by the words in it, on the page they are on, as pictures and scans already were.
+- Quicker with thousands of notes: going back to Tasks took over a second with three thousand, and takes about a twentieth of one now.
+- The line (Ctrl+K) goes to any part of any page by the words you have for it: late, waiting on, decisions, at risk, calendar, workload, who owes me, sleep, spending, what’s new.
+- Write one thing after another: the line (Ctrl+K) is clear as soon as you press Enter, and after a task or a thought the caret is back in the note you were writing. Words that couldn’t be saved come back to the line.
+- The top of the window says how many notices need attention, not how many there are, and typing notices in the line opens them.
+- Fixed: putting away the last page left Today in a narrow strip down the middle. It comes back whole, with what lies near it.
+- Fixed: “Open the app on this page”, on a dashboard, only did so when every other page had been put away first.
+- Fixed: a dashboard’s chart of work by the month it is due was titled with its last month, however little was in it. It names the fullest.
+- Fixed: starting the next thing in the line while the last was still being saved could wipe what you were typing, or open a page you didn’t ask for.
+- Fixed: a task written while the list was being read could stay missing from Tasks until something else changed.
+- Fixed: a list no longer takes the keys back from wherever you have gone on to type.
+- Fixed: a box to add something in clears as soon as you press Enter, so the next can be typed at once, and what couldn’t be saved comes back to it.
+- Fixed: the Inbox could offer a finished project, which then refused it and stopped the rest from being put away.
+- Fixed: a deleted note brought back with Undo or from Recently deleted is named again in the notes that named it. Before, its name was gone from their people, project and other fields.
+- Fixed: deleting two people at once could leave the name of one behind in a list.
+- Fixed: a link with its own words in a table split its row in two on some pages.
+- Fixed: a weekly update saved as a PDF after dark came out on dark paper.
+- Fixed: a date still to be filled in showed as code in a template’s own fields.
+- Fixed: a daily note from another year is called by its year too, so two 10 Decembers can be told apart.
+- Fixed: your assistant was told that a PDF with words of its own was still being read, and never got them.
+- Fixed: a task found by a search showed its marks, such as ⛔ and 🆔, beside its words.
+- Fixed: an amount below nothing is written −$17. On a dashboard it came out as $-17.
+- Fixed: the name of your notes folder was cut short at the top of the window with room to spare beside it.
+
 ## 7.1.0 — 2026-12-25
 
 - Twelve looks to dress the window in: Ironleaf, Daylight, Library, Harbour, Broadsheet, Bushland, Red earth, Blueprint, Manuscript, Dusk, Carbon and Clear, each by day and after dark. Open Look at the foot of the contents.

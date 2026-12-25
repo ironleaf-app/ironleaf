@@ -9,10 +9,23 @@ import { renderMarkdown } from '../../../lib/markdownRender';
 import * as A from '../../../state/actions';
 import { showError, toast } from '../../../state/store';
 import { Btn, None, Tool, Wait } from '../../kit/parts';
+import { useFar } from './far';
+import { leftOf, RingOf } from './Pages';
 
 const escaped = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export function Article({ item, onChanged }: { item: ReadingItem; onChanged(): void }) {
+interface Reader {
+  item: ReadingItem;
+  /** What is left to read after this one. */
+  next?: ReadingItem;
+  onNext(): void;
+  onBack(): void;
+  onFar(far: number): void;
+  onRead(): void;
+  onStar(): void;
+  onChanged(): void;
+}
+export function Article({ item, next, onNext, onBack, onFar, onRead, onStar, onChanged }: Reader) {
   const [page, setPage] = useState<ReadingArticle | null>(null);
   const [wrong, setWrong] = useState('');
   const [held, setHeld] = useState<{ words: string; x: number; y: number } | null>(null);
@@ -26,13 +39,15 @@ export function Article({ item, onChanged }: { item: ReadingItem; onChanged(): v
       (a) => {
         if (!live) return;
         setPage(a);
-        if (!item.read) onChanged();
+        // How long it is may be known only now.
+        if (!item.words) onChanged();
       },
       (err) => live && setWrong(errorMessage(err)),
     );
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one page for each item (keyed)
   }, []);
+  useFar(body, !!page, item.read ? null : (item.far ?? 0), onFar);
   const html = useMemo(() => marked.reduce((h, w) => h.replace(escaped(w), (m) => `<mark>${m}</mark>`), page ? renderMarkdown(page.markdown, {}) : ''), [page, marked]);
 
   const look = () => {
@@ -60,19 +75,18 @@ export function Article({ item, onChanged }: { item: ReadingItem; onChanged(): v
       toast('It is a note now, in Reading / Saved.', { label: 'Open', run: () => A.openPath(path) });
       onChanged();
     }, showError);
-  const set = (patch: { read?: boolean; starred?: boolean }) => void window.nv.reading.mark(item.id, patch).then(onChanged, showError);
-
   return (
     <article className="pl-article" aria-label={item.title}>
       <h2>{page?.title || item.title}</h2>
       <p className="d-facts">
         {[item.site, item.author, readingAgo(item.published || item.added, Date.now())].filter(Boolean).map((f) => <span key={f}>{f}</span>)}
       </p>
-      <div className="pl-acts">
-        {item.saved ? <Btn onClick={() => A.openPath(item.saved!)}>Open the note</Btn> : <Btn kind="main" disabled={!page} onClick={keep}>Keep as a note</Btn>}
-        <Tool icon="star" name={item.starred ? 'Take the star off' : 'Star it'} aria-pressed={!!item.starred} onClick={() => set({ starred: !item.starred })} />
+      <div className="pl-acts rd-acts">
+        {item.saved ? <Btn onClick={() => A.openPath(item.saved!)}>Open the note</Btn> : <Btn disabled={!page} onClick={keep}>Keep as a note</Btn>}
+        <Tool icon="star" name={item.starred ? 'Take the star off' : 'Star it'} aria-pressed={!!item.starred} onClick={onStar} />
         <Tool icon="external" name="Open in the browser" onClick={browser} />
-        <Btn kind="quiet" onClick={() => set({ read: !item.read })}>{item.read ? 'Mark unread' : 'Mark read'}</Btn>
+        <Btn kind="quiet" onClick={onRead}>{item.read ? 'Mark unread' : 'Mark read'}</Btn>
+        <span className="rd-left"><RingOf i={item} size={22} />{leftOf(item)}</span>
       </div>
       {wrong ? (
         <None title="This page can’t be read here." act={<Btn onClick={browser}>Open in the browser</Btn>}>{wrong}</None>
@@ -95,6 +109,11 @@ export function Article({ item, onChanged }: { item: ReadingItem; onChanged(): v
           // From Ironleaf's own Markdown renderer, which writes no raw HTML.
           dangerouslySetInnerHTML={{ __html: html }}
         />
+      )}
+      {page && !wrong && (
+        <footer className="rd-end">
+          {next ? <button type="button" onClick={onNext}><small>Next</small><b>{next.title}</b><span>{[next.site, leftOf(next)].filter(Boolean).join(', ')}</span></button> : <Btn onClick={onBack}>Back to the list</Btn>}
+        </footer>
       )}
       {held && (
         <div className="pl-over" data-kind="mark" style={{ left: held.x, top: held.y }} onMouseDown={(e) => e.preventDefault()}>

@@ -1,4 +1,4 @@
-// An appliance, a job that comes round and a room, each on a page of its own, and the lines they show as in a list.
+// An appliance, a job that comes round and a room, each on a page of its own.
 
 import { warrantyChecklist, type Appliance, type Job } from '../../../../../../shared/house';
 import { APPLIANCE_KINDS, APPLIANCE_STATUSES, UPKEEP_EVERY, UPKEEP_STATUSES } from '../../../../../../shared/personal-modules';
@@ -7,136 +7,70 @@ import { openPeopleFrom } from '../../../../components/LinkParts';
 import * as A from '../../../../state/actions';
 import { usePartOn } from '../../../../state/modules';
 import { useApp } from '../../../../state/store';
-import { workCall, workDid } from '../../../../state/workModules';
-import { openRecordForm, valueWords } from '../../../../views/modules/RecordForm';
 import type { SheetProps } from '../../../sheet';
-import { PackSheet } from '../../../kit/pack';
-import { Btn, None, Part, Row, Rows, Tick } from '../../../kit/parts';
-import { day, dueIn, FactList, Kept, keepFiles, Ledger, listed, money, setField, shortDay, takeOut } from '../ph';
-import { comesRound, doneOn, doneToday, jobDue, jobMenu, newAppliance, newJob, openAppliance, openJob, roomsOf, warranty, type HouseView } from './house';
+import { type OnLine, WholeLife } from '../../../kit/figures';
+import { LIST_KEYS, PackSheet } from '../../../kit/pack';
+import { Btn, None, Part } from '../../../kit/parts';
+import { DayLine } from '../dayline';
+import { day, dueIn, FactList, Kept, keepFiles, Ledger, listed, money, setField, takeOut } from '../ph';
+import { askDay } from '../pw/parts';
+import { addHistory, comesRound, doneOn, doneToday, isGone, jobMenu, newAppliance, newJob, openAppliance, openRoom, roomsOf, warranty, type HouseView } from './house';
+import { ApplianceTable, JobTable, lasts } from './tables';
 
-const thing = (n: number) => plural(n, 'appliance');
-
-export function JobRows({ m, jobs, name }: { m: HouseView; jobs: Job[]; name: string }) {
-  const canEdit = useApp((s) => s.canEdit);
-  return (
-    <Rows name={name}>
-      {jobs.map((j) => (
-        <Row
-          key={j.path}
-          tick={comesRound(j) && <Tick on={false} name={`${j.name}, done today`} disabled={!canEdit} onChange={() => doneToday(j)} />}
-          name={j.name}
-          facts={<>{(j.appliance || j.room) && <span>{j.appliance || j.room}</span>}<span>{j.every}</span>{j.who && <span>{j.who}</span>}{j.lastDone && <span>Last done {shortDay(j.lastDone, m.today)}</span>}</>}
-          aside={jobDue(j)}
-          late={j.state === 'Overdue'}
-          onOpen={(e) => openJob(j.path, A.whereOf(e))}
-          menu={() => [
-            ...jobMenu(j, m, canEdit),
-            { separator: true },
-            { label: 'Open its note', icon: 'notes', run: () => A.openPath(j.path, { where: 'tab' }) },
-            { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(j.path) },
-          ]}
-        />
-      ))}
-    </Rows>
-  );
-}
-
-export function ApplianceRows({ m, of, name }: { m: HouseView; of: Appliance[]; name: string }) {
-  const canEdit = useApp((s) => s.canEdit);
-  const warranties = usePartOn('house', 'warranties');
-  return (
-    <Rows name={name}>
-      {of.map((a) => {
-        const make = [a.make, a.model].filter(Boolean).join(' ');
-        return (
-          <Row
-            key={a.path}
-            name={a.name}
-            facts={
-              <>
-                {make && make !== a.name && <span>{make}</span>}
-                {a.kind !== 'Other' && !a.name.toLowerCase().includes(a.kind.toLowerCase()) && <span>{a.kind}</span>}
-                {a.status !== 'In use' && <span className={a.status === 'Needs repair' ? 'd-late' : undefined}>{a.status}</span>}
-                {warranties && a.warranty && <span className={a.warrantyState === 'Warranty ends soon' ? 'd-late' : undefined}>{warranty(a, m.today)}</span>}
-                {a.manuals.length > 0 && <span>{plural(a.manuals.length, 'paper')} kept</span>}
-              </>
-            }
-            onOpen={(e) => openAppliance(a.path, A.whereOf(e))}
-            menu={() => [
-              { label: 'Add a manual or receipt', icon: 'paperclip', disabled: !canEdit, run: () => void keepFiles('house', a.path, a.name, 'documents') },
-              { label: 'Add a job for it', icon: 'task', disabled: !canEdit, run: () => newJob(m, { appliance: a.name, room: a.room }) },
-              { separator: true },
-              { label: 'Open its note', icon: 'notes', run: () => A.openPath(a.path, { where: 'tab' }) },
-              { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(a.path) },
-            ]}
-          />
-        );
-      })}
-    </Rows>
-  );
-}
-
-function addHistory(a: Appliance, today: string): void {
-  openRecordForm({
-    title: `A service or repair for ${a.name}`,
-    icon: 'settings',
-    ok: 'Add it',
-    fields: [
-      { key: 'what', label: 'What was done', kind: 'text', required: true, wide: true, placeholder: 'Replaced the door seal' },
-      { key: 'date', label: 'Day', kind: 'date', value: today },
-      { key: 'by', label: 'By', kind: 'text' },
-      { key: 'cost', label: 'Cost', kind: 'money' },
-      { key: 'notes', label: 'Notes', kind: 'text', wide: true },
-    ],
-    submit: async (v) => void (await workDid(workCall<string>('house', 'add-row', a.path, 'history', Object.fromEntries(['what', 'date', 'by', 'cost', 'notes'].map((k) => [k, valueWords(v, k)]))))),
-  });
-}
+const spent = (of: readonly { cost: number | null }[]) => of.reduce((n, x) => n + (x.cost ?? 0), 0);
 
 export function AppliancePage({ tab, m, a }: { tab: SheetProps['tab']; m: HouseView; a: Appliance }) {
   const canEdit = useApp((s) => s.canEdit);
   const jobsOn = usePartOn('house', 'maintenance');
-  const jobs = m.jobs.filter((j) => a.jobs.includes(j.path));
-  const bought = [a.purchased && day(a.purchased, m.today).split(' ').slice(1).join(' '), a.supplier && `from ${a.supplier}`, a.price !== null && `for ${money(a.price, m.currency)}`].filter(Boolean).join(' ');
+  const jobs = jobsOn ? m.jobs.filter((j) => a.jobs.includes(j.path)) : [];
+  const set = (field: string) => (v: string) => setField('house', 'appliance', a.path, field, v);
+  const repairs = spent(a.history);
+  const life = [
+    ...(a.purchased ? [{ id: 'purchased', name: 'Bought', iso: a.purchased }] : []),
+    ...(a.warranty ? [{ id: 'warranty', name: (a.warrantyDays ?? 0) < 0 ? 'Warranty ended' : 'Warranty ends', iso: a.warranty }] : []),
+  ];
   return (
     <PackSheet
       tab={tab}
       record={{ title: a.name, from: 'appliances', path: a.path }}
-      lede={[a.warranty && `${warranty(a, m.today)}.`, bought && `Bought ${bought}.`].filter(Boolean).join(' ') || undefined}
-      acts={canEdit && <Btn kind="main" onClick={() => void keepFiles('house', a.path, a.name, 'documents')}>Add a manual</Btn>}
+      lede={[a.warranty && life.length < 2 && `${warranty(a, m.today)}.`, (a.supplier || a.price !== null) && `Bought ${[a.supplier && `from ${a.supplier}`, a.price !== null && `for ${money(a.price, m.currency)}`].filter(Boolean).join(' ')}.`, repairs > 0 && `Looking after it has cost ${money(repairs, m.currency)}.`].filter(Boolean).join(' ') || undefined}
+      acts={canEdit && <Btn kind={a.manuals.length ? undefined : 'main'} onClick={() => void keepFiles('house', a.path, a.name, 'documents')}>Add a manual</Btn>}
       menu={() => [
         { label: 'Add a service or repair', icon: 'settings', disabled: !canEdit, run: () => addHistory(a, m.today) },
         { label: 'Add a job for it', icon: 'task', disabled: !canEdit, run: () => newJob(m, { appliance: a.name, room: a.room }) },
       ]}
+      top={life.length > 1 && <WholeLife name={`${a.name}, from the day it was bought to the end of its warranty`} of={life} today={m.today} tone={lasts(a, m)} onPick={canEdit ? (id) => askDay({ title: life.find((d) => d.id === id)!.name, value: life.find((d) => d.id === id)!.iso, save: set(id) }) : undefined} />}
     >
-      <FactList
-        of={[
-          { name: 'Room', field: 'room', value: a.room, of: roomsOf(m).map((r) => r.name).filter(Boolean), own: true },
-          { name: 'Kind', field: 'appliance_kind', value: a.kind, of: APPLIANCE_KINDS },
-          { name: 'Make', field: 'make', value: a.make },
-          { name: 'Model', field: 'model', value: a.model },
-          { name: 'Serial', field: 'serial', value: a.serial },
-          { name: 'Bought on', field: 'purchased', as: 'day', value: a.purchased ?? '', shown: day(a.purchased, m.today) },
-          { name: 'Bought from', field: 'supplier', value: a.supplier },
-          { name: 'Price', field: 'price', as: 'number', value: a.price === null ? '' : String(a.price), shown: money(a.price, m.currency) },
-          { name: 'Warranty ends', field: 'warranty', as: 'day', value: a.warranty ?? '', shown: day(a.warranty, m.today) },
-          { name: 'Up to', field: 'status', value: a.status, of: APPLIANCE_STATUSES },
-        ]}
-        save={(field, v) => setField('house', 'appliance', a.path, field, v)}
-      />
-      {jobsOn && jobs.length > 0 && <Part name="Its jobs" count={jobs.length} acts={canEdit && <Btn kind="quiet" onClick={() => newJob(m, { appliance: a.name, room: a.room })}>Add</Btn>}><JobRows m={m} jobs={jobs} name="Its jobs" /></Part>}
+      <Part name="The appliance">
+        <FactList
+          of={[
+            { name: 'Up to', field: 'status', value: a.status, of: APPLIANCE_STATUSES },
+            { name: 'Room', field: 'room', value: a.room, of: roomsOf(m).map((r) => r.name).filter(Boolean), own: true, go: (e) => openRoom(a.room, A.whereOf(e)) },
+            { name: 'Kind', field: 'appliance_kind', value: a.kind, of: APPLIANCE_KINDS },
+            { name: 'Make', field: 'make', value: a.make },
+            { name: 'Model', field: 'model', value: a.model },
+            { name: 'Serial', field: 'serial', value: a.serial },
+            { name: 'Bought on', field: 'purchased', as: 'day', value: a.purchased ?? '', shown: day(a.purchased, m.today) },
+            { name: 'Bought from', field: 'supplier', value: a.supplier },
+            { name: 'Price', field: 'price', as: 'number', value: a.price === null ? '' : String(a.price), shown: money(a.price, m.currency) },
+            { name: 'Warranty ends', field: 'warranty', as: 'day', value: a.warranty ?? '', shown: day(a.warranty, m.today) },
+          ]}
+          save={(field, v) => set(field)(v)}
+        />
+      </Part>
       <Kept module="house" rel={a.path} of={a.name} files={a.files} kind="documents" name="Manual and receipt" say="Keep its manual, the receipt and the warranty card here, so they are there when it breaks." />
+      {jobs.length > 0 && <Part name="Its jobs" count={jobs.length} acts={canEdit && <Btn kind="quiet" onClick={() => newJob(m, { appliance: a.name, room: a.room })}>Add</Btn>}><JobTable m={m} of={jobs} name="Its jobs" /></Part>}
       {a.history.length > 0 && (
         <Part name="What has been done to it" count={a.history.length} acts={canEdit && <Btn kind="quiet" onClick={() => addHistory(a, m.today)}>Add</Btn>}>
           <Ledger
             name={`What has been done to ${a.name}`}
             title="what"
             cols={[
-              { key: 'date', name: 'Day', as: 'day', shown: (v) => day(v, m.today) },
               { key: 'what', name: 'What' },
-              { key: 'by', name: 'By' },
+              { key: 'date', name: 'Day', as: 'day', shown: (v) => day(v, m.today) },
               { key: 'cost', name: 'Cost', as: 'number', n: true, shown: (v) => money(Number(v), m.currency) },
-              { key: 'notes', name: 'Notes' },
+              { key: 'by', name: 'By' },
+              { key: 'notes', name: 'Notes', from: 'l' },
             ]}
             rows={a.history.toSorted((x, y) => (y.date ?? '').localeCompare(x.date ?? '')).map((h) => ({ row: h.row, values: { date: h.date ?? h.dateWords, what: h.what, by: h.by, cost: h.cost === null ? '' : String(h.cost), notes: h.notes } }))}
             save={(row, field, v) => setField('house', 'history', a.path, field, v, row)}
@@ -159,29 +93,41 @@ export function AppliancePage({ tab, m, a }: { tab: SheetProps['tab']; m: HouseV
 export function JobPage({ tab, m, j }: { tab: SheetProps['tab']; m: HouseView; j: Job }) {
   const canEdit = useApp((s) => s.canEdit);
   const late = j.state === 'Overdue';
+  const paid = spent(j.done);
   const said = !comesRound(j) ? `${j.state === 'Done' ? 'It is done, and doesn’t come round again' : 'It is paused'}.` : j.days === null ? 'It has no day yet.' : late ? <span className="d-late">It is {dueIn(j.days)}.</span> : `It is due ${dueIn(j.days)}.`;
+  const days: OnLine[] = [
+    ...j.done.filter((d) => d.date).map((d) => ({ id: `done ${d.row}`, iso: d.date!, name: d.by ? `Done by ${d.by === 'Me' ? 'me' : d.by}` : 'Done', is: 'done' as const })),
+    ...(comesRound(j) && j.nextDue ? [{ id: 'next', iso: j.nextDue, name: 'Next due', is: late ? ('late' as const) : ('next' as const) }] : []),
+  ];
+  const put = (id: string, v: string) => {
+    const d = j.done.find((x) => id === `done ${x.row}`);
+    return d ? setField('house', 'done', j.path, 'date', v, { row: d.row, title: d.date ?? '' }) : setField('house', 'upkeep', j.path, 'next_due', v);
+  };
   return (
     <PackSheet
       tab={tab}
       record={{ title: j.name, from: 'maintenance', path: j.path }}
-      lede={<>{said}{j.every !== 'Once' && comesRound(j) && ` It comes round ${j.every.toLowerCase()}.`}</>}
+      lede={<>{said}{j.every !== 'Once' && comesRound(j) && ` It comes round ${j.every.toLowerCase()}.`}{paid > 0 && ` It has cost ${money(paid, m.currency)} so far.`}</>}
       acts={canEdit && comesRound(j) && <Btn kind="main" onClick={() => doneToday(j)}>Done today</Btn>}
       menu={() => jobMenu(j, m, canEdit)}
+      top={days.length > 1 && <DayLine name={`Each time “${j.name}” was done, and the next`} today={m.today} of={days} onOpen={(id) => canEdit && askDay({ title: id === 'next' ? 'Next due' : 'Done on', value: days.find((d) => d.id === id)!.iso, save: (v) => put(id, v) })} onMove={canEdit ? (id, v) => void put(id, v) : undefined} />}
     >
-      <FactList
-        of={[
-          { name: 'Next due', field: 'next_due', as: 'day', value: j.nextDue ?? '', shown: day(j.nextDue, m.today) },
-          { name: 'How often', field: 'every', value: j.every, of: UPKEEP_EVERY },
-          { name: 'Last done', field: 'last_done', as: 'day', value: j.lastDone ?? '', shown: day(j.lastDone, m.today) },
-          { name: 'Appliance', field: 'appliance', value: j.appliance, of: ['', ...m.appliances.map((a) => a.name)], go: j.appliancePath ? (e) => openAppliance(j.appliancePath!, A.whereOf(e)) : undefined },
-          { name: 'Room', field: 'room', value: j.room },
-          { name: 'Who does it', field: 'who', value: j.who, of: ['', ...m.people], own: true, go: (e) => openPeopleFrom(j.who, { ctrlKey: e.ctrlKey, metaKey: e.metaKey, target: e.currentTarget as HTMLElement }) },
-          { name: 'Usual cost', field: 'cost', as: 'number', value: j.cost === null ? '' : String(j.cost), shown: money(j.cost, m.currency) },
-          { name: 'Up to', field: 'status', value: j.status, of: UPKEEP_STATUSES },
-        ]}
-        save={(field, v) => setField('house', 'upkeep', j.path, field, v)}
-      />
-      {j.worked && <p className="d-said ph-under">The next day is worked out from the last time and how often it comes round.</p>}
+      <Part name="The job">
+        <FactList
+          of={[
+            { name: 'Next due', field: 'next_due', as: 'day', value: j.nextDue ?? '', shown: day(j.nextDue, m.today) },
+            { name: 'How often', field: 'every', value: j.every, of: UPKEEP_EVERY },
+            { name: 'Last done', field: 'last_done', as: 'day', value: j.lastDone ?? '', shown: day(j.lastDone, m.today) },
+            { name: 'Appliance', field: 'appliance', value: j.appliance, of: ['', ...m.appliances.map((a) => a.name)], go: j.appliancePath ? (e) => openAppliance(j.appliancePath!, A.whereOf(e)) : undefined },
+            { name: 'Room', field: 'room', value: j.room },
+            { name: 'Who does it', field: 'who', value: j.who, of: ['', ...m.people], own: true, go: (e) => openPeopleFrom(j.who, { ctrlKey: e.ctrlKey, metaKey: e.metaKey, target: e.currentTarget as HTMLElement }) },
+            { name: 'Usual cost', field: 'cost', as: 'number', value: j.cost === null ? '' : String(j.cost), shown: money(j.cost, m.currency) },
+            { name: 'Up to', field: 'status', value: j.status, of: UPKEEP_STATUSES },
+          ]}
+          save={(field, v) => setField('house', 'upkeep', j.path, field, v)}
+        />
+        {j.worked && <p className="d-said ph-under">The next day is worked out from the last time and how often it comes round.</p>}
+      </Part>
       <Part name="Each time it was done" count={j.done.length || undefined} acts={canEdit && <Btn kind="quiet" onClick={() => doneOn(j, m)}>Add</Btn>}>
         {!j.done.length ? <p className="d-said">Not marked done yet.</p> : (
           <Ledger
@@ -207,20 +153,35 @@ export function RoomPage({ tab, m, name }: { tab: SheetProps['tab']; m: HouseVie
   const canEdit = useApp((s) => s.canEdit);
   const jobsOn = usePartOn('house', 'maintenance');
   const key = name.trim().toLowerCase();
-  const things = m.appliances.filter((a) => a.room.trim().toLowerCase() === key);
+  const things = m.appliances.filter((a) => !isGone(a) && a.room.trim().toLowerCase() === key);
   const jobs = name && jobsOn ? m.jobs.filter((j) => j.room.trim().toLowerCase() === key || things.some((a) => a.path === j.appliancePath)) : [];
   const late = jobs.filter((j) => j.state === 'Overdue');
+  const home = m.homes.find((h) => h.rooms.some((r) => r.values.room.trim().toLowerCase() === key));
+  const row = home?.rooms.find((r) => r.values.room.trim().toLowerCase() === key);
   return (
     <PackSheet
       tab={tab}
-      record={{ title: name || 'Without a room', from: 'appliances' }}
-      lede={name ? <>{things.length ? thing(things.length) : 'Nothing is kept here yet'}{jobs.length > 0 && ` and ${plural(jobs.length, 'job')}`}. {late.length > 0 && <span className="d-late">{listed(late.map((j) => `“${j.name}”`))} {late.length === 1 ? 'is' : 'are'} late.</span>}</> : 'Appliances with no room written on them yet.'}
+      parts={[{ id: 'house', label: 'The house' }]}
+      record={{ title: name || 'Without a room', from: 'house' }}
+      lede={name ? <>{things.length ? plural(things.length, 'appliance') : 'Nothing is kept here yet'}{jobs.length > 0 && ` and ${plural(jobs.length, 'job')}`}. {late.length > 0 && <span className="d-late">{listed(late.map((j) => `“${j.name}”`))} {late.length === 1 ? 'is' : 'are'} late.</span>}</> : 'Appliances with no room written on them yet.'}
       acts={canEdit && <Btn kind="main" onClick={() => newAppliance(m, name)}>Add an appliance</Btn>}
       menu={() => (name && jobsOn ? [{ label: 'Add a job for this room', icon: 'task', disabled: !canEdit, run: () => newJob(m, { room: name }) }] : [])}
+      keys={things.length + jobs.length > 0 && LIST_KEYS}
     >
-      {things.length > 0 && <Part name="Appliances" count={things.length}><ApplianceRows m={m} of={things} name="Appliances" /></Part>}
-      {jobs.length > 0 && <Part name="Jobs" count={jobs.length}><JobRows m={m} jobs={jobs} name="Jobs" /></Part>}
-      {!things.length && !jobs.length && <None title="An empty room">What you keep in it shows here, with its manual and its warranty.</None>}
+      <div>
+        {name && home && row && (
+          <FactList
+            of={[
+              { name: 'Floor', field: 'floor', value: row.values.floor },
+              { name: 'Notes', field: 'notes', as: 'line', value: row.values.notes },
+            ]}
+            save={(field, v) => setField('house', 'room', home.path, field, v, { row: row.row, title: row.values.room })}
+          />
+        )}
+        {things.length > 0 && <Part name="Appliances" count={things.length}><ApplianceTable m={m} of={things} here /></Part>}
+        {jobs.length > 0 && <Part name="Jobs" count={jobs.length}><JobTable m={m} of={jobs} /></Part>}
+        {!things.length && !jobs.length && <None title="An empty room">What you keep in it shows here, with its manual and its warranty.</None>}
+      </div>
     </PackSheet>
   );
 }

@@ -10,7 +10,7 @@ import { updateTeamsView } from '../../../components/teams/TeamEntry';
 import { errorMessage } from '../../../lib/errors';
 import { showError, toast } from '../../../state/store';
 import { Btn, Field, Find, PickOne, Row, Rows, Slip } from '../../kit/parts';
-import { copy, save, wayBack, type Room } from './room';
+import { copy, type Room } from './room';
 import { JoinForm, StartForm } from './Join';
 
 export type AskFor =
@@ -62,16 +62,8 @@ function GiveTask({ room, to, space, onClose }: { room: Room; to?: string; space
   const today = isoOf(new Date());
   const days = [['Today', today], ['Tomorrow', addDays(today, 1)], ['In a week', addDays(today, 7)]] as const;
   const send = async () => {
-    const person = members.find((m) => m.accountId === who)!;
-    const path = `${folder}/Team tasks.md`;
-    const line = `- [ ] ${words.trim()} @${personLabel(person)}${due ? ` 📅 ${due}` : ''} <!-- team-owner:${person.accountId} -->\n`;
-    const was = await window.nv.notes.open(path).catch(() => null);
-    if (was) await save(path, `${was.text}${was.text && !was.text.endsWith('\n') ? '\n' : ''}${line}`, was.version);
-    else await window.nv.notes.create(path, `# Team tasks\n\n${line}`);
-    room.load();
-    void window.nv.teams.view().then(updateTeamsView, () => undefined);
+    await room.write({ words, due: due || null, folder, to: members.find((m) => m.accountId === who)! });
     onClose();
-    toast(`Given to ${personLabel(person)}.`, was ? await wayBack(path, was.text, room.load) : { label: 'Undo', run: () => void window.nv.files.trash(path).then(room.load, showError) });
   };
   return (
     <Ask title="Give someone a task" ok="Give it" busyWords="Giving it" ready={!!words.trim() && !!who && !!folder} send={send} onClose={onClose}>

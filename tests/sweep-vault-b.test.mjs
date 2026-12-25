@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { load } from './desk-load.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(path.join(root, f), 'utf8');
 const css = (f) => read(`src/renderer/src/styles/${f}`);
@@ -22,8 +23,11 @@ test('F-B6 every pack one-liner fits its row', () => {
   assert.ok(read('src/renderer/src/desk/sheets/settings/Packs.tsx').includes('say={<>{m.words}'), 'the row says its line in full');
 });
 
-test('F-B8 a kind of note there is none of is not offered', () => {
-  assert.ok(read('src/renderer/src/desk/sheets/Library.tsx').includes("KINDS.filter((k) => k.id === 'all' || counts[k.id])"));
+test('F-B8 a kind of note there is none of is not offered', async () => {
+  const { shelfSums } = await load('src/shared/note-shelf.ts');
+  const row = (path, kind = 'note') => ({ path, title: path, snippet: '', kind, mtime: 0 });
+  assert.deepEqual(shelfSums([row('A.md'), row('Daily/2026-12-10.md', 'daily')], 'kind').map((k) => k.id).sort(), ['daily', 'note'], 'no Docs where there are none');
+  assert.ok(read('src/renderer/src/desk/sheets/library/Shelves.tsx').includes('shelfSums(rows, id, NO_PICKS, within)'), 'and the page offers what that says');
 });
 
 test('F-B14 nothing points at a Settings › Templates section', () => {

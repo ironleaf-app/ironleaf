@@ -14,6 +14,7 @@ import { isViewPath } from '../../../shared/views';
 import { isBoxDone } from '../../../shared/finished';
 import { normalizeTarget, partWords } from '../../../shared/markdown';
 import { isSyncedPath } from '../../../shared/synced-blocks';
+import { rowCells } from '../../../shared/table-row';
 
 export class CheckboxWidget extends WidgetType {
   constructor(readonly mark: string) {
@@ -358,15 +359,9 @@ export class TableWidget extends WidgetType {
     const rows = this.source.split('\n').filter((l) => l.trim());
     // A block id written alone under the table (" ^id", V12, 28 Oct 2026) names the table; it is not a row.
     while (rows.length > 2 && /^\s*\^[A-Za-z0-9][A-Za-z0-9-]{0,63}\s*$/.test(rows[rows.length - 1])) rows.pop();
-    const cells = (line: string) => {
-      let l = line.trim();
-      if (l.startsWith('|')) l = l.slice(1);
-      if (l.endsWith('|') && !l.endsWith('\\|')) l = l.slice(0, -1);
-      return l.split(/(?<!\\)\|/).map((c) => c.trim());
-    };
-    const align = rows[1] ? cells(rows[1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /^-+:$/.test(c) ? 'right' : /^:-+$/.test(c) ? 'left' : '')) : [];
+    const align = rows[1] ? rowCells(rows[1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /^-+:$/.test(c) ? 'right' : /^:-+$/.test(c) ? 'left' : '')) : [];
     let html = '<table><thead><tr>';
-    const head = cells(rows[0] ?? '');
+    const head = rowCells(rows[0] ?? '');
     // A figure or a date stays whole, and the longer columns give way. A table of many columns needs every bit it can fold.
     const whole = (c: string) => (head.length <= 5 && c.length <= 12 ? ' class="is-whole"' : '');
     head.forEach((c, col) => {
@@ -375,7 +370,7 @@ export class TableWidget extends WidgetType {
     html += '</tr></thead><tbody>';
     rows.slice(2).forEach((row, r) => {
       html += '<tr>';
-      cells(row).forEach((c, col) => {
+      rowCells(row).forEach((c, col) => {
         html += `<td${whole(c)} data-row="${r + 2}" data-col="${col}"${align[col] ? ` style="text-align:${align[col]}"` : ''}>${renderInline(sayCell(c), { from: this.from })}</td>`;
       });
       html += '</tr>';

@@ -90,7 +90,7 @@ test('validity, notice and end: lapsed, lapsing, decided, auto-renewal rolling o
   assert.ok(words.includes('Northwind Builders’ quote lapses in 6 days'));
   // Packs uplift item 15: one plain renews line, with the notice day kept as the receipt underneath.
   assert.ok(words.includes('Bluegum Telco’s contract renews on Sun 15 Nov; too late to give notice'));
-  assert.equal(m.attention.find((a) => a.kind === 'contract')?.sub, 'notice was due Fri 16 Oct');
+  assert.equal(m.attention.find((a) => a.kind === 'contract')?.sub, 'Notice was due Fri 16 Oct');
   assert.ok(words.some((w) => /^PO 4501 from Northwind Builders was due Tue 20 Oct/.test(w)));
   assert.equal(m.attention.find((a) => a.kind === 'quote' && a.tone === 'bad').action, 'extend');
   assert.ok(m.attention.every((a) => a.key));

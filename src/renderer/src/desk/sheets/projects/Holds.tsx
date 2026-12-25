@@ -21,8 +21,10 @@ import { showError, toast, useApp } from '../../../state/store';
 import { openTemplates, templateMenuItems } from '../../../state/templates';
 import { addBill, markPaid, openBill } from '../../../views/modules/recordActions';
 import { setGlance } from '../../glance';
+import { Who } from '../../kit/figures';
 import { Btn, Meter, Part, Row, Rows, Tick, Tool } from '../../kit/parts';
 import { AddLine, dayMenu, Fold, plain, Some, Write } from './edit';
+import { Faces, hasFace } from './Faces';
 import { heldBy, type Held } from './held';
 import { dayWords } from './say';
 import { Plus, type PartProps } from './Written';
@@ -48,6 +50,7 @@ export function People({ api, adding, onAdding }: PartProps) {
         {(x) => (
           <Row
             key={x.name}
+            lead={<Who name={x.name} />}
             name={x.name}
             facts={<>{x.role && <span>{x.role}</span>}{x.company && x.company !== x.role && <span>{x.company}</span>}{p.owner && plain(p.owner).toLowerCase() === x.name.toLowerCase() && !/\blead/i.test(x.role ?? '') && <span>Leads it</span>}</>}
             aside={!live ? undefined : x.overdue ? `${x.overdue} late` : x.open ? `${x.open} to do` : undefined}
@@ -80,14 +83,20 @@ export async function newNoteMenu(anchor: HTMLElement, path: string): Promise<vo
   ]);
 }
 
-function useHeld({ view, files, agents }: ProjectApi, path: string) {
+const EMPTY: ReturnType<typeof heldBy> = { notes: [], files: [], elsewhere: [] };
+/** Its notes, its files and the notes elsewhere that name it. Its meetings have a part of their own, so they are left out. */
+export function useHeld({ view, files, agents }: ProjectApi, path: string, meetings: ReadonlySet<string>) {
   const byPath = useApp((s) => s.byPath);
   const vault = useApp((s) => s.files);
-  return useMemo(() => heldBy(view!, files, vault.map((f) => f.rel), (agents?.delivered ?? []).filter((d) => d.project?.path === path), byPath), [view, files, vault, agents, path, byPath]);
+  return useMemo(() => {
+    if (!view) return EMPTY;
+    const all = heldBy(view, files, vault.map((f) => f.rel), (agents?.delivered ?? []).filter((d) => d.project?.path === path), byPath);
+    const mine = (n: Held) => !n.path || !meetings.has(n.path);
+    return { ...all, notes: all.notes.filter(mine), elsewhere: all.elsewhere.filter(mine) };
+  }, [view, files, vault, agents, path, byPath, meetings]);
 }
 
-export function Notes({ api, path, glance }: { api: ProjectApi; path: string; glance: string }) {
-  const { notes: own, elsewhere } = useHeld(api, path);
+export function Notes({ api, path, glance, held: { notes: own, elsewhere } }: { api: ProjectApi; path: string; glance: string; held: ReturnType<typeof useHeld> }) {
   const row = (n: Held) => <Row key={n.key} name={n.name} facts={n.facts.length ? n.facts.map((f) => <span key={f}>{f}</span>) : undefined} aside={n.when} onOpen={(e) => A.openPath(n.path!, { where: A.whereOf(e) })} onNear={() => setGlance(glance, { path: n.path! })} menu={() => [{ label: 'Open beside', icon: 'splitRight', run: () => A.openPath(n.path!, { where: 'beside' }) }, { label: 'Show it in its folder', icon: 'reveal', run: () => void A.revealInExplorer(n.path!) }]} />;
   if (!own.length && !elsewhere.length) return null;
   return (
@@ -112,13 +121,12 @@ export async function folderHere(api: ProjectApi, path: string, act: FolderAct, 
   }
 }
 
-export function Files({ api, path, adding, onAdding }: PartProps) {
+export function Files({ api, path, adding, onAdding, rows }: PartProps & { rows: readonly Held[] }) {
   const { view, files, canEdit, edit } = api;
   const p = view!.project;
   const picker = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [found, setFound] = useState<string[] | null>(null);
-  const { files: rows } = useHeld(api, path);
   const where = projectWhere(p);
   const place = view!.place;
   const remote = where?.kind === 'remote';
@@ -144,6 +152,11 @@ export function Files({ api, path, adding, onAdding }: PartProps) {
     { label: 'Copy its path', icon: 'copy', run: () => void navigator.clipboard.writeText(f.rel || f.path!).then(() => toast('Copied.')) },
     ...(canEdit && f.rel ? [{ label: f.pinned ? 'Unpin' : 'Pin to the top', icon: 'pin' as const, run: () => void edit({ kind: 'pin', path: f.rel, pinned: !f.pinned }) }] : []),
   ];
+  const openIt = (f: Held, e: React.MouseEvent) => (f.path ? A.openPath(f.path, { where: A.whereOf(e) }) : A.openFolderFile(path, f.rel, A.whereOf(e)));
+  // The ones with something to see stand as pictures, once there is more than one; the rest are lines under them.
+  const faces = rows.filter(hasFace);
+  const seen = faces.length > 1 ? faces.slice(0, 6) : [];
+  const rest = rows.filter((f) => !seen.includes(f));
   return (
     <div
       className="pj-files"
@@ -171,9 +184,10 @@ export function Files({ api, path, adding, onAdding }: PartProps) {
             {!where && <Btn kind="quiet" onClick={() => act('new')}>Use a new folder</Btn>}
           </div>
         )}
-        {rows.length > 0 && (
-          <Some of={rows} name="Files">
-            {(f) => <Row key={f.key} name={f.name} facts={f.facts.length ? f.facts.map((x) => <span key={x}>{x}</span>) : undefined} aside={f.when} onOpen={(e) => (f.path ? A.openPath(f.path, { where: A.whereOf(e) }) : A.openFolderFile(path, f.rel, A.whereOf(e)))} menu={() => menu(f)} />}
+        {seen.length > 0 && <Faces of={seen} api={api} path={path} onOpen={openIt} menu={menu} />}
+        {rest.length > 0 && (
+          <Some of={rest} limit={seen.length ? 3 : 6} name="Files">
+            {(f) => <Row key={f.key} name={f.name} facts={f.facts.length ? f.facts.map((x) => <span key={x}>{x}</span>) : undefined} aside={f.when} onOpen={(e) => openIt(f, e)} menu={() => menu(f)} />}
           </Some>
         )}
         {here && canEdit && !rows.length && <p className="d-said">Drop files here, or <button type="button" className="d-link" onClick={() => (picker.current?.click(), onAdding(false))}>choose some</button>. They are copied into its folder.</p>}

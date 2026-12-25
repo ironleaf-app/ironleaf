@@ -17,6 +17,7 @@ import { isMap } from 'yaml';
 import { changeProps, readProps, type PropValue } from './frontmatter';
 import { readDay } from './days';
 import { appendLogEntry as appendLog, BLOCK_TYPES, LAYOUT_IDS, layoutOf as layoutOfProps, newLogNote, parseBlocks, parseLog, SECTION_TABLES, type LayoutId, type LogNote } from './layouts';
+import { splitRow } from './table-row';
 
 export const LAYOUTS = LAYOUT_IDS;
 export type Layout = LayoutId;
@@ -139,29 +140,6 @@ export function findSection(text: string, heading: string): { heading: string; s
 
 // ── Tables ──
 
-/** A Markdown table row's cells ("\|" kept inside a cell, and so is the bar of a [[note|name]]). */
-export function splitRow(line: string): string[] {
-  let s = line.trim();
-  if (s.startsWith('|')) s = s.slice(1);
-  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
-  const cells: string[] = [];
-  let cur = '';
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '\\' && s[i + 1] === '|') {
-      cur += '\\|';
-      i++;
-    } else if (s.startsWith('[[', i) && /^\[\[[^\]\n]*\]\]/.test(s.slice(i))) {
-      const link = s.slice(i, s.indexOf(']]', i) + 2);
-      cur += link.replace(/(?<!\\)\|/g, '\\|');
-      i += link.length - 1;
-    } else if (s[i] === '|') {
-      cells.push(cur.trim());
-      cur = '';
-    } else cur += s[i];
-  }
-  cells.push(cur.trim());
-  return cells;
-}
 const isRow = (line: string) => /^\s*\|.*\|\s*$/.test(line);
 const isSeparator = (line: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
 export const cellText = (v: unknown) => String(v ?? '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/(?<!\\)\|/g, '\\|');

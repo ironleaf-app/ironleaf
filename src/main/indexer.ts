@@ -1185,6 +1185,8 @@ export class VaultIndex {
         // both as links to a note, so Related does too.
         const links = new Set(this.outLinks(n.meta.path).filter((t): t is string => !!t));
         for (const pl of n.meta.propLinks ?? []) {
+          // Two notes made from one template are no more alike for it.
+          if (pl.key === 'made_from') continue;
           const t = this.resolve(pl.target, n.meta.path);
           if (t && t !== n.meta.path) links.add(t);
         }

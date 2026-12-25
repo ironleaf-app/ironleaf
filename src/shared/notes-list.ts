@@ -6,7 +6,7 @@
 // Markdown: "**Telstra invoice due Mon**" reads "Telstra invoice due Mon".
 
 import { plainText } from './plain-text';
-import { headingWords, stripTitleHeading } from './note-page';
+import { headingWords } from './note-page';
 import { isMachineryPath, isQuietPath, type MachineryCtx } from './fewer-folders';
 import { typeOfNote, type NoteType } from './note-types';
 
@@ -189,13 +189,24 @@ export function dailyTitleWords(title: string): string {
 const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** A daily note's day for its page title ("Friday 30 October"), from its ISO name; '' for any other title. */
-export function dailyPageTitle(title: string): string {
+/** A note's name in the middle of a line: a day "28 Oct", a week "Week 44", and a dated note without its day. */
+export function nameInLine(title: string, now = new Date()): string {
+  const [, day, month, year] = dailyTitleWords(title).split(' ');
+  const other = (y: string) => (Number(y) === now.getFullYear() ? '' : ` ${y}`);
+  if (day) return `${day} ${month}${other(year)}`;
+  const week = /^(\d{4})-W(\d{2})$/.exec(title.trim());
+  if (week) return `Week ${Number(week[2])}${other(week[1])}`;
+  return title.replace(/^\d{4}-\d{2}-\d{2}[ _-]+(?=\S)/, '');
+}
+
+/** A daily note's day for its page title ("Friday 30 October", with its year when that isn't this one), from its ISO
+ *  name; '' for any other title. */
+export function dailyPageTitle(title: string, now = new Date()): string {
   const m = ISO_DAY_TITLE.exec(title.trim());
   if (!m) return '';
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   if (Number.isNaN(d.getTime()) || d.getFullYear() !== Number(m[1]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) return '';
-  return `${FULL_DAYS[d.getDay()]} ${d.getDate()} ${FULL_MONTHS[d.getMonth()]}`;
+  return `${FULL_DAYS[d.getDay()]} ${d.getDate()} ${FULL_MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
 }
 
 /** A note as a Notes row (kind, snippet and chip words worked out; the caller adds project and area). */
@@ -507,13 +518,14 @@ export function hidesFirstLine(text: string, title: string): boolean {
 }
 
 /**
- * The text as a reading copy shows it (8.7 w2b round 4): the body's first heading left out when it only repeats
- * the page title, a daily note's day in any form the app writes counted too. The one copy for Reading, peeks and
- * embedded notes; the file keeps its heading. An ordinary title strips once; the daily words and page forms fall
- * away to nothing on any other title.
+ * The text as a reading copy shows it: the line firstRepeatLine finds is left out, so Reading, peeks and embedded
+ * notes hide exactly what the editor does, a daily note's day in any form and of any year included. The file keeps it.
  */
 export function stripRepeatHeading(text: string, title: string, keepLineNumbers = false): string {
-  const withoutTitle = stripTitleHeading(text, title, keepLineNumbers);
-  const withoutDailyTitle = stripTitleHeading(withoutTitle, dailyTitleWords(title), keepLineNumbers);
-  return stripTitleHeading(withoutDailyTitle, dailyPageTitle(title), keepLineNumbers);
+  const at = firstRepeatLine(text, title);
+  if (at === null) return text;
+  const lines = String(text).split('\n');
+  if (keepLineNumbers) lines[at] = lines[at]!.endsWith('\r') ? '\r' : '';
+  else lines.splice(at, lines[at + 1] !== undefined && !lines[at + 1]!.trim() ? 2 : 1);
+  return lines.join('\n');
 }

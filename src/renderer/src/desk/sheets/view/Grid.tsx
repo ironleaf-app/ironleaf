@@ -520,7 +520,7 @@ const GridRow = memo(function GridRow<T>({ row, t, book, cols, col, editing, see
             onClick={(e) => !(e.target as HTMLElement).closest('button, a, textarea, input') && press(row, i, again.current)}
             onDoubleClick={(e) => !(e.target as HTMLElement).closest('button, a, textarea, input') && press(row, i, true)}
           >
-            {i === 0 && canPick && book.owns(t) && <span className="rc-pick" onClick={(e) => e.shiftKey && (e.stopPropagation(), onPick(row, true))}><Tick on={picked} name={`Select ${name}`} onChange={() => onPick(row, false)} /></span>}
+            {i === 0 && canPick && book.owns(t) && <span className="rc-pick" onClickCapture={(e) => e.shiftKey && (e.stopPropagation(), onPick(row, true))}><Tick on={picked} name={`Select ${name}`} onChange={() => onPick(row, false)} /></span>}
             {here && editing ? (
               <CellBox kind={i ? kind : 'text'} start={book.words(t, c)} seed={seed ?? null} used={i ? book.used(c, t) : []} name={`${book.label(c)} of ${name}`} done={finish} />
             ) : i ? (

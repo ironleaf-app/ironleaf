@@ -242,7 +242,7 @@ test('venture: the stage on its path, the pipeline as a board (won last, overdue
   assert.equal(board.columns[3].items[0].overdue, false, 'a won deal is never overdue');
   assert.deepEqual(timeline.items.map((x) => x.what), ['Wholesale price list', 'Studio open day', 'Online shop soft launch']);
   assert.equal(cards.cards.length, 2);
-  assert.deepEqual(L.layoutLine(input('Tidewater Ceramics')), { words: 'Building · 4 open in pipeline · 1 overdue', tone: 'warn' });
+  assert.deepEqual(L.layoutLine(input('Tidewater Ceramics')), { words: 'Building · 4 open in pipeline · 1 late', tone: 'warn' });
 });
 
 test('a project’s own blocks: any table read as a board and a timeline, a countdown to its due date', () => {

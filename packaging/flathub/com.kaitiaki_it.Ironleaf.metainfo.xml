@@ -73,6 +73,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="7.2.0" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.0</url>
+      <description>
+        <p>See how things are going:</p>
+        <ul>
+          <li>Projects show how far along each one is beside where it should be by today, as a list, a board, cards or over time</li>
+          <li>Tasks open on the next fortnight, and Today is drawn hour by hour. Drop a task on a day or an hour to move it</li>
+          <li>People, Meetings, the Inbox, the weekly review and every pack are drawn from what is kept in them</li>
+          <li>The line goes to any part of any page by the words you have for it</li>
+        </ul>
+      </description>
+    </release>
     <release version="7.1.0" date="2026-12-25">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.1.0</url>
       <description>

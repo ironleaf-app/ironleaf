@@ -12,8 +12,9 @@ import type { MeetingsView } from './data';
 const ROUND = ['Once', 'Weekly', 'Fortnightly', 'Monthly'].map((id) => ({ id, label: id }));
 const split = (s: string, at: RegExp) => s.split(at).map((x) => x.trim()).filter(Boolean);
 
-export function NewMeeting({ view, project = '', onClose }: { view: MeetingsView; project?: string; onClose(): void }) {
-  const [f, setF] = useState({ title: '', day: 'Today', time: '', who: '', where: '', project, about: '', round: 'Once' });
+/** `at`: a day and a time it was asked for on, from a place on a calendar. `stay`: the page it was asked from stays. */
+export function NewMeeting({ view, project = '', at, stay, onClose }: { view: MeetingsView; project?: string; at?: { day: string; time: string }; stay?: boolean; onClose(): void }) {
+  const [f, setF] = useState({ title: '', day: at ? dayWords(at.day, view.today) : 'Today', time: at?.time ?? '', who: '', where: '', project, about: '', round: 'Once' });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const day = meetingDay(f.day);
   // The name being typed, finished for you.
@@ -35,10 +36,12 @@ export function NewMeeting({ view, project = '', onClose }: { view: MeetingsView
     const made = f.round === 'Once'
       ? workCall<string>('meetings', 'add-meeting', { ...its, title: f.title, date: day, agenda: topics })
       : workCall<string>('meetings', 'add-series', { ...its, name: f.title, cadence: f.round, day: WEEKDAYS[(new Date(`${day}T12:00:00`).getDay() + 6) % 7], standing: topics }).then((series) => workCall<string>('meetings', 'next-in-series', series));
-    const path = await workDid(made, `${f.title.trim()} is in your notes.`);
-    if (!path) return;
+    const open = (path: string) => A.openPath(path, { where: 'current' });
+    let path = '';
+    const did = await workDid(made.then((p) => (path = p)), `${f.title.trim()} is in your notes.`, stay ? { label: 'Open it', run: () => open(path) } : undefined);
+    if (!did) return;
     onClose();
-    A.openPath(path, { where: 'current' });
+    if (!stay) open(did);
   };
   return (
     <Slip wide onClose={onClose} name="New meeting">

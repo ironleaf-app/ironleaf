@@ -322,7 +322,8 @@ test('every Done door toasts the words, never `Done: …` (p14-words)', () => {
   assert.ok(jobs.includes('const what = doneWords(t.words)'), 'every list and board of tasks says it through doneWords');
   assert.doesNotMatch(jobs, /toast\(`Done: /);
   const team = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/team/room.ts'), 'utf8');
-  assert.ok(team.includes('doneWords('), 'a team’s task says it the same way');
+  assert.ok(team.includes('const api = useJobs();'), 'a team’s task is ticked by the one list of tasks, so it says it the same way');
+  assert.doesNotMatch(team, /`Done: /);
 });
 
 test('3.1: a repeating task ticked in Tasks writes its next one above, and Undo takes it away (9 Dec 2026)', async () => {

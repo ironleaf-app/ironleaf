@@ -10,6 +10,7 @@ import { setTableCells, removeTableRow } from './layouts';
 import { isoOf, knownWord, linkName, readDay, sectionAt, sectionTable, withColumn, withRow } from './work-sites';
 // One plural rule everywhere (3 Nov 2026, fourth-round G5-G7): the shared words' count, kept exported for its importers.
 import { plural } from './words';
+import { splitRow } from './table-row';
 
 export { isoOf, knownWord, linkName, plural, readDay, sectionAt };
 
@@ -66,7 +67,7 @@ export function readAmount(v: unknown): number | null {
   // A thousands/millions/billions suffix multiplies ("$1.5k" is 1500, never 1.5); a longer word ("1 March") is not one.
   const suf = /(\d(?:[\d,]*\d)?(?:\.\d+)?)\s*([kmb])\b/i.exec(str(v));
   const mult = !suf ? 1 : suf[2].toLowerCase() === 'k' ? 1000 : suf[2].toLowerCase() === 'm' ? 1_000_000 : 1_000_000_000;
-  const s = str(v).replace(/[A-Za-z$€£¥\s,]/g, '');
+  const s = str(v).replace(/−/g, '-').replace(/[A-Za-z$€£¥\s,]/g, '');
   if (!s || !/^-?\d*\.?\d+$/.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? Math.round(n * mult * 100) / 100 : null;
@@ -220,7 +221,7 @@ function widened(body: string, row: number, n: number): string {
   const rows = block.slice(1).filter((k) => !rule(lines[k]) && lines[k].replace(/[|\s]/g, ''));
   const at = rows[row];
   if (at === undefined) return body;
-  const have = lines[at].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).length;
+  const have = splitRow(lines[at]).length;
   if (have >= n) return body;
   lines[at] = `${lines[at].replace(/\s+$/, '')}${'  |'.repeat(n - have)}`;
   return lines.join(eol);

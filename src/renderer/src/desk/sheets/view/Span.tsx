@@ -145,6 +145,7 @@ export function Span<T>({ book, groups, col, endCol, none }: { book: Book<T>; gr
                       data-long={b > a || undefined}
                       data-done={book.done(t) || undefined}
                       data-late={book.late?.(t, col) || undefined}
+                      data-movable={book.can(t, col) || undefined}
                       style={{ left: x(a), ...(b > a ? { minWidth: (b - a + 1) * px, '--long': `${(b - a + 1) * px}px` } : {}) } as React.CSSProperties}
                       title={b > a ? `${longDay(isoOf(a))} to ${longDay(isoOf(b))}` : longDay(isoOf(a))}
                       onPointerDown={drag(t, a)}

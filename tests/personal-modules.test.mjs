@@ -299,6 +299,13 @@ test('travel: a trip day by day, its forecast against its budget, the months ahe
   assert.equal(T.bookingWords(x.days[0].items[0]), 'Flight: QF 412 to Harbour City at 07:05 until 08:35');
   assert.equal(x.passports[0].ok, false);
   assert.match(x.passports[0].words, /expires Mon 1 Feb 2027, within six months of coming home/);
+  // On the trip's own list it is a short name, with the reason under it.
+  assert.equal(x.passports[0].todo, 'Renew Passport (Sam)');
+  assert.equal(x.passports[0].why, 'Runs out Mon 1 Feb 2027, and many countries ask for six months after you come home');
+  const asked = (expires) => T.travelModel(notesOf('trip'), TODAY, 7, [{ ...passports[0], expires }]).upcoming[0].passports[0];
+  assert.equal(asked('2026-10-26').why, 'Runs out Mon 26 Oct, before you leave');
+  assert.deepEqual([asked(null).todo, asked(null).why], ['Write when Passport (Sam) runs out', '']);
+  assert.equal(asked('2030-01-01').why, '');
   assert.deepEqual(m.months.slice(0, 3).map((mo) => `${mo.month} ${mo.forecast} ${mo.budget}`), ['2026-10 1239 1200', '2026-11 0 0', '2026-12 60 500']);
   assert.deepEqual(m.categories, [{ category: 'Flights', amount: 599 }, { category: 'Accommodation', amount: 640 }, { category: 'Transport', amount: 60 }].sort((a, b) => b.amount - a.amount));
   assert.match(T.answerTravelTool({ model: m, on: true, currency: 'AUD' }, 'travel_trip_get', {}), /Wed 28 Oct:\n  - Flight: QF 412 to Harbour City at 07:05 until 08:35; Terminal 3; booking QX7P2; \$289 paid/);
@@ -328,6 +335,7 @@ test('amounts: thousands, millions and plain figures read as written', () => {
   assert.equal(R.readAmount('$1.5k'), 1500, '"k" is thousands, never dropped');
   assert.equal(R.readAmount('$2.5m'), 2500000);
   assert.equal(R.readAmount('$1,234.50'), 1234.5);
+  assert.equal(R.readAmount('−$1,234.50'), -1234.5, 'a real minus is a minus');
   assert.equal(R.readAmount('AUD 89'), 89);
   assert.equal(R.readAmount('-12'), -12);
   assert.equal(R.readAmount('lots'), null);
@@ -490,12 +498,12 @@ test('main side: through a gate, notices said once, Inbox filing, and switched o
   assert.equal(await w.check(), 7);
   assert.deepEqual(posted.map((p) => p.title).sort(), [
     'Analyst at Brightwater: Send the work sample',
+    'Analyst at Brightwater: video interview tomorrow at 10:30 am',
     'Clean the gutters is late',
     'Dishwasher’s warranty ends in 27 days',
     'Family wagon: rego due in 12 days (Thu 5 Nov)',
     'Family wagon: service due in 100 km',
     'Leaving checklist: Harbour City Nov 2026',
-    'Video tomorrow at 10:30: Analyst at Brightwater',
   ]);
   assert.equal(await w.check(), 0, 'said once');
   // The default levels: The former host app may read and change Personal notes; a chat bot may not, and

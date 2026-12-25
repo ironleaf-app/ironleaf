@@ -335,6 +335,40 @@ test('the count is one rule in every place that says it', async () => {
 
 test('the thing in hand shows why, and Later brings it back when asked', () => {
   const inbox = read('src/renderer/src/desk/sheets/Inbox.tsx');
-  assert.ok(inbox.includes('.why}</p>'), 'the best home’s reason is shown, not only hovered');
+  assert.ok(read('src/renderer/src/desk/sheets/inbox/Caught.tsx').includes('.why}</p>'), 'the best home’s reason is shown, not only hovered');
   assert.ok(inbox.includes('Tomorrow morning') && inbox.includes('askWhen()'), 'Later brings it back when asked');
+});
+
+test('what leaves the Inbox is counted, and comes back uncounted (7.2)', async () => {
+  const r = rig(vaultFiles());
+  const call = (ch, ...args) => r.handlers.get(ch)(...args);
+  const away = async () => (await call('inbox:away')).away;
+  const { items, suggestions } = await call('inbox:list');
+  const [c1, c2, c4, awning, pdf] = ['Harbour fit-out', 'Priya Shah', 'sealant', 'Awning quote', 'Harbour fit out quote'].map((w) => byWords(items, w));
+  assert.deepEqual(await away(), [], 'nothing has left yet');
+  const filed = await call('inbox:file', c2.id, leadOf(suggestions, c2).target);
+  await call('inbox:done', c4.id);
+  await call('inbox:delete', c1.id);
+  await call('inbox:done', awning.id);
+  await call('inbox:thrown', pdf.id);
+  const said = (x) => `${x.how} ${x.words.slice(0, 12)}${x.to ? `, ${x.to}` : ''}`;
+  assert.deepEqual((await away()).map(said).sort(), ['deleted Ask Sam abou', 'done Awning quote', 'done The sealant ', 'filed Ring Priya S, Priya Shah'], 'the file is still in the Inbox, so it has not left');
+  assert.equal((await away()).find((x) => x.how === 'filed').path, PRIYA, 'and where it is now');
+  // Undo, and putting back what was done with or thrown away.
+  await call('inbox:undo-auto', filed.undo);
+  for (const id of [c4.id, c1.id, awning.id]) assert.match((await call('inbox:back', id)).words, /Back in the Inbox/);
+  assert.deepEqual(await away(), [], 'all waiting again');
+  assert.equal((await call('inbox:list')).items.length, 6, 'every one of them');
+  assert.ok(!/## Deleted\n\n- /.test(r.read('Inbox.md')), 'and none left under Deleted');
+  assert.equal(r.read('Inbox/awning-quote.md') !== null, true, 'the note is where it was');
+  await assert.rejects(() => call('inbox:back', 'line:none'), /any more/);
+});
+
+test('the first count takes in what filing had already kept for its Undo (7.2)', async () => {
+  const at = '2026-11-05T01:00:00.000Z';
+  const kept = (words, more = {}) => JSON.stringify({ at, journal: [{ id: `line:${words}`, text: words, words, dest: PRIYA, before: '', created: null, step: null, project: null, name: 'Priya Shah', reminder: null }], ...more });
+  const r = rig({ ...vaultFiles(), '.neuralvault/journal/inbox-auto-aa1.json': kept('one'), '.neuralvault/journal/inbox-auto-aa2.json': kept('two', { undone: true }), '.neuralvault/journal/inbox-auto-aa3.json': 'not json' });
+  const { since, away } = await r.handlers.get('inbox:away')();
+  assert.equal(since, at, 'known from then');
+  assert.deepEqual(away.map((x) => [x.words, x.to]), [['one', 'Priya Shah']], 'what was undone is not counted');
 });

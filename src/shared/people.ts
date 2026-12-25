@@ -116,7 +116,7 @@ export function organisationFromEmail(email: string | undefined | null): string 
   while (labels.length > 1 && sld.test(labels[labels.length - 1])) labels.pop();
   while (labels.length > 1 && /^(www|mail|email|mx|smtp|imap|pop|webmail|outlook|gmail|yahoo|hotmail|icloud|protonmail)$/.test(labels[0])) labels.shift();
   const stem = labels[labels.length - 1];
-  if (!stem || sld.test(stem) || /^(gmail|outlook|hotmail|yahoo|icloud|proton|protonmail|live|msn|me|mac)$/.test(stem)) return undefined;
+  if (!stem || sld.test(stem) || /^(gmail|outlook|hotmail|yahoo|icloud|proton|protonmail|live|msn|me|mac|example)$/.test(stem)) return undefined;
   return domainWords(stem) || undefined;
 }
 
@@ -169,7 +169,7 @@ export function personCard(model: RecordModel, id: string, props?: Record<string
   const open = items ? [...items.theirs, ...items.about] : [];
   const orgFact = fact(r, 'org');
   const email = fact(r, 'email')?.value;
-  const fromEmail = orgFact ? undefined : organisationFromEmail(email);
+  const fromEmail = orgFact || r.type === 'org' ? undefined : organisationFromEmail(email);
   const toAction = (x: (typeof open)[number]): PersonAction => ({ id: x.id, title: x.title, path: x.path, ...(x.line !== undefined ? { line: x.line } : {}), ...(x.due ? { date: x.due } : {}) });
   const youOweItems = (items?.about ?? []).map(toAction);
   const owesYouItems = (items?.theirs ?? []).map(toAction);

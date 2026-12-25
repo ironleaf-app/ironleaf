@@ -1,45 +1,46 @@
 // Family opens on who is where, day by day, with each person beside it.
 
 import { useState, type KeyboardEvent } from 'react';
-import { ageOn, daysFrom, forPerson, nextBirthday, type Happening } from '../../../../../../shared/family';
+import { ageOn, daysFrom, forPerson, nextBirthday, type Happening, type Member } from '../../../../../../shared/family';
 import { addDays, timeWords, todayIso } from '../../../../../../shared/health';
-import type { MenuItem } from '../../../../components/Menu';
+import * as A from '../../../../state/actions';
 import { openModule, usePartOn } from '../../../../state/modules';
-import { useApp } from '../../../../state/store';
-import { PackStart } from '../../../kit/pack';
+import { toast, useApp } from '../../../../state/store';
+import { dayShort as dayFig, Ways, Who } from '../../../kit/figures';
+import { Numbers, PackStart } from '../../../kit/pack';
 import { Btn, Part, Pick, Row, Rows, Tool } from '../../../kit/parts';
+import { DayLine } from '../dayline';
 import { cap } from '../../today/Line';
 import { many } from '../../today/say';
+import { keep, kept } from '../../view/book';
+import { Ledger } from '../ledger';
 import { dayLong, dayShort, whenSaid } from '../self/days';
 import { AlbumPrints } from './Albums';
-import { activityForm, albumForm, eventForm, memberForm, milestoneForm } from './forms';
-import { AddTo, FamilySheet, Names, same, type FamilyProps } from './Sheet';
-import { did, F, openMember } from './useFamily';
+import { albumForm, eventForm, memberForm, milestoneForm } from './forms';
+import { moveTo, onDay, Seven } from './Seven';
+import { AddTo, FamilySheet, Names, papersOf, same, type FamilyProps } from './Sheet';
+import { did, F, openMember, openPhotosOf } from './useFamily';
 
 /** Something on a day, changed by pressing it. */
-export function OnDay({ h, state, day }: { h: Happening; state: FamilyProps['state']; day?: string }) {
+function OnDay({ h, state, day }: { h: Happening; state: FamilyProps['state']; day?: string }) {
   const canEdit = useApp((s) => s.canEdit);
-  const event = h.kind === 'event' ? state.calendar.events.find((x) => x.row === h.row) : undefined;
+  const { change, menu } = canEdit ? onDay(h, state, todayIso()) : {};
   const weekly = h.kind === 'activity' ? state.calendar.activities.find((x) => x.row === h.row) : undefined;
-  const change = canEdit && (event ? () => eventForm(state, event) : weekly && (() => activityForm(state, weekly)));
-  const menu = (): MenuItem[] => {
-    const section = event ? 'Events' : 'Activities';
-    const row = (event ?? weekly)!;
-    const back: Record<string, string> = event ? { Date: event.date, Time: event.time ?? '', Who: event.who.join(', '), What: event.what, Where: event.where ?? '' } : { Who: weekly!.who.join(', '), What: weekly!.what, Day: weekly!.dayWords, Time: weekly!.time ?? '', Where: weekly!.where ?? '', Until: weekly!.until ?? '' };
-    return [
-      { label: 'Change it', icon: 'pencil', run: () => change && change() },
-      { label: event ? 'Take it off the calendar' : 'Take it off every week', icon: 'trash', danger: true, run: () => void did(F().remove(section, row.row), `${row.what || 'It'} is off the calendar.`, () => F().add(section, back)) },
-    ];
-  };
   return (
     <Row
       name={h.what || 'Something'}
       facts={h.kind !== 'birthday' && (h.who.length > 0 || h.where) && <>{h.who.length > 0 && <span><Names of={h.who} state={state} /></span>}{h.where && <span>{h.where}</span>}{weekly && day && <span>Every week</span>}</>}
       aside={[!day && (weekly?.dayWords || dayLong(h.day).split(' ')[0]), h.time && timeWords(h.time)].filter(Boolean).join(', ') || undefined}
-      onOpen={change || undefined}
-      menu={canEdit && (event || weekly) ? menu : undefined}
+      onOpen={change}
+      menu={menu}
     />
   );
+}
+
+/** The next seven days as seven letters, those with something on in ink. */
+function OnWhich({ days, name }: { days: { day: string; items: Happening[] }[]; name: string }) {
+  const on = days.filter((d) => forPerson(d.items, name).length);
+  return <span className="fm-which" role="img" aria-label={on.length ? on.map((d) => dayLong(d.day).split(' ')[0]).join(', ') : 'Nothing this week'}>{days.map((d) => <i key={d.day} data-on={on.includes(d) || undefined}>{dayLong(d.day).slice(0, 1)}</i>)}</span>;
 }
 
 export function WeekPage({ tab, state, mem }: FamilyProps) {
@@ -50,7 +51,10 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
   const today = todayIso();
   const [from, setFrom] = useState(today);
   const [who, setWho] = useState('');
-  const days = daysFrom(state.calendar, state.members, from, 7).map((d) => ({ ...d, items: who ? forPerson(d.items, who) : d.items }));
+  const [way, setWay] = useState<'days' | 'list'>(() => kept('nv-family-way', 'days'));
+  const week = daysFrom(state.calendar, state.members, from, 7);
+  const days = who ? week.map((d) => ({ ...d, items: forPerson(d.items, who) })) : week;
+  const on = (name?: string) => week.reduce((n, d) => n + (name ? forPerson(d.items, name) : d.items).length, 0);
   const ahead = daysFrom(state.calendar, state.members, today, 60);
   const now = ahead[0]?.items ?? [];
   const next = ahead.slice(1).find((d) => d.items.length);
@@ -87,58 +91,114 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
     e.preventDefault();
     to.focus();
   };
-  const people = (
-    <Part name="Everyone" count={state.members.length || undefined} acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => memberForm(state)}>Add someone</Btn>}>
-      <Rows name="Everyone">
-        {state.members.map((m) => {
-          const on = ahead.slice(0, 7).flatMap((d) => forPerson(d.items, m.name).filter((h) => h.kind !== 'birthday').map((h) => `${h.what}, ${d.day === today ? 'today' : dayLong(d.day).split(' ')[0]}`));
-          const birthday = nextBirthday(m.born, today);
-          return <Row key={m.path} name={m.name} say={[...new Set(on)].slice(0, 2).join('. ') || undefined} facts={[m.relation && !same(m.relation, m.name) && m.relation, m.born && `${ageOn(m.born, today)}`, m.school].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>)} aside={birthday && birthday.in <= 60 ? `Birthday ${whenSaid(birthday.day)}` : undefined} onOpen={() => openMember(m.path)} />;
-        })}
-      </Rows>
-      {!state.members.length && <p className="d-said">No one is added yet. Each person’s page holds their week, documents, milestones and photos.</p>}
-    </Part>
-  );
+  const nextFor = (m: Member) => {
+    const d = ahead.find((x) => forPerson(x.items, m.name).length);
+    const h = d && forPerson(d.items, m.name)[0];
+    return h && { day: d.day, words: `${h.what}, ${d.day === today ? 'today' : d.day <= addDays(today, 6) ? dayLong(d.day).split(' ')[0] : dayFig(d.day)}` };
+  };
   const earned = state.rewards.filter((r) => r.earned);
+  // What is further on than this week: one-off days, birthdays and milestones, on a line. Only the first can be moved.
+  const [lo, hi] = [addDays(today, 7), addDays(today, 120)];
+  const later = [
+    ...state.calendar.events.filter((e) => e.date >= lo && e.date <= hi).map((e) => ({ id: `event:${e.row}`, iso: e.date, name: e.what || 'Something', is: 'next' as const })),
+    ...state.members.flatMap((m) => { const b = nextBirthday(m.born, today); return b && b.day >= lo && b.day <= hi ? [{ id: `member:${m.path}`, iso: b.day, name: `${m.name} turns ${b.age}`, is: 'end' as const }] : []; }),
+    ...state.calendar.milestones.filter((m) => m.date >= lo && m.date <= hi && m.what && m.what !== 'Birthday').map((m) => ({ id: `milestone:${m.row}`, iso: m.date, name: m.what, is: 'end' as const })),
+  ];
+  const openLater = (id: string) => {
+    const at = id.indexOf(':');
+    const key = id.slice(at + 1);
+    if (id.startsWith('member:')) return openMember(key);
+    if (id.startsWith('event:')) return eventForm(state, state.calendar.events.find((e) => e.row === Number(key)));
+    milestoneForm(state, state.calendar.milestones.find((m) => m.row === Number(key)));
+  };
   return (
-    <FamilySheet tab={tab} state={state} lede={lede} acts={<AddTo state={state} mem={mem} />}>
-      <div className="d-spread ps-two" data-lead>
-        {calendar && (
-          <Part
-            name={from === today ? 'The next seven days' : `The week from ${dayShort(from, today)}`}
-            acts={
-              <>
-                {state.members.length > 0 && <Pick name="Whose week" menu={() => [{ label: 'Everyone', checked: !who, run: () => setWho('') }, { separator: true }, ...state.members.map((m) => ({ label: m.name, checked: who === m.name, run: () => setWho(m.name) }))]}>{who || 'Everyone'}</Pick>}
-                <Tool icon="back" name="The week before" onClick={() => setFrom(addDays(from, -7))} />
-                <Tool icon="forward" name="The week after" onClick={() => setFrom(addDays(from, 7))} />
-              </>
-            }
-          >
-            <ol className="ps-days" aria-label="Day by day" onKeyDown={walk}>
-              {days.map((d) => (
-                <li key={d.day} data-today={d.day === today || undefined}>
-                  <h4>
-                    <b>{d.day === today ? 'Today' : dayLong(d.day, d.day).split(' ')[0]}</b>
-                    {dayShort(d.day, d.day)}
-                  </h4>
-                  <div>
-                    {d.items.length > 0 && <Rows name={dayLong(d.day, today)}>{d.items.map((h, i) => <OnDay key={`${h.kind}${h.row ?? h.what}${i}`} h={h} state={state} day={d.day} />)}</Rows>}
-                    {canEdit && <button type="button" className="ps-day-add" aria-label={`Add to ${dayLong(d.day, today)}`} onClick={() => eventForm(state, undefined, d.day)}>Add</button>}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </Part>
-        )}
-        <div>
-          {people}
-          {earned.length > 0 && (
-            <Part name="To give">
-              <Rows name="To give">{earned.map((r) => <Row key={r.path} name={r.earned!.reward} facts={<><span>{r.who}</span><span>{r.habit}, {r.earned!.at} days</span></>} acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => void did(F().claim(r.path, r.earned!.at), `${r.earned!.reward} is given.`)}>It’s given</Btn>} onOpen={() => openModule('family', 'rewards')} />)}</Rows>
+    <FamilySheet
+      tab={tab}
+      state={state}
+      lede={lede}
+      acts={<AddTo state={state} mem={mem} />}
+      top={
+        <>
+          {calendar && (
+            <Numbers
+              name="On this week, and for whom"
+              value={who || (on() ? 'all' : undefined)}
+              onChange={(id) => setWho(id === 'all' || id === who ? '' : id)}
+              of={[{ id: 'all', n: on(), label: from === today ? 'on in the next seven days' : 'on that week' }, ...state.members.slice(0, 6).map((m) => ({ id: m.name, n: on(m.name), label: m.name, draw: <Who name={m.name} /> }))]}
+            />
+          )}
+          {calendar && (
+            <Part
+              name={from === today ? 'The next seven days' : `The week from ${dayShort(from, today)}`}
+              acts={
+                <>
+                  {state.members.length > 6 && <Pick name="Whose week" menu={() => [{ label: 'Everyone', checked: !who, run: () => setWho('') }, { separator: true }, ...state.members.map((m) => ({ label: m.name, checked: who === m.name, run: () => setWho(m.name) }))]}>{who || 'Everyone'}</Pick>}
+                  {from !== today && <Btn kind="quiet" onClick={() => setFrom(today)}>Back to today</Btn>}
+                  <Tool icon="back" name="The week before" onClick={() => setFrom(addDays(from, -7))} />
+                  <Tool icon="forward" name="The week after" onClick={() => setFrom(addDays(from, 7))} />
+                  <Ways of={[{ id: 'days', label: 'Side by side', icon: 'calendar' }, { id: 'list', label: 'List', icon: 'list' }]} value={way} onChange={(id) => { setWay(id); keep('nv-family-way', id); }} />
+                </>
+              }
+            >
+              {way === 'days' ? <Seven days={days} state={state} today={today} /> : (
+                <ol className="ps-days" aria-label="Day by day" onKeyDown={walk}>
+                  {days.map((d) => (
+                    <li key={d.day} data-today={d.day === today || undefined}>
+                      <h4>
+                        <b>{d.day === today ? 'Today' : dayLong(d.day, d.day).split(' ')[0]}</b>
+                        {dayShort(d.day, d.day)}
+                      </h4>
+                      <div>
+                        {d.items.length > 0 && <Rows name={dayLong(d.day, today)}>{d.items.map((h, i) => <OnDay key={`${h.kind}${h.row ?? h.what}${i}`} h={h} state={state} day={d.day} />)}</Rows>}
+                        {canEdit && <button type="button" className="ps-day-add" aria-label={`Add to ${dayLong(d.day, today)}`} onClick={() => eventForm(state, undefined, d.day)}>Add</button>}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
             </Part>
           )}
-        </div>
-      </div>
+          {calendar && later.length > 0 && (
+            <Part name="Further on">
+              <DayLine name="The weeks after this one" of={later} today={today} onOpen={openLater} onMove={canEdit ? (id, day) => { if (id.startsWith('event:')) void moveTo(state, Number(id.slice(6)), day); else toast('That one stays on its day.'); } : undefined} />
+            </Part>
+          )}
+        </>
+      }
+    >
+      <Part name="Everyone" count={state.members.length || undefined} acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => memberForm(state)}>Add someone</Btn>}>
+        {state.members.length > 0 ? (
+          <Ledger
+            name="Everyone"
+            first="Name"
+            of={state.members}
+            id={(m) => m.path}
+            title={(m) => m.name}
+            near={(m) => m.path}
+            lead={(m) => <Who name={m.name} />}
+            say={(m) => <span className="pk-line">{[m.relation && !same(m.relation, m.name) && m.relation, m.born && `${ageOn(m.born, today)}`, m.school].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>)}</span>}
+            open={(m) => openMember(m.path)}
+            cols={[
+              { name: 'This week', from: 'm', under: false, w: 'max-content', cell: (m) => <OnWhich days={ahead.slice(0, 7)} name={m.name} /> },
+              { name: 'Next', by: (m) => nextFor(m)?.day, cell: (m) => nextFor(m)?.words },
+              { name: 'Papers', n: true, from: 'xl', under: false, by: (m) => papersOf(state, m).length || null, cell: (m) => papersOf(state, m).length || '' },
+              { name: 'Birthday', n: true, from: 'l', under: 'birthday', by: (m) => nextBirthday(m.born, today)?.in, cell: (m) => { const b = nextBirthday(m.born, today); return b && (b.in <= 21 ? whenSaid(b.day) : dayFig(b.day)); } },
+            ]}
+            menu={(m) => [
+              { label: 'Put something on their week', icon: 'calendar', disabled: !canEdit, run: () => eventForm(state, undefined, today, m.name) },
+              { label: 'Keep a milestone', icon: 'flag', disabled: !canEdit, run: () => milestoneForm(state, undefined, m.name) },
+              { label: `Photos of ${m.name}`, icon: 'image', disabled: !albums, run: () => openPhotosOf(m.name) },
+              { separator: true },
+              { label: 'Open their card', icon: 'notes', run: () => void A.openPath(m.path) },
+            ]}
+          />
+        ) : <p className="d-said">No one is added yet. Each person’s page holds their week, documents, milestones and photos.</p>}
+      </Part>
+      {earned.length > 0 && (
+        <Part name="To give" count={earned.length}>
+          <Rows name="To give">{earned.map((r) => <Row key={r.path} name={r.earned!.reward} facts={<><span>{r.who}</span><span>{r.habit}, {r.earned!.at} days</span></>} aside={<button type="button" className="d-link" disabled={!canEdit} onClick={() => void did(F().claim(r.path, r.earned!.at), `${r.earned!.reward} is given.`)}>It’s given</button>} onOpen={() => openModule('family', 'rewards')} />)}</Rows>
+        </Part>
+      )}
       {onThisDay && !!mem?.onThisDay.length && <Part name="On this day"><AlbumPrints of={mem.onThisDay.slice(0, 3).map((x) => x.album)} said={(a) => { const y = mem.onThisDay.find((x) => x.album === a)!.years; return y === 1 ? 'A year ago' : `${cap(many(y))} years ago`; }} /></Part>}
     </FamilySheet>
   );

@@ -18,6 +18,7 @@ import { addFeedItems, cleanReading, emptyReading, feedLink, findFeedLinks, look
 import { noteLibrary, pdfLibrary, type LibraryHighlight } from '../shared/highlights-index';
 import { isSidecarPath, parseSidecar } from '../shared/pdf-highlights';
 import { isPrivatePath } from '../shared/private';
+import { reach, setRead, wordsIn } from '../shared/reading-sums';
 import type { NoteMeta } from '../shared/types';
 import { readCapped, webGet } from './web-read';
 
@@ -75,6 +76,10 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
   let writing: Promise<void> = Promise.resolve();
   /** Items removed by hand, so a feed never brings them back. */
   const gone = new Set<string>();
+  /** The same items as they were, while this window may still ask for one back. */
+  const takenOff = new Map<string, ReadingItem>();
+  /** How long each kept page's note is, until it changes. */
+  const counted = new Map<string, { at: number; words: number }>();
 
   const rootNow = (): string => {
     const r = d.root();
@@ -94,6 +99,7 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
     }
     store = parsed ? cleanReading(parsed) : emptyReading();
     gone.clear();
+    takenOff.clear();
     for (const g of Array.isArray((parsed as { gone?: unknown })?.gone) ? ((parsed as { gone: unknown[] }).gone as unknown[]) : []) if (typeof g === 'string') gone.add(g);
     storeRoot = root;
     return store;
@@ -265,8 +271,16 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
     const s = await load();
     // A kept note that was deleted or made private since is no longer kept.
     for (const i of s.items) if (i.saved && (!d.index.get(i.saved) || !visible(i.saved))) delete i.saved;
-    if (takeClips(s)) await save();
+    const more = takeClips(s);
+    for (const i of s.items) if (i.saved) i.words = lengthOf(i.saved);
+    if (more) await save();
     return s;
+  }
+
+  function lengthOf(rel: string): number | undefined {
+    const at = d.index.get(rel)?.mtime ?? 0;
+    if (counted.get(rel)?.at !== at) counted.set(rel, { at, words: wordsIn(d.index.content(rel) ?? '') });
+    return counted.get(rel)!.words || undefined;
   }
 
   d.handle('reading:list', () => list());
@@ -279,7 +293,7 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
   };
 
   /** Fetches an address through the safe web reader, at most `max` bytes, as words and its content type. */
-  async function fetchText(url: string, max: number, accept: string): Promise<{ text: string; type: string; url: string }> {
+  async function fetchText(url: string, max: number, accept: string): Promise<{ text: string; type: string; url: string; cut: boolean }> {
     const r = await webGet(url, { fetchImpl: d.fetchImpl, timeoutMs: 20_000, headers: { accept, 'user-agent': UA } }).catch((err: unknown) => {
       throw new Error(err instanceof Error && /open web|somewhere else|doesn’t read|reached|address/.test(err.message) ? err.message : `${new URL(url).hostname} couldn’t be reached just now.`);
     });
@@ -287,8 +301,8 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
       await r.body?.cancel().catch(() => {});
       throw new Error(`${new URL(url).hostname} answered ${r.status}.`);
     }
-    const { text } = await readCapped(r, max);
-    return { text, type: r.headers.get('content-type') ?? '', url: r.url || url };
+    const { text, cut } = await readCapped(r, max);
+    return { text, type: r.headers.get('content-type') ?? '', url: r.url || url, cut };
   }
 
   d.handle('reading:add-link', async (raw: unknown, title: unknown) => {
@@ -299,7 +313,7 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
     gone.delete(id);
     const was = s.items.find((i) => i.id === id);
     if (was) {
-      was.read = false;
+      setRead(was, false, Date.now());
       await save();
       return was;
     }
@@ -315,6 +329,8 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
         if (a.site) item.site = a.site.slice(0, 200);
         if (a.description) item.summary = a.description.slice(0, 400);
         if (a.author) item.author = a.author.slice(0, 120);
+        // Half a page read in has half its words: no length rather than a wrong one.
+        if (!p.cut) item.words = wordsIn(a.markdown) || undefined;
         await save();
       })
       .catch(() => undefined);
@@ -384,23 +400,48 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
   d.handle('reading:mark', async (id: unknown, patch: unknown) => {
     const it = await get(id);
     const p = (patch && typeof patch === 'object' ? patch : {}) as Record<string, unknown>;
-    if (typeof p.read === 'boolean') it.read = p.read;
+    if (typeof p.far === 'number' && Number.isFinite(p.far)) reach(it, p.far, Date.now());
+    if (typeof p.read === 'boolean') setRead(it, p.read, Date.now());
     if (typeof p.starred === 'boolean') it.starred = p.starred || undefined;
     await save();
     return it;
   });
 
+  /** Cleared, not read: none of them gets a day. Answers with the ones that changed, for `mark-unread` to undo. */
   d.handle('reading:mark-all-read', async (feed: unknown) => {
     const s = await load();
-    for (const i of s.items) if (!feed || i.feed === feed) i.read = true;
+    const these = s.items.filter((i) => !i.read && (!feed || i.feed === feed));
+    for (const i of these) i.read = true;
+    await save();
+    return these.map((i) => i.id);
+  });
+
+  d.handle('reading:mark-unread', async (ids: unknown) => {
+    const s = await load();
+    const these = new Set(Array.isArray(ids) ? ids : []);
+    for (const i of s.items) if (these.has(i.id)) setRead(i, false, Date.now());
     await save();
     return true;
   });
 
   d.handle('reading:remove', async (id: unknown) => {
     const s = await load();
+    const it = s.items.find((i) => i.id === id);
+    if (it) takenOff.set(it.id, it);
     s.items = s.items.filter((i) => i.id !== id);
     if (typeof id === 'string') gone.add(id);
+    await save();
+    return true;
+  });
+
+  /** One just taken off the list, back on it as it was. */
+  d.handle('reading:put-back', async (id: unknown) => {
+    const s = await load();
+    const it = takenOff.get(String(id));
+    if (!it) return false;
+    takenOff.delete(it.id);
+    gone.delete(it.id);
+    if (!s.items.some((i) => i.id === it.id)) s.items.push(it);
     await save();
     return true;
   });
@@ -420,8 +461,9 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
     const out: ReadingArticle = { id: it.id, url: page.url, title: a.title || it.title, site: a.site || it.site, author: a.author || it.author, published: a.published, markdown: a.markdown || it.summary || 'This page had no words Ironleaf could read. Open it in the browser instead.' };
     if (articles.size > 30) articles.delete(articles.keys().next().value as string);
     articles.set(it.id, out);
-    if (!it.read) {
-      it.read = true;
+    const words = page.cut || !a.markdown ? 0 : wordsIn(a.markdown);
+    if (words && words !== it.words) {
+      it.words = words;
       await save();
     }
     return out;
@@ -441,7 +483,6 @@ export function registerReading(d: ReadingDeps): { refreshFeeds(): Promise<numbe
     const text = `${front}\n\n${a.markdown.trim()}\n\nSaved from [${a.site || new URL(a.url).hostname}](${a.url}) on ${d.today()}.\n`;
     await d.writeNote(rel, text);
     it.saved = rel;
-    it.read = true;
     await save();
     return rel;
   }

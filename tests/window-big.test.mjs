@@ -57,6 +57,9 @@ test('a page is there soon after it is asked for', { timeout: 120000 }, async ()
   console.log('# opened for the first time, ms:', JSON.stringify(first), 'gone back to, ms:', JSON.stringify(again));
   for (const [name, ms] of Object.entries(first)) assert.ok(ms < 1500, `${name} took ${ms} ms to open`);
   for (const [name, ms] of Object.entries(again)) assert.ok(ms < 300, `${name} took ${ms} ms to come back`);
+  await pressed('Tasks');
+  const drawn = await w.ev(`document.querySelectorAll('.d-sheet[data-front] .d-row').length`);
+  assert.ok(drawn > 20 && drawn < 200, `2,000 tasks with no day are drawn as ${drawn} rows, the rest a press away`);
 });
 
 /** From here every letter is timed in the window: from the key to the picture that shows it. */

@@ -37,6 +37,36 @@ export interface MapLayout {
   in: Map<string, number>;
 }
 
+export interface Patch {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const meet = (a: Patch, b: Patch): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/**
+ * How far off a region's middle its name stands so as to hide the fewest marks, and never another name. Staying near the
+ * middle is worth a mark or so, and it doesn't leave its land for one.
+ */
+export function clearSpot(r: Region, wide: number, tall: number, marks: readonly (Patch & { much?: number })[], held: readonly Patch[]): Place {
+  const across = Math.max(0, r.w / 2 + 60 - wide / 2);
+  const down = Math.max(0, r.h / 2 + 40);
+  const reach = { x: r.x - across - wide / 2, y: r.y - down - tall / 2, w: 2 * across + wide, h: 2 * down + tall };
+  const about = marks.filter((p) => meet(p, reach));
+  let best = { x: 0, y: 0 };
+  let least = Infinity;
+  for (let i = -5; i <= 5; i++)
+    for (let j = -8; j <= 8; j++) {
+      const off = { x: (i / 5) * across, y: (j / 8) * down };
+      const box = { x: r.x + off.x - wide / 2, y: r.y + off.y - tall / 2, w: wide, h: tall };
+      if (held.some((b) => meet(b, box))) continue;
+      let cost = 0.9 * (Math.abs(i / 5) + Math.abs(j / 8));
+      for (const p of about) if (meet(p, box)) cost += p.much ?? 1;
+      if (cost < least - 1e-9) (least = cost), (best = off);
+    }
+  return best;
+}
+
 /** A name stands to the right of its mark: the box it needs, from the mark's middle. */
 const PAD_X = 16;
 const PAD_Y = 11;

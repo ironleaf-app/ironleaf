@@ -218,7 +218,7 @@ export function makeVendors(w: WorkModules): WorkPart {
     for (const a of m.attention) {
       if (a.kind === 'contract' && !w.part('vendors', 'contracts')) continue;
       if (a.kind === 'order' && !w.part('vendors', 'orders')) continue;
-      out.push({ key: a.key, kind: 'vendors', title: a.words, body: a.sub, path: a.path });
+      out.push({ key: a.key, kind: 'vendors', title: a.words, body: a.sub, path: a.path, day: a.day });
     }
     return out;
   }

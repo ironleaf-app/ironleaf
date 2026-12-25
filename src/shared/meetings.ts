@@ -11,6 +11,7 @@
 import { DAY_PHRASE, PART_OF_DAY_RE, calendarDayOf, dayWords, isoDay, looseDayWords, readDay } from './days';
 import { linkWords } from './markdown';
 import { projectOwnsFolder } from './project-file';
+import { markedDay, unmarked } from './step-marks';
 import { ownerCompatible } from './today-count';
 
 export interface MeetingAction {
@@ -207,9 +208,11 @@ export function looksLikeAction(what: string): boolean {
 export function readAction(text: string, opts: ReadOptions = {}): { what: string; who?: string; voice?: string; whenWords?: string; due?: string } | null {
   // Which numbered voice took it, when the line carries the mark: kept apart from who (a voice is never a person).
   let voice = VOICE_MARK.exec(text)?.[1];
-  let s = tidy(text.replace(VOICE_MARK, ' ')).replace(PREFIX, '').replace(POLITE, '');
+  // A tick box's marks are no part of what was agreed or of who has it, and the day it is marked with is its when
+  // (25 Dec 2026: a day set on the Tasks page made the owner "Mia Tran 📅 2026-12-14" and left the job without a day).
+  let s = tidy(unmarked(text.replace(VOICE_MARK, ' '))).replace(PREFIX, '').replace(POLITE, '');
   let who: string | undefined;
-  let whenWords: string | undefined;
+  let whenWords = markedDay(text);
   // The template's and Ironleaf's own way: "what — who — by when", "what — who · by when".
   const parts = s.split(/\s+[—–]\s+|\s+--\s+/).map((p) => p.trim());
   if (parts.length >= 2) {

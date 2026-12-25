@@ -296,12 +296,12 @@ test('PDF in: lands with its title; answering files it under the project with it
   assert.match(r.read(HARBOUR), /Harbour fitout quote/, 'the project lists it in Documents');
   assert.equal(r.read(landed.path), null, 'gone from the Inbox');
   assert.deepEqual(r.readBytes('Work/Projects/Harbour/Files/Harbour-fitout-quote.pdf'), QUOTE_BYTES, 'the file in the project’s files');
-  // Nothing written outside the project it was filed under (plus the filing's own journal).
+  // Nothing written outside the project it was filed under (plus the filing's own journal, and the Inbox's record of what left it).
   const after = r.snapshot();
   const changed = [...after.keys()].filter((k) => before.get(k) !== after.get(k));
   const removed = [...before.keys()].filter((k) => !after.has(k));
   assert.deepEqual(removed, [landed.path], 'only the Inbox file left');
-  for (const k of changed) assert.ok(k === HARBOUR || k.startsWith('Work/Projects/Harbour/') || k.startsWith('.neuralvault/journal/'), `nothing outside the project (${k})`);
+  for (const k of changed) assert.ok(k === HARBOUR || k.startsWith('Work/Projects/Harbour/') || k.startsWith('.neuralvault/journal/') || k === '.neuralvault/inbox-away.json', `nothing outside the project (${k})`);
   assert.equal(before.get('Inbox.md'), after.get('Inbox.md'), 'the Inbox note untouched');
 });
 

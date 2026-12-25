@@ -28,6 +28,8 @@ test('over months it says how it moved, over days which was the fullest', () => 
   assert.equal(count(points(['Oct 26', 4], ['Nov 26', 1]), { time: true }), '1 note in Nov 26, down from 4 in Oct 26');
   assert.equal(count(points(['Oct 26', 4], ['Nov 26', 4]), { time: true }), '4 notes in Nov 26, the same as in Oct 26');
   assert.equal(count(points(['5 Dec', 1], ['6 Dec', 5], ['7 Dec', 1]), { time: true }), 'Most on 6 Dec: 5 notes');
+  assert.equal(count(points(['Oct 26', 1], ['Dec 26', 49], ['Feb 27', 1]), { time: true, ahead: true }), 'Most in Dec 26: 49 notes', 'months still to come are not how it moved');
+  assert.equal(count(points(['Dec 26', 3], ['Jan 27', 3]), { time: true, ahead: true }), 'Never more than 3 notes in a month');
   assert.equal(count(points(['5 Dec', 1], ['6 Dec', 0], ['7 Dec', 1]), { time: true }), 'Never more than 1 note in a day');
 });
 test('the marked point is the latest month, the fullest day, or the one that leads alone', () => {

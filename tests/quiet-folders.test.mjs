@@ -172,6 +172,19 @@ test('a kept-out folder leaves the Graph’s default view', () => {
   assert.equal(graph.nodes.find((n) => n.id === 'Work/Notes/Kick-off.md')?.quiet ?? false, false, 'real nodes are not');
 });
 
+test('two notes made from one template are not alike for it', () => {
+  const index = new M.VaultIndex();
+  const made = (name, words, more = '') => index.set(`Meetings/${name}.md`, `---\nmade_from: "[[Templates/Meeting notes]]"\n${more}---\n# ${name}\n\n${words}\n`, T0, 10);
+  index.set('Templates/Meeting notes.md', '# Meeting notes\n', T0, 10);
+  index.set('People/Mia.md', '# Mia\n', T0, 10);
+  made('Oven service', 'The door seal wants replacing.', 'people:\n  - "[[Mia]]"\n');
+  made('Boat trip', 'Low tide is at nine.');
+  made('Seal order', 'Two came in the post.', 'people:\n  - "[[Mia]]"\n');
+  const alike = index.relatedNotes('Meetings/Oven service.md');
+  assert.deepEqual(alike.flatMap((r) => r.reasons).filter((w) => /Meeting notes/.test(w)), [], 'the template is no reason');
+  assert.equal(alike.find((r) => r.path === 'Meetings/Seal order.md')?.reasons[0], 'Both link to Mia');
+});
+
 test('a kept-out folder leaves Related and the chat’s all-notes scope, but search still finds it and links still open', () => {
   const index = new M.VaultIndex();
   const wording = 'till roll receipt wording harbour studio upgrade supplier quote catering numbers';

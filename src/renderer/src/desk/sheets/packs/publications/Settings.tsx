@@ -10,7 +10,8 @@ import * as A from '../../../../state/actions';
 import { showError, useApp } from '../../../../state/store';
 import { Facts } from '../../../kit/pack';
 import { Btn, Part, Pick, Switch, Tool } from '../../../kit/parts';
-import { fileName, InPlace } from '../ph';
+import { fileName } from '../files';
+import { InPlace } from '../ph';
 import { act, pagesWords, saveSections, type Cur } from './pub';
 
 const said = (value: ReactNode, help?: ReactNode) => <>{value}{help && <small className="ph-help">{help}</small>}</>;

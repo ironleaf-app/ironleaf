@@ -15,6 +15,8 @@
 // Pure: the index gathers the notes and calls relatedTo (src/main/indexer.ts), the foot's Linked list draws
 // each row's reasons through the shared merge (src/shared/linked-list.ts), the tests check it (tests/ranking.test.mjs).
 
+import { nameInLine } from './notes-list';
+
 export interface RelatedDoc {
   path: string;
   /** The name people see. */
@@ -144,14 +146,14 @@ export function relatedTo(path: string, list: RelatedDoc[], opts: RelatedOptions
     for (const c of mineIn) {
       if (c === d.path || !(outbound.get(c) ?? new Set()).has(d.path)) continue;
       links += 0.6 / Math.log2(2 + (outbound.get(c)?.size ?? 0));
-      cited.push(nameOf(docs, c));
+      cited.push(nameInLine(nameOf(docs, c)));
     }
     if (cited.length) reasons.push({ weight: 2, kind: 'cited', words: `Both linked from ${listWords(cited)}` });
     const coupled: string[] = [];
     for (const t of mineOut) {
       if (t === d.path || !theirOut.has(t)) continue;
       links += 0.7 * (Math.log(1 + n / (1 + (inbound.get(t)?.size ?? 0))) / Math.log(1 + n));
-      coupled.push(nameOf(docs, t));
+      coupled.push(nameInLine(nameOf(docs, t)));
     }
     if (coupled.length) reasons.push({ weight: 1.8, kind: 'coupled', words: `Both link to ${listWords(coupled)}` });
     // Either side a pack's record, only a real link keeps the pair: shared template words ("Credentials",

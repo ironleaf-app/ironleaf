@@ -79,30 +79,28 @@ export function renameBookmark(id: string, title: string): void {
   set(walk(items));
 }
 
+/** The list with one put before another, or at the end of its group or of them all. */
+function placed(list: Bookmark[], item: Bookmark, beforeId: string | null, groupId: string | null): Bookmark[] {
+  const put = (of: Bookmark[], inGroup: boolean): Bookmark[] => {
+    if ((groupId === null && !inGroup) || inGroup) {
+      const at = beforeId ? of.findIndex((b) => b.id === beforeId) : -1;
+      if (at >= 0) return [...of.slice(0, at), item, ...of.slice(at)];
+    }
+    return of.map((b) => (b.type === 'group' && b.id === groupId ? { ...b, items: beforeId ? put(b.items, true) : [...b.items, item] } : b.type === 'group' ? { ...b, items: put(b.items, true) } : b));
+  };
+  const next = put(list, false);
+  return flat(next).some((b) => b.id === item.id) ? next : [...next, item];
+}
+
 /** Moves a bookmark before another (or to the end of a group). */
 export function moveBookmark(id: string, beforeId: string | null, groupId: string | null = null): void {
-  let moving: Bookmark | undefined;
-  const take = (list: Bookmark[]): Bookmark[] =>
-    list.filter((b) => {
-      if (b.id === id) {
-        moving = b;
-        return false;
-      }
-      return true;
-    }).map((b) => (b.type === 'group' ? { ...b, items: take(b.items) } : b));
-  const without = take(items);
-  if (!moving) return;
-  const item = moving;
-  const put = (list: Bookmark[], inGroup: boolean): Bookmark[] => {
-    if ((groupId === null && !inGroup) || inGroup) {
-      const at = beforeId ? list.findIndex((b) => b.id === beforeId) : -1;
-      if (at >= 0) return [...list.slice(0, at), item, ...list.slice(at)];
-    }
-    return list.map((b) => (b.type === 'group' && b.id === groupId ? { ...b, items: beforeId ? put(b.items, true) : [...b.items, item] } : b.type === 'group' ? { ...b, items: put(b.items, true) } : b));
-  };
-  let next = put(without, false);
-  if (!flat(next).some((b) => b.id === id)) next = [...next, item];
-  set(next);
+  const item = flat(items).find((b) => b.id === id);
+  if (item) set(placed(removeWhere(items, (b) => b.id === id), item, beforeId, groupId));
+}
+
+/** One just removed, back where it was. */
+export function putBackBookmark(b: Bookmark, beforeId: string | null, groupId: string | null): void {
+  if (!flat(items).some((x) => x.id === b.id)) set(placed(items, b, beforeId, groupId));
 }
 
 /** A file or folder moved: bookmarks follow it. */

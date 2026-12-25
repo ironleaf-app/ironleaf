@@ -367,7 +367,7 @@ export const COMMANDS: Command[] = [
   { id: 'month-note', name: 'Open this month’s note', icon: 'calendar', run: () => void A.openPeriod('month') },
   { id: 'year-note', name: 'Open this year’s note', icon: 'calendar', run: () => void A.openPeriod('year') },
   // Quick capture (src/main/capture.ts): the box the Windows-wide key opens, from inside Ironleaf too.
-  { id: 'quick-capture', name: 'Quick capture', icon: 'inbox', when: () => getState().canEdit, run: () => void window.nv.capture.show() },
+  { id: 'quick-capture', name: 'Quick capture', keywords: 'new task add a task new to-do', icon: 'inbox', when: () => getState().canEdit, run: () => void window.nv.capture.show() },
   // "Capture to…" a project's log, the Inbox or a note, with the time (state/captureFlows.ts; 21 Oct 2026, gap G27).
   ...CAPTURE_COMMANDS,
   { id: 'random', name: 'Open a random note', icon: 'dice', run: () => A.openRandom() },
@@ -376,7 +376,7 @@ export const COMMANDS: Command[] = [
   { id: 'replace-all', name: 'Find and replace in all notes', hotkey: 'Mod+Shift+H', icon: 'search', when: () => getState().canEdit, run: () => openModal({ kind: 'replace' }) },
   { id: 'search', name: 'Search inside notes', keywords: 'project files find', hotkey: 'Mod+Shift+F', icon: 'search', run: () => requestSearch('') },
   // Words in pictures and scans (9.0 w123ocr): Settings › Notes and files, where the switch, the language and Read again are.
-  { id: 'ocr-settings', name: 'Read words in pictures and scans', icon: 'text', run: () => openModal({ kind: 'settings', section: 'general' }) },
+  { id: 'ocr-settings', name: 'Read words in pictures and PDFs', icon: 'text', run: () => openModal({ kind: 'settings', section: 'general' }) },
   { id: 'graph', name: 'Open the Map', keywords: 'graph links', hotkey: 'Mod+G', icon: 'graph', run: () => A.openGraph() },
   // Home folded into Today (5 Nov 2026, one morning place): old links open Today, so this is an alias of it.
   { id: 'home', name: 'Open Today', keywords: 'home', aliasOf: 'today', icon: 'home', run: () => A.openHome() },
@@ -399,6 +399,7 @@ export const COMMANDS: Command[] = [
   { id: 'tour-publications', name: `Show me around ${moduleInfo('publications')?.name ?? 'Publications'}`, icon: 'help', run: () => openTour('publications') },
   { id: 'tour-career', name: `Show me around ${moduleInfo('career')?.name ?? 'Career'}`, icon: 'help', run: () => openTour('career') },
   { id: 'weekly-review', name: 'Start the weekly review', icon: 'review', run: () => A.openWeeklyReview() },
+  { id: 'notices', name: 'Open notices', keywords: 'notifications alerts reminders', icon: 'bell', run: () => void window.dispatchEvent(new CustomEvent('nv-notices')) },
   { id: 'changes', name: 'Open Changes', keywords: 'changes waiting assistant rules keep undo', icon: 'review', run: () => A.openChanges() },
   { id: 'timeline', name: 'Open the Timeline', keywords: 'timeline roadmap schedule gantt dates gant gannt', icon: 'timeline', run: () => A.openTimeline() },
   // Tasks (views/TasksView.tsx; 21 Oct 2026, gap G24): every tick-box in the notes.
@@ -433,7 +434,7 @@ export const COMMANDS: Command[] = [
   } },
   { id: 'portfolio-board', name: 'Open the portfolio board', icon: 'canvas', run: () => void import('../views/canvas/projectBoards').then((m) => m.openPortfolioBoard()) },
   { id: 'private', name: 'Open Locked', icon: 'lock', run: () => A.openLocked('notes') },
-  { id: 'secrets', name: 'Open Locked secrets', icon: 'key', run: () => A.openLocked('secrets') },
+  { id: 'secrets', name: 'Open Locked secrets', keywords: 'passwords password logins keys', icon: 'key', run: () => A.openLocked('secrets') },
   { id: 'secrets-scan', name: 'Find secrets in notes', icon: 'search', run: () => A.openLocked('scan') },
   { id: 'secrets-activity', name: 'Who read what', keywords: 'audit trail secrets', icon: 'history', run: () => A.openLocked('activity') },
   { id: 'privacy-settings', name: 'Who can read each level', keywords: 'privacy secrets assistant', icon: 'lock', run: () => openModal({ kind: 'settings', section: 'privacy' }) },

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './desk-load.mjs';
 
-const { edgesIn, GAP, layDesk, NEARBY, roomFor, SPINE, TUCK } = await load('src/renderer/src/desk/lay.ts');
+const { edgesIn, GAP, layDesk, LOOK, NEARBY, roomFor, SPINE, TUCK } = await load('src/renderer/src/desk/lay.ts');
 
 const room = (min, ideal, max) => ({ min, ideal, max });
 const NOTE = room(500, 760, 940);
@@ -70,9 +70,24 @@ test('many folded sheets never take the desk: a few edges, and one pile for the 
       }
 });
 
-test('a table of records is given a page to be read on; a plain list of notes is not', () => {
+test('a table of records is never squeezed under a page; a plain list of notes folds its facts under each name', () => {
   const list = roomFor({ type: 'type', path: 'type:note?folder=Work' });
   const table = roomFor({ type: 'type', path: 'type:site' });
-  assert.ok(table.min > list.min && table.ideal > list.ideal);
+  assert.ok(table.min > list.min);
+  // Given the room, both stand in columns.
+  assert.ok(list.ideal >= 1080 && table.ideal >= 1080);
   assert.deepEqual(roomFor({ type: 'type', path: 'type:note' }), list);
+});
+
+test('on a big desk a list takes what its look has no use for', () => {
+  const at = (type, width) => { const lay = layDesk([{ id: 'a', room: roomFor({ type }) }], 'a', width); return [lay.sheets[0].width, lay.spare?.width]; };
+  assert.deepEqual(at('tasks', 1771), [1400, 1771 - 1400 - GAP], 'his own window: as it was');
+  assert.deepEqual(at('tasks', 2314), [2314 - GAP - LOOK, LOOK]);
+  // With room for a third thing, the look keeps its width and what lies near the note stands past it.
+  for (const type of ['tasks', 'inbox', 'highlights', 'meetings', 'people']) for (let w = 1500; w < 3400; w += 90) {
+    const [list, look] = at(type, w);
+    assert.equal(list + GAP + look, w);
+    assert.ok(look <= LOOK || look >= LOOK + GAP + NEARBY || list >= roomFor({ type }).big, `${type} at ${w}: ${list} and ${look}`);
+  }
+  assert.equal(at('note', 2314)[0], roomFor({ type: 'note' }).max, 'a page of words is no wider than it is read');
 });

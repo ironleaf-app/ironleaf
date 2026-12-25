@@ -2,7 +2,8 @@
 // trip and a renewal.
 
 import { FUEL_TYPES, VEHICLE_KINDS } from '../../../../../../shared/personal-modules';
-import { addToDay, whenWords } from '../../../../../../shared/personal-records';
+import { farOff } from '../../../../../../shared/pack-dates';
+import { addToDay } from '../../../../../../shared/personal-records';
 import type { Due, Vehicle, VehiclesModel } from '../../../../../../shared/vehicles';
 import type { MenuItem } from '../../../../components/Menu';
 import * as A from '../../../../state/actions';
@@ -15,6 +16,10 @@ export type VehiclesView = VehiclesModel & { folder: string; currency: string; s
 
 export const openCar = (path: string, where?: Where) => openRecord('vehicles', 'vehicle', path, where);
 export const setCar = (v: Vehicle, field: string, value: string) => setField('vehicles', 'vehicle', v.path, field, value);
+/** Whether there is a tank to fill: a trailer has none. */
+export const burns = (v: Vehicle) => v.fills.length > 0 || !/^(trailer|caravan)$/i.test(v.kind);
+/** The day it will have driven as far as its next service, when that comes before the day it is due. */
+export const thereBy = (v: Vehicle) => (v.serviceEta && v.kmPerMonth && (!v.serviceDue || v.serviceEta < v.serviceDue) ? { day: v.serviceEta, pace: v.kmPerMonth } : null);
 export const live = (m: VehiclesView) => m.vehicles.filter((v) => v.status !== 'Sold');
 export const km = (n: number | null) => (n === null ? '' : `${n.toLocaleString('en-AU')} km`);
 export const use = (v: Vehicle) => `${v.per100} ${v.unit}/100 km`;
@@ -24,9 +29,11 @@ export const latest = <T extends { date: string | null; row: number }>(of: T[]) 
 /** "in 27 days", "3 days late", "in 640 km": by its day or by its kilometres, whichever comes first. */
 export const dueOn = (d: Pick<Due, 'days' | 'kmLeft'>): string => {
   if (d.kmLeft !== null && (d.days === null || d.kmLeft < 0 || d.kmLeft < d.days * 50) && !((d.days ?? 0) < 0)) return d.kmLeft < 0 ? `${km(-d.kmLeft)} late` : `in ${km(d.kmLeft)}`;
-  return d.days === null ? 'No day yet' : d.days > 60 ? whenInMonths(d.days) : dueIn(d.days);
+  return d.days === null ? 'No day yet' : d.days > 60 ? farOff(d.days) : dueIn(d.days);
 };
-const whenInMonths = (days: number) => (days > 700 ? whenWords(days) : `in ${Math.round(days / 30.4)} months`);
+export const dueTone = (d: Pick<Due, 'late' | 'soon'>) => (d.late ? ('bad' as const) : d.soon ? ('warn' as const) : ('ok' as const));
+/** What is due on it, the soonest first. */
+export const duesOf = (v: Vehicle) => v.dues.toSorted((a, b) => Number(b.late) - Number(a.late) || (a.days ?? 9999) - (b.days ?? 9999));
 /** "Its service is 3 days late", for a sentence. */
 export const saysDue = (d: Due): string => `${d.what === 'service' ? 'its next service' : d.what === 'rego' ? 'its rego' : 'its insurance'} is ${d.late ? '' : 'due '}${dueOn(d)}`;
 

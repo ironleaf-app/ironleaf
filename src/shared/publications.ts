@@ -25,6 +25,7 @@ import { plural } from './words';
 // Pure: no files, no Node, no DOM (the edition's pages are made by src/shared/edition-doc.ts).
 
 import { answersText, puzzleWords, readPuzzle, readSolveTime, solveTimeWords, type Puzzle } from './puzzles';
+import { rowCells } from './table-row';
 
 // ── Kinds, statuses, templates ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -364,18 +365,12 @@ function tableUnder(body: string, heading: RegExp): { head: string[]; rows: stri
   if (i >= lines.length) return null;
   const start = i;
   const rows: string[][] = [];
-  for (; i < lines.length && TABLE_ROW_RE.test(lines[i]!); i++) rows.push(splitRow(lines[i]!));
+  for (; i < lines.length && TABLE_ROW_RE.test(lines[i]!); i++) rows.push(rowCells(lines[i]!));
   if (rows.length < 2) return null;
   const head = rows[0]!;
   const body2 = rows.slice(1).filter((r) => !r.every((c) => /^:?-{2,}:?$/.test(c)) && r.some((c) => c));
   return { head, rows: body2, start, end: i };
 }
-const splitRow = (l: string) =>
-  l
-    .trim()
-    .replace(/^\||\|$/g, '')
-    .split(/(?<!\\)\|/)
-    .map((c) => c.replace(/\\\|/g, '|').trim());
 const cell = (s: string) => String(s ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim();
 
 /** A publication's sections from its "## Sections" table (columns found by their headings, in any order). */
@@ -1398,8 +1393,8 @@ export function answersFrom(e: Edition | null, items: readonly Item[]): AnswerBl
 export interface SolveBoard {
   /** The household's best time per kind of puzzle, and who holds it. */
   best: { kind: string; who: string; seconds: number; item: string; day: string }[];
-  /** Each person's solves, average and best by kind. */
-  people: { who: string; solves: number; byKind: Record<string, { best: number; average: number; count: number }> }[];
+  /** Each person's solves, average and best by kind, and every time in the order they were set. */
+  people: { who: string; solves: number; byKind: Record<string, { best: number; average: number; count: number; times: number[] }> }[];
   recent: { who: string; seconds: number; day: string; item: string; kind: string; headline: string }[];
 }
 
@@ -1413,12 +1408,13 @@ export function solveBoard(items: readonly Item[]): SolveBoard {
   const byWho = new Map<string, typeof all>();
   for (const s of all) byWho.set(s.who.toLowerCase(), [...(byWho.get(s.who.toLowerCase()) ?? []), s]);
   const people = [...byWho.values()].map((list) => {
-    const byKind: Record<string, { best: number; average: number; count: number }> = {};
-    for (const s of list) {
-      const k = (byKind[s.kind] ??= { best: Infinity, average: 0, count: 0 });
+    const byKind: SolveBoard['people'][number]['byKind'] = {};
+    for (const s of [...list].sort((a, b) => a.day.localeCompare(b.day))) {
+      const k = (byKind[s.kind] ??= { best: Infinity, average: 0, count: 0, times: [] });
       k.best = Math.min(k.best, s.seconds);
       k.average = Math.round((k.average * k.count + s.seconds) / (k.count + 1));
       k.count++;
+      k.times.push(s.seconds);
     }
     return { who: list[0]!.who, solves: list.length, byKind };
   });

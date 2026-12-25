@@ -227,7 +227,7 @@ export function suggestQuestions({ title, type, hasProjects }: { title?: string;
 export interface DayFacts {
   overdue: number;
   /** The next thing on the calendar or the next meeting today: its time ("2:00 pm"), and who with or what. */
-  next?: { time: string; with?: string; title?: string };
+  next?: { time: string; with?: string; title?: string; people?: string[]; at?: number };
   /** The project that changed most lately. */
   recentProject?: string;
 }
@@ -246,11 +246,12 @@ function fitWords(text: string, most: number): string {
 /** The day's facts from Today's data and today's calendar (either may be missing): what is overdue, what is next from
  *  now, and the project that changed last. */
 export function dayFacts(today: TodayData | null, calendar: CalendarToday | null, now: number): DayFacts {
-  const facts: DayFacts = { overdue: today?.counts.overdue ?? 0 };
+  // Tasks only: a project past its own day is said on Projects, and Today counts no more than this as late.
+  const facts: DayFacts = { overdue: today?.due.overdue.filter((d) => d.kind === 'step' && !d.others).length ?? 0 };
   const event = calendar?.connected
     ? calendar.events.filter((e) => !e.allDay && !e.free && Date.parse(e.start) > now).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]
     : undefined;
-  if (event) facts.next = { time: formatDate('h:mm a', new Date(event.start)), title: event.title };
+  if (event) facts.next = { time: formatDate('h:mm a', new Date(event.start)), title: event.title, at: Date.parse(event.start), ...(event.attendees?.length ? { people: event.attendees } : {}) };
   else {
     const at = (t: string | undefined) => {
       const m = /^(\d{1,2}):(\d{2})/.exec(t ?? '');
@@ -260,7 +261,7 @@ export function dayFacts(today: TodayData | null, calendar: CalendarToday | null
       return d;
     };
     const meeting = today?.meetings.map((m) => ({ m, d: at(m.time) })).filter((x) => x.d && x.d.getTime() > now).sort((a, b) => a.d!.getTime() - b.d!.getTime())[0];
-    if (meeting) facts.next = { time: formatDate('h:mm a', meeting.d!), ...(meeting.m.attendees[0] ? { with: meeting.m.attendees[0] } : { title: meeting.m.title }) };
+    if (meeting) facts.next = { time: formatDate('h:mm a', meeting.d!), title: meeting.m.title, at: meeting.d!.getTime(), people: meeting.m.attendees, ...(meeting.m.attendees[0] ? { with: meeting.m.attendees[0] } : {}) };
   }
   const recent = today?.changed.slice().sort((a, b) => b.latest - a.latest)[0];
   if (recent?.projectName) facts.recentProject = recent.projectName;
@@ -269,19 +270,25 @@ export function dayFacts(today: TodayData | null, calendar: CalendarToday | null
 
 /** The empty chat's starters from the person's real day: what is overdue, the next meeting, the project that moved last,
  *  and planning the day; the general ones fill in when the day says little. Each short enough to read whole. */
-export function dayStarters(day: DayFacts | null, hasProjects: boolean): string[] {
-  const out: string[] = [];
+export const dayStarters = (day: DayFacts | null, hasProjects: boolean): string[] => dayStarts(day, hasProjects).map((s) => s.ask);
+
+export interface DayStart {
+  ask: string;
+  /** What in the day it is about, for the figure beside it. */
+  about?: 'late' | 'next' | 'project' | 'day';
+}
+export function dayStarts(day: DayFacts | null, hasProjects: boolean): DayStart[] {
+  const out: DayStart[] = [];
   if (day) {
-    if (day.overdue > 0) out.push(`${day.overdue} late: sort them out`);
+    if (day.overdue > 0) out.push({ ask: `${day.overdue} late: sort ${day.overdue === 1 ? 'it' : 'them'} out`, about: 'late' });
     if (day.next) {
-      const who = day.next.with ? fitWords(day.next.with, 20) : '';
-      const what = !who && day.next.title ? fitWords(day.next.title, 24) : '';
-      out.push(who ? `Get ready for ${day.next.time} with ${who}` : what ? `Get ready for ${day.next.time}: ${what}` : `Get ready for ${day.next.time}`);
+      const who = day.next.with ? fitWords(day.next.with, 40) : '';
+      const what = !who && day.next.title ? fitWords(day.next.title, 60) : '';
+      out.push({ ask: who ? `Get ready for ${day.next.time} with ${who}` : what ? `Get ready for ${day.next.time}: ${what}` : `Get ready for ${day.next.time}`, about: 'next' });
     }
-    const project = day.recentProject ? fitWords(day.recentProject, 26) : '';
-    if (project) out.push(`What changed in ${project}?`);
-    out.push('Plan my day');
+    if (day.recentProject) out.push({ ask: `What changed in ${day.recentProject.replace(/\s+/g, ' ').trim()}?`, about: 'project' });
+    out.push({ ask: 'Plan my day', about: 'day' });
   }
-  for (const s of suggestQuestions({ hasProjects })) if (out.length < 4 && !out.includes(s)) out.push(s);
+  for (const ask of suggestQuestions({ hasProjects })) if (out.length < 4 && !out.some((s) => s.ask === ask)) out.push({ ask });
   return out.slice(0, 4);
 }

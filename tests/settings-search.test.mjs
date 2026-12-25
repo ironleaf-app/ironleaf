@@ -148,7 +148,7 @@ test('the pictures-and-scans switch sits in the open, and its limits are the rea
 
 test('the reading language is found by settings search', () => {
   assert.ok(find('language').includes('Language'));
-  assert.ok(find('read again').includes('Read words in pictures and scans'));
+  assert.ok(find('read again').includes('Read words in pictures and PDFs'));
 });
 
 test('every row written in Settings is in the index, in a section Settings has', () => {

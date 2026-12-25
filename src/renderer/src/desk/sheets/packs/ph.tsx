@@ -12,7 +12,6 @@ import type { FieldValue, WsRecord } from '../../../../../shared/workspace-recor
 import type { IconName } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { isEnterKey } from '../../../lib/enterKey';
-import { fileUrl } from '../../../lib/resolve';
 import * as A from '../../../state/actions';
 import { docs } from '../../../state/docs';
 import { moduleChanged, openModule, partOfTab } from '../../../state/modules';
@@ -22,8 +21,11 @@ import type { TabState, Where } from '../../../state/workspace';
 import { openRecordForm, valueWords, type RecordFormField } from '../../../views/modules/RecordForm';
 import { RecordView } from '../../../views/workspace/RecordView';
 import { RecordContext, type RecordCtx } from '../../../views/workspace/recordParts';
+import { Ways } from '../../kit/figures';
 import { Facts } from '../../kit/pack';
 import { Btn, None, Part, Row, Rows, Tool, Wait } from '../../kit/parts';
+import { Files } from './files';
+import { Ledger as Lined, useFlat } from './ledger';
 
 // ── Where the tab is ──
 
@@ -64,7 +66,6 @@ export const listed = (all: readonly string[]): string => (all.length < 2 ? all.
 /** Words from a note without their link marks, even of a link that a table's bar has cut in two. */
 export const plain = (s: string) => linkWords(s).replace(/\[\[|\]\]/g, '');
 export const lower = (s: string) => s.charAt(0).toLocaleLowerCase('en-AU') + s.slice(1);
-export const fileName = (p: string) => p.split('/').pop() ?? p;
 
 // ── Changing things ──
 
@@ -123,6 +124,7 @@ export interface Val {
 
 /** A value changed where it stands: press it, and Enter or leaving keeps it, Escape does not. */
 export function InPlace({ name, value, shown, as = 'words', of, own, go, save, start, onDone, empty = 'Add' }: Val & { name: string; save(v: string): Promise<boolean>; start?: boolean; onDone?(): void; empty?: string }) {
+  const flat = useFlat();
   const canEdit = useApp((s) => s.canEdit);
   const [editing, setEditing] = useState(!!start && !of);
   const [text, setText] = useState(value);
@@ -174,6 +176,7 @@ export function InPlace({ name, value, shown, as = 'words', of, own, go, save, s
   const now = kept ?? value;
   const said = kept === null && typeof shown === 'string' ? shown : as === 'day' ? day(now, isoDay(new Date())) : plain(now);
   const words = kept === null ? shown ?? said : said;
+  if (flat) return <>{now ? words : ''}</>;
   if (go && now)
     return (
       <span className="ph-goes" ref={home}>
@@ -240,43 +243,44 @@ export interface Col {
   n?: boolean;
   /** Worked out, so never changed here. */
   fixed?: boolean;
+  /** The sheet it needs before it has a column; else it goes under the first. */
+  from?: 'm' | 'l' | 'xl';
+  /** The words before it there. */
+  under?: string;
+  w?: string;
   shown?(v: string): ReactNode;
+  /** Drawn for the line at that row, instead of its value: a small figure. */
+  draw?(row: number): ReactNode;
 }
 
 /** A table kept in a record's note, changed cell by cell. `title`: the column a line is known by. */
 export function Ledger({ name, cols, rows, title, save, remove, first = 12 }: { name: string; cols: Col[]; rows: { row: number; values: Record<string, string> }[]; title: string; save(row: { row: number; title: string }, field: string, value: string): Promise<boolean>; remove(row: { row: number; title: string }): void; first?: number }) {
   const canEdit = useApp((s) => s.canEdit);
-  const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(0, first);
+  type Line = (typeof rows)[number];
+  const at = (r: Line) => ({ row: r.row, title: r.values[title] ?? '' });
+  const cell = (c: Col) => (r: Line) => {
+    const v = r.values[c.key] ?? '';
+    if (c.draw) return c.draw(r.row);
+    return c.fixed ? (c.shown?.(v) ?? v) : <InPlace name={c.name} value={v} shown={v && c.shown ? c.shown(v) : undefined} as={c.as} of={c.of} save={(x) => save(at(r), c.key, x)} />;
+  };
+  const by = (c: Col) => (r: Line) => (c.n || c.as === 'number' ? (Number.parseFloat((r.values[c.key] ?? '').replace(/[^0-9.-]/g, '')) || null) : r.values[c.key]);
+  const known = (r: Line) => {
+    const said = cols[0].shown?.(r.values[cols[0].key] ?? '');
+    return (typeof said === 'string' && said) || at(r).title || 'this line';
+  };
   return (
-    <>
-      <div className="d-table-box">
-        <table className="d-table ph-ledger" aria-label={name}>
-          <thead>
-            <tr>
-              {cols.map((c) => <th key={c.key} scope="col" data-n={c.n || undefined}>{c.name}</th>)}
-              {canEdit && <th aria-label="Take out" />}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => {
-              const at = { row: r.row, title: r.values[title] ?? '' };
-              const said = cols[0].shown?.(r.values[cols[0].key] ?? '');
-              return (
-                <tr key={r.row}>
-                  {cols.map((c) => {
-                    const v = r.values[c.key] ?? '';
-                    return <td key={c.key} data-n={c.n || undefined} data-day={c.as === 'day' || undefined}>{c.fixed ? c.shown?.(v) ?? v : <InPlace name={c.name} value={v} shown={v && c.shown ? c.shown(v) : undefined} as={c.as} of={c.of} save={(x) => save(at, c.key, x)} />}</td>;
-                  })}
-                  {canEdit && <td><Tool icon="trash" size={14} name={`Take out ${(typeof said === 'string' && said) || at.title || 'this line'}`} onClick={() => remove(at)} /></td>}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {shown.length < rows.length && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>Show all {rows.length}</Btn>}
-    </>
+    <Lined
+      name={name}
+      first={cols[0].name}
+      of={rows}
+      id={(r) => String(r.row)}
+      title={cell(cols[0])}
+      by={by(cols[0])}
+      short
+      cap={first}
+      cols={cols.slice(1).map((c, i) => ({ name: c.name, n: c.n, from: c.from ?? (i > 1 ? 'm' : undefined), under: c.under, w: c.w ?? (c.as === 'day' ? 'max-content' : undefined), by: by(c), cell: cell(c) }))}
+      act={canEdit ? (r) => <Tool icon="trash" size={14} name={`Take out ${known(r)}`} onClick={() => remove(at(r))} /> : undefined}
+    />
   );
 }
 
@@ -285,30 +289,10 @@ export const startHere = (el: HTMLElement | null) => el?.setAttribute('autofocus
 
 // ── Files kept with a record ──
 
-const PICTURE = /\.(png|jpe?g|gif|webp|avif|heic|bmp)$/i;
-
 /** The papers and pictures kept with a record. `say`: what belongs here, when there is nothing yet. */
-export function Kept({ module, rel, of, files, say, name = 'Papers and photos', kind }: { module: string; rel: string; of: string; files: string[]; say: string; name?: string; kind?: 'documents' }) {
-  const canEdit = useApp((s) => s.canEdit);
-  const pictures = files.filter((f) => PICTURE.test(f));
-  const papers = files.filter((f) => !PICTURE.test(f));
-  const menu = (f: string) => (): MenuItem[] => [
-    { label: 'Show in its folder', icon: 'folder', run: () => A.revealInExplorer(f) },
-    { separator: true },
-    { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(f) },
-  ];
-  return (
-    <Part name={name} count={files.length || undefined} acts={canEdit && <Btn kind="quiet" onClick={() => void keepFiles(module, rel, of, kind)}>Add</Btn>}>
-      {!files.length && <p className="d-said">{say}</p>}
-      {papers.length > 0 && <Rows name={name}>{papers.map((f) => <Row key={f} name={fileName(f)} onOpen={(e) => A.openPath(f, { where: A.whereOf(e) })} menu={menu(f)} />)}</Rows>}
-      {pictures.length > 0 && (
-        <div className="ph-pictures">
-          {pictures.map((f) => <button key={f} type="button" title={fileName(f)} onClick={(e) => A.openPath(f, { where: A.whereOf(e) })} onContextMenu={(e) => { e.preventDefault(); openMenu(e, menu(f)()); }}><img src={fileUrl(f)} alt={fileName(f)} loading="lazy" /></button>)}
-        </div>
-      )}
-    </Part>
-  );
-}
+export const Kept = ({ module, rel, of, files, say, name = 'Papers and photos', kind }: { module: string; rel: string; of: string; files: string[]; say: string; name?: string; kind?: 'documents' }) => (
+  <Files name={name} of={files} act="Add" keep={() => void keepFiles(module, rel, of, kind)} none={say} />
+);
 
 /** Notes of another kind that belong with this (a trip's albums, a home's projects), and a way to add one. */
 export function Belongs({ name, of, others, open, add, say }: { name: string; of: PropNote[]; others: PropNote[]; open(n: PropNote, e: MouseEvent): void; add(n: PropNote): void; say: string }) {
@@ -328,40 +312,24 @@ export function useTyped(is: (props: Record<string, unknown>) => boolean): PropN
   return useMemo(() => notes.filter((n) => is(n.props ?? {})).map((n) => ({ path: n.path, title: n.title, props: n.props ?? {} })), [notes]);
 }
 
-// ── Numbers over time ──
-
-/** One number week by week or fill by fill, oldest first: a line, with every point said under the pointer. */
-export function Trend({ name, points, say, also }: { name: string; points: { at: string; value: number }[]; say(v: number): string; also?: ReactNode }) {
-  const all = points.map((p) => p.value);
-  const low = Math.min(...all);
-  const span = Math.max(...all) - low || 1;
-  const at = points.map((p, i) => ({ ...p, x: points.length > 1 ? (i / (points.length - 1)) * 100 : 50, y: 90 - ((p.value - low) / span) * 80 }));
-  const [first, last] = [points[0], points[points.length - 1]];
-  return (
-    <figure className="ph-trend">
-      <figcaption><b>{name}</b><span>{say(last.value)}</span>{also}</figcaption>
-      <div role="img" aria-label={points.map((p) => `${p.at}, ${say(p.value)}`).join('; ')}>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points={at.map((p) => `${p.x},${p.y}`).join(' ')} /></svg>
-        {at.map((p, i) => <i key={i} style={{ left: `${p.x}%`, top: `${p.y}%` }} title={`${p.at}: ${say(p.value)}`} />)}
-      </div>
-      <p className="d-facts"><span>{first.at}</span>{points.length > 1 && <span>{last.at}</span>}</p>
-    </figure>
-  );
-}
-
 // ── Records as a table ──
 
-/** Whether a part is read as a list or as the full table (sorted, grouped and filtered as the person left it). */
-export function useAsTable(key: string): [boolean, ReactNode] {
-  const [on, setOn] = useState(() => localStorage.getItem(`ph-table-${key}`) === '1');
-  useEffect(() => setOn(localStorage.getItem(`ph-table-${key}`) === '1'), [key]);
-  return [
-    on,
-    <Tool key="look" icon={on ? 'list' : 'table'} name={on ? 'As a list' : 'As a table'} onClick={() => {
-      localStorage.setItem(`ph-table-${key}`, on ? '' : '1');
-      setOn(!on);
-    }} />,
-  ];
+/** Whether a part is read as a list or as the full table (sorted, grouped and filtered as the person left it), and what
+ *  changes it, for the part's own line. */
+export function useAsTable(key: string, list: { label: string; icon: IconName } = { label: 'List', icon: 'list' }): [boolean, ReactNode] {
+  const [way, ways] = useWay(key, [{ id: 'list', ...list }, AS_TABLE]);
+  return [way === 'table', ways];
+}
+export const AS_TABLE = { id: 'table', label: 'Table', icon: 'table' } as const;
+/** The same, for a part that is drawn in a way of its own as well. `asked`: the one a link opens it at. */
+export function useWay<T extends string>(key: string, of: readonly { id: T; label: string; icon: IconName }[], asked?: T): [T, ReactNode] {
+  const kept = localStorage.getItem(`ph-table-${key}`);
+  const [, again] = useState(0);
+  useEffect(() => {
+    if (asked) (localStorage.setItem(`ph-table-${key}`, asked), again((n) => n + 1));
+  }, [key, asked]);
+  const at = of.find((o) => o.id === (kept === '1' ? 'table' : kept))?.id ?? of[0].id;
+  return [at, <Ways key="ways" value={at} of={of} onChange={(way) => (localStorage.setItem(`ph-table-${key}`, way), again((n) => n + 1))} />];
 }
 
 /** A pack's records in the views the vault keeps for this part, each value changed by the pack's own job. */
@@ -394,12 +362,14 @@ export function RecordTables({ module, part, made, records, editable, people = [
   );
   return (
     <RecordContext.Provider value={ctx}>
-      {made.map((first, i) => {
-        const key = `${part}:${i}`;
-        const keep = (next: RecordViewDef | null) => void save({ views: { [key]: next } as Record<string, unknown> });
-        const def = saved[key] ? ({ ...cleanRecordView(saved[key]), scope: 'vault' } as RecordViewDef) : first;
-        return <RecordView key={key} def={def} records={records} titled={made.length > 1} hideFills onChange={keep} onReset={saved[key] ? () => keep(null) : undefined} />;
-      })}
+      <div className="pk-full">
+        {made.map((first, i) => {
+          const key = `${part}:${i}`;
+          const keep = (next: RecordViewDef | null) => void save({ views: { [key]: next } as Record<string, unknown> });
+          const def = saved[key] ? ({ ...cleanRecordView(saved[key]), scope: 'vault' } as RecordViewDef) : first;
+          return <RecordView key={key} def={def} records={records} titled={made.length > 1} hideFills onChange={keep} onReset={saved[key] ? () => keep(null) : undefined} />;
+        })}
+      </div>
     </RecordContext.Provider>
   );
 }

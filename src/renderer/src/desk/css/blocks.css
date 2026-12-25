@@ -85,7 +85,7 @@
 .jb-prompt-acts { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); }
 .jb-stats { display: grid; grid-template-columns: repeat(2, auto); gap: var(--s-3) var(--s-5); align-content: start; }
 .jb-stat { display: flex; flex-direction: column; }
-.jb-stat-n { font: 600 var(--f-5)/1.15 var(--head); font-variant-numeric: tabular-nums; }
+.jb-stat-n { font: 600 var(--f-5)/1.15 var(--head); font-variant-numeric: lining-nums; }
 .jb-stat.is-ok .jb-stat-n { color: var(--leaf); }
 .jb-stat-words { font: 400 var(--f-1)/1.45 var(--fact); color: var(--ink-3); }
 .jb-heat { overflow-x: auto; }

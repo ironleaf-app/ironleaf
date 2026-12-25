@@ -497,7 +497,7 @@ test('main side: on the schedule, today’s edition goes out once; no edition fo
   const pub = await p.createPublication({ title: 'The Harbour Gazette', schedule: 'Sat 08:00' });
   await p.setPublication(pub, { telegram: true });
   assert.equal(await p.tick(now), 0);
-  assert.match(posted[0].title, /No edition of The Harbour Gazette for today/);
+  assert.match(posted[0].title, /No edition of The Harbour Gazette today/);
   assert.equal(await p.tick(now), 0);
   assert.equal(posted.length, 1, 'said once');
   const { p: q } = service(v, () => ({ publications: { on: true } }), { post: (items) => (posted.push(...items), items.length), deliver: async (r) => (got.push(r), { ok: true, words: 'Sent' }), now: () => now });
@@ -892,7 +892,7 @@ test('9.5 batch 13: a day with no edition yet still goes out once the edition is
   const pub = await p.createPublication({ title: 'The Harbour Gazette', schedule: 'Sat 08:00' });
   await p.setPublication(pub, { telegram: true });
   assert.equal(await p.tick(now), 0);
-  assert.match(posted[0].title, /No edition of The Harbour Gazette for today/);
+  assert.match(posted[0].title, /No edition of The Harbour Gazette today/);
   assert.equal(await p.tick(now), 0);
   assert.equal(posted.length, 1, 'said once');
   const e = await p.newEdition(pub, { date: '2026-10-24' });

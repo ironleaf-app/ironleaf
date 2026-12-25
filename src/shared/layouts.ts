@@ -14,6 +14,7 @@ import { addDays, daysBetween, isoDay, MONTHS, readDay, startOfDay, WEEKDAYS } f
 import { isBoxDone } from './finished';
 import type { Project } from './project-file';
 import { plural } from './words';
+import { barsOf, rowCells } from './table-row';
 
 // ── Blocks and the layouts (presets of blocks) ───────────────────────────────────────────────────────────────────────
 
@@ -134,12 +135,6 @@ export interface Table {
   rows: string[][];
 }
 
-const splitRow = (l: string) =>
-  l
-    .trim()
-    .replace(/^\||\|$/g, '')
-    .split(/(?<!\\)\|/)
-    .map((c) => c.replace(/\\\|/g, '|').trim());
 const isRule = (cells: string[]) => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
 
 /** The first Markdown table in some words: its header and rows (cells trimmed, "—" kept as written). */
@@ -148,7 +143,7 @@ export function readTable(body: string): Table | null {
   let i = lines.findIndex((l) => /^\s*\|.*\|\s*$/.test(l));
   if (i < 0) return null;
   const block: string[][] = [];
-  for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) block.push(splitRow(lines[i]));
+  for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) block.push(rowCells(lines[i]));
   if (block.length >= 2 && isRule(block[1])) return { head: block[0], rows: block.slice(2).filter((r) => !isRule(r) && r.some((c) => c)) };
   return { head: [], rows: block.filter((r) => !isRule(r) && r.some((c) => c)) };
 }
@@ -181,12 +176,12 @@ export function addTableRow(body: string, head: string[], values: string[] | Rec
   }
   let end = start;
   while (end + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[end + 1])) end++;
-  const cols = splitRow(lines[start]);
+  const cols = rowCells(lines[start]);
   const mine = pick(cols).map((c) => cellText(c));
   // One idempotent append for every log table (9.2): the same row again (a retry) changes nothing.
-  for (let i = start + 2; i <= end; i++) if (splitRow(lines[i]).map((c) => c.trim()).join('\n') === mine.join('\n')) return lines.join('\n');
+  for (let i = start + 2; i <= end; i++) if (rowCells(lines[i]).map((c) => c.trim()).join('\n') === mine.join('\n')) return lines.join('\n');
   // The same first-column name updates in place (fnv3 F34), as the writes side does: never a second row for one thing.
-  if (mine[0]) { const same = lines.slice(start + 2, end + 1).findIndex((l) => norm(splitRow(l)[0] ?? '') === norm(mine[0])); if (same >= 0) { const was = splitRow(lines[start + 2 + same]); lines[start + 2 + same] = row(cols.map((_, i) => mine[i] || was[i] || '')); return lines.join('\n'); } }
+  if (mine[0]) { const same = lines.slice(start + 2, end + 1).findIndex((l) => norm(rowCells(l)[0] ?? '') === norm(mine[0])); if (same >= 0) { const was = rowCells(lines[start + 2 + same]); lines[start + 2 + same] = row(cols.map((_, i) => mine[i] || was[i] || '')); return lines.join('\n'); } }
   lines.splice(end + 1, 0, row(pick(cols)));
   return lines.join('\n');
 }
@@ -1371,7 +1366,7 @@ export function layoutLine(input: LayoutInput): LayoutLine | null {
         const open = m.columns.filter((c) => !DONEISH.test(c.stage)).reduce((a, c) => a + c.items.length, 0);
         const overdue = m.columns.reduce((a, c) => a + c.items.filter((x) => x.overdue).length, 0);
         if (!open && !overdue) return null;
-        return { words: [`${open} open in ${m.title.toLowerCase()}`, overdue ? `${overdue} overdue` : ''].filter(Boolean).join(' · '), tone: overdue ? 'warn' : 'none' };
+        return { words: [`${open} open in ${m.title.toLowerCase()}`, overdue ? `${overdue} late` : ''].filter(Boolean).join(' · '), tone: overdue ? 'warn' : 'none' };
       }
       case 'progress':
         if (m.mode === 'table' && m.overall === undefined && m.total) return { words: `${m.done} of ${m.total} ${m.title.toLowerCase()} done`, tone: 'none' };
@@ -1446,15 +1441,14 @@ export function tableRowLines(body: string): number[] {
   let i = lines.findIndex((l) => TABLE_LINE.test(l));
   if (i < 0) return [];
   const block: { cells: string[]; line: number }[] = [];
-  for (; i < lines.length && TABLE_LINE.test(lines[i]); i++) block.push({ cells: splitRow(lines[i]), line: i });
+  for (; i < lines.length && TABLE_LINE.test(lines[i]); i++) block.push({ cells: rowCells(lines[i]), line: i });
   const rows = block.length >= 2 && isRule(block[1].cells) ? block.slice(2) : block;
   return rows.filter((r) => !isRule(r.cells) && r.cells.some((c) => c)).map((r) => r.line);
 }
 
 /** Where each cell of a table line sits: between one unescaped pipe and the next. */
 function cellSpans(line: string): { start: number; end: number }[] {
-  const pipes: number[] = [];
-  for (let i = 0; i < line.length; i++) if (line[i] === '|' && line[i - 1] !== '\\') pipes.push(i);
+  const pipes = barsOf(line);
   const out: { start: number; end: number }[] = [];
   for (let k = 0; k + 1 < pipes.length; k++) out.push({ start: pipes[k] + 1, end: pipes[k + 1] });
   return out;

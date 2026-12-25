@@ -1,7 +1,8 @@
 // The one recording that can be heard at a time: which it is and where it has got to. Pages read it; the strip at the
 // foot of the sheet steers it.
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { loudness } from '../../../../../shared/meeting-sums';
 import { fileUrl } from '../../../lib/resolve';
 
 export interface Sound {
@@ -151,4 +152,34 @@ export async function soundOf(rel: string): Promise<{ data: Float32Array; rate: 
   } finally {
     void ctx.close().catch(() => undefined);
   }
+}
+
+/** A file past this is not read whole only to draw it. */
+const DRAWN = 150_000_000;
+const waves = new Map<string, Promise<readonly number[]>>();
+const lengths = new Map<string, number>();
+/** How long a recording is, once it has been read to be drawn. */
+export const lengthOf = (rel: string): number => lengths.get(rel) ?? 0;
+/** Read at a low rate: an hour is some 40 MB that way, and 700 as it was recorded. */
+async function readWave(rel: string): Promise<readonly number[]> {
+  const res = await fetch(fileUrl(rel));
+  if (!res.ok || Number(res.headers.get('content-length')) > DRAWN) {
+    void res.body?.cancel();
+    return [];
+  }
+  const heard = await new OfflineAudioContext(1, 1, 3000).decodeAudioData(await res.arrayBuffer());
+  lengths.set(rel, heard.duration);
+  return loudness(heard.getChannelData(0), 600);
+}
+/** How loud a recording is along its length, once it has been read. Empty when it can't be drawn. */
+export function useWave(rel: string): readonly number[] {
+  const [wave, setWave] = useState<readonly number[]>([]);
+  useEffect(() => {
+    let live = true;
+    setWave([]);
+    if (!waves.has(rel)) waves.set(rel, readWave(rel).catch(() => []));
+    void waves.get(rel)!.then((w) => live && setWave(w));
+    return () => void (live = false);
+  }, [rel]);
+  return wave;
 }

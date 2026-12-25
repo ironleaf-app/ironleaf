@@ -5,7 +5,9 @@ import type { MeetingContext } from '../../../../../main/reviews';
 import { isoDay } from '../../../../../shared/days';
 import { displayTitle } from '../../../../../shared/markdown';
 import { readTranscript, type TranscriptPartRead } from '../../../../../shared/meeting-notes';
+import { speakerTalkShares } from '../../../../../shared/meeting-result';
 import { readSpeakerNames, shownLines, speakerPartKey, speakerSuggestions, type SpeakerNames } from '../../../../../shared/meeting-speakers';
+import { whoSpoke } from '../../../../../shared/meeting-sums';
 import { lengthMs } from '../../../../../shared/meeting-words';
 import { isMeetingNote, notePeople } from '../../../../../shared/meetings';
 import { isPrivatePath } from '../../../../../shared/private';
@@ -16,6 +18,7 @@ import { docs } from '../../../state/docs';
 import { moduleChanged } from '../../../state/modules';
 import { usePerson } from '../../../state/person';
 import { showError, toast, useApp } from '../../../state/store';
+import { hearOnly } from './only';
 
 /** One recording: where its sound is (null when it wasn't kept), what was said, and who the voices are. */
 export interface SoundPart extends TranscriptPartRead {
@@ -56,6 +59,9 @@ export function useMeetingNote(path: string, text: string | null, canEdit: boole
     return () => void (live = false);
   }, [path, revision, meeting]);
 
+  // One person's words are picked for as long as the note is up.
+  useEffect(() => () => hearOnly(null), [path]);
+
   const section = useMemo(() => (meeting ? splitTranscript(text).section : ''), [meeting, text]);
   const read = useMemo(() => (section ? readTranscript(section) : []), [section]);
   const front = meeting ? text.slice(0, text.indexOf('\n---', 3) + 1) : '';
@@ -88,18 +94,40 @@ export function useMeetingNote(path: string, text: string | null, canEdit: boole
   }, [meeting, path, props, text, canEdit, about, parts]);
 }
 
-/** Writes a note, open or not, and says so with the way back while nothing else has changed it. */
+/** Who did the talking, the most first; nobody when the voices weren't told apart. */
+export const talkers = (parts: readonly SoundPart[], me: string | undefined) => whoSpoke(parts.flatMap((p) => (p.shown.some((l) => l.who) ? speakerTalkShares(p.lines, p.names, me) : [])));
+
+/** Says what was done in a note, with the way back while nothing else has changed it. */
+function sayDone(path: string, before: string, now: string, words: string, back?: () => void): void {
+  const undo = async () => {
+    if ((await docs.readThrough(path)) !== now) return toast('The note changed since, so nothing was undone.');
+    await docs.writeThrough(path, before, 'meeting', { quietSync: true });
+    moduleChanged();
+    back?.();
+    toast('Undone.');
+  };
+  toast(words, { label: 'Undo', run: () => void undo().catch(showError) });
+}
+
+/** Writes a note, open or not, and says so with the way back. */
 export async function put(path: string, next: string, words?: string, back?: () => void): Promise<void> {
   const before = await docs.readThrough(path);
   if (before === next) return void (words && toast(words));
   await docs.writeThrough(path, next, 'meeting');
   moduleChanged();
-  if (!words) return;
-  const undo = async () => {
-    if ((await docs.readThrough(path)) !== next) return toast('The note changed since, so nothing was undone.');
-    await docs.writeThrough(path, before, 'meeting');
+  if (words) sayDone(path, before, next, words, back);
+}
+
+/** A change asked for in a note, said the same way. Says whether it was made. */
+export async function changeIn(path: string, change: () => Promise<unknown>, words: string): Promise<boolean> {
+  try {
+    const before = await docs.readThrough(path);
+    await change();
     moduleChanged();
-    back?.();
-  };
-  toast(words, { label: 'Undo', run: () => void undo().catch(showError) });
+    sayDone(path, before, await window.nv.notes.read(path), words);
+    return true;
+  } catch (err) {
+    showError(err);
+    return false;
+  }
 }

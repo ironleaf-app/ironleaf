@@ -44,7 +44,9 @@ function releaseLeavingFocus(next: Workspace): void {
   const holder = active.closest<HTMLElement>('[data-sheet]');
   if (!holder) return;
   const after = groups(next.root).flatMap((g) => g.tabs).find((t) => t.id === holder.dataset.sheet);
-  if (!after || after.type !== holder.dataset.type) return active.blur();
+  // An empty sheet stands for a page (desk/stand.ts), and is drawn as it: that page is still there.
+  if (!after || (after.type !== holder.dataset.type && after.type !== 'empty')) return active.blur();
+  if (after.type === 'empty') return;
   // Words being written keep their caret while the same note stays (a rename moves its path with the caret in it); a
   // title box lets go when the note under it changes, so its rename is saved before the page goes.
   const typing = active.isContentEditable || active.matches('input, textarea, select');

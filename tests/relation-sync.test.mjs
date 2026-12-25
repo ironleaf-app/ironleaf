@@ -158,3 +158,83 @@ test('a back-write’s echo plans nothing: the planner is a fixpoint, so no guar
   const w2 = world({ [A]: note('A.'), [B]: note('B.') });
   assert.deepEqual(S.planSyncAfterWrite({ path: B, title: 'Loyalty cards' }, note('B.', { links: ['[[Sourdough starter]]'] }), note('B.'), w2.by()), []);
 });
+
+// ── What came out of other notes when something was deleted goes back in with it ──
+
+const P = 'People/Mia Tran.md';
+const L = 'People/Leo Marsh.md';
+/** Deletes some notes and says who named them, as the app does. */
+async function takeOut(w, gone) {
+  const plans = S.planUnlinkForTrash(gone, w.by().notes, w.by().propsOf);
+  const named = plans.map((p) => S.namedIn(p.path, w.disk.get(p.path), p.writes));
+  await S.applyRelationWrites(plans.flatMap((p) => p.writes.map((x) => ({ path: p.path, ...x }))), w.host);
+  const kept = gone.map((g) => [g, w.disk.get(g)]);
+  for (const g of gone) w.disk.delete(g);
+  return { named: JSON.parse(JSON.stringify(named)), back: () => kept.forEach(([g, t]) => w.disk.set(g, t)) };
+}
+const putBack = (w, named, moved) => named.forEach((n) => w.disk.set(n.path, S.nameBack(w.disk.get(n.path), n, w.by().notes, moved)));
+
+test('a deleted note’s name goes back word for word, its place and comments with it', async () => {
+  const cafe = '---\ntype: project\n# who is on it\npeople:\n  - "[[Mia Tran]]"   # the roaster\n  - "[[Leo Marsh]]"\npeople kind: [works with, about]\ndue: 2027-02-12\n---\n\n# Cafe\n\nMia has the keys.\n';
+  const one = '---\nowner: Mia Tran\n---\n# Sign\n';
+  const w = world({ [P]: note('Mia.'), [L]: note('Leo.'), 'Work/Cafe.md': cafe, 'Work/Sign.md': one });
+  const { named, back } = await takeOut(w, [P]);
+  assert.deepEqual(F.readProps(w.disk.get('Work/Cafe.md')).people, ['[[Leo Marsh]]']);
+  assert.equal(F.readProps(w.disk.get('Work/Sign.md')).owner, undefined);
+  back();
+  putBack(w, named);
+  assert.equal(w.disk.get('Work/Cafe.md'), cafe);
+  assert.equal(w.disk.get('Work/Sign.md'), one, 'even where it was the only property');
+  putBack(w, named);
+  assert.equal(w.disk.get('Work/Cafe.md'), cafe, 'and only once');
+});
+
+test('what was changed meanwhile keeps its change', async () => {
+  const w = world({ [P]: note('Mia.'), [L]: note('Leo.'), 'People/Sam.md': note('Sam.'), 'Work/Cafe.md': note('# Cafe', { people: ['[[Mia Tran]]', '[[Leo Marsh]]'], owner: '[[Mia Tran]]' }) });
+  const { named, back } = await takeOut(w, [P]);
+  w.disk.set('Work/Cafe.md', note('# Cafe\n\nMore words.', { people: ['[[Leo Marsh]]', '[[Sam]]'], owner: '[[Sam]]', status: 'on hold' }));
+  back();
+  putBack(w, named);
+  const said = F.readProps(w.disk.get('Work/Cafe.md'));
+  assert.deepEqual(said.people, ['[[Leo Marsh]]', '[[Sam]]', '[[Mia Tran]]'], 'a list has the name added');
+  assert.equal(said.owner, '[[Sam]]', 'one value somebody chose since is theirs');
+  assert.equal(said.status, 'on hold');
+  assert.match(w.disk.get('Work/Cafe.md'), /More words\./);
+});
+
+test('two that go together both leave a list, and both come back to it', async () => {
+  const text = note('# Cafe', { people: ['[[Mia Tran]]', '[[Sam]]', '[[Leo Marsh]]'] });
+  const w = world({ [P]: note('Mia.'), [L]: note('Leo.'), 'People/Sam.md': note('Sam.'), 'Work/Cafe.md': text });
+  const { named, back } = await takeOut(w, [P, L]);
+  assert.deepEqual(F.readProps(w.disk.get('Work/Cafe.md')).people, ['[[Sam]]'], 'neither is put back by the other going');
+  back();
+  putBack(w, named);
+  assert.equal(w.disk.get('Work/Cafe.md'), text);
+  // One after another, and back in the order they went, as Undo on several does it.
+  const a = await takeOut(w, [P]);
+  const b = await takeOut(w, [L]);
+  a.back(); putBack(w, a.named);
+  b.back(); putBack(w, b.named);
+  assert.deepEqual(F.readProps(w.disk.get('Work/Cafe.md')).people.toSorted(), ['[[Leo Marsh]]', '[[Mia Tran]]', '[[Sam]]']);
+});
+
+test('one that came back under another name is called by it', async () => {
+  const w = world({ [P]: note('Mia.'), 'Work/Cafe.md': note('# Cafe', { people: ['[[Mia Tran|Mia]]', '[[People/Mia Tran]]'], client: 'Mia Tran' }) });
+  const { named } = await takeOut(w, [P]);
+  w.disk.set(P, note('Another Mia.'));
+  w.disk.set('People/Mia Tran (restored).md', note('Mia.'));
+  putBack(w, named, S.newNames(P, 'People/Mia Tran (restored).md'));
+  const said = F.readProps(w.disk.get('Work/Cafe.md'));
+  assert.deepEqual(said.people, ['[[Mia Tran (restored)|Mia]]', '[[People/Mia Tran (restored)]]']);
+  assert.equal(said.client, 'Mia Tran (restored)');
+  assert.equal(S.newNames('Work/Clients', 'Work/Clients (restored)')('Work/Clients/Quay/Quay'), 'Work/Clients (restored)/Quay/Quay');
+});
+
+test('a big folder going from a big vault is planned at once', () => {
+  const notes = Array.from({ length: 4000 }, (_, i) => ({ path: `N/Note ${i}.md`, title: `Note ${i}` }));
+  const props = new Map(notes.map((n, i) => [n.path, { people: [`[[Note ${(i * 7) % 4000}]]`, `[[Note ${(i * 11) % 4000}]]`], status: 'open' }]));
+  const start = performance.now();
+  const plans = S.planUnlinkForTrash(notes.slice(0, 100).map((n) => n.path), notes, (p) => props.get(p));
+  assert.ok(plans.length > 100 && plans.length < 260, `${plans.length} named one of them`);
+  assert.ok(performance.now() - start < 8_000, `${Math.round(performance.now() - start)} ms`);
+});

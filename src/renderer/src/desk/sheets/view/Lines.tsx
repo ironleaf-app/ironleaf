@@ -5,6 +5,7 @@ import { openMenu } from '../../../components/Menu';
 import { Part, Row, Rows } from '../../kit/parts';
 import type { Book, Group } from './book';
 import { ontoAny, useDrop } from './drag';
+import { walkCards } from './walk';
 
 const STEP = 80;
 
@@ -90,7 +91,7 @@ export function Cards<T>({ book, groups, cols, cover, big }: { book: Book<T>; gr
   return (
     <InParts book={book} groups={groups}>
       {(rows, label) => (
-        <ul className="rc-cards" aria-label={label} data-big={big || undefined}>
+        <ul className="rc-cards" aria-label={label} data-big={big || undefined} onKeyDown={walkCards}>
           {rows.map((t) => {
             const has = cols.map((c) => ({ c, v: book.draw(t, c, true) })).filter((x) => x.v !== null);
             return (

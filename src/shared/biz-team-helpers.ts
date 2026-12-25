@@ -650,12 +650,14 @@ export function teamWeekSchedule(openTasks: readonly TeamTaskItem[], today = new
   return days;
 }
 
-/** One plain Australian English sentence about the team's day, worked out from real facts. */
+/** One plain Australian English sentence about the team's day, worked out from real facts. `numbers: false` where the
+ *  page shows the counts already: what they don't say, or nothing. */
 export function teamDaySummary(opts: {
   openTasks: readonly TeamTaskItem[];
   changedThisWeek: number;
   spaceCount: number;
   members: readonly TeamsMemberView[];
+  numbers?: boolean;
 }): string {
   const late = opts.openTasks.filter((t) => t.late);
   const dueWeek = opts.openTasks.filter((t) => t.dueThisWeek);
@@ -672,6 +674,9 @@ export function teamDaySummary(opts: {
   const clearLeader = busiest && (ranked.length === 1 || busiest.count > ranked[1]!.count);
 
   const parts: string[] = [];
+  if (opts.numbers === false && (opts.openTasks.length > 0 || opts.changedThisWeek > 0)) {
+    return clearLeader && busiest.count >= 2 ? `${busiest.name} has the most on.` : '';
+  }
   if (late.length > 0) {
     parts.push(`${plural(late.length, 'task')} ${late.length === 1 ? 'is' : 'are'} late.`);
   } else if (dueWeek.length > 0) {

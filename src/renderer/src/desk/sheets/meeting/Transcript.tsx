@@ -1,6 +1,7 @@
 // What was said, under the note: who spoke, then every line with its time. Press a line to hear it from there.
 
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { EditorView } from '@codemirror/view';
 import { mergeVoiceInPart, correctTranscriptLine, exportTranscript, type TranscriptFormat } from '../../../../../shared/meeting-notes';
 import { clearSpeakerName, clipRange, marksFromLines, mergeVoiceNames, mergeVoiceWords, parseSpeakerDisplay, setSpeakerName, type SpeakerNames } from '../../../../../shared/meeting-speakers';
 import { speakerTalkShares } from '../../../../../shared/meeting-result';
@@ -8,11 +9,14 @@ import { isBusy, stamp, type TranscriptLine } from '../../../../../shared/record
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
 import { docs } from '../../../state/docs';
+import { editorsOf } from '../../../state/layout';
 import { usePerson } from '../../../state/person';
 import { useRecorder } from '../../../state/recorder';
 import { showError, toast } from '../../../state/store';
 import { workCall, workDid } from '../../../state/workModules';
 import { Btn, Find, Part, Tool } from '../../kit/parts';
+import { Only } from '../meetings/whose';
+import { hearOnly, useOnly } from './only';
 import { put, type MeetingNote, type SoundPart } from './note';
 import { pause, play, useReached } from './sound';
 import { NameSlip, voiceMenu, type Voices } from './voices';
@@ -48,7 +52,7 @@ const Line = memo(function Line({ line, first, lit, editing, onPlay, onMenu, onW
   );
 });
 
-function Recording({ m, index, part, find }: { m: MeetingNote; index: number; part: SoundPart; find: string }) {
+function Recording({ m, index, part, find, who }: { m: MeetingNote; index: number; part: SoundPart; find: string; /** Only what these said; nobody named, everyone. */ who: readonly string[] }) {
   const me = usePerson() ?? undefined;
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
@@ -59,8 +63,10 @@ function Recording({ m, index, part, find }: { m: MeetingNote; index: number; pa
   const marks = useMemo(() => marksFromLines(part.lines, 'mix'), [part]);
   const named = part.shown.some((l) => l.who);
   const want = find.trim().toLowerCase();
-  const found = part.shown.map((line, i) => ({ line, i })).filter(({ line }) => !want || `${line.who ?? ''} ${line.text}`.toLowerCase().includes(want));
-  const shown = all || want ? found : found.slice(0, Math.max(FIRST, reached + 5));
+  const theirs = who.map((x) => x.toLowerCase());
+  const narrow = !!want || theirs.length > 0;
+  const found = part.shown.map((line, i) => ({ line, i })).filter(({ line }) => (!theirs.length || theirs.includes((line.who || 'Speaker').toLowerCase())) && (!want || `${line.who ?? ''} ${line.text}`.toLowerCase().includes(want)));
+  const shown = all || narrow ? found : found.slice(0, Math.max(FIRST, reached + 5));
 
   // The line being heard stays in sight while the person is following it.
   useEffect(() => {
@@ -142,7 +148,7 @@ function Recording({ m, index, part, find }: { m: MeetingNote; index: number; pa
     next.focus();
   };
 
-  if (want && !found.length) return null;
+  if (narrow && !found.length) return null;
   return (
     <>
       <div className="pp-voices">
@@ -157,8 +163,8 @@ function Recording({ m, index, part, find }: { m: MeetingNote; index: number; pa
       </div>
       {part.lines.length ? (
         <ol ref={list} className="pp-lines" data-named={named || undefined} aria-label="What was said" onKeyDown={onKeyDown}>
-          {shown.map(({ line, i }) => (
-            <Line key={i} line={line} first={!!want || part.shown[i - 1]?.who !== line.who} lit={i === reached} editing={i === editing} onPlay={() => hear(i)} onMenu={(at) => openMenu(at, lineMenu(i))} onWords={(words) => void correct(i, words).catch(showError)} />
+          {shown.map(({ line, i }, n) => (
+            <Line key={i} line={line} first={!!want || shown[n - 1]?.line.who !== line.who} lit={i === reached} editing={i === editing} onPlay={() => hear(i)} onMenu={(at) => openMenu(at, lineMenu(i))} onWords={(words) => void correct(i, words).catch(showError)} />
           ))}
         </ol>
       ) : (
@@ -173,12 +179,28 @@ function Recording({ m, index, part, find }: { m: MeetingNote; index: number; pa
 export function Transcript({ m }: { m: MeetingNote }) {
   const [find, setFind] = useState('');
   const { live } = useRecorder();
+  const only = useOnly(m.path);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!only) return;
+    // While writing, the foot of the note is drawn only near its end: go there, then to the words themselves.
+    if (!box.current?.isConnected) for (const ed of editorsOf(m.path)) ed.view()?.dispatch({ effects: EditorView.scrollIntoView(ed.view()!.state.doc.length) });
+    let tries = 0;
+    const show = () => {
+      if (!box.current?.isConnected) return void (tries++ < 30 && (frame = requestAnimationFrame(show)));
+      box.current.scrollIntoView({ block: 'start' });
+      box.current.querySelector<HTMLElement>('.pp-line > button')?.focus({ preventScroll: true });
+    };
+    let frame = requestAnimationFrame(show);
+    return () => cancelAnimationFrame(frame);
+  }, [only, m.path]);
   if (!m.parts.length || (live.note === m.path && isBusy(live))) return null;
   const lines = m.parts.reduce((n, p) => n + p.lines.length, 0);
   return (
-    <div className="pp-transcript">
+    <div className="pp-transcript" ref={box}>
       <Part name="What was said" acts={lines > 12 && <Find value={find} onChange={setFind} placeholder="Find words" />}>
-        {m.parts.map((part, i) => <Recording key={part.key} m={m} index={i} part={part} find={find} />)}
+        {!!only?.who.length && <Only all={() => hearOnly(null)}>Only what {only.name} said.</Only>}
+        {m.parts.map((part, i) => <Recording key={part.key} m={m} index={i} part={part} find={find} who={only?.who ?? []} />)}
       </Part>
     </div>
   );

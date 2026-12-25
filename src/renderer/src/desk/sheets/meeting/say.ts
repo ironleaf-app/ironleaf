@@ -21,7 +21,7 @@ export function shortDay(iso: string, today: string): string {
   return words.includes(' ') ? noon(iso).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', ...(/\d{4}$/.test(words) ? { year: 'numeric' } : {}) }).replace(',', '') : words;
 }
 /** A day in the middle of a sentence. */
-export const midDay = (words: string): string => words.replace(/^(Today|Tomorrow|Yesterday)$/, (w) => w.toLocaleLowerCase('en-AU'));
+export { midDay } from '../../../../../shared/hub';
 
 /** A dated note's name without its day; a day's own note by its day. */
 export const bare = (title: string): string => (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(title) ? long(title) : title.replace(/^\d{4}-\d{2}-\d{2}[ _-]+/, ''));

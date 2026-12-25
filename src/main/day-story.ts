@@ -7,12 +7,16 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import type { HubDay } from '../shared/hub';
-import { dateOf, isIsoDay, isoOf } from '../shared/hub';
-import { buildStory, doneOnDay, journalAdd, pastDay, pastDays, readJournal, tickedBetween, type DayStory, type Journal, type PastDay } from '../shared/day-story';
+import { addDays, dateOf, isIsoDay, isoOf } from '../shared/hub';
+import type { Finished, PastWork } from '../shared/pace';
+import { buildStory, doneOnDay, doneSince, JOURNAL_DAYS, journalAdd, pastDay, pastDays, readJournal, tickedBetween, type DayStory, type Journal, type PastDay } from '../shared/day-story';
+import { addWritten, writtenBetween, writtenSince } from '../shared/day-written';
 import { isPrivatePath } from '../shared/private';
 import type { VaultIndex } from './indexer';
 
 export const DAY_STORY_FILE = '.neuralvault/day-story.json';
+/** More new notes than this in a moment weren't written by hand. */
+const MADE_AT_ONCE = 8;
 
 export interface DayStoryDeps {
   handle(channel: string, fn: (...args: any[]) => unknown): void;
@@ -25,6 +29,8 @@ export interface DayStoryDeps {
   dailyPath(day: Date): string;
   now?(): number;
   log?(message: string): void;
+  /** The project a note belongs to (its file), when it does. */
+  projectOf?(): (path: string) => string | null;
 }
 
 export class DayStoryService {
@@ -34,6 +40,8 @@ export class DayStoryService {
   private loading: Promise<void> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
+  private made: { rel: string; came: string[] }[] = [];
+  private madeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private deps: DayStoryDeps) {}
 
@@ -68,18 +76,40 @@ export class DayStoryService {
     if (this.loading === job) this.loading = null;
   }
 
-  /** A note changed: its ticks and its time go into today's page of the journal. */
+  /** A note changed: its ticks, the tasks written in it and its time go into today's page of the journal. */
   noteChanged(rel: string, before: string, after: string, at = this.now()): void {
     if (before === after || isPrivatePath(rel) || rel.startsWith('.')) return;
     const ticked = tickedBetween(before, after);
+    const written = writtenBetween(before, after);
     const root = this.deps.root();
     // The vault's journal read first (a switch of vault starts from that vault's own).
     void this.load().then(() => {
       if (!root || this.loadedFor !== root) return;
-      this.journal = journalAdd(this.journal, { path: rel, at, ticked });
+      this.journal = addWritten(journalAdd(this.journal, { path: rel, at, ticked }), { path: rel, at, ...written });
       this.dirty = true;
       this.scheduleSave();
     });
+  }
+
+  /** A note not seen before. Made this minute, the tasks in it were written today; a lot of them at once are an import, or
+   *  notes being read for the first time, and say nothing about the day. */
+  noteMade(rel: string, text: string, born = 0): void {
+    if (Math.abs(this.now() - born) > 60_000 || isPrivatePath(rel) || rel.startsWith('.')) return;
+    const { came } = writtenBetween('', text);
+    this.made.push({ rel, came });
+    this.madeTimer ??= setTimeout(() => {
+      this.madeTimer = null;
+      const made = this.made.splice(0).filter((m) => m.came.length);
+      if (!made.length || made.length > MADE_AT_ONCE) return;
+      const root = this.deps.root();
+      void this.load().then(() => {
+        if (!root || this.loadedFor !== root) return;
+        for (const m of made) this.journal = addWritten(this.journal, { path: m.rel, at: this.now(), came: m.came, went: [] });
+        this.dirty = true;
+        this.scheduleSave();
+      });
+    }, 1500);
+    this.madeTimer.unref?.();
   }
 
   private scheduleSave(): void {
@@ -174,21 +204,57 @@ export class DayStoryService {
     }
     return out;
   }
+
+  /** What was finished in the last `days` days, and how much was written, for the figures that draw how work is going.
+   *  A tick the journal saw and the same one marked in the note ("✅ day") count once. */
+  async finished(days: number): Promise<PastWork> {
+    await this.load();
+    const today = isoOf(this.now());
+    const from = addDays(today, -Math.max(7, Math.min(JOURNAL_DAYS, Math.round(days) || 0)));
+    const index = this.deps.index;
+    const projectOf = this.deps.projectOf?.() ?? (() => null);
+    const seen = new Set<string>();
+    const out: Finished[] = [];
+    const add = (iso: string, path: string, words: string) => {
+      const key = `${path}\n${words}\n${iso}`;
+      if (!words || seen.has(key) || !index.has(path)) return;
+      seen.add(key);
+      out.push({ iso, path, project: projectOf(path), words });
+    };
+    const wrote: PastWork['wrote'] = {};
+    const added: Finished[] = [];
+    for (const [iso, day] of Object.entries(this.journal)) {
+      if (iso < from || iso > today) continue;
+      for (const t of day.ticked) add(iso, t.path, t.words);
+      for (const t of day.written ?? []) if (index.has(t.path)) added.push({ iso, path: t.path, project: projectOf(t.path), words: t.words });
+      if (day.changed.length) wrote[iso] = day.changed.length;
+    }
+    for (const m of index.allMeta()) {
+      if (isPrivatePath(m.path)) continue;
+      const content = index.content(m.path);
+      if (content) for (const t of doneSince(content, from)) if (t.iso <= today) add(t.iso, m.path, t.words);
+    }
+    out.sort((a, b) => a.iso.localeCompare(b.iso));
+    const since = [Object.keys(this.journal).sort()[0], out[0]?.iso].filter(Boolean).sort()[0] ?? null;
+    const noted = writtenSince(this.journal);
+    return { since: since && since < from ? from : since, finished: out, wrote, ...(noted && { added: { since: noted < from ? from : noted, tasks: added.sort((a, b) => a.iso.localeCompare(b.iso)) } }) };
+  }
 }
 
-/** The day's story wired in: its two calls, and the journal watching the index's writes. */
+/** The day's story wired in: its calls, and the journal watching the index's writes. */
 export function registerDayStory(deps: DayStoryDeps): DayStoryService {
   const service = new DayStoryService(deps);
   const index = deps.index;
   // Every note change reaches the index through set(): the content before is still there to compare against. A note
-  // with nothing before (a vault being read, a new note) is not a change.
+  // with nothing before (a vault being read, a new note) is not a change, though a new one may bring tasks.
   const set = index.set.bind(index);
   index.set = (rel: string, content: string, mtime: number, size: number, born?: number): void => {
     const before = index.content(rel);
     set(rel, content, mtime, size, born);
-    if (before !== undefined && before !== content) {
+    if (before !== content) {
       try {
-        service.noteChanged(rel, before, content);
+        if (before === undefined) service.noteMade(rel, content, born);
+        else service.noteChanged(rel, before, content);
       } catch (err) {
         deps.log?.(`day story: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -196,5 +262,6 @@ export function registerDayStory(deps: DayStoryDeps): DayStoryService {
   };
   deps.handle('dayStory:get', (iso: unknown) => service.story(String(iso ?? '')));
   deps.handle('dayStory:past', (iso: unknown) => service.past(String(iso ?? '')));
+  deps.handle('dayStory:finished', (days: unknown) => service.finished(Number(days) || 182));
   return service;
 }

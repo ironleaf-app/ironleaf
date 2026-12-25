@@ -346,12 +346,14 @@ td:hover .nv-cell-edit, .nv-cell-edit:focus-visible { opacity: 1; }
 .nv-bib-empty { font: italic 400 .94em/1.5 var(--prose); color: var(--ink-3); }
 
 /* ── Dates, owners and reminders in a line ── */
-.cm-nv-chip, .cm-nv-remind { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 5px; padding: 0 5px; border-radius: var(--r-s); font: 400 .78em/1.6 var(--fact); color: var(--ink-2); background: var(--sheet-3); vertical-align: .06em; white-space: nowrap; cursor: default; }
+:is(.cm-nv-chip, .cm-nv-remind, .reading-due) { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 5px; padding: 0 5px; border-radius: var(--r-s); font: 400 .78em/1.6 var(--fact); color: var(--ink-2); background: var(--sheet-3); vertical-align: .06em; white-space: nowrap; cursor: default; }
 .cm-nv-chip:hover, .cm-nv-remind:hover { color: var(--ink); background: var(--rule-2); }
 .cm-nv-remind svg, .cm-nv-chip svg { flex: none; }
-:is(.cm-nv-chip-due.is-overdue, .cm-nv-remind.is-passed) { color: var(--red); background: var(--red-wash); }
-.cm-nv-chip-due.is-today { color: var(--leaf-2); background: var(--wash); }
-:is(.cm-nv-chip, .cm-nv-remind).is-done { color: var(--ink-4); background: none; }
+:is(.cm-nv-chip-due.is-overdue, .cm-nv-remind.is-passed, .reading-due.is-overdue) { color: var(--red); background: var(--red-wash); }
+:is(.cm-nv-chip-due, .reading-due).is-today { color: var(--leaf-2); background: var(--wash); }
+:is(.cm-nv-chip, .cm-nv-remind, .reading-due).is-done { color: var(--ink-4); background: none; }
+/* Done, planned, pressing, how often: said, and nothing to press. */
+.cm-nv-chip-mark, .cm-nv-chip-mark:hover { color: var(--ink-3); background: none; }
 .cm-nv-chip-initial { display: none; }
 .cm-nv-remind-repeat { display: inline-flex; }
 .wb-chip-ring { display: none; }

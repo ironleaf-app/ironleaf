@@ -95,6 +95,9 @@ export function dueDayWords(iso: string, todayIso: string): string {
   return formatDue(n, dateOf(iso), dateOf(todayIso), { countdown: false }).words;
 }
 
+/** A day as it reads inside a sentence: "today", "tomorrow", "Fri 18 Dec". */
+export const midDay = (words: string): string => words.replace(/^(Today|Tomorrow|Yesterday)$/, (w) => w.toLocaleLowerCase('en-AU'));
+
 // ── Task lines ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** An open task line in a note ("- [ ] Call Priya — by 23 Oct 2026"), as the index keeps it. */
@@ -139,6 +142,8 @@ const QUIET_MARKS = [
   /\s*⏱\uFE0F?\s*\d{1,3}\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?)(?:\s*\d{1,2}\s*(?:m|min|mins|minutes?))?(?![\p{L}])/giu,
   /\s*\[spent::[^\]]*\]/giu,
 ];
+/** The words without them. */
+export const stripQuietMarks = (text: string): string => QUIET_MARKS.reduce((words, re) => words.replace(re, ''), text);
 
 function fromWritten(text: string, ref: Date): string | null {
   const r = readDay(text, ref);
@@ -175,7 +180,7 @@ export function readTaskDue(text: string, ref: Date = new Date()): { due: string
     }
     if (!mark.keep) words = words.slice(0, m.index) + words.slice(m.index + m[0].length);
   }
-  for (const re of QUIET_MARKS) words = words.replace(re, '');
+  words = stripQuietMarks(words);
   // "— Sam · by 24 Oct" (as meetings and project files write who and when) leaves no "·" behind once the day is out.
   return { due, time, words: words.replace(/\s+[—–·-]\s*$/, '').replace(/\s{2,}/g, ' ').trim() };
 }

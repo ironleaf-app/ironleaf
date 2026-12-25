@@ -12,6 +12,7 @@ import { linkWords } from './markdown';
 import { withSpeakerNames } from './meeting-speakers';
 import { isPrivatePath } from './private';
 import { saidTask } from './task-said';
+import { rowCells } from './table-row';
 
 /** What a linked secret shows as in a shared copy. The secret's value and id never travel with it. */
 export const SECRET_STANDIN = '(a secret, not shared)';
@@ -263,7 +264,7 @@ export function shareHtml(title: string, text: string, o: ShareHtmlOpts): string
       closeLists();
       const rows: string[][] = [];
       for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]!); i++)
-        rows.push(lines[i]!.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim()));
+        rows.push(rowCells(lines[i]!));
       i--;
       const ruled = rows.length > 1 && rows[1]!.every((c) => /^:?-{2,}:?$/.test(c));
       const head = ruled ? rows[0]! : null;

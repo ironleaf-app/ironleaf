@@ -1,15 +1,16 @@
-// Every project, in one list: what needs a look first, then what is going well, on hold and finished. The same list as a
-// board or as a plan over time.
+// Every project: the numbers that matter first, then the projects themselves, with how far each is, where it should be by
+// now, what is next and who is on it. The same ones as a list, a board, cards, or a plan over time.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { longDay } from '../../../../../shared/hub';
-import { plainText } from '../../../../../shared/plain-text';
+import { byWeek } from '../../../../../shared/pace';
 import type { ProjectEdit } from '../../../../../shared/project-file';
-import { readProjectsView, writeProjectsView } from '../../../../../shared/projects-87';
+import { type ProjectsView, readProjectsView, writeProjectsView } from '../../../../../shared/projects-87';
 import { isoDay, readDay, todayDay, type Zoom } from '../../../../../shared/timeline';
 import type { FolderProjectOffer, ProjectCard } from '../../../../../shared/types';
 import { prompt } from '../../../components/Dialogs';
-import type { MenuItem } from '../../../components/Menu';
+import type { IconName } from '../../../components/Icon';
+import { openMenu, type MenuItem } from '../../../components/Menu';
 import { isDueSoon } from '../../../lib/projectLook';
 import { openStarterPicker } from '../../../state/abilities';
 import * as A from '../../../state/actions';
@@ -19,33 +20,40 @@ import { openModal, requestSearch } from '../../../state/modals';
 import { isReviewDue, useReviewStanding } from '../../../state/reviews';
 import { showError, toast, useApp } from '../../../state/store';
 import type { TabState } from '../../../state/workspace';
-import { setGlance } from '../../glance';
-import { Btn, Find, None, Part, Pick, PickOne, Row, Rows, SheetPage, Wait } from '../../kit/parts';
+import { setGlance, setWhole } from '../../glance';
+import { Tally, Ways, Weeks, Whos } from '../../kit/figures';
+import { Btn, Cell, type Col, Find, Keys, Ledger, None, type Order, Part, Pick, Row, Rows, SheetPage, Wait } from '../../kit/parts';
+import { useJobs } from '../../work/jobs';
+import { usePast } from '../../work/past';
 import { Many, partsOf, useEntries } from '../timeline/Many';
 import { many } from '../today/say';
+import { keep as remember, kept } from '../view/book';
 import { changeCard, endings, standingMenu } from './acts';
-import { Board } from './Board';
-import { type Card, useCards } from './cards';
+import { type Change, DueDay, Far, nextOf, NextStep, peopleOf, Stand, StepLine, ToDo } from './bits';
+import { Board, lanesOf } from './Board';
+import { type Card, isMine, useCards } from './cards';
 import { useProjectCloser } from './closing';
-import { dayMenu, Some } from './edit';
-import { type BoardBy, away, cardGroup, cardStanding, type Group } from './say';
+import { dayMenu } from './edit';
+import { type BoardBy, cardGroup, cardStanding, type Group } from './say';
 
 const GROUPS: [Group, string][] = [['look', 'Needs a look'], ['well', 'Going well'], ['hold', 'On hold'], ['done', 'Finished']];
-type Which = 'all' | Group | 'soon';
-type Look = 'list' | 'board' | 'timeline';
-const LOOKS: Record<Look, string> = { list: 'List', board: 'Board', timeline: 'Over time' };
+type Which = 'all' | 'open' | 'look' | 'soon' | 'hold' | 'done';
+const WAYS: { id: ProjectsView; label: string; icon: IconName }[] = [{ id: 'list', label: 'List', icon: 'list' }, { id: 'board', label: 'Board', icon: 'board' }, { id: 'gallery', label: 'Cards', icon: 'grid' }, { id: 'timeline', label: 'Over time', icon: 'timeline' }];
 /** What a count elsewhere asks for (state/actions.ts ProjectsAsk). */
-const ASKED: Record<string, Which> = { risk: 'look', track: 'well', due: 'soon', done: 'done', all: 'all' };
+const ASKED: Record<string, Which> = { risk: 'look', track: 'open', due: 'soon', done: 'done', all: 'all' };
+const BYS: Record<BoardBy, string> = { health: 'By how it is going', status: 'By stage', owner: 'By who leads' };
 
-/** Its own day, and how far off: "6 days late", "Friday 5 March". */
-export function dayOfCard(c: ProjectCard, today: number): { words: string; late: boolean } | null {
-  const day = readDay(c.due, today);
-  if (day === null) return c.due?.trim() ? { words: c.due.trim(), late: false } : null;
-  const n = today - day;
-  if (n > 0) return { words: `${n} ${n === 1 ? 'day' : 'days'} late`, late: true };
-  return { words: day - today < 7 ? `Due ${away(day, today)}` : longDay(isoDay(day), isoDay(today)).replace(/^\S+ /, ''), late: false };
-}
-export const nextOf = (c: ProjectCard) => plainText(c.nextMine ?? c.next ?? '');
+const COLS: Col[] = [
+  { id: 'far', w: '46px' },
+  { id: 'name', label: 'Project', w: 'minmax(190px, 1.15fr)', sort: true },
+  { id: 'next', label: 'Next step', w: 'minmax(190px, 1fr)', from: 'l' },
+  { id: 'how', label: 'How it stands', w: '122px', from: 'm', sort: true },
+  { id: 'todo', label: 'To do', w: '122px', from: 'm', sort: true },
+  { id: 'pace', label: 'Done a week', w: '80px', from: 'xl', sort: true },
+  { id: 'people', label: 'People', w: '86px', from: 'xl' },
+  { id: 'due', label: 'Due', w: '104px', end: true, sort: true },
+];
+const RANK = { bad: 0, warn: 1, none: 2, ok: 2 };
 
 export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
   const revision = useApp((s) => s.revision);
@@ -55,8 +63,11 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
   const [offers, setOffers] = useState<FolderProjectOffer[]>([]);
   const [keeps, setKeeps] = useState<string[]>([]);
   const [which, setWhich] = useState<Which>('all');
-  const [look, setLook] = useState<Look>(() => { const v = readProjectsView(); return v === 'gallery' ? 'list' : v; });
-  const [by, setBy] = useState<BoardBy>('health');
+  const [look, setLook] = useState<ProjectsView>(readProjectsView);
+  const [by, setBy] = useState<BoardBy>(() => kept<BoardBy>('nv-projects-by', 'health'));
+  const [order, setOrder] = useState<Order | undefined>(undefined);
+  const api = useJobs();
+  const past = usePast();
   const [zoom, setZoom] = useState<Zoom>('months');
   const [query, setQuery] = useState('');
   const find = useRef<HTMLInputElement>(null);
@@ -68,7 +79,7 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
     window.nv.state.load<string[]>('project-keeps').then((v) => setKeeps(Array.isArray(v) ? v : []), () => undefined);
     const take = () => {
       const ask = A.takeProjectsAsk();
-      if (ask) (setWhich(ASKED[ask] ?? 'all'), setLook('list'), setQuery(''));
+      if (ask) (setWhich(ASKED[ask.filter ?? 'all'] ?? 'all'), setLook((l) => ask.look ?? (l === 'timeline' ? 'list' : l)), setQuery(''));
     };
     take();
     window.addEventListener('nv-projects-ask', take);
@@ -82,14 +93,23 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
   const q = query.trim();
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const all = useMemo(() => {
-    const rank = { bad: 0, warn: 1, none: 2, ok: 2 };
     const day = (c: ProjectCard) => readDay(c.nextMineWhen, today) ?? readDay(c.due, today) ?? Infinity;
-    return (cards ?? []).toSorted((a, b) => rank[cardStanding(a, today).tone] - rank[cardStanding(b, today).tone] || day(a) - day(b) || a.name.localeCompare(b.name));
-  }, [cards, today]);
-  const found = all.filter((c) => { const hay = [c.name, c.next, c.owner, c.status, c.health, c.line?.words].join(' ').toLowerCase(); return words.every((w) => hay.includes(w)); });
+    const how = (a: Card, b: Card) => RANK[cardStanding(a, today).tone] - RANK[cardStanding(b, today).tone] || day(a) - day(b);
+    const by: Record<string, (a: Card, b: Card) => number> = {
+      how,
+      name: () => 0,
+      todo: (a, b) => b.late - a.late || b.openNext - a.openNext,
+      pace: (a, b) => b.weeks.reduce((n, w) => n + w.n, 0) - a.weeks.reduce((n, w) => n + w.n, 0),
+      due: (a, b) => (readDay(a.due, today) ?? 1e9) - (readDay(b.due, today) ?? 1e9),
+    };
+    const put = by[order?.by ?? 'how'] ?? how;
+    return (cards ?? []).toSorted((a, b) => (order?.up ? -1 : 1) * (put(a, b) || a.name.localeCompare(b.name)));
+  }, [cards, today, order]);
+  const found = all.filter((c) => { const hay = [c.name, c.next, c.owner, ...(c.people ?? []), c.status, c.health, c.line?.words].join(' ').toLowerCase(); return words.every((w) => hay.includes(w)); });
   const soon = (c: ProjectCard) => isDueSoon(c.due, c.status);
   const n = (g: Group) => all.filter((c) => cardGroup(c, today) === g).length;
-  const shown = found.filter((c) => which === 'all' || (which === 'soon' ? soon(c) : cardGroup(c, today) === which));
+  const fits = (c: Card) => { const g = cardGroup(c, today); return which === 'all' || (which === 'soon' ? soon(c) : which === 'open' ? g === 'look' || g === 'well' : g === which); };
+  const shown = found.filter(fits);
   const checks = all.filter((c) => c.thin && !keeps.includes(c.path));
 
   useEffect(() => {
@@ -97,7 +117,7 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [which, tab.id, !!shown.length, focused]);
 
-  const change = (c: ProjectCard, edits: ProjectEdit[], says?: string) => void changeCard(c, edits, requestDone, says);
+  const change: Change = (c, edits, says) => void changeCard(c, edits, requestDone, says);
   const set = (field: 'name' | 'owner' | 'due', value: string | null): ProjectEdit => ({ kind: 'set', field, value });
   const ask = async (c: ProjectCard, title: string, field: 'name' | 'owner', had: string) => {
     const next = await prompt(title, { value: had, ok: 'Keep it' });
@@ -115,24 +135,39 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
     { separator: true },
     ...endings(c, (edits) => change(c, edits), canEdit),
   ];
+  const ordered = !!order && look === 'list';
+  // A board or a plan has the whole desk: a lane cut off at the edge says nothing.
+  useEffect(() => (setWhole(tab.id, look === 'board' || look === 'timeline'), () => setWhole(tab.id, false)), [tab.id, look]);
+  const near = (c: Card) => setGlance(tab.id, { path: c.path });
+  const top = Math.max(1, ...all.flatMap((c) => c.weeks.map((w) => w.n)));
   const row = (c: Card) => {
     const stand = cardStanding(c, today);
-    const day = stand.open ? dayOfCard(c, today) : null;
     const next = stand.open ? nextOf(c) : '';
     return (
       <Row
         key={c.path}
+        lead={<Far c={c} today={today} />}
         name={c.name}
-        say={next ? `Next: ${next}` : stand.open ? 'Nothing next is written down.' : undefined}
-        facts={<>{stand.words !== 'Finished' && stand.words !== 'On hold' && <span className="d-state" data-tone={stand.tone === 'none' ? undefined : stand.tone}>{stand.words}</span>}{c.owner && <span>{c.owner}</span>}{c.openNext > 0 && <span>{c.openNext} to do{c.late ? `, ${c.late} late` : ''}</span>}</>}
-        aside={day?.words}
-        late={day?.late}
+        say={c.line?.words || next ? <>{c.line?.words && <span className="pj-line" data-tone={c.line.tone}>{c.line.words}</span>}{next && <span data-below="l">Next: {next}</span>}</> : undefined}
+        facts={<span data-below="m">{stand.words}{c.openNext > 0 && `, ${c.openNext} to do${c.late ? `, ${c.late} late` : ''}`}</span>}
+        cells={
+          <>
+            <Cell from="l">{stand.open && <NextStep c={c} api={api} />}</Cell>
+            <Cell from="m"><Stand c={c} today={today} change={change} canEdit={canEdit} /></Cell>
+            <Cell from="m">{stand.open && <ToDo c={c} />}</Cell>
+            <Cell from="xl">{c.weeks.length > 0 && stand.open && <Weeks of={c.weeks} top={top} />}</Cell>
+            <Cell from="xl"><Whos of={peopleOf(c)} most={2} /></Cell>
+            <Cell end><DueDay c={c} today={today} change={change} canEdit={canEdit} /></Cell>
+          </>
+        }
         onOpen={(e) => A.openPath(c.path, { where: A.whereOf(e) })}
-        onNear={() => setGlance(tab.id, { path: c.path })}
+        onNear={() => near(c)}
         menu={() => menu(c)}
       />
     );
   };
+
+  const card = (c: Card) => <InFull key={c.path} c={c} today={today} change={change} canEdit={canEdit} api={api} top={top} menu={() => menu(c)} near={() => near(c)} />;
 
   const doOffer = (run: Promise<unknown>, says: string) => void run.then(() => toast(says), showError);
   const keep = (path: string) => {
@@ -143,6 +178,11 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
   const newProject = () => openModal({ kind: 'new-project' });
   const setUp = () => void setUpProjectsFromFolder();
   const open = all.filter((c) => cardStanding(c, today).open);
+  const weeks = useMemo(() => {
+    if (!past) return [];
+    const on = isoDay(today);
+    return byWeek(past.finished.filter((f) => f.project), on, 8, past.since);
+  }, [past, today]);
   const nextDue = open.flatMap((c) => { const d = readDay(c.due, today); return d !== null && d >= today ? [{ c, d }] : []; }).sort((a, b) => a.d - b.d)[0];
   const says = !cards ? ' ' : !all.length ? undefined : [
     open.length ? `${many(open.length, true)} ${open.length === 1 ? 'project is' : 'projects are'} open${n('look') ? `, and ${n('look') === open.length ? (open.length === 1 ? 'it needs' : 'all of them need') : `${many(n('look'))} ${n('look') === 1 ? 'needs' : 'need'}`} a look` : ', and all is well'}.` : 'Nothing is open.',
@@ -153,7 +193,7 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
   return (
     <SheetPage
       tab={tab}
-      room={look === 'list' ? undefined : 'wide'}
+      room="wide"
       className="pj-list"
       title="Projects"
       lede={says}
@@ -173,28 +213,59 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
         </None>
       ) : (
         <div onKeyDown={(e) => { if (e.key === '/' && !(e.target as HTMLElement).closest('input, textarea')) (e.preventDefault(), find.current?.focus()); }}>
+          <Tally<Exclude<Which, 'all'> | 'week'>
+            name="Your projects in numbers"
+            value={which === 'all' ? ('' as 'open') : which}
+            onChange={(id) => (id === 'week' ? A.openTasks('current', { when: 'done' }) : setWhich(which === id ? 'all' : id))}
+            of={[
+              { id: 'open', n: open.length, label: open.length === 1 ? 'open project' : 'open projects' },
+              { id: 'look', n: n('look'), label: 'need a look', tone: 'late' },
+              { id: 'soon', n: all.filter(soon).length, label: 'due in a week', tone: 'soon' },
+              { id: 'hold', n: n('hold'), label: 'on hold' },
+              { id: 'done', n: n('done'), label: 'finished' },
+              { id: 'week', n: weeks.at(-1)?.n ?? 0, label: 'done this week', draw: weeks.length > 1 && <Weeks of={weeks} height={38} name="Tasks done on projects" />, title: 'Tasks done lately' },
+            ]}
+          />
           <div className="d-bar">
             {(all.length > 4 || q) && <Find value={query} onChange={setQuery} placeholder="Find a project" box={find} />}
-            {look === 'list' && <PickOne<Which> name="Which projects" value={which} onChange={setWhich} of={[{ id: 'all', label: 'All' }, ...GROUPS.slice(0, 1).filter(([g]) => n(g)).map(([g, label]) => ({ id: g as Which, label, count: n(g) })), ...(all.some(soon) || which === 'soon' ? [{ id: 'soon' as const, label: 'Due soon', count: all.filter(soon).length }] : []), ...GROUPS.slice(1).filter(([g]) => n(g)).map(([g, label]) => ({ id: g as Which, label, count: n(g) }))]} />}
+            {look !== 'timeline' && <Pick name="In groups" menu={() => (Object.keys(BYS) as BoardBy[]).map((k) => ({ label: BYS[k], checked: !ordered && by === k, run: () => (setBy(k), setOrder(undefined), remember('nv-projects-by', k)) }))}>{ordered ? 'In one list' : BYS[by]}</Pick>}
             <span className="d-gap" />
-            {look === 'board' && <Pick name="Lanes" menu={() => (['health', 'status', 'owner'] as const).map((k) => ({ label: { health: 'By how it is going', status: 'By stage', owner: 'By who leads' }[k], checked: by === k, run: () => setBy(k) }))}>{{ health: 'By how it is going', status: 'By stage', owner: 'By who leads' }[by]}</Pick>}
-            <PickOne<Look> name="Shown as" value={look} onChange={(v) => (setLook(v), writeProjectsView(v))} of={(Object.keys(LOOKS) as Look[]).map((id) => ({ id, label: LOOKS[id] }))} />
+            <Ways value={look} onChange={(v) => (setLook(v), writeProjectsView(v))} of={WAYS} />
           </div>
-          {look === 'board' ? <Board cards={found} by={by} today={today} canEdit={canEdit} change={change} finish={requestDone} menu={menu} /> : look === 'timeline' ? <Over cards={found} today={today} zoom={zoom} onZoom={setZoom} menu={menu} /> : (
+          {look === 'board' ? (
+            <Board cards={shown} by={by} today={today} canEdit={canEdit} change={change} finish={requestDone} menu={menu} api={api} near={near} />
+          ) : look === 'timeline' ? (
+            <Over cards={shown} today={today} zoom={zoom} onZoom={setZoom} menu={menu} />
+          ) : (
             <>
-              {GROUPS.map(([g, label]) => {
-                const part = shown.filter((c) => cardGroup(c, today) === g);
-                return part.length > 0 && <Part key={g} name={label} count={part.length}><Some of={part} limit={g === 'done' && which === 'all' ? 4 : 60} name={label}>{row}</Some></Part>;
-              })}
+              {look === 'list' && shown.length > 0 && <Ledger name="Projects" cols={COLS} order={order} onOrder={setOrder}>{order && shown.map(row)}</Ledger>}
+              {look === 'gallery' && by === 'health' ? (
+                // Each card says how it stands: in one run, the worst first, no row is left half empty.
+                <div className="g-cards">{(which === 'done' || q ? shown : shown.filter((c) => cardGroup(c, today) !== 'done')).map(card)}</div>
+              ) : (look !== 'list' || !order) && (
+                lanesOf(shown, by, today).filter((l) => l.cards.length).map((l) => {
+                  const few = l.id === 'done' && which !== 'done' && !q ? l.cards.slice(0, 4) : l.cards;
+                  const more = few.length < l.cards.length && <Btn kind="quiet" className="d-rows-more" onClick={() => setWhich('done')}>All {l.cards.length} finished</Btn>;
+                  return look === 'gallery' ? (
+                    <Part key={l.id} name={l.label} count={l.cards.length}><div className="g-cards">{few.map(card)}</div>{more}</Part>
+                  ) : (
+                    <section key={l.id} className="pj-group">
+                      <h2 className="d-sub">{l.label}<span className="d-count">{l.cards.length}</span></h2>
+                      <Ledger name={l.label} cols={COLS} bare>{few.map(row)}</Ledger>
+                      {more}
+                    </section>
+                  );
+                })
+              )}
               {!shown.length && all.length > 0 && <None title={q ? `No project says “${q}”.` : 'Nothing here now.'} act={<Btn onClick={() => (setQuery(''), setWhich('all'))}>Show every project</Btn>} />}
-              {q.length > 2 && !!inside?.on && inside.projects.some((p) => p.on) && (
+              {look === 'list' && q.length > 2 && !!inside?.on && inside.projects.some((p) => p.on) && (
                 <Part name="In their files" count={hits.length >= 40 ? '40 or more' : hits.length || undefined} acts={hits.length > 0 && <Btn kind="quiet" onClick={() => requestSearch(q)}>See them all in Find</Btn>}>
                   {!hits.length ? <p className="d-said">{busy ? 'Looking inside the files.' : `No file in your projects’ folders says “${q}”.`}</p> : (
                     <Rows name="In their files">{hits.slice(0, 8).map((h) => <Row key={`${h.project}:${h.rel}`} name={h.name} say={h.snippets[0]?.text} facts={<><span>{h.projectName}</span>{h.snippets[0]?.where && <span>{h.snippets[0].where}</span>}</>} onOpen={(e) => showFileHit(h, q, A.whereOf(e))} />)}</Rows>
                   )}
                 </Part>
               )}
-              {!q && which === 'all' && (offers.length > 0 || checks.length > 0) && (
+              {!q && which === 'all' && look === 'list' && (offers.length > 0 || checks.length > 0) && (
                 <Part name="Could be projects" count={offers.length + checks.length}>
                   <Rows name="Could be projects" className="pj-ends">
                     {offers.map((o) => <Row key={o.folder} name={o.name} facts={<><span>{many(o.notes, true)} {o.notes === 1 ? 'note' : 'notes'}</span><span>{many(o.tasks, true)} {o.tasks === 1 ? 'task' : 'tasks'} to do</span></>} aside={<Btn kind="quiet" disabled={!canEdit} onClick={() => doOffer(window.nv.projects.fromFolder(o.folder), `${o.name} is a project now.`)}>Make it a project</Btn>} />)}
@@ -204,6 +275,7 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
               )}
             </>
           )}
+          {all.length > 0 && look !== 'timeline' && <Keys of={[...(all.length > 4 || q ? [['/', 'find'] as const] : []), ['↑ ↓', 'move'], ['Enter', 'open'], ...(look === 'board' ? [['Alt ← →', 'to another lane'] as const] : []), ['Right click', 'everything else']]} />}
         </div>
       )}
       {closer}
@@ -217,4 +289,29 @@ function Over({ cards, today, zoom, onZoom, menu }: { cards: ProjectCard[]; toda
   const parts = useMemo(() => partsOf(GROUPS.slice(0, 3).map(([g, label]) => ({ key: g, label, rows: (rows ?? []).filter((r) => of.has(r.path) && cardGroup(of.get(r.path)!, today) === g) })).concat({ key: 'done', label: 'Finished', rows: (rows ?? []).filter((r) => of.has(r.path) && r.done) }), problems, today, late), [rows, of, problems, today, late]);
   if (!entries || !rows) return <Wait lines={7} name="Laying out the dates" />;
   return <Many parts={parts} entries={entries} rows={rows} load={load} today={today} zoom={zoom} onZoom={onZoom} menu={(path) => (of.has(path) ? menu(of.get(path)!) : [])} />;
+}
+
+/** One project as a card: the same facts with room for the three steps that come next. */
+export function InFull({ c, today, change, canEdit, api, top, menu, near }: { c: Card; today: number; change: Change; canEdit: boolean; api: ReturnType<typeof useJobs>; top: number; menu(): MenuItem[]; near(): void }) {
+  const open = cardStanding(c, today).open;
+  const steps = [...c.steps.filter(isMine), ...c.steps.filter((j) => !isMine(j))].slice(0, 3);
+  return (
+    <article className="g-card pj-card" onPointerEnter={near} onFocus={near} onContextMenu={(e) => (e.preventDefault(), openMenu(e, menu()))}>
+      <header>
+        <Far c={c} today={today} size={76} />
+        <div>
+          <h3><button type="button" onClick={(e) => A.openPath(c.path, { where: A.whereOf(e) })}>{c.name}</button></h3>
+          <span className="pj-card-stand"><Stand c={c} today={today} change={change} canEdit={canEdit} />{c.weeks.length > 1 && open && <Weeks of={c.weeks} top={top} height={20} />}</span>
+          {c.line?.words && <span className="pj-line" data-tone={c.line.tone}>{c.line.words}</span>}
+        </div>
+      </header>
+      {open && steps.length > 0 && <div className="pj-steps">{steps.map((j) => <StepLine key={j.t.key} job={j} api={api} />)}</div>}
+      {open && !steps.length && <p className="d-said">Nothing next is written down.</p>}
+      <footer>
+        <ToDo c={c} />
+        <Whos of={peopleOf(c)} />
+        <DueDay c={c} today={today} change={change} canEdit={canEdit} />
+      </footer>
+    </article>
+  );
 }

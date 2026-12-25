@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { MODULES, moduleFolder } from '../../../shared/module-records';
 import { moduleOn, modulesOn } from '../../../shared/life-modules';
-import { sidebarTodayCount } from '../../../shared/today';
+import { partOf } from '../../../shared/task-days';
 import { plural } from '../../../shared/words';
 import { Icon, fileIcon } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
@@ -12,6 +12,7 @@ import { useTeams, useTeamWaiting } from '../components/teams/TeamEntry';
 import { isEnterKey } from '../lib/enterKey';
 import { formatHotkey } from '../lib/hotkeys';
 import { shownInPlace, writeLink } from '../lib/links';
+import { todayData } from '../lib/todayData';
 import { rememberExplorer, useExplorerMemory } from '../state/explorer';
 import { useInboxCount } from '../state/inboxCount';
 import * as A from '../state/actions';
@@ -20,19 +21,22 @@ import { removeBookmark, renameBookmark, useBookmarks, type Bookmark } from '../
 import { useChat } from '../state/chat';
 import { contentsShown, hideSide, openAsk } from '../state/fit';
 import { setWorkspace, useWorkspace } from '../state/layout';
-import { openInbox, openMeetings, openPeople, useLifeTick } from '../state/life';
+import { openInbox, openMeetings, openPeople } from '../state/life';
 import { moduleOfTab, openModule, useModules } from '../state/modules';
 import { fileMenu } from '../state/menus';
 import { requestSearch } from '../state/modals';
 import { newNoteOfType, openNotesFolder, folderOfTab, typeOfTab } from '../state/noteTypes';
 import { setPerson } from '../state/person';
 import { loadFiles, loadNotes, savePrefs, showError, useApp, usePrefs } from '../state/store';
+import { readJobs, useJobs } from './work/jobs';
 import { saidTitle, useNoteRows } from './work/notes';
 import * as W from '../state/workspace';
 import { isProjectProps } from '../../../shared/project-file';
 import { prompt } from '../components/Dialogs';
 import { openDesign } from './sheets/design/tab';
 import { PATHS } from './Sheets';
+import { datedOf } from './sheets/tasks/along';
+import { useStands } from './stand';
 import { readTree, treeRows, type TreeRow } from './tree';
 
 /** Opened from the contents: a fresh trail, or beside what is there with Ctrl held (or the wheel pressed). */
@@ -40,32 +44,27 @@ const whereOf = (e: { ctrlKey?: boolean; metaKey?: boolean; button?: number }): 
 /** Over the desk (a narrow window) the contents step aside once something is chosen. */
 const chosen = () => void (contentsShown() === 'over' && hideSide('left'));
 
+/** What is late or for today, out of the one list of tasks that Today and Tasks show, so all three say the same. */
 function useDue(): { n: number; late: boolean } | null {
+  const { jobs, today } = useJobs();
   const revision = useApp((s) => s.revision);
-  const vault = useApp((s) => s.vault?.path);
-  const tick = useLifeTick();
-  const [due, setDue] = useState<{ n: number; late: boolean } | null>(null);
   useEffect(() => {
-    if (!vault) return;
     let live = true;
-    const read = () =>
-      void Promise.all([window.nv.today.data(), window.nv.hub.due().catch(() => null)]).then(
-        ([day, hub]) => {
-          if (!live) return;
-          setPerson(day.me ?? null);
-          setDue({ n: sidebarTodayCount(day, hub, new Date()), late: day.due.overdue.length > 0 });
-        },
-        () => undefined,
-      );
-    const t = setTimeout(read, 500);
+    void todayData().then((d) => live && setPerson(d.me ?? null), () => undefined);
+    return () => void (live = false);
+  }, [revision]);
+  // Left open overnight, the day has moved on.
+  useEffect(() => {
+    const read = () => void readJobs();
     window.addEventListener('focus', read);
-    return () => {
-      live = false;
-      clearTimeout(t);
-      window.removeEventListener('focus', read);
-    };
-  }, [revision, tick, vault]);
-  return due;
+    return () => window.removeEventListener('focus', read);
+  }, []);
+  return useMemo(() => {
+    if (!jobs) return null;
+    const parts = jobs.filter((j) => j.info.ownership === 'mine').map((j) => partOf(datedOf(j), today));
+    const late = parts.filter((p) => p === 'late').length;
+    return { n: late + parts.filter((p) => p === 'today').length, late: late > 0 };
+  }, [jobs, today]);
 }
 
 function Row({ name, n, late, here, small, onGo, onMenu, title }: { name: string; n?: number | null; late?: boolean; here?: boolean; small?: boolean; title?: string; onGo(e: MouseEvent): void; onMenu?(e: MouseEvent): void }) {
@@ -364,7 +363,7 @@ function Folders({ front }: { front: W.TabState }) {
 
 export function Contents({ over }: { over?: boolean }) {
   const ws = useWorkspace();
-  const front = W.activeTab(ws);
+  const front = useStands()(W.activeTab(ws));
   const files = useApp((s) => s.files.length);
   return (
     <nav className={`d-contents${over ? ' d-contents-over' : ''}`} aria-label="Contents">

@@ -1,14 +1,18 @@
-// Rules: when this happens, do that. Each rule is one sentence whose words are changed where they stand; it runs on
-// this PC as things happen (src/main/rules.ts), and everything it did is listed under them, with Undo.
+// Rules: when this happens, do that. Each rule is one sentence whose words are changed where they stand, with how often it
+// has worked under it. It runs on this PC as things happen (src/main/rules.ts), and everything it did is listed beside
+// them, with Undo.
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ACTION_LABELS, cleanRules, DEFAULT_TASK_TARGET, EMPTY_RULES, RULE_ACTIONS, RULE_TRIGGERS, ruleWords, type Rule, type RuleActionKind, type RuleLogEntry, type RulesFile, type RuleTriggerKind } from '../../../../shared/rules';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { addDays, isoOf, midDay } from '../../../../shared/hub';
+import { ACTION_LABELS, cleanRules, DEFAULT_TASK_TARGET, EMPTY_RULES, LOG_MAX, RULE_ACTIONS, RULE_TRIGGERS, ruleWords, type Rule, type RuleActionKind, type RuleLogEntry, type RulesFile, type RuleTriggerKind } from '../../../../shared/rules';
 import { plural } from '../../../../shared/words';
 import * as A from '../../state/actions';
 import { showError, toast, useApp } from '../../state/store';
-import { Btn, None, Part, Row, Rows, SheetPage, Switch, Tool, Wait } from '../kit/parts';
+import { EachDay, type Sum, Tally } from '../kit/figures';
+import { Btn, Part, Row, Rows, SheetPage, Switch, Tool, Wait } from '../kit/parts';
 import type { SheetProps } from '../sheet';
-import { Box, useRead, when } from './settings/parts';
+import { dayWords } from './meeting/say';
+import { Box, useRead } from './settings/parts';
 
 type Draft = { id: string; when: RuleTriggerKind; then: RuleActionKind; enabled?: boolean } & Record<string, unknown>;
 interface Slot {
@@ -43,7 +47,13 @@ const START: [string, Partial<Rule>][] = [
   ['When a task tagged #invoice is ticked, write it in the Money log.', { when: 'task-ticked', then: 'append-line', tag: 'invoice', note: 'Money log' }],
   ['When a meeting is written up, add a task to send its notes.', { when: 'meeting-ended', then: 'add-task', taskText: 'Send the notes from {{title}}' }],
   ['When a note’s status changes to Done, put the day on it.', { when: 'property-changed', then: 'set-property', propKey: 'status', propValue: 'Done', setKey: 'finished' }],
+  ['When a note is made in Meetings, start it from a template.', { when: 'note-made', then: 'apply-template', folder: 'Meetings' }],
+  ['When an email is filed, add a task to answer it.', { when: 'email-filed', then: 'add-task', taskText: 'Answer {{title}}' }],
+  ['When a scan is filed in Receipts, write it in the Money log.', { when: 'scan-filed', then: 'append-line', folder: 'Receipts', note: 'Money log', line: '- {{title}} ({{date}})' }],
 ];
+/** How far back the small bars go. */
+const DAYS = 14;
+const clock = (at: number) => new Date(at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
 
 const slots = (d: Draft) => [...WHEN[d.when], ...THEN[d.then]].filter((p): p is Slot => typeof p !== 'string');
 /** What is in a slot. A note is named without its ending. */
@@ -98,8 +108,16 @@ function Sentence({ draft, lists, onChange }: { draft: Draft; lists: Lists; onCh
   );
 }
 
-/** A rule you have. A change that leaves something out waits here until it is whole; the rule works as it did till then. */
-function Kept({ rule, lists, onSave, onRemove }: { rule: Rule; lists: Lists; onSave(next: Rule): void; onRemove(): void }) {
+/** How often a rule worked on each of the last days, this one last. */
+const eachDay = (log: readonly RuleLogEntry[], today: string) => {
+  const n = new Map<string, number>();
+  for (const e of log) n.set(isoOf(e.at), (n.get(isoOf(e.at)) ?? 0) + 1);
+  return Array.from({ length: DAYS }, (_, i) => addDays(today, i - DAYS + 1)).map((iso) => ({ iso, n: n.get(iso) ?? 0 }));
+};
+
+/** A rule you have. A change that leaves something out waits here until it is whole; the rule works as it did till then.
+ *  Under it is how it has done, which shows just that beside it. */
+function Kept({ rule, lists, did, cut, today, picked, onPick, onSave, onRemove }: { rule: Rule; lists: Lists; did: readonly RuleLogEntry[]; cut: boolean; today: string; picked: boolean; onPick(): void; onSave(next: Rule): void; onRemove(): void }) {
   const [draft, setDraft] = useState(() => asDraft(rule));
   // Another rule being saved reads them all again: what waits here stays unless this rule itself changed.
   useEffect(() => setDraft(asDraft(rule)), [JSON.stringify(rule)]);
@@ -119,6 +137,14 @@ function Kept({ rule, lists, onSave, onRemove }: { rule: Rule; lists: Lists; onS
       <Tool icon="trash" name="Remove this rule" onClick={onRemove} />
       <Switch on={on} name={ruleWords(rule)} onChange={(v) => onSave({ ...rule, enabled: v ? undefined : false })} />
       {need && <p className="set-wrong" role="status">It needs {need}. Until then it works as it did.</p>}
+      {did.length ? (
+        <button type="button" className="set-did" aria-pressed={picked} title="Show just what this one did" onClick={onPick}>
+          <EachDay of={eachDay(did, today)} name="Times it worked" height={20} />
+          Worked {cut ? 'at least ' : ''}{plural(did.length, 'time')}, last {midDay(dayWords(isoOf(did[0].at), today))} at {clock(did[0].at)}
+        </button>
+      ) : (
+        <p className="set-did">Not needed yet</p>
+      )}
     </div>
   );
 }
@@ -150,6 +176,7 @@ export function RulesSheet({ tab, focused }: SheetProps) {
   const [file, setFile] = useState<RulesFile | null>(null);
   const [starting, setStarting] = useState<Draft | null>(null);
   const [all, setAll] = useState(false);
+  const [only, setOnly] = useState('');
   const folders = useApp((s) => s.folders);
   const notes = useApp((s) => s.notes);
   const [templates] = useRead(() => window.nv.templates.list());
@@ -178,8 +205,26 @@ export function RulesSheet({ tab, focused }: SheetProps) {
     toast('Rule removed.', { label: 'Undo', run: () => save({ rules: now.current!.rules.toSpliced(at, 0, rule) }) });
   };
 
-  const log = file?.log.toReversed() ?? [];
-  const working = file?.rules.filter((r) => r.enabled !== false).length ?? 0;
+  const today = isoOf(new Date());
+  const log = useMemo(() => file?.log.toReversed() ?? [], [file]);
+  const of = (rule: Rule) => log.filter((e) => e.rule === rule.id);
+  const on = file?.rules.filter((r) => r.enabled !== false) ?? [];
+  const off = (file?.rules.length ?? 0) - on.length;
+  const week = (e: RuleLogEntry) => isoOf(e.at) > addDays(today, -7);
+  const sums: Sum<string>[] = [
+    { id: 'on', n: file?.on === false ? 0 : on.length, label: on.length === 1 ? 'rule working' : 'rules working' },
+    ...(off ? [{ id: 'off', n: off, label: 'switched off' }] : []),
+    { id: 'week', n: log.filter(week).length, label: 'done this week', draw: log.length > 0 && <EachDay of={eachDay(log, today)} name="Things done" /> },
+    { id: 'undone', n: log.filter((e) => e.undoneAt).length, label: 'undone' },
+  ];
+  // A number pressed shows just those: the first two among the rules, the rest among what they did, and a rule its own.
+  const at = file?.rules.some((r) => r.id === only) || sums.some((s) => s.id === only && s.n) ? only : '';
+  const pick = (id: string) => (setOnly(at === id ? '' : id), setAll(false));
+  const rules = file?.rules.filter((r) => (at === 'on' ? r.enabled !== false : at === 'off' ? r.enabled === false : true)) ?? [];
+  const mine = file?.rules.find((r) => r.id === at);
+  const done = log.filter((e) => (mine ? e.rule === mine.id : at === 'week' ? week(e) : at === 'undone' ? !!e.undoneAt : true));
+  const shown = all ? done : done.slice(0, 14);
+  const byDay = [...new Set(shown.map((e) => isoOf(e.at)))];
   const begin = () => setStarting(asDraft({ when: 'task-ticked', then: 'append-line' }));
   const close = () => {
     setStarting(null);
@@ -188,40 +233,59 @@ export function RulesSheet({ tab, focused }: SheetProps) {
   return (
     <SheetPage
       tab={tab}
-      room="narrow"
+      room="wide"
       scroll={sheet}
       title="Rules"
       lede={
         !file ? 'Reading your rules.'
         : !file.rules.length ? 'When this happens, do that. A rule works on this PC, and all it does can be undone.'
         : !file.on ? <>Every rule is off. <button type="button" className="d-link" onClick={() => save({ on: true })}>Turn them on</button></>
-        : !working ? (file.rules.length === 1 ? 'Your rule is switched off.' : 'All your rules are switched off.')
-        : `${plural(working, 'rule')} working${log[0] ? `, the last time ${when(log[0].at)}` : ', none needed yet'}.`
+        : !on.length ? (file.rules.length === 1 ? 'Your rule is switched off.' : 'All your rules are switched off.')
+        : 'When this happens, do that. Any word with a line under it is yours to change, and all a rule does can be undone.'
       }
       acts={!starting && <Btn kind="main" onClick={begin}>New rule</Btn>}
       menu={() => [{ label: file?.on === false ? 'Turn the rules on' : 'Turn every rule off', run: () => save({ on: file?.on === false }) }]}
     >
       <datalist id="set-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
-      <datalist id="set-notes">{lists.notes.slice(0, 400).map(([at, name]) => <option key={at} value={name} />)}</datalist>
-      {starting && <New start={starting} lists={lists} onClose={close} onAdd={(rule) => { save({ rules: [...now.current!.rules, rule] }); close(); }} />}
+      <datalist id="set-notes">{lists.notes.slice(0, 400).map(([path, name]) => <option key={path} value={name} />)}</datalist>
       {!file && <Wait lines={4} name="Reading your rules" />}
-      {file && !file.rules.length && !starting && (
-        <Part name="To start from">
-          <Rows name="Rules to start from">{START.map(([words, rule]) => <Row key={words} name={words} onOpen={() => setStarting(asDraft(rule))} />)}</Rows>
-        </Part>
-      )}
-      {file && file.rules.length > 0 && <div className="set-rules" data-off={file.on ? undefined : ''}>{file.rules.map((r) => <Kept key={r.id} rule={r} lists={lists} onSave={(next) => save({ rules: file.rules.map((x) => (x.id === r.id ? next : x)) })} onRemove={() => remove(r)} />)}</div>}
-      {log.length > 0 && (
-        <Part name="What they did" count={log.length}>
-          <Rows name="What the rules did">
-            {(all ? log : log.slice(0, 10)).map((e) => (
-              <Row key={e.id ?? e.at} name={deed(e)[0]} say={deed(e)[1]} aside={e.undoneAt ? 'Undone' : when(e.at)} onOpen={e.targetPath ? () => A.openPath(e.targetPath!) : undefined} acts={e.id && e.undo && !e.undoneAt && <Btn kind="quiet" onClick={() => undo(e)}>Undo</Btn>} />
+      {file && file.rules.length > 0 && <Tally name="Your rules" value={at} onChange={pick} of={sums} />}
+      {starting && <New start={starting} lists={lists} onClose={close} onAdd={(rule) => { save({ rules: [...now.current!.rules, rule] }); close(); }} />}
+      {file && file.rules.length > 0 && (
+        <div className="d-spread" data-lead>
+          <div><Part name="Your rules" count={rules.length}>
+            <div className="set-rules" data-off={file.on ? undefined : ''}>
+              {rules.map((r) => <Kept key={r.id} rule={r} lists={lists} did={of(r)} cut={log.length >= LOG_MAX} today={today} picked={at === r.id} onPick={() => pick(r.id)} onSave={(next) => save({ rules: file.rules.map((x) => (x.id === r.id ? next : x)) })} onRemove={() => remove(r)} />)}
+            </div>
+          </Part></div>
+          <div><Part name={mine ? 'What it did' : 'What they did'} count={done.length} acts={mine && <Btn kind="quiet" onClick={() => setOnly('')}>All of them</Btn>}>
+            {!done.length && <p className="set-did">Each time a rule works it is written here, with Undo.</p>}
+            {byDay.map((day) => (
+              <section key={day} className="set-day">
+                <h3>{dayWords(day, today)}</h3>
+                <Rows name={`What the rules did, ${midDay(dayWords(day, today))}`}>
+                  {shown.filter((e) => isoOf(e.at) === day).map((e) => (
+                    <Row key={e.id ?? e.at} name={deed(e)[0]} say={!mine && deed(e)[1]} aside={e.undoneAt ? 'Undone' : clock(e.at)} done={!!e.undoneAt} onOpen={e.targetPath ? () => A.openPath(e.targetPath!, { where: 'beside' }) : undefined} acts={e.id && e.undo && !e.undoneAt && <Btn kind="quiet" onClick={() => undo(e)}>Undo</Btn>} />
+                  ))}
+                </Rows>
+              </section>
             ))}
-          </Rows>
-          {!all && log.length > 10 && <Btn kind="quiet" onClick={() => setAll(true)}>Show all {log.length}</Btn>}
+            {shown.length < done.length && <Btn kind="quiet" onClick={() => setAll(true)}>Show all {done.length}</Btn>}
+          </Part></div>
+        </div>
+      )}
+      {file && !starting && !file.rules.length && (
+        <Part name="To start from">
+          <div className="g-cards">
+            {START.map(([words, rule]) => (
+              <button key={words} type="button" className="g-card set-start" onClick={() => setStarting(asDraft(rule))}>
+                <b>{words}</b>
+                <span>Use this one</span>
+              </button>
+            ))}
+          </div>
         </Part>
       )}
-      {file && file.rules.length > 0 && !log.length && <None title="Nothing done yet">Each time a rule works it is written here, with Undo.</None>}
     </SheetPage>
   );
 }

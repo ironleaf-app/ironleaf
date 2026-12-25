@@ -41,6 +41,9 @@ export function thumbOf(a: AssetEntry): ThumbState | undefined {
   return undefined;
 }
 
+/** Its file is gone, so the picture kept of it is too. */
+export const forgetThumb = (a: AssetEntry): void => void made.delete(keyOf(a));
+
 function emit(): void {
   version++;
   for (const fn of listeners) fn();

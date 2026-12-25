@@ -256,6 +256,9 @@ test('a task line changes its words and owner, keeping its day, marks and tags',
   assert.equal(S.setTaskWho(owned, 'Alex Chen'), '- [ ] Ask Priya about cakes — Alex Chen #fete 🔼');
   assert.equal(S.setTaskWho('- [ ] Paint the fence — Sam Lee · by 21 Nov 2026', ''), '- [ ] Paint the fence — by 21 Nov 2026');
   assert.equal(S.setTaskWho(owned, ''), '- [ ] Ask Priya about cakes #fete 🔼');
+  // The team's own mark says whose it was, and goes with them.
+  const teams = '- [ ] Order the tiles — Sam Lee 📅 2026-12-10 <!-- team-owner:11111111-2222-4333-8444-555555555555 -->';
+  assert.equal(S.setTaskWho(teams, 'Alex Chen'), '- [ ] Order the tiles — Alex Chen 📅 2026-12-10');
   // A block id stays last; an empty rest is refused.
   assert.equal(S.setTaskRest('- [ ] Tidy ^abc123', 'Tidy well'), '- [ ] Tidy well ^abc123');
   assert.equal(S.setTaskRest(line, '   '), line);

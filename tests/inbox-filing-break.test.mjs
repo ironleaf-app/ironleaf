@@ -520,9 +520,9 @@ test('break: File… offers no finished project, by the one finished rule', () =
 });
 
 test('break: a model’s suggestion words can never run as markup', () => {
-  const src = read('src/renderer/src/desk/sheets/Inbox.tsx');
-  assert.doesNotMatch(src, /dangerouslySetInnerHTML/, 'suggestions render as text');
-  assert.ok(src.includes('{placeWords(first).why}'), 'the suggestion’s own words, escaped by React');
+  const row = read('src/renderer/src/desk/sheets/inbox/Caught.tsx');
+  for (const src of [row, read('src/renderer/src/desk/sheets/Inbox.tsx')]) assert.doesNotMatch(src, /dangerouslySetInnerHTML/, 'suggestions render as text');
+  assert.ok(row.includes('{placeWords(first).why}'), 'the suggestion’s own words, escaped by React');
 });
 
 test('break: no keyword gates: filing never matches the capture’s words against a list', () => {

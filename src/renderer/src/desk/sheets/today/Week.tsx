@@ -1,26 +1,59 @@
-// The days: this week along the top of Today, or the whole month. A dot says the day has its note; a figure would say
-// too much. Left and Right go a day, Up and Down a week.
+// The days: this week along the top of Today, how full each one is standing on its number, or the whole month. A dot says
+// the day has its note. Left and Right go a day, Up and Down a week. A task dropped on a day of the week moves there.
 
-import { useEffect, useRef, useState } from 'react';
-import { addDays, longDay, monthGrid, weekOf, type DayMark } from '../../../../../shared/hub';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import type { CalendarEvent } from '../../../../../shared/calendar';
+import { addDays, isoOf, longDay, monthGrid, weekOf, type DayMark } from '../../../../../shared/hub';
+import { TASK_CARD_MIME } from '../../../lib/taskCards';
 import { openPeriod } from '../../../state/actions';
+import { useApp } from '../../../state/store';
 import { Tool } from '../../kit/parts';
 
 const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** How many bricks a day stands up before it says how many there are. */
+const MOST = 5;
 const at = (iso: string) => new Date(`${iso}T12:00:00`);
+const some = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-export function Week({ day, today, onDay }: { day: string; today: string; onDay(iso: string): void }) {
-  const [month, setMonth] = useState(false);
+/** What each day holds: its note and meetings, from the notes and the calendars, each meeting once. */
+function useMarks(days: readonly string[]): Record<string, DayMark> {
+  const revision = useApp((s) => s.revision);
+  const notes = useApp((s) => s.notes);
   const [marks, setMarks] = useState<Record<string, DayMark>>({});
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [from, to] = [days[0], days[days.length - 1]];
+  useEffect(() => {
+    let live = true;
+    const wait = setTimeout(() => void window.nv.hub.marks(from, to).then((m) => live && setMarks(m), () => undefined), 60);
+    return () => {
+      live = false;
+      clearTimeout(wait);
+    };
+  }, [from, to, revision]);
+  useEffect(() => {
+    let live = true;
+    window.nv.calendar.range(from, to).then((r) => live && setEvents(r.connected ? r.events : []), () => live && setEvents([]));
+    return () => void (live = false);
+  }, [from, to]);
+  return useMemo(() => {
+    const written = new Set(notes.map((n) => n.props?.['calendar-event']).filter(Boolean));
+    const out = { ...marks };
+    for (const e of events) {
+      if (e.allDay || e.free || written.has(e.id)) continue;
+      const day = isoOf(new Date(e.start));
+      out[day] = { ...out[day], meetings: (out[day]?.meetings ?? 0) + 1 };
+    }
+    return out;
+  }, [marks, events, notes]);
+}
+
+export function Week({ day, today, loads, onDay, onDrop }: { day: string; today: string; loads: ReadonlyMap<string, { due: number; done: number }>; onDay(iso: string): void; onDrop?(iso: string, e: DragEvent): void }) {
+  const [month, setMonth] = useState(false);
+  const [over, setOver] = useState('');
   const moved = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const days = month ? monthGrid(day) : weekOf(day);
-  useEffect(() => {
-    let live = true;
-    void window.nv.hub.marks(days[0], days[days.length - 1]).then((m) => live && setMarks(m), () => undefined);
-    return () => void (live = false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days[0], days.length]);
+  const marks = useMarks(days);
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
@@ -31,6 +64,20 @@ export function Week({ day, today, onDay }: { day: string; today: string; onDay(
     onDay(addDays(day, n));
   };
   const name = at(day).toLocaleDateString('en-AU', { month: 'long', ...(at(day).getFullYear() !== at(today).getFullYear() ? { year: 'numeric' } : {}) });
+  const drop = (iso: string) =>
+    onDrop && {
+      onDragOver: (e: DragEvent) => {
+        if (!e.dataTransfer.types.includes(TASK_CARD_MIME)) return;
+        e.preventDefault();
+        setOver(iso);
+      },
+      onDragLeave: () => setOver((x) => (x === iso ? '' : x)),
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        setOver('');
+        onDrop(iso, e);
+      },
+    };
   return (
     <div className="t-week" ref={root}>
       <div className="t-week-top">
@@ -44,6 +91,7 @@ export function Week({ day, today, onDay }: { day: string; today: string; onDay(
         className="d-week"
         role="group"
         aria-label="Days"
+        data-month={month || undefined}
         onKeyDown={(e) => {
           const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
           if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -54,7 +102,10 @@ export function Week({ day, today, onDay }: { day: string; today: string; onDay(
       >
         {days.map((iso, i) => {
           const m = marks[iso];
-          const said = [m?.note && 'has its note', m?.meetings && `${m.meetings} ${m.meetings === 1 ? 'meeting' : 'meetings'}`, m?.due && `${m.due} due`].filter(Boolean).join(', ');
+          const { due = 0, done = 0 } = loads.get(iso) ?? {};
+          const meets = m?.meetings ?? 0;
+          const said = [meets && some(meets, 'meeting'), due && `${due} due`, done && `${done} done`, m?.note && 'has its note'].filter(Boolean).join(', ');
+          const all = [...Array<string>(meets).fill('meet'), ...Array<string>(done).fill('done'), ...Array<string>(due).fill('due')];
           return (
             <button
               key={iso}
@@ -64,12 +115,20 @@ export function Week({ day, today, onDay }: { day: string; today: string; onDay(
               aria-label={`${longDay(iso, today)}${said ? `, ${said}` : ''}`}
               title={said ? said.charAt(0).toLocaleUpperCase('en-AU') + said.slice(1) : undefined}
               data-out={(month && iso.slice(0, 7) !== day.slice(0, 7)) || undefined}
+              data-over={over === iso || undefined}
               tabIndex={iso === day ? 0 : -1}
               onClick={() => onDay(iso)}
+              {...(iso >= today ? drop(iso) : undefined)}
             >
-              {i < 7 && <span>{NAMES[i]}</span>}
+              {!month && (
+                <span className="t-load" aria-hidden="true">
+                  {all.length > MOST && <small>{all.length}</small>}
+                  {all.slice(0, MOST).map((is, n) => <i key={n} data-is={is} />)}
+                </span>
+              )}
               <b>{at(iso).getDate()}</b>
-              <i data-mark={m?.note ? 'note' : m?.meetings || m?.due ? 'due' : undefined} />
+              {i < 7 && <span>{NAMES[i]}</span>}
+              <i data-mark={m?.note ? 'note' : (month && (meets || due)) ? 'due' : undefined} />
             </button>
           );
         })}

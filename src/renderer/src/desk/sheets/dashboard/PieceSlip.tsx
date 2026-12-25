@@ -135,7 +135,8 @@ export function PieceSlip({ piece, from, filters, onKeep, onClose }: { piece?: D
             </>
           )}
           {w.kind === 'chart' && <Choose name="Drawn as" value={w.chartType ?? 'bar'} of={CHARTS} onChange={(v) => set({ chartType: v as DashChartType })} />}
-          {(w.kind === 'chart' || w.kind === 'board' || w.kind === 'progress') && <Choose name={w.kind === 'board' ? 'A column for each' : 'One for each'} value={d.groupBy ?? (d.source === 'tasks' && w.kind !== 'board' ? 'project' : 'status')} of={all} onChange={(groupBy) => put({ groupBy })} />}
+          {w.kind === 'progress' && <Choose name="Drawn as" value={w.progressStyle ?? 'bars'} of={[['bars', 'Lines'], ['rings', 'Rings']]} onChange={(v) => set({ progressStyle: v as 'rings' })} />}
+          {(w.kind === 'chart' || w.kind === 'board' || w.kind === 'progress') && <Choose name={w.kind === 'board' ? 'A column for each' : 'One for each'} value={d.groupBy ?? (w.kind === 'progress' ? undefined : d.source === 'tasks' && w.kind !== 'board' ? 'project' : 'status')} none={w.kind === 'progress' ? 'Nothing, all of it as one' : undefined} of={all} onChange={(groupBy) => put({ groupBy })} />}
           {w.kind === 'chart' && w.chartType === 'stacked' && <Choose name="Split by" value={d.stackBy ?? (d.source === 'tasks' ? 'status' : 'priority')} of={all} onChange={(stackBy) => put({ stackBy })} />}
           {(w.kind === 'number' || w.kind === 'goal' || w.kind === 'chart') && (numbers.length > 0 || (d.measure ?? 'count') !== 'count') && (
             <>

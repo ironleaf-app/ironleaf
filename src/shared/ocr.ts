@@ -37,8 +37,10 @@ export const OCR_LIMITS = {
   pdfBytes: 60 * 1024 * 1024,
   /** A PDF's scanned pages read, at most. */
   pages: 200,
-  /** One file's recognised words kept, at most. */
+  /** One file's words kept, at most. */
   fileChars: 200_000,
+  /** The words PDFs have of their own, kept for every one together, at most. */
+  ownChars: 20_000_000,
 } as const;
 
 /** How much of a file's pictures were read. */
@@ -64,6 +66,16 @@ export interface OcrEntry {
   pages?: Record<string, OcrLine[]>;
   /** A PDF's pages with no words of their own (counted from 1): the only ones ever read. */
   scanned?: number[];
+  /** The words a PDF's other pages have of their own, by page. Not there at all: it was looked at before these were
+   *  kept, and is looked at once more. */
+  own?: Record<string, string>;
+}
+
+/** A file's words, page by page in order, each line on its own: recognised in a picture or a scan, or a PDF page's own. */
+export function wordsByPage(entry: OcrEntry): { page: number; own: boolean; text: string }[] {
+  const read = entry.state === 'words' ? Object.entries(entry.pages ?? {}).map(([p, lines]) => ({ page: Number(p), own: false, text: lines.map((l) => l.text).join('\n') })) : [];
+  const own = Object.entries(entry.own ?? {}).map(([p, text]) => ({ page: Number(p), own: true, text }));
+  return [...read, ...own].filter((p) => p.page >= 1).sort((a, b) => a.page - b.page);
 }
 
 export interface OcrLanguage {
@@ -74,7 +86,7 @@ export interface OcrLanguage {
 }
 
 export interface OcrStatus {
-  /** Settings › Notes and files › Read words in pictures and scans. */
+  /** Settings › Notes and files › Read words in pictures and PDFs. */
   on: boolean;
   /** Windows' recogniser is on this PC and ready. */
   available: boolean;
@@ -87,7 +99,7 @@ export interface OcrStatus {
   done: number;
   todo: number;
   current?: string;
-  /** Pictures and PDFs with scanned pages among the notes, and how many have their words. */
+  /** Pictures and PDFs among the notes, and how many have been read. */
   files: number;
   withWords: number;
   /** The languages Windows has for it (null until asked: choosing one is in Settings). */
@@ -101,17 +113,19 @@ export interface OcrHit {
   path: string;
   title: string;
   kind: 'image' | 'pdf';
-  /** A scan's page the words are on, counted from 1 as people do. */
+  /** The page the words are on in a PDF, counted from 1 as people do. */
   page?: number;
+  /** That page's words are its own, not recognised in a scan. */
+  own?: boolean;
   mtime: number;
   score: number;
   matches: number;
   snippets: { line: number; text: string; ranges: [number, number][]; page?: number }[];
 }
 
-/** 'Found in the picture' under a picture hit, 'Found on page 3 of the scan' under a scan's. */
-export function mediaFoundWords(kind: 'image' | 'pdf', page?: number): string {
-  if (kind === 'pdf' && page) return `Found on page ${page} of the scan`;
+/** 'Found in the picture' under a picture hit, 'Found on page 3 of the scan' under a scan's, 'Found on page 3' under a PDF's. */
+export function mediaFoundWords(kind: 'image' | 'pdf', page?: number, own = false): string {
+  if (kind === 'pdf' && page) return `Found on page ${page}${own ? '' : ' of the scan'}`;
   if (kind === 'pdf') return 'Found in the scan';
   return 'Found in the picture';
 }
@@ -132,15 +146,13 @@ export function normaliseBox(box: readonly [number, number, number, number], w: 
   return [clamp(nx), clamp(ny), clamp(nw), clamp(nh)];
 }
 
-/** A file's recognised words as one string (the assistant's reading): a picture's lines, a scan's pages in order. */
+/** A file's words as one string (the assistant's reading): a picture's lines, a PDF's pages in order. */
 export function ocrEntryText(entry: OcrEntry): string {
-  if (entry.state !== 'words' || !entry.pages) return '';
-  return Object.keys(entry.pages)
-    .sort((a, b) => Number(a) - Number(b))
-    .map((p) => {
-      const lines = (entry.pages![p] ?? []).map((l) => l.text.trim()).filter(Boolean);
-      if (!lines.length) return '';
-      return Number(p) > 1 || Object.keys(entry.pages!).length > 1 ? `[page ${p}]\n${lines.join('\n')}` : lines.join('\n');
+  const pages = wordsByPage(entry);
+  return pages
+    .map(({ page, text }) => {
+      const said = text.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+      return said && (page > 1 || pages.length > 1) ? `[page ${page}]\n${said}` : said;
     })
     .filter(Boolean)
     .join('\n');

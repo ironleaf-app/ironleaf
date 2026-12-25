@@ -116,15 +116,15 @@ const WHY: Record<string, string> = {
 function Pictures() {
   const prefs = usePrefs();
   const status = useOcrStatus();
-  const said = !status?.available ? (WHY[status?.reason ?? 'starting'] ?? 'Pictures are found by their names for now.') : ocrProgressLine(status) || (status.files ? `${ocrProgressWords(status.withWords, status.files)}.`.replace('..', '.') : 'No pictures or scans among the notes yet.');
+  const said = !status?.available ? (WHY[status?.reason ?? 'starting'] ?? 'Pictures are found by their names for now.') : ocrProgressLine(status) || (status.files ? `${ocrProgressWords(status.withWords, status.files)}.`.replace('..', '.') : 'No pictures or PDFs among the notes yet.');
   return (
     <>
-      <Setting name="Read words in pictures and scans" say={`Search finds the words in photos and scanned PDFs, read on this PC and never sent anywhere. ${prefs.ocrRead ? said : ''}`}>
+      <Setting name="Read words in pictures and PDFs" say={`Search finds the words in photos, scans and PDFs, read on this PC and never sent anywhere. ${prefs.ocrRead ? said : ''}`}>
         {prefs.ocrRead && (status?.available || status?.reason === 'no-languages') && <Btn kind="quiet" disabled={status.busy} onClick={() => void window.nv.ocr.rebuild().catch(showError)}>Read again</Btn>}
-        <Switch name="Read words in pictures and scans" on={prefs.ocrRead} onChange={(ocrRead) => set({ ocrRead })} />
+        <Switch name="Read words in pictures and PDFs" on={prefs.ocrRead} onChange={(ocrRead) => set({ ocrRead })} />
       </Setting>
       {prefs.ocrRead && status?.available && (
-        <Setting name="Language" say={`The language they are read in. Pictures up to ${mb(OCR_LIMITS.imageBytes)}, and a PDF’s first ${OCR_LIMITS.pages} scanned pages. Private notes are never read.`}>
+        <Setting name="Language" say={`The language they are read in. Pictures up to ${mb(OCR_LIMITS.imageBytes)}, and a PDF’s first ${OCR_LIMITS.pages} pages. Private notes are never read.`}>
           <Choice name="Language" value={prefs.ocrLang} disabled={!status.languages} of={[['', 'Automatic'], ...(status.languages ?? []).map((l) => [l.tag, l.name] as const)]} onChange={(ocrLang) => set({ ocrLang })} />
         </Setting>
       )}
@@ -201,7 +201,7 @@ export function Notes() {
           <Choice name="When a note is renamed or moved" value={prefs.linkUpdate} of={[['always', 'Change the links'], ['ask', 'Ask me first'], ['never', 'Leave the links']]} onChange={(linkUpdate) => set({ linkUpdate })} />
         </Setting>
       </Part>
-      <Part name="Words in pictures">
+      <Part name="Words in pictures and PDFs">
         <Pictures />
       </Part>
       {quiet.length > 0 && (

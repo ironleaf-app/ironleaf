@@ -3,66 +3,71 @@
 
 import { useState, type FormEvent } from 'react';
 import type { EditionView, ItemView } from '../../../../../../main/publications';
-import { ITEM_KINDS, kindInfo, shortDate } from '../../../../../../shared/publications';
+import { wordsToRead } from '../../../../../../shared/pack-sums';
+import { ITEM_KINDS, kindInfo } from '../../../../../../shared/publications';
 import { plural } from '../../../../../../shared/words';
-import type { MenuItem } from '../../../../components/Menu';
 import { fileUrl } from '../../../../lib/resolve';
-import * as A from '../../../../state/actions';
-import { useApp } from '../../../../state/store';
-import { Btn, Field, Find, None, Pick, PickOne, Row, Rows, Slip, Tick } from '../../../kit/parts';
-import { listed, startHere } from '../ph';
+import { type Line, Lines } from '../../../kit/figures';
+import { Btn, Field, Find, None, Part, Pick, PickOne, Slip, Tick } from '../../../kit/parts';
+import { cap } from '../../today/Line';
+import { type Kind, useNarrow } from '../narrow';
+import { startHere } from '../ph';
 import { act, keepPiece, todayIso, type Cur } from './pub';
+import { PieceTable } from './tables';
 
-const STEP = 60;
 const PICTURED = ['story', 'image', 'cartoon'];
+const FEW = 6;
+/** What a section's pieces may come from, when a piece of this kind has to say. */
+const mustSay = (cur: Cur, kind: string, section: string): string => (kind === 'story' || kind === 'brief' ? (cur.pub.sections.find((s) => s.name === section)?.sources ?? '') : '');
 
-export function Pieces({ cur }: { cur: Cur }) {
-  const canEdit = useApp((s) => s.canEdit);
+const tally = (of: readonly ItemView[], key: (i: ItemView) => string, n: (i: ItemView) => number): Line[] => {
+  const by = new Map<string, { n: number; pieces: number }>();
+  for (const i of of) if (key(i)) by.set(key(i), { n: (by.get(key(i))?.n ?? 0) + n(i), pieces: (by.get(key(i))?.pieces ?? 0) + 1 });
+  return [...by].filter(([, x]) => x.n).sort((a, b) => b[1].n - a[1].n).map(([id, x]) => ({ id, name: id, n: x.n, say: x.n.toLocaleString('en-AU'), title: plural(x.pieces, 'piece') }));
+};
+
+export function Pieces({ cur, working }: { cur: Cur; working?: EditionView }) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('');
-  const [shown, setShown] = useState(STEP);
+  const [section, setSection] = useState('');
+  const [source, setSource] = useState('');
+  const kinds: Kind<ItemView>[] = [
+    ...(working ? [{ id: 'this', label: `in ${working.label}`, is: (i: ItemView) => i.editions.includes(working.label) }] : []),
+    { id: 'free', label: 'not in an edition yet', is: (i) => !i.editions.length },
+    { id: 'lead', label: 'lead stories', one: 'lead story', is: (i) => i.lead },
+    { id: 'unsaid', label: 'with no source', tone: 'soon', is: (i) => !i.source && !!mustSay(cur, i.kind, i.section) },
+    { id: 'wrong', label: 'with something wrong', tone: 'late', is: (i) => i.problems.length > 0 },
+  ];
+  const { numbers, of, on } = useNarrow(kinds, cur.items, 'The pieces');
   const has = ITEM_KINDS.map((k) => ({ ...k, count: cur.items.filter((i) => i.kind === k.id).length })).filter((k) => k.count);
-  const list = cur.items.filter((i) => (!kind || i.kind === kind) && `${i.headline} ${i.source} ${i.section} ${i.credit}`.toLowerCase().includes(q.trim().toLowerCase()));
   if (!cur.items.length)
     return <None title="No pieces yet">A story, a brief, a weather table or a picture. Each is kept once and can run in any edition.</None>;
-  const menu = (i: ItemView) => (): MenuItem[] => [
-    { label: 'Open it', icon: 'notes', run: () => A.openPath(i.path, { where: 'tab' }) },
-    { separator: true },
-    { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(i.path) },
-  ];
+  const list = of.filter((i) => (!kind || i.kind === kind) && (on || ((!section || i.section === section) && (!source || i.source === source))) && `${i.headline} ${i.source} ${i.section} ${i.credit}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const words = tally(cur.items, (i) => i.section, (i) => wordsToRead([i]));
+  const from = tally(cur.items, (i) => i.source, () => 1);
+  const flip = (now: string, set: (next: string) => void) => (id: string) => set(id === now ? '' : id);
   return (
-    <>
-      <div className="d-bar">
-        <Find value={q} onChange={setQ} placeholder="Find a piece" />
-        {has.length > 1 && (
-          <Pick name="Kind" menu={() => [{ label: 'Every kind', checked: !kind, run: () => setKind('') }, ...has.map((k) => ({ label: k.name, hint: String(k.count), checked: k.id === kind, run: () => setKind(k.id) }))]}>{kindInfo(kind)?.name ?? 'Every kind'}</Pick>
-        )}
-      </div>
-      {!list.length && <None title={`Nothing matches “${q}”`} />}
-      <Rows name="Pieces">
-        {list.slice(0, shown).map((i) => (
-          <Row
-            key={i.path}
-            name={i.headline}
-            lead={(kind === 'image' || kind === 'cartoon') && i.image && <img className="ph-thumb" src={fileUrl(i.image)} alt="" loading="lazy" />}
-            say={i.problems[0] && <span className="d-late">{i.problems[0]}</span>}
-            facts={
-              <>
-                <span>{i.puzzle ?? i.kindName}</span>
-                {i.section && <span>{i.section}</span>}
-                {(i.source || i.credit) && <span>{i.source || i.credit}</span>}
-                {i.solves > 0 && <span>{plural(i.solves, 'solve')}</span>}
-                <span>{i.editions.length ? `In ${listed(i.editions.length > 3 ? [...i.editions.slice(0, 3), `${i.editions.length - 3} more`] : i.editions)}` : 'Not run yet'}</span>
-              </>
-            }
-            aside={i.date ? shortDate(i.date) : undefined}
-            onOpen={(e) => A.openPath(i.path, { where: A.whereOf(e) })}
-            menu={menu(i)}
-          />
-        ))}
-      </Rows>
-      {list.length > shown && <Btn kind="quiet" className="d-rows-more" onClick={() => setShown(shown + STEP)}>Show more</Btn>}
-    </>
+    <div>
+      <div className="pk-top">{numbers}</div>
+      {!on && (words.length > 1 || from.length > 1) && (
+        <div className={words.length > 1 && from.length > 1 ? 'd-spread ps-two' : 'ps-two'}>
+          {words.length > 1 && <Part name="Words in each section"><Lines name="Words in each section" of={words} value={section || undefined} onPick={flip(section, setSection)} /></Part>}
+          {from.length > 1 && <Part name="Where they come from" count={from.length > FEW ? `the ${FEW} most used` : undefined}><Lines name="Where the pieces come from" of={from.slice(0, FEW)} value={source || undefined} onPick={flip(source, setSource)} /></Part>}
+        </div>
+      )}
+      <Part
+        name={on ? cap(kinds.find((k) => k.id === on)!.label) : [section, source && `from ${source}`].filter(Boolean).join(', ') || 'Every piece'}
+        count={list.length}
+        acts={
+          <>
+            <Find value={q} onChange={setQ} placeholder="Find a piece" />
+            {has.length > 1 && <Pick name="Kind" menu={() => [{ label: 'Every kind', checked: !kind, run: () => setKind('') }, ...has.map((k) => ({ label: k.name, hint: String(k.count), checked: k.id === kind, run: () => setKind(k.id) }))]}>{kindInfo(kind)?.name ?? 'Every kind'}</Pick>}
+          </>
+        }
+      >
+        {list.length ? <PieceTable of={list} thumbs={kind === 'image' || kind === 'cartoon'} today={todayIso()} /> : <None title={q ? `Nothing matches “${q}”` : 'Nothing here'} />}
+      </Part>
+    </div>
   );
 }
 
@@ -83,7 +88,7 @@ export function PieceForm({ cur, section, into, onClose }: { cur: Cur; section?:
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof v>) => setV((x) => ({ ...x, ...patch }));
   const rule = cur.pub.sections.find((s) => s.name === v.section);
-  const needsSource = (v.kind === 'story' || v.kind === 'brief') && !!rule?.sources;
+  const needsSource = !!mustSay(cur, v.kind, v.section);
   const words = WORDS[v.kind]!;
   const spoken = v.kind === 'quote' || v.kind === 'onthisday';
   const submit = async (e: FormEvent) => {

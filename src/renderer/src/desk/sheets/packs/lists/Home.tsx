@@ -1,49 +1,76 @@
-// Lists opens on what is under way, a line to add to any list, and each list with what is next on it.
+// Lists opens on how much of each is done, what is next on it with its tick, and a line to write one more. Its numbers
+// show the same things wherever they are kept.
 
-import { useState } from 'react';
-import { doneStatus, LIST_FLOW, type ListRecord } from '../../../../../../shared/lists';
+import { LIST_FLOW, type ListItem, type ListRecord } from '../../../../../../shared/lists';
 import { plainText } from '../../../../../../shared/plain-text';
 import * as A from '../../../../state/actions';
 import { usePartOn } from '../../../../state/modules';
 import { useApp } from '../../../../state/store';
-import { PackStart } from '../../../kit/pack';
-import { Btn, Part, Pick, Row, Rows } from '../../../kit/parts';
+import { Ring } from '../../../kit/figures';
+import { LIST_KEYS, PackStart } from '../../../kit/pack';
+import { Btn, Part, Row, Rows, Tick } from '../../../kit/parts';
 import { cap } from '../../today/Line';
-import { many } from '../../today/say';
+import { Card, Cards } from '../card';
+import { type Kind, useNarrow } from '../narrow';
+import { LineBox } from '../ph';
 import { listed } from '../self/words';
-import { factsOf, ListsSheet, type ListsProps } from './Sheet';
-import { addItem, itemMenu, listForm, listMenu, openList, setItem, startList, toDo } from './useLists';
+import { ListsSheet, type ListsProps } from './Sheet';
+import { ItemTable } from './tables';
+import { addItem, aOne, itemMenu, listForm, listMenu, openList, startList, tickItem, toDo } from './useLists';
 
-const countsOf = (l: ListRecord) => {
+const THINGS: Kind<ListItem>[] = [
+  { id: 'doing', label: 'under way', is: (i) => i.state === 'doing' },
+  { id: 'buy', label: 'to buy', is: (i) => i.state === 'open' && i.kind === 'Shopping' },
+  { id: 'open', label: 'to get to', is: (i) => i.state === 'open' && i.kind !== 'Shopping' },
+  { id: 'done', label: 'done', is: (i) => i.state === 'done' },
+  { id: 'best', label: 'given 5 of 5', is: (i) => i.rating === 5 },
+];
+const NEXT = 3;
+
+/** One list: how much of it is done, the next few things on it, and a line to write another. `under`: what is under way
+ *  isn't drawn above, so it comes first here. */
+function ListCard({ l, under }: { l: ListRecord; under: boolean }) {
+  const canEdit = useApp((s) => s.canEdit);
   const f = LIST_FLOW[l.kind];
-  return [l.open > 0 && `${l.open} ${toDo(l.kind)}`, l.doing > 0 && f.doing && `${l.doing} ${f.doing.toLowerCase()}`, l.done > 0 && `${l.done} ${f.done[0].toLowerCase()}`].filter(Boolean).map((c) => <span key={String(c)}>{c}</span>);
-};
-
-/** Type a thing, choose its list, press Enter. */
-function AddLine({ lists }: { lists: ListRecord[] }) {
-  const [words, setWords] = useState('');
-  const [to, setTo] = useState('');
-  const l = lists.find((x) => x.path === to) ?? lists[0];
+  const left = [...l.items.filter((i) => under && i.state === 'doing'), ...l.items.filter((i) => i.state === 'open')];
+  const all = l.open + l.doing + l.done;
+  const few = left.length > NEXT + 1 ? NEXT : left.length;
   return (
-    <form
-      className="d-bar ps-add"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!words.trim()) return;
-        addItem(l, { title: words.trim() });
-        setWords('');
-      }}
+    <Card
+      figure={<Ring part={l.done ? l.done / all : null} tone="ok" name={l.done ? `${l.done} of ${all} ${f.done[0].toLowerCase()}` : 'Nothing done yet'} />}
+      name={l.name}
+      stand={<>{l.for && <small>For {l.for}</small>}<span className="d-facts">{l.open > 0 && <span>{l.open} {toDo(l.kind)}</span>}{l.doing > 0 && f.doing && <span>{l.doing} {f.doing.toLowerCase()}</span>}{l.done > 0 && <span>{l.done} {f.done[0].toLowerCase()}</span>}</span></>}
+      near={l.path}
+      onOpen={() => openList(l.path)}
+      menu={() => [...listMenu(l), { separator: true }, { label: 'Open its note', icon: 'notes', run: () => void A.openPath(l.path, { where: 'beside' }) }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(l.path) }]}
     >
-      <input className="d-box" value={words} placeholder="Add something" aria-label={`Add to ${l.name}`} onChange={(e) => setWords(e.target.value)} />
-      <Pick name="Which list" menu={() => lists.map((x) => ({ label: x.name, checked: x === l, run: () => setTo(x.path) }))}>{l.name}</Pick>
-      <Btn type="submit" disabled={!words.trim()}>Add</Btn>
-    </form>
+      <div className="ps-next-few">
+        {!left.length && l.items.length > 0 && <p className="d-said">Nothing left to {f.verb}.</p>}
+        {left.length > 0 && (
+          <Rows name={`Next on ${l.name}`}>
+            {left.slice(0, few).map((i) => (
+              <Row
+                key={i.row}
+                tick={<Tick on={false} name={`${i.title} is ${f.done[0].toLowerCase()}`} disabled={!canEdit} onChange={() => tickItem(l, i, true)} />}
+                name={plainText(i.title)}
+                aside={i.state === 'doing' ? f.doing : i.qty || plainText(i.by || i.where)}
+                onOpen={() => openList(l.path)}
+                menu={() => itemMenu(l, i)}
+              />
+            ))}
+          </Rows>
+        )}
+        {left.length > few && <button type="button" className="d-link" onClick={() => openList(l.path)}>{left.length - few} more</button>}
+        {canEdit && <LineBox name={`Add ${aOne(l.kind)}`} save={(title) => addItem(l, { title })} />}
+      </div>
+    </Card>
   );
 }
 
 export function ListsHome({ tab, m }: ListsProps) {
   const canEdit = useApp((s) => s.canEdit);
   const nextOn = usePartOn('lists', 'next');
+  const { numbers, of, on } = useNarrow(THINGS, m.lists.flatMap((l) => l.items), 'The things on your lists');
   if (!m.lists.length)
     return (
       <ListsSheet tab={tab} m={m}>
@@ -61,39 +88,21 @@ export function ListsHome({ tab, m }: ListsProps) {
       </ListsSheet>
     );
   const under = nextOn && m.doing.length > 0;
-  const buy = m.lists.filter((l) => l.kind === 'Shopping').reduce((n, l) => n + l.open, 0);
-  const lede = [m.doing.length > 0 && `${listed(m.doing.map((i) => plainText(i.title)))} ${m.doing.length === 1 ? 'is' : 'are'} under way.`, buy > 0 && `${cap(many(buy))} ${buy === 1 ? 'thing' : 'things'} to buy.`].filter(Boolean).join(' ') || 'Nothing is under way. Pick the next thing below.';
   return (
-    <ListsSheet tab={tab} m={m} lede={cap(lede)} acts={<Btn kind="main" disabled={!canEdit} onClick={listForm}>New list</Btn>}>
-      {canEdit && <AddLine lists={m.lists} />}
-      <div className={under ? 'd-spread ps-two' : undefined} data-lead={under || undefined}>
-        <Part name="Your lists" count={m.lists.length}>
-          <Rows name="Your lists">
-            {m.lists.map((l) => {
-              const next = l.items.find((i) => i.state === 'open');
-              return (
-                <Row
-                  key={l.path}
-                  name={l.name}
-                  say={next ? `Next: ${plainText(next.title)}${next.by ? `, by ${plainText(next.by)}` : ''}` : l.items.length ? `Nothing left to ${LIST_FLOW[l.kind].verb}` : 'Nothing on it yet'}
-                  facts={countsOf(l)}
-                  aside={l.for ? `For ${l.for}` : undefined}
-                  onOpen={() => openList(l.path)}
-                  menu={() => [...listMenu(l), { separator: true }, { label: 'Open its note', icon: 'notes', run: () => void A.openPath(l.path, { where: 'beside' }) }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(l.path) }]}
-                />
-              );
-            })}
-          </Rows>
-        </Part>
-        {under && (
-          <Part name="Under way" count={m.doing.length}>
-            <Rows name="Under way">
-              {m.doing.map((i) => {
-                const l = m.lists.find((x) => x.path === i.list)!;
-                return <Row key={`${i.list}${i.row}`} name={plainText(i.title)} facts={factsOf(i, true)} acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => setItem(l, i, { status: doneStatus(i.kind) })}>{doneStatus(i.kind)}</Btn>} onOpen={() => openList(i.list)} menu={() => itemMenu(l, i)} />;
-              })}
-            </Rows>
-          </Part>
+    <ListsSheet
+      tab={tab}
+      m={m}
+      lede={m.doing.length ? cap(`${listed(m.doing.map((i) => plainText(i.title)))} ${m.doing.length === 1 ? 'is' : 'are'} under way.`) : 'Nothing is under way. Pick the next thing below.'}
+      acts={<Btn kind="main" disabled={!canEdit} onClick={listForm}>New list</Btn>}
+      top={numbers}
+      keys={(!!on || under) && LIST_KEYS}
+    >
+      <div>
+        {on ? <Part name={cap(THINGS.find((k) => k.id === on)!.label)} count={of.length}><ItemTable name="Things on your lists" of={of} lists={m.lists} today={m.today} /></Part> : (
+          <>
+            {under && <Part name="Under way" count={m.doing.length}><ItemTable name="Under way" of={m.doing} lists={m.lists} today={m.today} /></Part>}
+            <Part name="Your lists" count={m.lists.length}><Cards name="Your lists">{m.lists.map((l) => <ListCard key={l.path} l={l} under={!under} />)}</Cards></Part>
+          </>
         )}
       </div>
     </ListsSheet>

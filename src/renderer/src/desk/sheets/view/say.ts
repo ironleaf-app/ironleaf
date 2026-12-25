@@ -9,6 +9,8 @@ export interface Said {
   points: { label: string; value: number }[];
   /** Days or months in order. */
   time?: boolean;
+  /** They run on past today (what is due, by month): the last of them is the furthest off, not the latest news. */
+  ahead?: boolean;
   /** Averages do not add up to a whole. */
   avg?: boolean;
   fmt(n: number): string;
@@ -31,7 +33,7 @@ export function keyOf(points: { label: string; value: number }[], time?: boolean
   return points.filter((p) => p.value === top).length > 1 ? -1 : at;
 }
 
-export function sayChart({ points, time, avg, fmt, of, count }: Said): string {
+export function sayChart({ points, time, ahead, avg, fmt, of, count }: Said): string {
   if (!points.length) return 'Nothing to chart yet';
   const total = points.reduce((n, p) => n + p.value, 0);
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -40,6 +42,11 @@ export function sayChart({ points, time, avg, fmt, of, count }: Said): string {
   if (points.length === 1) return !count ? `${cap(of)}: ${fmt(last.value)}, all in ${last.label}` : total === 1 ? `Only one: ${last.label}` : `All ${said(total)} are in one: ${last.label}`;
   const at = keyOf(points, time);
   if (time && byDay(points)) return at < 0 ? `Never more than ${said(Math.max(...points.map((p) => p.value)))} in a day` : `${avg ? 'Highest' : 'Most'} on ${points[at].label}: ${said(points[at].value)}`;
+  if (time && ahead) {
+    const top = Math.max(...points.map((p) => p.value));
+    const fullest = points.filter((p) => p.value === top);
+    return fullest.length > 1 ? `Never more than ${said(top)} in a month` : `${avg ? 'Highest' : 'Most'} in ${fullest[0].label}: ${said(top)}`;
+  }
   if (time) {
     const first = points[0];
     const way = last.value > first.value ? 'up from' : last.value < first.value ? 'down from' : 'the same as';

@@ -112,6 +112,25 @@ test('letters typed right behind Ctrl+K or Ctrl+O are all kept', { timeout: 3000
   assert.deepEqual(await w.errors(), []);
 });
 
+test('a double click on a row opens that one, wherever the list moves to as its page opens', { timeout: 60000 }, async () => {
+  await w.size(1904, 1142);
+  await w.go('Projects', 900);
+  const rows = `[...document.querySelectorAll('.d-sheet[data-front] .d-row .d-row-main')]`;
+  const n = await w.ev(`${rows}.length`);
+  for (let i = 0; i < Math.min(n, 4); i++) {
+    await w.go('Projects', 900);
+    const at = await w.ev(`(() => { const b = ${rows}[${i}]; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + 60, y: r.top + r.height / 2, name: b.querySelector('b')?.innerText.trim() }; })()`);
+    // Both presses with the times a hand gives them, however long the page takes to open between the two.
+    await wait(520);
+    const from = Date.now() / 1000;
+    await Promise.all([1, 2].flatMap((n) => ['mousePressed', 'mouseReleased'].map((type, up) => w.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: n, timestamp: from + (n - 1) * 0.18 + up * 0.04 }))));
+    await w.until(`document.querySelector('.d-sheet[data-front]').getAttribute('aria-label') === ${JSON.stringify(at.name)}`, `${at.name} is in front`);
+    await wait(300);
+    assert.equal(await inFront(), at.name, 'and stays there');
+  }
+  await w.size(1440, 900);
+});
+
 test('over a chat plain words are asked, and Ctrl+O still opens what they name', { timeout: 60000 }, async () => {
   await w.key('Control+j');
   await w.until(`document.querySelector('.d-sheet[data-front] .a-page') != null`, 'the chat is in front');
@@ -129,4 +148,34 @@ test('over a chat plain words are asked, and Ctrl+O still opens what they name',
   await w.until(`document.activeElement?.closest('.d-line') != null`, 'the line has the keys');
   await w.key('Escape');
   assert.deepEqual(await w.errors(), []);
+});
+
+test('the last page put away leaves Today, whole: as wide as it ever is, marked in the contents, with nothing to put away', { timeout: 60000 }, async () => {
+  await w.go('Today', 700);
+  for (let i = 0; i < 8 && (await sheets()).length > 1; i++) (await w.key('Control+w'), await wait(250));
+  const width = `Math.round(document.querySelector('.d-sheet[data-front]').getBoundingClientRect().width)`;
+  await w.go('Today', 700);
+  const was = await w.ev(width);
+  await w.key('Control+w');
+  await wait(500);
+  const list = await sheets();
+  assert.deepEqual(list.map((s) => s.name), ['Today']);
+  assert.equal(await w.ev(width), was);
+  assert.equal(await w.ev(`document.querySelectorAll('.d-sheet-tools button').length`), 0, 'no button that does nothing');
+  assert.equal(await w.ev(`document.querySelector('.d-toc [aria-current]')?.innerText.trim()`), 'Today');
+  // It is a page like any other: what is opened next takes its place, or lies beside it.
+  await w.go('Tasks', 600);
+  assert.equal(await inFront(), 'Tasks');
+  assert.deepEqual(await w.errors(), []);
+});
+
+test('the notices open from the line', { timeout: 40000 }, async () => {
+  await w.key('Control+k');
+  await w.until(`document.activeElement?.closest('.d-line') != null`, 'the line has the keys');
+  await w.type('notices');
+  await w.until(`/^Go to\\s*Notices/.test(document.querySelector('.d-found-row')?.innerText ?? '')`, 'they are the first thing offered');
+  await w.key('Enter');
+  await w.until(`document.querySelector('.d-notices') != null`, 'and come up');
+  await w.key('Escape');
+  await w.until(`document.querySelector('.d-notices') == null`, 'Escape puts them away');
 });

@@ -3,6 +3,8 @@
 // from what the vault already knows: their meetings, their page's `last contact`, and the notes that name them. And
 // birthdays and anniversaries from People pages (birthday:, born:, anniversary:) show on Today in the fortnight before.
 
+import { longWords } from './contact-beat';
+
 export const CADENCE_KEYS = ['keep in touch', 'keep_in_touch', 'keep-in-touch', 'keepintouch', 'cadence', 'contact every'];
 
 /** The choices the person page offers, in days. */
@@ -52,17 +54,6 @@ export function cadenceWords(days: number): string {
     return months === 1 ? 'every month' : `every ${months} months`;
   }
   return days === 1 ? 'every day' : `every ${days} days`;
-}
-
-/** A gap in plain words: "5 days", "7 weeks", "4 months". */
-export function gapWords(days: number): string {
-  if (days < 14) return days === 1 ? '1 day' : `${days} days`;
-  if (days < 70) return `${Math.round(days / 7)} weeks`;
-  if (days < 730) {
-    const months = Math.round(days / 30.5);
-    return months === 1 ? '1 month' : `${months} months`;
-  }
-  return `${Math.floor(days / 365)} years`;
 }
 
 const dayNo = (iso: string): number | null => {
@@ -120,10 +111,10 @@ export function dueToTouch(people: readonly TouchPerson[], today: string): Touch
       since === null
         ? `No contact with ${first} noted yet.`
         : last!.how === 'met'
-          ? `You haven’t met ${first} in ${gapWords(since)}.`
+          ? `You haven’t met ${first} in ${longWords(since)}.`
           : last!.how === 'touch'
-            ? `You haven’t been in touch with ${first} in ${gapWords(since)}.`
-            : `${first} last came up ${gapWords(since)} ago.`;
+            ? `You haven’t been in touch with ${first} in ${longWords(since)}.`
+            : `${first} last came up ${longWords(since)} ago.`;
     out.push({ id: p.id, name: p.name, ...(p.path ? { path: p.path } : {}), every, everyWords: cadenceWords(every), since, ...(last ? { last } : {}), line, over: since === null ? every : since - every });
   }
   return out.sort((a, b) => b.over - a.over || a.name.localeCompare(b.name)).map(({ over: _o, ...rest }) => rest);

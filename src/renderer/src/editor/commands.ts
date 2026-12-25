@@ -7,6 +7,7 @@ import { indentUnit, syntaxTree } from '@codemirror/language';
 import { formatDate } from '../../../shared/dates';
 import { frontMatterRange } from '../../../shared/frontmatter';
 import { applyHighlight, type HighlightColour } from '../lib/highlights';
+import { barsOf, splitRow } from '../../../shared/table-row';
 
 /** Wraps (or unwraps) each selection in `mark` (**, *, ~~, ==, `, %%). With nothing selected, the word at the cursor. */
 export function toggleMark(view: EditorView, mark: string): boolean {
@@ -353,16 +354,9 @@ export function tableAt(view: EditorView): { start: number; end: number; rows: s
   let end = line.number;
   while (start > 1 && /^\s*\|/.test(state.doc.line(start - 1).text)) start--;
   while (end < state.doc.lines && /^\s*\|/.test(state.doc.line(end + 1).text)) end++;
-  const split = (text: string) => {
-    let t = text.trim();
-    if (t.startsWith('|')) t = t.slice(1);
-    if (t.endsWith('|')) t = t.slice(0, -1);
-    return t.split(/(?<!\\)\|/).map((c) => c.trim());
-  };
   const rows: string[][] = [];
-  for (let n = start; n <= end; n++) rows.push(split(state.doc.line(n).text));
-  const before = line.text.slice(0, cursor - line.from);
-  const col = Math.max(0, (before.match(/(?<!\\)\|/g) ?? []).length - 1);
+  for (let n = start; n <= end; n++) rows.push(splitRow(state.doc.line(n).text));
+  const col = Math.max(0, barsOf(line.text).filter((at) => at < cursor - line.from).length - 1);
   return { start, end, rows, row: line.number - start, col };
 }
 

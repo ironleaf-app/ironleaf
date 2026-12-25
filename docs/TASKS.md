@@ -40,10 +40,16 @@ Marks other apps add — done (`✅ 2026-10-20`), scheduled (`⏳`), start (`�
 
 ## The Tasks page
 
-- **Open**, **Late** and **Done**, as a list or as a board of To do, Doing and Done.
+- The numbers at the top are what is late, for today, in the next seven days and later. Press one to see just those.
+- **The next fortnight** is under them: a brick for each task on its day, and a pile for what is late. Press a day to see
+  it, or drop a task on it to move the task there. By keyboard, stand on a task and press Alt with the left or right
+  arrow.
+- See them as a **List**, a **Board** of To do, Doing and Done, or a **Month**. The list runs by day, by project or by
+  person, soonest first, and what has no day comes last.
 - **Whose:** yours, other people's or everyone's. **Where:** a project, a name or a tag (a tag keeps the tags below it:
   `#work` keeps `#work/clients`).
-- The list runs by day, soonest first, and what has no day comes last.
+- Beside the list is the task you are on: its day, who has it, how pressing it is, its parts, and what waits on it. All of
+  it can be changed there.
 
 ## Ticking, days and reminders
 

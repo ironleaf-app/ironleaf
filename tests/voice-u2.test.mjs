@@ -24,7 +24,8 @@ test('one thing deleted for good is asked about by its name, and nothing comes b
 });
 
 test('no Recycle Bin anywhere a person reads', () => {
-  assert.ok(read('src/renderer/src/desk/sheets/Library.tsx').includes('moved to Recently deleted.'), 'notes toast');
+  // The notes page deletes several through the one way there is, whose message carries the Undo.
+  assert.ok(read('src/renderer/src/desk/sheets/library/acts.ts').includes('A.trashPaths(') && read('src/renderer/src/state/actions.ts').includes('things to Recently deleted.`'), 'notes toast');
   assert.ok(read('src/renderer/src/desk/sheets/locked/Secrets.tsx').includes('It goes to Recently deleted, still locked.'), 'secrets confirm locks');
 });
 

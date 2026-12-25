@@ -1,120 +1,123 @@
-// The Inbox: what was caught and has no place yet. The one in hand is open, with where it could go in pencil: Enter puts
-// it there, other keys send it elsewhere, bring it back later, or delete it, and the next one opens.
+// The Inbox: what was caught and has no place yet, to get to nothing. What waits and for how long stands at the top; each
+// thing says where it would go, and one press or one key puts it there and brings the next to hand.
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { isoOf } from '../../../../shared/hub';
-import { folderNoteName, type InboxItem, type InboxSuggestion } from '../../../../shared/inbox';
-import { sortInbox, INBOX_SORTS, type InboxSort } from '../../../../shared/projects-87';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { daysApart, isoOf } from '../../../../shared/hub';
+import type { InboxItem, InboxSuggestion } from '../../../../shared/inbox';
+import { CAUGHT_GROUPS, caughtAs, inOrder, type Caught } from '../../../../shared/inbox-kinds';
 import { toggleSelected } from '../../../../shared/notes-list';
+import { sortInbox, INBOX_SORTS, type InboxSort } from '../../../../shared/projects-87';
 import { useAssistantSetUp } from '../../components/AssistantWork';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import { useFindMemory } from '../../lib/findMemory';
-import { peopleInSpace, useTeams } from '../../components/teams/TeamEntry';
-import { fileUrl, resolveAny } from '../../lib/resolve';
 import * as A from '../../state/actions';
 import { landFiles } from '../../state/intake';
 import { openModal } from '../../state/modals';
-import { useNotices } from '../../state/notices';
 import { getState, savePrefs, showError, useApp, usePrefs } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { setBare, setGlance } from '../glance';
-import { Btn, Find, Key, None, Part, Pick, Row, Rows, SheetPage, Tool, Wait } from '../kit/parts';
-import { clock } from '../work/jobs';
-import { dayWords, shortDay } from './meeting/say';
-import { useInbox } from './inbox/data';
+import { Tally, Weeks, type Sum } from '../kit/figures';
+import { Btn, Find, Keys, Ledger, None, Part, Pick, SheetPage, Wait } from '../kit/parts';
+import { awayWeeks, PutAway } from './inbox/Away';
+import { Catch, catchIt } from './inbox/Catch';
+import { CAUGHT_COLS, CaughtRow, type Hands } from './inbox/Caught';
+import { useAway, useInbox } from './inbox/data';
+import { FromTeam } from './inbox/FromTeam';
 import { askWhen, chooseTarget, later, placeWords } from './inbox/where';
 import { many } from './today/say';
 
-const PICTURE = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i;
 const SORT = 'nv-inbox-sort';
-const catchIt = () => void window.nv.capture.show().catch(showError);
-
-/** "Yesterday at 5:05 pm", or in short "Yesterday", from the "23 Dec 2026 17:05" (or only "17:05") a caught line begins with. */
-function caught(stamp = '', short = false): string {
-  const [, day, time] = /^(?:(.+) )?(\d{1,2}:\d{2})$/.exec(stamp) ?? [];
-  if (!time) return '';
-  if (!day) return clock(time);
-  const [iso, today] = [isoOf(new Date(day)), isoOf(new Date())];
-  return short ? shortDay(iso, today) : `${dayWords(iso, today)} at ${clock(time)}`;
-}
-
-function Pictures({ item }: { item: InboxItem }) {
-  const at = item.kind === 'file' ? [item.path] : item.embeds.map((e) => resolveAny(e, item.path) ?? e);
-  const pictures = at.filter((p) => PICTURE.test(p));
-  const files = item.kind === 'file' ? [] : at.filter((p) => !PICTURE.test(p));
-  return (
-    <>
-      {pictures.length > 0 && <div className="pp-pictures">{pictures.slice(0, 4).map((p) => <button key={p} type="button" title="Open the picture" onClick={(e) => A.openPath(p, { where: A.whereOf(e) })}><img src={fileUrl(p)} alt={p.split('/').pop()} draggable={false} /></button>)}</div>}
-      {files.length > 0 && <p className="d-facts">{files.map((f) => <button key={f} type="button" className="d-link" onClick={(e) => A.openPath(f, { where: A.whereOf(e) })}>{f.split('/').pop()}</button>)}</p>}
-    </>
-  );
-}
-
-/** A note caught whole: its first lines, read when it comes to hand. */
-function FirstLines({ path, said }: { path: string; said: string }) {
-  const [words, setWords] = useState('');
-  useEffect(() => {
-    let live = true;
-    void window.nv.notes.read(path).then((t) => live && setWords(t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^#+ .*$/gm, '').replace(/!?\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1').replace(/[*_`>]/g, '').trim().slice(0, 600)), () => undefined);
-    return () => void (live = false);
-  }, [path]);
-  // The line it is called by is on the row already.
-  const more = words.startsWith(said) ? words.slice(said.length).trim() : words;
-  return more ? <p className="pp-first">{more}</p> : null;
-}
+/** Waiting longer than this is worth a colour. */
+const LONG_DAYS = 14;
 
 export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
   const prefs = usePrefs();
   const assistant = useAssistantSetUp();
   const inbox = useInbox();
+  const away = useAway();
+  const today = isoOf(new Date());
   const [sort, setSort] = useState<InboxSort>(() => (INBOX_SORTS.find((s) => s.id === localStorage.getItem(SORT))?.id ?? 'newest'));
   const [query, setQuery] = useFindMemory('inbox');
+  // The number pressed at the top: a kind, the oldest, or what was put away.
+  const [asked, setAsked] = useState('');
   const [hand, setHand] = useState<string | null>(null);
+  const [writing, setWriting] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   // "Not now": to the foot of the pile until the page is opened again.
   const [aside, setAside] = useState<string[]>([]);
   const root = useRef<HTMLDivElement>(null);
+  // Files held over the page, but not a picture of its own on its way out.
+  const [held, setHeld] = useState(false);
+  const own = useRef(false);
+  const takes = (e: DragEvent) => canEdit && !own.current && e.dataTransfer.types.includes('Files');
   const find = useRef<HTMLInputElement>(null);
 
   const { homes } = inbox;
+  const as = useMemo((): Record<string, Caught> => {
+    const { byPath, files } = getState();
+    return Object.fromEntries((inbox.items ?? []).map((i) => {
+      const note = i.kind === 'line' ? undefined : byPath.get(i.path);
+      return [i.id, caughtAs(i, note?.props, note?.mtime ?? files.find((f) => i.kind !== 'line' && f.rel === i.path)?.mtime)];
+    }));
+  }, [inbox.items]);
   const sorted = useMemo(() => {
     // New things are written at the foot of the Inbox note; one kept newest first is turned over.
     const all = inbox.items ?? [];
     const lines = all.filter((i) => i.kind === 'line');
-    const when = lines.flatMap((i) => Date.parse(i.stamp ?? '') || []);
+    const when = lines.flatMap((i) => as[i.id].day ?? []);
     if (when[0] > when[when.length - 1]) lines.reverse();
-    const list = sortInbox([...lines, ...all.filter((i) => i.kind !== 'line')], sort, (id) => !!homes[id]?.length);
+    const list = sortInbox(inOrder([...lines, ...all.filter((i) => i.kind !== 'line')], as), sort, (id) => !!homes[id]?.length);
     return [...list.filter((i) => !aside.includes(i.id)), ...list.filter((i) => aside.includes(i.id))];
-  }, [inbox.items, sort, homes, aside]);
+  }, [inbox.items, as, sort, homes, aside]);
+
+  // The numbers, and what each narrows the page to.
+  const n = sorted.length;
+  const groups = CAUGHT_GROUPS.map((g) => ({ ...g, n: sorted.filter((i) => g.of.includes(as[i.id].kind)).length })).filter((g) => g.n);
+  const most = groups.toSorted((a, b) => b.n - a.n).slice(0, 3);
+  const first = sorted.flatMap((i) => as[i.id].day ?? []).sort()[0];
+  const oldest = first ? daysApart(first, today) : 0;
+  const weeks = away ? awayWeeks(away, today) : [];
+  const week = weeks.at(-1)?.n ?? 0;
+  const sums: Sum<string>[] = [
+    { id: '', n, label: 'waiting', title: 'Everything that is waiting' },
+    ...(groups.length > 1 ? groups.filter((g) => most.includes(g)).map((g) => ({ id: g.id, n: g.n, label: g.n === 1 ? g.one : g.many })) : []),
+    ...(oldest > 0 ? [{ id: 'oldest', n: oldest, label: oldest === 1 ? 'day, the oldest' : 'days, the oldest', tone: oldest >= LONG_DAYS ? ('soon' as const) : undefined, title: 'What has waited longest' }] : []),
+    ...(weeks.some((w) => w.n) ? [{ id: 'away', n: week, label: 'put away this week', draw: weeks.length > 1 && <Weeks of={weeks} name="Put away" /> }] : []),
+  ];
+  const only = sums.some((s) => s.id === asked) ? asked : '';
   const words = query.trim().toLowerCase();
-  const items = words ? sorted.filter((i) => `${i.words} ${i.embeds.join(' ')}`.toLowerCase().includes(words)) : sorted;
+  const group = CAUGHT_GROUPS.find((g) => g.id === only);
+  const items = sorted
+    .filter((i) => (only === 'oldest' ? as[i.id].day === first : !group || group.of.includes(as[i.id].kind)))
+    .filter((i) => !words || `${i.words} ${as[i.id].from} ${i.embeds.join(' ')}`.toLowerCase().includes(words));
   const chosen = items.filter((i) => picked.includes(i.id));
-  const placed = sorted.filter((i) => homes[i.id]?.length);
+  const placed = items.filter((i) => homes[i.id]?.length);
 
   // The one in hand; when it goes, the one that takes its place.
   const was = useRef(0);
   const at = Math.max(0, items.findIndex((i) => i.id === hand));
   const found = items.some((i) => i.id === hand);
-  const now = found ? items[at] : items[Math.min(was.current, items.length - 1)];
+  const now = only === 'away' ? undefined : found ? items[at] : items[Math.min(was.current, items.length - 1)];
   if (found) was.current = at;
   // Beside it lies the place it would go, to judge by before it is put there; with none, the thing itself.
   const place = now && (homes[now.id]?.find((s) => s.target.path)?.target.path ?? (now.kind === 'note' ? now.path : undefined));
   useEffect(() => {
-    if (inbox.items) setBare(tab.id, !items.length);
-    if (focused) setGlance(tab.id, place ? { path: place } : null);
-  }, [tab.id, inbox.items, items.length, focused, place]);
+    if (inbox.items) setBare(tab.id, !n);
+    if (focused && only !== 'away') setGlance(tab.id, place ? { path: place } : null);
+  }, [tab.id, inbox.items, n, focused, place, only]);
   const reach = (id: string | undefined) => requestAnimationFrame(() => id && root.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .d-row-main`)?.focus());
   // Opened from the contents, the pile takes the keys; after that only when something going or coming back dropped them.
   const arrived = useRef(false);
   useEffect(() => {
-    if (!focused || !now) return void (arrived.current = arrived.current && focused);
+    if (!focused || !now || writing) return void (arrived.current = arrived.current && focused);
     const el = document.activeElement;
-    if (!el || el === document.body || (!arrived.current && el.closest('.d-contents'))) reach(now.id);
+    const title = root.current?.closest('.d-sheet')?.querySelector('h1');
+    if (!el || el === document.body || (!arrived.current && (el === title || el.closest('.d-contents')))) reach(now.id);
     arrived.current = true;
-  }, [focused, now?.id, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focused, now?.id, items.length, writing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const accept = (i: InboxItem, s: InboxSuggestion | undefined = homes[i.id]?.[0]) => (s ? void inbox.file(i, s.target) : void elsewhere(i));
+  const put = (i: InboxItem, s: InboxSuggestion | undefined = homes[i.id]?.[0]) => (s ? void inbox.file(i, s.target) : void elsewhere(i));
   const elsewhere = async (i: InboxItem) => {
     const t = await chooseTarget();
     if (t) void inbox.file(i, t);
@@ -123,6 +126,12 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
   const task = async (i: InboxItem) => {
     const t = homes[i.id]?.find((s) => s.target.kind === 'project')?.target ?? (await chooseTarget());
     if (t) void inbox.makeTask(i, t);
+  };
+  const together = async () => {
+    const t = await chooseTarget();
+    if (!t) return;
+    void inbox.fileAll(chosen, t);
+    setPicked([]);
   };
   const notNow = (i: InboxItem) => {
     const next = items[at + 1]?.id ?? items[0]?.id;
@@ -139,28 +148,61 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
       { label: 'Another time…', icon: 'bell' as const, run: () => void askWhen().then((t) => t && inbox.file(i, t)) },
     ] : []),
   ];
-  const later_ = (i: InboxItem, el: HTMLElement | null | undefined) => (el ? openMenu(el, when(i)) : notNow(i));
+  const pick = (i: InboxItem, along?: boolean) => {
+    const [a, b] = [at, items.indexOf(i)].sort((x, y) => x - y);
+    setPicked((p) => (along ? [...new Set([...p, ...items.slice(a, b + 1).map((x) => x.id)])] : toggleSelected(p, i.id)));
+  };
+  const hands: Hands = {
+    canEdit,
+    take: (i) => setHand(i.id),
+    pick,
+    put,
+    elsewhere: (i) => void elsewhere(i),
+    task: (i) => void task(i),
+    open: (i, where) => (i.kind === 'line' ? A.openAtLine(i.path, i.from ?? 0, where) : A.openPath(i.path, { where })),
+    done: (i) => void inbox.done([i]),
+    bin: (i) => void inbox.bin([i]),
+    write: (i) => (setHand(i.id), setWriting(i.id)),
+    reword: (i, next) => (setWriting(''), next ? void inbox.reword(i, next) : reach(i.id)),
+    later: when,
+    menu: (i) => [
+      ...(homes[i.id] ?? []).map((s) => ({ label: placeWords(s).place, icon: 'check' as const, disabled: !canEdit, run: () => put(i, s) })),
+      { separator: true },
+      { label: homes[i.id]?.length ? 'Somewhere else…' : 'Find it a place…', icon: 'folder', hotkey: 'E', disabled: !canEdit, run: () => void elsewhere(i) },
+      ...(i.kind === 'line' ? [{ label: i.task ? 'Give it to a project' : 'Make it a task', icon: 'task' as const, hotkey: 'T', disabled: !canEdit, run: () => void task(i) }] : []),
+      { label: 'Later', icon: 'bell', submenu: when(i) },
+      ...(i.kind !== 'file' ? [{ label: 'Done with it', icon: 'check' as const, hotkey: 'D', disabled: !canEdit, run: () => hands.done(i) }] : []),
+      { separator: true },
+      { label: i.kind === 'line' ? 'Open the Inbox note at it' : 'Open it', icon: 'file', hotkey: 'Enter', run: () => hands.open(i) },
+      ...(i.kind === 'line' ? [{ label: 'Change the words', icon: 'pencil' as const, hotkey: 'F2', disabled: !canEdit, run: () => hands.write(i) }] : []),
+      { label: picked.includes(i.id) ? 'Take off the pile' : 'Choose', icon: 'plus', hotkey: 'Space', run: () => pick(i) },
+      { separator: true },
+      { label: 'Delete', icon: 'trash', hotkey: 'Del', danger: true, disabled: !canEdit, run: () => hands.bin(i) },
+    ],
+  };
 
   const onKeyDown = (e: Pick<KeyboardEvent, 'target' | 'key' | 'repeat' | 'ctrlKey' | 'metaKey' | 'altKey' | 'preventDefault'>) => {
     if ((e.target as HTMLElement).closest('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '/') return e.preventDefault(), find.current?.focus();
+    if (e.key === '/' && find.current) return e.preventDefault(), find.current.focus();
     if (e.key === 'Escape' && picked.length) return setPicked([]);
     const i = now;
     const loose = e.target === document.body;
     const onRow = loose || !!(e.target as HTMLElement).closest('.d-row-main');
     // A key held down walks the pile, and puts nothing away.
-    if (!i || !canEdit || (e.repeat && !/^([jk]|Arrow.*)$/.test(e.key))) return;
+    if (!i || (e.repeat && !/^([jk]|Arrow.*)$/.test(e.key))) return;
     const go = (fn: () => void) => (e.preventDefault(), fn());
     if (e.key === 'j' || (loose && e.key === 'ArrowDown')) go(() => reach(items[at + 1]?.id));
     else if (e.key === 'k' || (loose && e.key === 'ArrowUp')) go(() => reach(items[at - 1]?.id));
-    else if (e.key === 'Enter' && onRow) go(() => accept(i));
-    else if (e.key === ' ' && onRow) go(() => setPicked((p) => toggleSelected(p, i.id)));
-    else if (e.key === 'e' || e.key === 'f') go(() => void elsewhere(i));
+    else if ((e.key === 'Enter' && onRow) || e.key === 'o') go(() => hands.open(i));
+    else if (!canEdit) return;
+    else if (e.key === 'f') go(() => put(i));
+    else if (e.key === 'e') go(() => void elsewhere(i));
+    else if (e.key === ' ' && onRow) go(() => pick(i));
     else if (e.key === 't' && i.kind === 'line') go(() => void task(i));
-    else if (e.key === 'l') go(() => later_(i, root.current?.querySelector<HTMLElement>('[data-later]')));
-    else if (e.key === 'd' && i.kind !== 'file') go(() => void inbox.done([i]));
-    else if (e.key === 'o' && i.kind !== 'line') go(() => A.openPath(i.path));
-    else if (e.key === 'Delete' || e.key === 'Backspace') go(() => void inbox.bin([i]));
+    else if (e.key === 'l') go(() => { const by = root.current?.querySelector<HTMLElement>('[data-later]'); by ? openMenu(by, when(i)) : notNow(i); });
+    else if (e.key === 'd' && i.kind !== 'file') go(() => hands.done(i));
+    else if (e.key === 'F2' && i.kind === 'line') go(() => hands.write(i));
+    else if (e.key === 'Delete' || e.key === 'Backspace') go(() => hands.bin(i));
   };
   // With the keys nowhere (a toast put away, say) they still go to the pile.
   const press = useRef(onKeyDown);
@@ -171,63 +213,10 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, [focused]);
-  const menuOf = (i: InboxItem): MenuItem[] => [
-    ...(homes[i.id] ?? []).map((s) => ({ label: placeWords(s).place, icon: 'check' as const, disabled: !canEdit, run: () => accept(i, s) })),
-    { separator: true },
-    { label: 'Somewhere else…', icon: 'folder', hotkey: 'E', disabled: !canEdit, run: () => void elsewhere(i) },
-    ...(i.kind === 'line' ? [{ label: i.task ? 'Give it to a project' : 'Make it a task', icon: 'task' as const, hotkey: 'T', disabled: !canEdit, run: () => void task(i) }] : [{ label: 'Open it', icon: 'file' as const, hotkey: 'O', run: () => A.openPath(i.path) }]),
-    { label: 'Later', icon: 'bell', submenu: when(i) },
-    ...(i.kind !== 'file' ? [{ label: 'Done with it', icon: 'check' as const, hotkey: 'D', disabled: !canEdit, run: () => void inbox.done([i]) }] : []),
-    { label: picked.includes(i.id) ? 'Take off the pile' : 'Choose', icon: 'plus', hotkey: 'Space', run: () => setPicked((p) => toggleSelected(p, i.id)) },
-    { separator: true },
-    { label: 'Delete', icon: 'trash', hotkey: 'Del', danger: true, disabled: !canEdit, run: () => void inbox.bin([i]) },
-  ];
 
-  const row = (i: InboxItem) => {
-    const open = i.id === now?.id;
-    const [first, ...others] = homes[i.id] ?? [];
-    const kind = i.kind === 'file' ? 'A file' : i.kind === 'note' ? 'A note' : i.task ? 'A task' : '';
-    const facts = open ? [caught(i.stamp), kind].filter(Boolean) : [];
-    const aside = !open && (caught(i.stamp, true) || kind);
-    const called = i.kind === 'note' ? folderNoteName(i.words) : { name: i.words };
-    return (
-      <li key={i.id}>
-        <div className="d-row pp-caught" data-id={i.id} data-open={open || undefined} data-on={picked.includes(i.id) || undefined} onContextMenu={(e) => { e.preventDefault(); openMenu(e, menuOf(i)); }}>
-          <div className="pp-caught-in">
-            <button type="button" className="d-row-main" aria-expanded={open} aria-pressed={picked.includes(i.id) || undefined} onFocus={() => setHand(i.id)} onClick={(e: MouseEvent) => (e.ctrlKey || e.metaKey || e.shiftKey ? setPicked((p) => toggleSelected(p, i.id)) : setHand(i.id))}>
-              <b>{called.name || 'A picture'}</b>
-              {!open && called.more && <span className="d-say">{called.more}</span>}
-              {!open && first && <span className="d-facts"><span>{placeWords(first).place}</span></span>}
-              {facts.length > 0 && <span className="d-facts">{facts.map((f) => <span key={f}>{f}</span>)}</span>}
-            </button>
-            {open && (
-              <>
-                <Pictures item={i} />
-                {i.kind === 'note' && <FirstLines path={i.path} said={called.name} />}
-                {first && <p className="d-pencil pp-guess"><b>{placeWords(first).place}.</b> {placeWords(first).why}</p>}
-                {others.length > 0 && <p className="pp-or">Or: {others.slice(0, 3).map((s, n) => <button key={n} type="button" className="d-link" title={s.why} disabled={!canEdit} onClick={() => accept(i, s)}>{s.target.kind === 'reminder' ? 'remind me' : s.target.label ?? s.target.name}</button>)}</p>}
-                {canEdit && (
-                  <div className="pp-acts">
-                    {first ? <Btn kind="main" onClick={() => accept(i)}>Put it there <Key keys="Enter" /></Btn> : <Btn kind="main" onClick={() => void elsewhere(i)}>Find it a place <Key keys="Enter" /></Btn>}
-                    {first && <Btn kind="quiet" onClick={() => void elsewhere(i)}>Elsewhere <Key keys="E" /></Btn>}
-                    {i.kind === 'line' ? <Btn kind="quiet" onClick={() => void task(i)}>{i.task ? 'To a project' : 'Make it a task'} <Key keys="T" /></Btn> : <Btn kind="quiet" onClick={(e) => A.openPath(i.path, { where: A.whereOf(e) })}>Open <Key keys="O" /></Btn>}
-                    <Btn kind="quiet" data-later aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, when(i))}>Later <Key keys="L" /></Btn>
-                    {i.kind !== 'file' && <Btn kind="quiet" onClick={() => void inbox.done([i])}>Done <Key keys="D" /></Btn>}
-                    <Btn kind="quiet" onClick={() => void inbox.bin([i])}>Delete <Key keys="Del" /></Btn>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-          {aside && <span className="d-aside">{aside}</span>}
-          {!open && <span className="d-row-acts"><Tool icon="more" name="More" onClick={(e) => openMenu(e.currentTarget, menuOf(i))} /></span>}
-        </div>
-      </li>
-    );
-  };
-
+  const order = (next: InboxSort) => (setSort(next), localStorage.setItem(SORT, next));
   const menu = (): MenuItem[] => [
-    ...(placed.length > 1 ? [{ label: `Put ${placed.length === sorted.length ? 'them all' : `the ${placed.length} with a suggestion`} where suggested`, icon: 'check' as const, disabled: !canEdit, run: () => void inbox.fileAll(placed) }] : []),
+    ...(placed.length > 1 ? [{ label: `Put ${placed.length === n ? 'them all' : `the ${placed.length} with a suggestion`} where suggested`, icon: 'check' as const, disabled: !canEdit, run: () => void inbox.fileAll(placed) }] : []),
     { label: 'Open the Inbox note', icon: 'file', disabled: !getState().byPath.has('Inbox.md'), run: () => A.openPath('Inbox.md') },
     ...(assistant ? [{ label: 'Find work for the assistant', icon: 'sparkle' as const, run: () => openModal({ kind: 'assistant-work' }) }] : []),
     { separator: true },
@@ -235,23 +224,30 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
     { label: 'In the Inbox', checked: prefs.captureNoProject === 'inbox', run: () => void savePrefs({ captureNoProject: 'inbox', captureNoProjectChosen: true }).catch(showError) },
     { label: 'In today’s note', checked: prefs.captureNoProject === 'daily', run: () => void savePrefs({ captureNoProject: 'daily', captureNoProjectChosen: true }).catch(showError) },
   ];
-  const n = sorted.length;
+  const homed = sorted.filter((i) => homes[i.id]?.length).length;
+  const lede = !inbox.items ? undefined
+    : !n ? `Nothing waiting.${week ? ` ${many(week, true)} ${week === 1 ? 'thing' : 'things'} put away this week.` : ''}`
+    : !homed ? 'None of it says where it belongs. Find each a place, and the next comes to hand.'
+    : homed === n ? `${n === 1 ? 'It has' : n === 2 ? 'Both have' : 'They all have'} a place suggested.`
+    : `${many(homed, true)} of the ${many(n)} ${homed === 1 ? 'has' : 'have'} a place suggested.`;
+  const history = (of: NonNullable<typeof away>) => <PutAway record={of} today={today} canEdit={canEdit} back={(x) => void inbox.back(x)} near={(path) => n && setGlance(tab.id, path ? { path } : null)} />;
 
   return (
-    <SheetPage
-      tab={tab}
-      title="Inbox"
-      lede={inbox.items ? (n ? `${many(n, true)} ${n === 1 ? 'thing' : 'things'} to put away.${placed.length ? ` ${placed.length === n ? (n === 1 ? 'It has' : 'They all have') : `${many(placed.length, true)} ${placed.length === 1 ? 'has' : 'have'}`} a place suggested.` : ''}` : undefined) : undefined}
-      acts={<Btn kind={inbox.items && !n ? 'main' : undefined} onClick={catchIt}>Catch something</Btn>}
-      menu={menu}
-    >
+    <SheetPage tab={tab} title="Inbox" className="pp-inbox" lede={lede} acts={<Btn kind={inbox.items && !n ? 'main' : undefined} onClick={catchIt}>Catch something</Btn>} menu={menu}>
       <div
         ref={root}
         onKeyDown={onKeyDown}
-        onDragOver={(e) => [...e.dataTransfer.types].includes('Files') && e.preventDefault()}
+        className="pp-landing"
+        data-over={held || undefined}
+        onDragStart={() => (own.current = true)}
+        onDragEnd={() => (own.current = false)}
+        onDragOver={(e) => takes(e) && (e.preventDefault(), setHeld(true))}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setHeld(false)}
         onDrop={(e) => {
-          const files = [...e.dataTransfer.files].filter((f) => /\.(eml|msg|pdf)$/i.test(f.name));
-          if (!files.length || !canEdit) return;
+          setHeld(false);
+          const files = [...e.dataTransfer.files];
+          // A note is opened wherever it is dropped (boot.ts).
+          if (!takes(e) || !files.length || files.some((f) => /\.(md|markdown|mdown|mkd)$/i.test(f.name))) return;
           e.preventDefault();
           e.stopPropagation();
           void landFiles(files);
@@ -260,45 +256,46 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
         <FromTeam />
         {inbox.failed && !inbox.items ? <None title="The Inbox couldn’t be read." act={<Btn onClick={inbox.load}>Try again</Btn>}>{inbox.failed}</None>
           : !inbox.items ? <Wait lines={6} name="The Inbox" />
-          : !n ? <None title="Nothing waiting.">What you catch with nowhere to go lands here: a line, a photo, a voice note, or something shared from another app. {prefs.captureKey && <><Key keys={prefs.captureKey.replace('Control', 'Ctrl')} /> catches from anywhere.</>}</None>
-          : (
+          : !n ? (
             <>
-              {chosen.length > 0 ? (
-                <div className="d-bar" role="toolbar" aria-label={`${chosen.length} chosen`} data-picked>
-                  <b>{chosen.length} chosen</b>
-                  <Btn kind="quiet" disabled={!canEdit || !chosen.some((i) => homes[i.id]?.length)} onClick={() => (void inbox.fileAll(chosen.filter((i) => homes[i.id]?.length)), setPicked([]))}>Put where suggested</Btn>
-                  <Btn kind="quiet" disabled={!canEdit} onClick={() => (void inbox.done(chosen.filter((i) => i.kind !== 'file')), setPicked([]))}>Done</Btn>
-                  <Btn kind="quiet" disabled={!canEdit} onClick={() => (void inbox.bin(chosen), setPicked([]))}>Delete</Btn>
-                  <span className="d-gap" />
-                  <Btn kind="quiet" onClick={() => setPicked(items.map((i) => i.id))}>All {items.length}</Btn>
-                  <Btn kind="quiet" onClick={() => setPicked([])}>None</Btn>
-                </div>
-              ) : n > 6 && (
-                <div className="d-bar">
-                  <Find value={query} onChange={setQuery} placeholder="Find something you caught" box={find} onDown={() => reach(items[0]?.id)} />
-                  <span className="d-gap" />
-                  <Pick name="Order" menu={() => INBOX_SORTS.map((s) => ({ label: s.label, icon: sort === s.id ? 'check' : undefined, run: () => (setSort(s.id), localStorage.setItem(SORT, s.id)) }))}>{INBOX_SORTS.find((s) => s.id === sort)!.label}</Pick>
-                </div>
+              {canEdit && <Catch />}
+              {away && away.away.length > 0 && <Part name="Put away lately">{history(away)}</Part>}
+            </>
+          ) : (
+            <>
+              {sums.length > 1 && <Tally name="What is waiting" of={sums} value={only} onChange={(id) => (setAsked(id === only ? '' : id), setPicked([]))} />}
+              {only === 'away' ? away && history(away) : (
+                <>
+                  {chosen.length > 0 ? (
+                    <div key="chosen" className="d-bar" role="toolbar" aria-label={`${chosen.length} chosen`} data-picked>
+                      <b>{chosen.length} chosen</b>
+                      <Btn kind="quiet" disabled={!canEdit || !chosen.some((i) => homes[i.id]?.length)} onClick={() => (void inbox.fileAll(chosen.filter((i) => homes[i.id]?.length)), setPicked([]))}>Put where suggested</Btn>
+                      <Btn kind="quiet" disabled={!canEdit} onClick={() => void together()}>Put {chosen.length === 1 ? 'it' : 'them'} in…</Btn>
+                      <Btn kind="quiet" disabled={!canEdit} onClick={() => (void inbox.done(chosen.filter((i) => i.kind !== 'file')), setPicked([]))}>Done</Btn>
+                      <Btn kind="quiet" disabled={!canEdit} onClick={() => (void inbox.bin(chosen), setPicked([]))}>Delete</Btn>
+                      <span className="d-gap" />
+                      <Btn kind="quiet" onClick={() => setPicked(items.map((i) => i.id))}>All {items.length}</Btn>
+                      <Btn kind="quiet" onClick={() => setPicked([])}>None</Btn>
+                    </div>
+                  ) : n > 6 && (
+                    <div key="find" className="d-bar">
+                      <Find value={query} onChange={setQuery} placeholder="Find something you caught" box={find} onDown={() => reach(items[0]?.id)} />
+                      <span className="d-gap" />
+                      {canEdit && placed.length > 1 && <Btn kind="quiet" title="Each to the first place suggested for it" onClick={() => void inbox.fileAll(placed)}>Put {placed.length === items.length ? 'all' : 'the'} {placed.length} where suggested</Btn>}
+                      <Pick name="Order" menu={() => INBOX_SORTS.map((s) => ({ label: s.label, icon: sort === s.id ? 'check' : undefined, run: () => order(s.id) }))}>{INBOX_SORTS.find((s) => s.id === sort)!.label}</Pick>
+                    </div>
+                  )}
+                  {items.length ? (
+                    <Ledger name="Waiting" cols={CAUGHT_COLS} order={sort === 'suggested' ? { by: 'to' } : sort === 'photos' ? undefined : { by: 'when', up: sort === 'oldest' }} onOrder={(o) => order(o.by === 'to' ? 'suggested' : o.up ? 'oldest' : 'newest')}>
+                      {items.map((i) => <CaughtRow key={i.id} item={i} as={as[i.id]} homes={homes[i.id] ?? []} today={today} open={i.id === now?.id} on={picked.includes(i.id)} writing={writing === i.id} hands={hands} />)}
+                    </Ledger>
+                  ) : <None title={`Nothing here says “${query.trim()}”.`} />}
+                  {canEdit && <Keys of={[['↑ ↓', 'Move'], ['Enter', 'Open'], ['F', 'Put it there'], ['E', 'Elsewhere'], ['T', 'Task'], ['L', 'Later'], ['D', 'Done'], ['Del', 'Delete'], ['Space', 'Choose'], ...(n > 6 ? [['/', 'Find'] as const] : [])]} />}
+                </>
               )}
-              {items.length ? <Rows name="Waiting" className="pp-pile">{items.map(row)}</Rows> : <None title={`Nothing here says “${query.trim()}”.`} />}
             </>
           )}
       </div>
     </SheetPage>
-  );
-}
-
-/** What someone in a team asked of you, until it is opened. */
-function FromTeam() {
-  useTeams();
-  const notices = useNotices();
-  const items = notices.items.filter((i) => (i.kind === 'team-task' || i.kind === 'team-mention') && i.note && peopleInSpace(i.note).some((p) => p.me));
-  if (!items.length) return null;
-  return (
-    <Part name="From your team">
-      <Rows name="From your team">
-        {items.map((i) => <Row key={i.id} name={i.title} say={i.body} aside={i.read ? undefined : 'New'} onOpen={() => (A.openAtLine(i.note!, i.line ?? 0), void window.nv.notices.read(i.id).catch(showError))} />)}
-      </Rows>
-    </Part>
   );
 }

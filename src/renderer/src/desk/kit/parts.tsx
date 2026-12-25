@@ -1,6 +1,6 @@
 // The small parts every sheet is made of. Styles in css/kit.css.
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { Icon, type IconName } from '../../components/Icon';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import { formatHotkey } from '../../lib/hotkeys';
@@ -99,12 +99,15 @@ export function Part({ name, count, acts, children, id }: { name: ReactNode; cou
 
 const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
 
-/** A list the arrow keys walk: Up and Down go from line to line, Home and End to its ends. */
+/** A list the arrow keys walk: Up and Down go from line to line and on into the list under it, Home and End to the ends. */
 export function Rows({ children, name, className }: { children: ReactNode; name?: string; className?: string }) {
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     const step = STEP[e.key];
     if (!step || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('.d-row-main:is(button, a)')];
+    const here = e.currentTarget;
+    const left = here.getBoundingClientRect().left;
+    const column = [...(here.closest('dialog, .d-sheet') ?? here).querySelectorAll('.d-rows')].filter((l) => l === here || Math.abs(l.getBoundingClientRect().left - left) < 24);
+    const all = [...new Set(column.flatMap((l) => [...l.querySelectorAll<HTMLElement>('.d-row-main:is(button, a)')]))];
     const at = all.findIndex((x) => x === document.activeElement || x.parentElement?.contains(document.activeElement));
     const next = all[Math.max(0, Math.min(all.length - 1, at + step))];
     if (!next) return;
@@ -113,6 +116,60 @@ export function Rows({ children, name, className }: { children: ReactNode; name?
     next.scrollIntoView({ block: 'nearest' });
   };
   return <ul className={`d-rows${className ? ` ${className}` : ''}`} aria-label={name} onKeyDown={onKeyDown}>{children}</ul>;
+}
+
+// ── A list whose facts stand in columns ──
+
+/** `from` is the width of sheet a column needs: m 720 px, l 920, xl 1120. Below it, its fact goes under the name in
+ *  something marked `data-below` with the same letter. */
+export interface Col {
+  id: string;
+  label?: ReactNode;
+  /** A width that is the same in every group of one list: pixels or fr. */
+  w: string;
+  from?: 'm' | 'l' | 'xl';
+  end?: boolean;
+  /** Its heading puts the list in order. */
+  sort?: boolean;
+}
+export interface Order {
+  by: string;
+  up?: boolean;
+}
+/** From what width of sheet a column shows, as a step. */
+const stepOf = (c: Col) => [undefined, 'm', 'l', 'xl'].indexOf(c.from);
+
+/** Rows that line up under their headings; a heading pressed puts them in order, pressed again turns them round. For a
+ *  list in groups: one with no rows for the headings, then a `bare` one for each group. */
+export function Ledger({ name, cols, order, onOrder, bare, short, children }: { name: string; cols: readonly Col[]; order?: Order; onOrder?(next: Order): void; bare?: boolean; short?: boolean; children?: ReactNode }) {
+  const at = (step: number) => cols.filter((c) => stepOf(c) <= step).map((c) => c.w).join(' ');
+  return (
+    <div className="g-ledger" data-short={short || undefined} style={{ '--cols-s': at(0), '--cols-m': at(1), '--cols-l': at(2), '--cols-xl': at(3) } as CSSProperties}>
+      {!bare && (
+        <div className="g-heads">
+          {cols.map((c) => {
+            const on = order?.by === c.id ? (order.up ? 'up' : 'down') : undefined;
+            return c.sort && onOrder ? (
+              <button key={c.id} type="button" className="g-head" data-from={c.from} data-end={c.end || undefined} data-on={on} aria-pressed={!!on} title={on ? 'The other way round' : 'Put them in this order'} onClick={() => onOrder({ by: c.id, up: on === 'down' })}>{c.label}</button>
+            ) : (
+              <span key={c.id} className="g-head" data-from={c.from} data-end={c.end || undefined}>{c.label}</span>
+            );
+          })}
+        </div>
+      )}
+      {children && <Rows name={name}>{children}</Rows>}
+    </div>
+  );
+}
+
+/** One fact of a row in a `Ledger`. `stack` puts what is in it one under the other. */
+export function Cell({ from, end, late, stack, children }: { from?: Col['from']; end?: boolean; late?: boolean; stack?: boolean; children?: ReactNode }) {
+  return <span className="g-cell" data-from={from} data-end={end || undefined} data-tone={late ? 'late' : undefined} data-stack={stack || undefined}>{children}</span>;
+}
+
+/** The keys that work on a page, in one line at its foot. */
+export function Keys({ of }: { of: readonly (readonly [string, string])[] }) {
+  return <p className="g-keys">{of.map(([key, does]) => <span key={key}><kbd className="d-key">{key}</kbd>{does}</span>)}</p>;
 }
 
 /** More of a long list as its end comes near: how many to draw now, and the mark to put after them. */
@@ -132,8 +189,8 @@ export function useMore(total: number, of: unknown, step = 60): [number, ReactNo
 
 /** A line of a list. `name` is what it is, `say` what it says (prose), `facts` where and whose, `aside` when. Right
  *  click and the Menu key open `menu`; it is offered as a button under the pointer too. `always` shows its buttons without
- *  the pointer, on a list that is there for them. */
-export function Row({ name, say, facts, aside, late, tick, done, on, title, onOpen, onNear, menu, acts, always, lead, drag, data }: { name: ReactNode; say?: ReactNode; facts?: ReactNode; aside?: ReactNode; late?: boolean; tick?: ReactNode; done?: boolean; on?: boolean; title?: string; onOpen?(e: MouseEvent): void; onNear?(): void; menu?: () => MenuItem[]; acts?: ReactNode; always?: boolean; lead?: ReactNode; drag?(e: React.DragEvent): void; data?: Record<`data-${string}`, string | undefined> }) {
+ *  the pointer, on a list that is there for them. In a `Ledger`, `cells` are its facts, a `Cell` for each column. */
+export function Row({ name, say, facts, aside, late, tick, done, on, title, onOpen, onNear, menu, acts, always, lead, drag, data, cells }: { name: ReactNode; say?: ReactNode; facts?: ReactNode; aside?: ReactNode; late?: boolean; tick?: ReactNode; done?: boolean; on?: boolean; title?: string; onOpen?(e: MouseEvent): void; onNear?(): void; menu?: () => MenuItem[]; acts?: ReactNode; always?: boolean; lead?: ReactNode; cells?: ReactNode; drag?(e: React.DragEvent): void; data?: Record<`data-${string}`, string | undefined> }) {
   const words = (
     <>
       <b>{name}</b>
@@ -167,6 +224,7 @@ export function Row({ name, say, facts, aside, late, tick, done, on, title, onOp
         ) : (
           <div className="d-row-main" title={title}>{words}</div>
         )}
+        {cells}
         {aside && <span className="d-aside" data-tone={late ? 'late' : undefined}>{aside}</span>}
         {(acts || menu) && (
           <span className="d-row-acts" data-always={always || undefined}>
@@ -181,8 +239,9 @@ export function Row({ name, say, facts, aside, late, tick, done, on, title, onOp
 
 /** A box that narrows what is below it. */
 export function Find({ value, onChange, placeholder = 'Find', autoFocus, onDown, box }: { value: string; onChange(next: string): void; placeholder?: string; autoFocus?: boolean; onDown?(): void; box?: Ref<HTMLInputElement> }) {
+  const here = useFindKey();
   return (
-    <span className="d-find">
+    <span ref={here} className="d-find">
       <Icon name="search" size={15} />
       <input
         ref={box}
@@ -242,6 +301,18 @@ export function Wait({ lines = 6, name = 'Opening' }: { lines?: number; name?: s
   );
 }
 
+const slips: HTMLDialogElement[] = [];
+const slipsHeard = new Set<() => void>();
+const slipsAre = (el: HTMLDialogElement, open: boolean) => {
+  const at = slips.indexOf(el);
+  if (at >= 0) slips.splice(at, 1);
+  if (open) slips.push(el);
+  slipsHeard.forEach((hear) => hear());
+};
+/** The slip on top, or null. Nothing outside it can be pressed, so what must be is put on it. */
+export const useSlipOnTop = (): HTMLDialogElement | null =>
+  useSyncExternalStore((hear) => (slipsHeard.add(hear), () => void slipsHeard.delete(hear)), () => slips.at(-1) ?? null);
+
 /** A slip of paper over the desk: the platform's own dialog, so focus, Escape and the page behind are its job. */
 export function Slip({ open: asked = true, wide, onClose, children, name, className }: { open?: boolean; wide?: boolean; onClose(): void; children: ReactNode; name?: string; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -251,6 +322,8 @@ export function Slip({ open: asked = true, wide, onClose, children, name, classN
     if (!el) return;
     if (open && !el.open) el.showModal();
     else if (!open && el.open) el.close();
+    slipsAre(el, open);
+    return () => slipsAre(el, false);
   }, [open]);
   // Shut before it is taken away, so the keys go back to where it was opened from.
   useLayoutEffect(() => () => ref.current?.close(), []);
@@ -282,4 +355,47 @@ export function Leaf({ size = 18 }: { size?: number }) {
       <path fill="var(--leaf)" d="M188.13 8 248 67.87l-73.84 13.97Z" />
     </svg>
   );
+}
+
+// ── Group day ──
+
+/** Keys for a whole page (give what comes back to SheetPage's `scroll`). They work on its name too, where the keys are
+ *  when it opens, and when they are nowhere, say after a toast is put away. What a part of the page took for itself is
+ *  left to it. */
+export function usePageKeys(focused: boolean, onKey: (e: globalThis.KeyboardEvent) => void): RefObject<HTMLDivElement | null> {
+  const page = useRef<HTMLDivElement>(null);
+  const press = useRef(onKey);
+  press.current = onKey;
+  useEffect(() => {
+    if (!focused) return;
+    const on = (e: globalThis.KeyboardEvent) => {
+      const at = e.target as Element;
+      if (e.defaultPrevented || at.closest('dialog')) return;
+      if (at === document.body || page.current?.contains(at)) press.current(e);
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [focused]);
+  return page;
+}
+
+// ── Group "folk" ──
+
+/** "/" goes to the first Find box of the page in front from anywhere on it: from its name, which has the keys as a page
+ *  opens, and from nowhere, after a press on the paper. */
+function useFindKey(): RefObject<HTMLSpanElement | null> {
+  const here = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const press = (e: globalThis.KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      const page = here.current?.closest('dialog, .d-sheet[data-front]');
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !page || page.querySelector('.d-find') !== here.current) return;
+      if ((at !== document.body && !page.contains(at)) || at.closest('input, textarea, select, [contenteditable]')) return;
+      e.preventDefault();
+      here.current!.querySelector('input')!.focus();
+    };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, []);
+  return here;
 }

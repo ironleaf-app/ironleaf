@@ -77,6 +77,7 @@ import { closeBlockedWords, openProjectTasks } from '../shared/project-close';
 import { findProblems, isoDay, KIND_WORDS, projectTimeline, todayDay } from '../shared/timeline';
 import { findActions, isMeetingNote, meetingDate, notePeople } from '../shared/meetings';
 import { appendUnder, captureLines, captureNotePath, noteText, parseDue, planCapture, taskLine } from '../shared/capture';
+import { stampOf } from '../shared/capture-flows';
 import { formatDate } from '../shared/dates';
 import { INBOX_NOTE } from '../shared/inbox';
 import { alreadyThereWords, normalizeTaskWhat, taskPointerLine } from '../shared/task-write';
@@ -1975,7 +1976,7 @@ export class AgentAccess {
         if (plan.append) {
           const rel = plan.append.place === 'daily' ? await this.host.dailyNote() : plan.append.path;
           const before = index.content(rel) ?? ((await this.host.notes.exists(rel)) ? await this.host.notes.read(rel) : '');
-          const lines = kind === 'task' && plan.what ? [taskLine(plan.what, plan.due, plan.rest)] : captureLines(words, formatDate(prefs.timeFormat || 'HH:mm', now), []);
+          const lines = kind === 'task' && plan.what ? [taskLine(plan.what, plan.due, plan.rest)] : captureLines(words, plan.append.place === 'inbox' ? stampOf(now, 'date-time') : formatDate(prefs.timeFormat || 'HH:mm', now), []);
           const after = appendUnder(before, lines);
           await this.host.writeNote(rel, after);
           const place = plan.append.place === 'daily' ? 'today’s note' : 'the Inbox';

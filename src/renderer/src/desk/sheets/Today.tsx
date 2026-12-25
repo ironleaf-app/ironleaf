@@ -1,204 +1,51 @@
-// Today, a diary's spread: the day's plan on the left page, the day's own note open for writing on the right. What the
-// day holds is said in a sentence; under it, only what is really there. Any other day opens the same way.
+// Today, a diary's spread. What the day holds stands at the top in numbers, each a way in, with the day itself hour by
+// hour under them. Then what is late, what is for today and what each meeting needs, with the day's own note open for
+// writing across the fold and how everything else is going under that. Any other day opens the same way.
 
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import type { Brief } from '../../../../shared/brief';
-import { eventNow, eventTime, type CalendarEvent } from '../../../../shared/calendar';
-import { clockWords } from '../../../../shared/clock';
-import type { PastDay } from '../../../../shared/day-story';
-import { addDays, dueDayWords, isoOf, longDay, todayHidden, type HubDay, type HubNoteRef } from '../../../../shared/hub';
-import { parseMeetingJoinUrl } from '../../../../shared/meeting-join';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { byDay, howLong, minutesTaken } from '../../../../shared/day-hours';
+import { addDays, dueDayWords, isoOf, longDay, todayHidden } from '../../../../shared/hub';
 import type { TodayData } from '../../../../shared/today';
-import { chaseWords, groupWaiting } from '../../components/plan/plan';
 import type { MenuItem } from '../../components/Menu';
-import { joinAndRecordEvent } from '../../lib/joinAndRecord';
+import { findCardTask, readTaskDrag, TASK_CARD_MIME } from '../../lib/taskCards';
 import { todayData, todayDataSync } from '../../lib/todayData';
 import * as A from '../../state/actions';
 import { openStarterPicker } from '../../state/abilities';
-import { draftInChat } from '../../state/chat';
-import { newNoteOfType, openMeetingNoteFor } from '../../state/noteTypes';
 import { runCommand } from '../../state/commands';
-import { showError, toast, useApp, usePrefs } from '../../state/store';
+import { newNoteOfType } from '../../state/noteTypes';
+import { useApp, usePrefs } from '../../state/store';
 import { openTaskDialog } from '../../state/taskDialogs';
 import type { TabState } from '../../state/workspace';
-import { runBriefAction } from '../../views/today/BriefCard';
-import { FirstDays } from './today/FirstDays';
-import { Btn, Part, Row, Rows, SheetPage, Tool } from '../kit/parts';
+import { EachDay, type Sum, Tally } from '../kit/figures';
+import { Btn, Keys, Part, Rows, SheetPage, Tool } from '../kit/parts';
 import { useJobs, type Job } from '../work/jobs';
 import { Jobs } from '../work/JobRows';
+import { usePast } from '../work/past';
+import { AddLine } from './projects/edit';
+import { useCards } from './projects/cards';
+import { addFor } from './today/add';
 import { Also } from './today/Also';
+import { Done, DoneLately, OnThisDay, Written } from './today/Before';
+import { DayHours, freeIn, useSlots } from './today/DayHours';
 import { DayNote } from './today/DayNote';
+import { FirstDays } from './today/FirstDays';
+import { Going, goingOf, NeedsLook, risksOf } from './today/Going';
+import { Habits } from './today/Habits';
 import { ForYourYes, Keeping } from './today/Keeping';
+import { Meets } from './today/Meets';
+import { Noticed } from './today/Noticed';
 import { Plugins } from './today/Plugins';
-import { otherDaySays, todaySays } from './today/say';
+import { daySays, otherDaySays } from './today/say';
+import { Since } from './today/Since';
+import { DayTasks } from './today/Tasks';
+import { minuteOf, useDay, useNow } from './today/useDay';
+import { AllWaiting, useWaits, Waiting } from './today/Waiting';
 import { Week } from './today/Week';
 
-/** What the brief finds that nothing else on the page says already. */
-const SAID = new Set(['event', 'reminder', 'task', 'step', 'project', 'bill', 'cards']);
-
-function useDay(day: string): { hub: HubDay | null; events: CalendarEvent[] } {
-  const revision = useApp((s) => s.revision);
-  const [hub, setHub] = useState<HubDay | null>(null);
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [tick, setTick] = useState(0);
-  useEffect(() => window.nv.connect?.onChanged?.(() => setTick((n) => n + 1)), []);
-  useEffect(() => {
-    let live = true;
-    const wait = setTimeout(() => void window.nv.hub.day(day).then((d) => live && setHub(d), showError), hub?.date === day ? 400 : 0);
-    return () => {
-      live = false;
-      clearTimeout(wait);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, revision]);
-  useEffect(() => {
-    let live = true;
-    window.nv.calendar.range(day, day).then((r) => live && setEvents(r.connected ? r.events : []), () => live && setEvents([]));
-    return () => void (live = false);
-  }, [day, tick]);
-  return { hub: hub?.date === day ? hub : null, events };
-}
-
-function Meetings({ day, hub, events, now }: { day: string; hub: HubDay | null; events: CalendarEvent[]; now: number }) {
-  const notes = useApp((s) => s.notes);
-  const canEdit = useApp((s) => s.canEdit);
-  // An event whose note is written opens it, and the note is not listed twice.
-  const noteOf = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const n of notes) {
-      const id = n.props?.['calendar-event'];
-      if (typeof id === 'string' && id) out.set(id, n.path);
-    }
-    return out;
-  }, [notes]);
-  const booked = new Set(events.map((e) => noteOf.get(e.id)));
-  const own = (hub?.meetings ?? []).filter((m) => !booked.has(m.path));
-  if (!events.length && !own.length) return null;
-  return (
-    <Part name="Meetings">
-      <Rows name="Meetings">
-        {events.map((e) => {
-          const join = parseMeetingJoinUrl({ meetingLink: e.meetingLink, location: e.location });
-          const note = noteOf.get(e.id);
-          return (
-            <Row
-              key={e.id}
-              name={e.title}
-              done={eventNow(e, now) === 'past'}
-              on={eventNow(e, now) === 'now' && !e.allDay}
-              aside={eventTime(e, day)}
-              facts={[e.attendees?.slice(0, 4).join(', '), e.location && !/^https?:/i.test(e.location) ? e.location : '', e.calendar].filter(Boolean).map((f) => <span key={f}>{f}</span>)}
-              onOpen={note ? (ev) => A.openPath(note, { where: A.whereOf(ev) }) : canEdit ? () => void openMeetingNoteFor(e, day) : undefined}
-              title={note ? 'Open its notes' : 'Take notes'}
-              acts={
-                <>
-                  {join && !e.allDay && canEdit && <Btn kind="quiet" onClick={() => void joinAndRecordEvent(e, day)}>Join and record</Btn>}
-                  <Btn kind="quiet" onClick={() => (note ? A.openPath(note) : void openMeetingNoteFor(e, day))}>{note ? 'Open notes' : 'Take notes'}</Btn>
-                </>
-              }
-            />
-          );
-        })}
-        {own.map((m) => (
-          <Row key={m.path} name={m.title.replace(/^\d{4}-\d{2}-\d{2}[ _-]+/, '')} aside={m.time && clockWords(m.time)} facts={m.attendees.length ? <span>{m.attendees.join(', ')}</span> : undefined} onOpen={(e) => A.openPath(m.path, { where: A.whereOf(e) })} />
-        ))}
-      </Rows>
-    </Part>
-  );
-}
-
-function Waiting({ data }: { data: TodayData | null }) {
-  // "Sam Okafor, waiting on [[Tom Bradley]]" is Sam's, and what holds it up goes with the words.
-  const groups = useMemo(() => groupWaiting((data?.waiting ?? []).map((w) => {
-    const plain = w.who.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1');
-    const [who, ...rest] = plain.split(/,\s*(?=waiting on )/i);
-    return { ...w, who, what: rest.length ? `${w.what}, ${rest.join(', ').replace(/^W/, 'w')}` : w.what };
-  })), [data]);
-  if (!groups.length) return null;
-  return (
-    <Part name="Waiting on others">
-      <Rows name="Waiting on others">
-        {groups.slice(0, 6).map((g) => (
-          <Row
-            key={g.who}
-            name={g.who}
-            say={g.items.map((i) => i.what).join('. ')}
-            onOpen={(e) => A.openPath(g.items[0].project, { where: A.whereOf(e) })}
-            acts={<Btn kind="quiet" onClick={() => draftInChat(chaseWords(g))}>Draft a nudge</Btn>}
-          />
-        ))}
-      </Rows>
-    </Part>
-  );
-}
-
-/** What was noticed overnight, in pencil: useful or not is yours to say. */
-function Noticed({ canEdit }: { canEdit: boolean }) {
-  const revision = useApp((s) => s.revision);
-  const [brief, setBrief] = useState<Brief | null>(null);
-  const load = useCallback(() => void window.nv.brief.get().then(setBrief, () => undefined), []);
-  useEffect(() => {
-    const t = setTimeout(load, brief ? 1500 : 300);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revision, load]);
-  const items = (brief?.items ?? []).filter((i) => !SAID.has(i.kind));
-  if (!items.length) return null;
-  const hide = (id: string) =>
-    void window.nv.brief.notUseful(id).then((b) => {
-      setBrief(b);
-      toast('You’ll see fewer like it.', { label: 'Undo', run: () => void window.nv.brief.usefulAgain(id).then(setBrief, showError) });
-    }, showError);
-  return (
-    <Part name="Noticed">
-      <Rows name="Noticed" className="t-noticed">
-        {items.map((i) => (
-          <Row
-            key={i.id}
-            name={<span className="d-pencil">{i.title}</span>}
-            say={i.detail || undefined}
-            late={i.tone === 'bad'}
-            onOpen={i.actions[0] ? (e) => runBriefAction(i.actions[0], e.currentTarget as HTMLElement, { canEdit, reload: load }) : undefined}
-            acts={i.actions.map((a) => <Btn key={a.label} kind="quiet" onClick={(e) => runBriefAction(a, e.currentTarget, { canEdit, reload: load })}>{a.label}</Btn>)}
-            menu={() => [{ label: 'Not useful', icon: 'close', run: () => hide(i.id) }]}
-          />
-        ))}
-      </Rows>
-    </Part>
-  );
-}
-
-function NoteList({ name, notes, more }: { name: string; notes: HubNoteRef[]; more: number }) {
-  if (!notes.length) return null;
-  return (
-    <Part name={name} count={more || undefined}>
-      <Rows name={name}>{notes.map((n) => <Row key={n.path} name={n.title} onOpen={(e) => A.openPath(n.path, { where: A.whereOf(e) })} />)}</Rows>
-    </Part>
-  );
-}
-
-function OnThisDay({ day }: { day: string }) {
-  const [days, setDays] = useState<PastDay[]>([]);
-  useEffect(() => {
-    let live = true;
-    setDays([]);
-    const t = setTimeout(() => void window.nv.dayStory.past(day).then((d) => live && setDays(d), () => undefined), 500);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [day]);
-  if (!days.length) return null;
-  return (
-    <Part name="On this day">
-      <Rows name="On this day">
-        {days.map((d) => (
-          <Row key={d.key} name={d.label} say={d.daily?.line || d.items.map((i) => i.title.replace(/^\d{4}-\d{2}-\d{2}[ _-]+/, '')).join(', ') || d.summary} onOpen={(e) => (d.daily ? A.openPath(d.daily.path, { where: A.whereOf(e) }) : A.openDay(d.iso, A.whereOf(e)))} />
-        ))}
-      </Rows>
-    </Part>
-  );
-}
+/** What the numbers at the top count. */
+type Which = 'late' | 'due' | 'meets' | 'look' | 'waiting' | 'done' | 'made' | 'changed' | 'free';
+const NONE: readonly never[] = [];
+const TASK_KEYS: [string, string][] = [['X', 'done'], ['S', 'tomorrow'], ['D', 'another day for it'], ['F2', 'its words']];
 
 export function TodaySheet({ tab }: { tab: TabState }) {
   const canEdit = useApp((s) => s.canEdit);
@@ -206,11 +53,7 @@ export function TodaySheet({ tab }: { tab: TabState }) {
   // Parts someone has put away (Settings, Today and calendars).
   const prefs = usePrefs();
   const shows = useMemo(() => { const away = new Set(todayHidden(prefs)); return (id: 'brief' | 'note' | 'day' | 'tasks' | 'waiting' | 'risk' | 'activity' | 'actions') => !away.has(`today:${id}`); }, [prefs]);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+  const now = useNow();
   const today = isoOf(now);
   // Another day, when one was asked for; null follows the clock past midnight.
   const [asked, setAsked] = useState<string | null>(() => A.takeDayAsk());
@@ -224,10 +67,17 @@ export function TodaySheet({ tab }: { tab: TabState }) {
   }, []);
   const day = asked ?? today;
   const isToday = day === today;
+  const ahead = day > today;
+  const [which, setWhich] = useState<Which | null>(null);
+  useEffect(() => setWhich(null), [day]);
   const go = (iso: string) => setAsked(iso === today ? null : iso);
+  const root = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState(false);
 
-  const { hub, events } = useDay(day);
+  const { hub, meets } = useDay(day, now);
   const api = useJobs();
+  const cards = useCards();
+  const past = usePast();
   const [data, setData] = useState<TodayData | null>(todayDataSync);
   useEffect(() => {
     let live = true;
@@ -241,11 +91,26 @@ export function TodaySheet({ tab }: { tab: TabState }) {
 
   const mine = useMemo(() => (api.jobs ?? []).filter((j) => j.info.ownership === 'mine'), [api.jobs]);
   const of = (group: Job['info']['group']) => mine.filter((j) => j.info.group === group);
+  const byTime = (a: Job, b: Job) => (a.t.time ?? '99').localeCompare(b.t.time ?? '99');
   const late = of('late');
-  const due = isToday ? of('today') : mine.filter((j) => j.t.due === day);
+  const due = (isToday ? of('today') : mine.filter((j) => j.t.due === day)).toSorted(byTime);
   const soon = of('week');
-  const meetings = events.length + (hub?.meetings.length ?? 0);
-  const said = todaySays({ late: late.length, oldest: Math.max(0, ...late.map((j) => -(j.info.offset ?? 0))), today: due.length, meetings, done: 0 });
+  const finished = past?.finished ?? NONE;
+  const did = useMemo(() => finished.filter((f) => f.iso === day), [finished, day]);
+  const waits = useWaits(data);
+  const moved = useMemo(() => new Set((data?.changed ?? []).map((g) => g.project)), [data]);
+  const risks = useMemo(() => risksOf(data), [data]);
+  const going = useMemo(() => goingOf(cards ?? [], moved, risks), [cards, moved, risks]);
+  const loads = useMemo(() => {
+    const out = new Map<string, { due: number; done: number }>();
+    const add = (iso: string, to: 'due' | 'done') => out.set(iso, { due: 0, done: 0, ...out.get(iso), [to]: (out.get(iso)?.[to] ?? 0) + 1 });
+    for (const j of mine) if (j.t.due && j.t.due >= today) add(j.t.due, 'due');
+    for (const f of finished) add(f.iso, 'done');
+    return out;
+  }, [mine, finished, today]);
+  const minute = isToday ? minuteOf(now) : undefined;
+  const slots = useSlots(day, meets, api, minute);
+  const free = useMemo(() => (day < today ? [] : freeIn(slots, minute)), [slots, minute, day, today]);
 
   const evening = new Date(now).getHours() >= 15;
   const plan = () => openTaskDialog({ kind: 'plan' });
@@ -272,23 +137,56 @@ export function TodaySheet({ tab }: { tab: TabState }) {
     else return;
     e.preventDefault();
   };
+  const dropOn = (iso: string, e: DragEvent) => {
+    const from = readTaskDrag(e.dataTransfer);
+    const t = from && findCardTask(api.data?.tasks ?? [], from);
+    if (t && !t.done) api.setDue([t], iso);
+  };
+
+  const word = (n: number, one: string, more = `${one}s`) => (n === 1 ? one : more);
+  const lately = byDay(finished, today, 7, past?.since);
+  const room = free.reduce((n, f) => n + f.to - f.from, 0);
+  const sums = [
+    ...(isToday && shows('tasks') && late.length ? [{ id: 'late', n: late.length, label: 'late', tone: 'late' }] : []),
+    ...(shows('tasks') && (isToday || ahead || due.length) ? [{ id: 'due', n: due.length, label: isToday ? 'for today' : ahead ? word(due.length, 'task for that day', 'tasks for that day') : 'still open from it' }] : []),
+    ...(shows('day') ? [{ id: 'meets', n: meets.length, label: word(meets.length, 'meeting'), title: meets.length ? `${howLong(minutesTaken(meets.flatMap((m) => (m.at ? [m.at] : []))))} in meetings` : undefined }] : []),
+    ...(ahead ? [{ id: 'free', n: room ? howLong(room) : 0, label: 'free, 8 to 6' }] : []),
+    ...(isToday && shows('risk') && going.look.length ? [{ id: 'look', n: going.look.length, label: word(going.look.length, 'project needs a look', 'projects need a look'), tone: 'soon' }] : []),
+    ...(isToday && shows('waiting') && waits.length ? [{ id: 'waiting', n: waits.reduce((n, g) => n + g.items.length, 0), label: 'waiting on others' }] : []),
+    ...(!ahead ? [{ id: 'done', n: did.length, label: isToday ? 'done today' : 'done that day', draw: isToday && lately.some((d) => d.n) && <EachDay of={lately} height={38} name="Tasks done" /> }] : []),
+    ...(!isToday && !ahead && hub ? [{ id: 'made', n: hub.counts.made, label: word(hub.counts.made, 'note made', 'notes made') }, { id: 'changed', n: hub.counts.changed, label: word(hub.counts.changed, 'note changed', 'notes changed') }].filter((x) => x.n) : []),
+  ] as Sum<Which>[];
+  const on = (id: Which) => (which === null || which === id);
+  const press = (id: Which) => (id === 'free' ? root.current?.querySelector<HTMLElement>('.g-hours-free')?.focus() : setWhich(which === id ? null : id));
+
+  const waiting = !hub && !api.jobs;
+  const counted = sums.some((s) => s.n);
+  // A day gone by with nothing on it but its note is the one page, with no fold.
+  const bare = !isToday && !ahead && !!hub && !slots.length && !due.length && !did.length && !hub.made.length && !hub.changed.length && !hub.saved.length && !hub.linked.length && !meets.length;
+  const tasks = (list: readonly Job[], name: string, limit?: number) => <DayTasks jobs={list} api={api} name={name} day={isToday ? today : day} home={hub?.daily.path} free={free} limit={limit} />;
+  const add = canEdit && day >= today && <AddLine say={isToday ? 'Add something for today, with a time if it has one' : `Add something for ${dueDayWords(day, today).replace('Tomorrow', 'tomorrow')}`} onAdd={(words) => addFor(words, day, today)} />;
+  const movable = late.filter((j) => !j.t.reminder).map((j) => j.t);
+  const standing = isToday && (
+    <>
+      {shows('risk') && which !== 'look' && <Going cards={[...going.look, ...going.moved]} risks={risks} />}
+      {shows('waiting') && which !== 'waiting' && <Waiting of={waits} today={today} />}
+    </>
+  );
+  // With the tasks put away these take their place, or the side they stand on runs on alone.
+  const fills = !shows('tasks') && which === null;
+  const lede: ReactNode = waiting ? ' ' : isToday ? daySays({ now, meets, due: due.map((j) => ({ words: j.info.title || j.t.words, time: j.t.time })), late: late.length, done: did.length }) : otherDaySays({ ahead, due: due.length, meetings: meets.length, made: hub?.counts.made ?? 0, changed: hub?.counts.changed ?? 0 });
 
   return (
-    <div className="t-day" onKeyDown={onKeyDown}>
+    <div
+      ref={root}
+      className="t-day"
+      onKeyDown={onKeyDown}
+      onDragStart={(e) => e.dataTransfer.types.includes(TASK_CARD_MIME) && setHeld(true)}
+      onDragEnd={() => setHeld(false)}
+    >
       <SheetPage
         tab={tab}
         room="wide"
-        title={longDay(day, today).replace(/,? \d{4}$/, (y) => (day.slice(0, 4) === today.slice(0, 4) ? '' : y))}
-        lede={
-          !hub && !api.jobs ? ' ' : isToday ? (
-            <>
-              {said.late && <button type="button" className="t-late" onClick={() => A.openTasks('current', { when: 'late' })}>{said.late}</button>} {said.rest}
-            </>
-          ) : (
-            otherDaySays({ ahead: day > today, due: due.length, meetings, made: hub?.counts.made ?? 0, changed: hub?.counts.changed ?? 0 })
-          )
-        }
-        acts={<Week day={day} today={today} onDay={go} />}
         tools={
           <>
             {!isToday && <Btn kind="quiet" onClick={() => go(today)} title="T">Back to today</Btn>}
@@ -298,42 +196,69 @@ export function TodaySheet({ tab }: { tab: TabState }) {
         }
         menu={menu}
       >
-        {isToday && <FirstDays />}
-        <div className="d-spread" data-diary data-past={(!isToday && hub) || undefined}>
-          <div className="t-plan">
+        <header className="d-page-top">
+          <div>
+            <h1 className="d-title" tabIndex={-1}>{longDay(day, today).replace(/,? \d{4}$/, (y) => (day.slice(0, 4) === today.slice(0, 4) ? '' : y))}</h1>
+            <p className="d-lede">{lede}</p>
             {isToday && shows('actions') && (
-              <div className="d-bar">
+              <div className="t-acts">
                 <Btn kind={evening ? undefined : 'main'} disabled={!canEdit} onClick={plan}>Plan my day</Btn>
                 {evening && <Btn kind="main" disabled={!canEdit} onClick={finish}>Finish the day</Btn>}
                 <Btn kind="quiet" disabled={!canEdit} onClick={record}>Record a meeting</Btn>
               </div>
             )}
-            {isToday && <ForYourYes />}
-            {shows('day') && <Meetings day={day} hub={hub} events={events} now={now} />}
-            {shows('tasks') && due.length > 0 && <Part name={isToday ? 'Today' : `Due ${dueDayWords(day, today)}`} count={due.length}><Jobs jobs={due} api={api} name="Due today" /></Part>}
-            {isToday && shows('tasks') && late.length > 0 && <Part name="Late" count={late.length}><Jobs jobs={late} api={api} name="Late" limit={6} /></Part>}
-            {isToday && <Keeping />}
-            {isToday && shows('brief') && <Noticed canEdit={canEdit} />}
-            {isToday && shows('waiting') && <Waiting data={data} />}
-            {isToday && (
-              <Part name="Also">
-                <Rows name="Also"><Also data={shows('risk') ? data : null} /></Rows>
-              </Part>
-            )}
-            {isToday && <Plugins />}
-            {isToday && shows('tasks') && soon.length > 0 && <Part name="The next seven days" count={soon.length}><Jobs jobs={soon} api={api} name="The next seven days" limit={6} /></Part>}
-            {!isToday && shows('activity') && hub && (
-              <>
-                <NoteList name="Made" notes={hub.made} more={hub.counts.made} />
-                <NoteList name="Changed" notes={hub.changed} more={hub.counts.changed} />
-                <NoteList name="Saved" notes={hub.saved} more={hub.counts.saved} />
-                <NoteList name="Names this day" notes={hub.linked} more={hub.counts.linked} />
-              </>
-            )}
+          </div>
+          <div className="d-page-acts"><Week day={day} today={today} loads={loads} onDay={go} onDrop={canEdit ? dropOn : undefined} /></div>
+        </header>
+        {isToday && <FirstDays />}
+        {!waiting && counted && <Tally name={isToday ? 'Today in numbers' : 'The day in numbers'} value={which ?? ('' as Which)} onChange={press} of={sums} />}
+        {shows('day') && (isToday || ahead || slots.length > 0) && <DayHours day={day} today={today} now={now} meets={meets} api={api} waiting={[...due, ...(isToday ? late : [])].filter((j) => !j.t.time && !j.t.reminder)} held={held} />}
+        <div className="d-spread" data-diary data-one={bare || undefined}>
+          {!bare && (
+            <div className="t-plan">
+              {isToday && which === null && <ForYourYes />}
+              {isToday && shows('tasks') && late.length > 0 && on('late') && (
+                <Part name="Late" count={late.length} acts={<>{which === 'late' && <Btn kind="quiet" onClick={() => A.openTasks('current', { when: 'late' })}>See them in Tasks</Btn>}{movable.length > 0 && <Btn kind="quiet" disabled={!canEdit} onClick={() => api.setDue(movable, today)}>{movable.length === 1 ? 'Move it to today' : 'Move them all to today'}</Btn>}</>}>
+                  {tasks(late, 'Late', which === 'late' ? undefined : 6)}
+                </Part>
+              )}
+              {shows('tasks') && on('due') && (due.length > 0 || add) && (
+                <Part name={isToday ? 'For today' : ahead ? `For ${dueDayWords(day, today).replace('Tomorrow', 'tomorrow')}` : 'Still open from it'} count={due.length || undefined}>
+                  {due.length > 0 && tasks(due, 'For the day')}
+                  {add}
+                </Part>
+              )}
+              {shows('day') && on('meets') && <Meets day={day} today={today} meets={meets} />}
+              {fills && standing}
+              {which === 'look' && <NeedsLook cards={going.look} risks={risks} api={api} />}
+              {which === 'waiting' && <AllWaiting of={waits} today={today} />}
+              {which === 'done' && (isToday ? <DoneLately finished={finished} today={today} /> : <Done of={did} name="Done" />)}
+              {(which === 'made' || which === 'changed') && hub && <Written hub={hub} only={which} />}
+              {which === null && !isToday && !ahead && <Done of={did} name="Done" limit={8} />}
+              {which === null && !isToday && shows('activity') && hub && <Written hub={hub} />}
+              {which === null && isToday && (
+                <>
+                  <Keeping />
+                  {shows('brief') && <Noticed canEdit={canEdit} />}
+                  <section className="d-part t-also">
+                    <header className="d-part-top"><h2 className="d-sub">Also</h2></header>
+                    <div className="d-part-in"><Rows name="Also"><Also data={data} noDay={of('none').length} /></Rows></div>
+                  </section>
+                  <Plugins />
+                  {shows('tasks') && soon.length > 0 && <Part name="The next seven days" count={soon.length}><Jobs jobs={soon} api={api} name="The next seven days" limit={6} /></Part>}
+                </>
+              )}
+            </div>
+          )}
+          <div className="t-side">
+            {hub && shows('note') && <DayNote key={day} iso={day} dayWords={longDay(day, today)} isToday={isToday} daily={hub.daily} canEdit={canEdit} />}
+            {!fills && standing}
+            {!ahead && <Habits day={day} today={today} />}
+            {isToday && shows('activity') && <Since data={data} finished={finished} />}
             {isToday && shows('activity') && <OnThisDay day={day} />}
           </div>
-          {hub && shows('note') && <DayNote key={day} iso={day} dayWords={longDay(day, today)} isToday={isToday} daily={hub.daily} canEdit={canEdit} />}
         </div>
+        <Keys of={[['←  →', 'another day'], ...(isToday ? [] : [['T', 'today'] as const]), ['↑  ↓', 'line to line'], ...(shows('tasks') && (due.length || (isToday && late.length + soon.length)) ? TASK_KEYS : [])]} />
       </SheetPage>
     </div>
   );

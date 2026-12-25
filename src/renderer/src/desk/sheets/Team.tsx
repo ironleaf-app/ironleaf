@@ -14,15 +14,16 @@ import { setWorkspace } from '../../state/layout';
 import { toast } from '../../state/store';
 import * as W from '../../state/workspace';
 import type { TabState } from '../../state/workspace';
-import { Btn, PickOne, Row, Rows, SheetPage, Tick, Wait } from '../kit/parts';
+import { Btn, Pick, PickOne, Row, Rows, SheetPage, Tick, Wait } from '../kit/parts';
 import { Joining, NoTeam } from './team/Join';
-import { leave, People } from './team/People';
-import { copy, useAsk, useRoom, type Room } from './team/room';
+import { leave, menuFor, People, whereabouts } from './team/People';
+import { copy, useAsk, useRoom, weekAgo, type Room } from './team/room';
 import { Running } from './team/Running';
 import { TeamSlip, type AskFor, type OpenSlip } from './team/Slips';
 import { Space, Spaces } from './team/Spaces';
 import { Talk } from './team/Talking';
 import { Spaces as TeamSpaces, Week } from './team/Week';
+import { keep, kept } from './view/book';
 
 export function TeamSheet({ tab, focused }: { tab: TabState; focused: boolean }) {
   if (tab.type === 'shared-spaces') return <Spaces tab={tab} />;
@@ -52,9 +53,10 @@ function Team({ tab, focused }: { tab: TabState; focused: boolean }) {
   const expired = !!view.authExpired || isExpiredSignInError(raw);
   const offline = !expired && (!!view.offline || isOfflineError(raw));
   if (expired || !view.team) return <NoTeam tab={tab} land={land} view={view} want={want} heard={heard} expired={expired} offline={offline} wrong={cleanTeamError(raw)} />;
-  return <InTeam key={view.team.id} tab={tab} land={land} view={view} want={want} heard={heard} wrong={cleanTeamError(raw)} />;
+  return <InTeam key={view.team.id} tab={tab} focused={focused} land={land} view={view} want={want} heard={heard} wrong={cleanTeamError(raw)} />;
 }
 
+const SPACE = 'nv-team-space';
 const PUT_AWAY = 'nv.team.gettingStarted.closed';
 const putAway = (): string[] => {
   try {
@@ -88,7 +90,7 @@ function Starting({ room, slip }: { room: Room; slip: OpenSlip }) {
   );
 }
 
-function InTeam({ tab, land, view, want, heard, wrong }: { tab: TabState; land?: Ref<HTMLDivElement>; view: TeamsView; want?: string; heard(): void; wrong: string }) {
+function InTeam({ tab, focused, land, view, want, heard, wrong }: { tab: TabState; focused: boolean; land?: Ref<HTMLDivElement>; view: TeamsView; want?: string; heard(): void; wrong: string }) {
   const room = useRoom(view);
   const { team } = room;
   const { teams } = window.nv;
@@ -99,6 +101,9 @@ function InTeam({ tab, land, view, want, heard, wrong }: { tab: TabState; land?:
   const drafts = useRef(new Map<string, string>()).current;
   const [asked, setAsked] = useState<AskFor | null>(null);
   const spaces = view.vaults.filter((v) => v.here && v.folder);
+  const [only, setOnly] = useState(() => kept(SPACE, ''));
+  const space = spaces.length > 1 ? spaces.find((v) => v.id === only) : undefined;
+  const within = (id: string) => (setOnly(id), keep(SPACE, id));
   /** In the team, but none of its notes can be opened here yet. */
   const nearly = !!view.joining && !spaces.length;
 
@@ -137,6 +142,10 @@ function InTeam({ tab, land, view, want, heard, wrong }: { tab: TabState; land?:
     { separator: true },
     { label: 'Leave the team', danger: true, disabled: team.isOwner, hint: team.isOwner ? 'Hand it to someone else first' : undefined, run: () => void leave(room) },
   ];
+  const about = (id: string) => {
+    setPerson(id);
+    setPart('people');
+  };
   const slipNow = asked && <TeamSlip ask={asked} room={room} onClose={() => setAsked(null)} />;
   if (running && team.canAdmin) return <><Running tab={tab} land={land} room={room} slip={slip} back={() => setRunning(false)} />{slipNow}</>;
 
@@ -149,21 +158,19 @@ function InTeam({ tab, land, view, want, heard, wrong }: { tab: TabState; land?:
       room="wide"
       className={part === 'talk' ? 'tm-fit' : undefined}
       title={team.name}
-      lede={part === 'talk' || nearly ? undefined : `${teamDaySummary({ openTasks: room.open, changedThisWeek: room.changedThisWeek, spaceCount: view.vaults.length, members: view.members })}${others.length ? ` ${joinNames(others)} ${others.length > 1 ? 'are' : 'is'} here now.` : ''}`}
+      lede={part === 'talk' || nearly ? undefined : [others.length ? `${joinNames(others)} ${others.length > 1 ? 'are' : 'is'} here now.` : '', teamDaySummary({ openTasks: room.open, changedThisWeek: room.changed.filter((c) => !c.deleted && c.at >= weekAgo()).length, spaceCount: view.vaults.length, members: view.members, numbers: false })].filter(Boolean).join(' ') || undefined}
       acts={part === 'talk' || nearly ? undefined : <>{(spaces.length > 0 || team.canAdmin) && <Btn kind="main" onClick={() => slip({ id: 'task' })}>Give someone a task</Btn>}{spaces.length > 0 && <Btn onClick={(e) => newNote(e.currentTarget)}>New shared note</Btn>}</>}
       menu={menu}
     >
       <div className="d-bar">
         <PickOne<'week' | 'talk' | 'people'> name="Part of the team’s page" of={[{ id: 'week', label: 'This week' }, { id: 'talk', label: 'Conversation', count: room.waiting || undefined }, { id: 'people', label: 'People', count: view.members.length }]} value={part} onChange={setPart} />
+        {part === 'week' && spaces.length > 1 && <><span className="d-gap" /><Pick name="Space" menu={() => [{ label: 'Every space', checked: !space, run: () => within('') }, ...spaces.map((v) => ({ label: v.name ?? 'Shared space', checked: v === space, run: () => within(v.id) }))]}>{space ? space.name ?? 'Shared space' : 'Every space'}</Pick></>}
       </div>
       {failure && <p className="tm-wrong tm-line" role="alert">{failure} <button type="button" className="d-link" disabled={room.busy} onClick={() => void room.ask(() => teams.view())}>Try again</button></p>}
       {part === 'week' && !view.keyProtected && <p className="tm-wrong tm-line">This computer has nowhere safe to keep the team’s keys, so its shared spaces can’t be opened here. Turn on the system’s keyring, then open Ironleaf again.</p>}
       <Joining view={view} />
       {part === 'week' && nearly && <TeamSpaces room={room} slip={slip} />}
-      {part === 'week' && !nearly && <><Starting room={room} slip={slip} /><Week room={room} slip={slip} openPerson={(id) => {
-        setPerson(id);
-        setPart('people');
-      }} /></>}
+      {part === 'week' && !nearly && <><Starting room={room} slip={slip} /><Week room={room} focused={focused} space={space} slip={slip} openPerson={about} whereabouts={(m) => whereabouts(room, m)} menuOf={(m) => [{ label: `About ${personLabel(m)}`, icon: 'person', run: () => about(m.accountId) }, ...menuFor(room, m, slip)]} /></>}
       {part === 'talk' && <Talk room={room} chosen={channel} onChoose={setChannel} drafts={drafts} />}
       {part === 'people' && <People room={room} chosen={person} onChoose={setPerson} slip={slip} />}
       {slipNow}

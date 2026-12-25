@@ -49,7 +49,7 @@ test('the inbox files, keeps and deletes each capture in one step', () => {
   assert.ok(inbox.includes('trashPath'), 'a note or file deletes to Recently deleted');
   assert.ok(inbox.includes('inbox.file'), 'filing stays');
   assert.ok(inbox.includes('inbox.done'), 'keeping as done stays');
-  assert.ok(page.includes("i.task ? 'To a project' : 'Make it a task'"), 'a plain line becomes a task, a tick-box line moves to a project');
+  assert.ok(read('src/renderer/src/desk/sheets/inbox/Caught.tsx').includes("i.task ? 'To a project' : 'Make it a task'"), 'a plain line becomes a task, a tick-box line moves to a project');
   assert.ok(page.includes('captureNoProject'), 'where captures with no project go stays');
   const life = read('src/main/life.ts');
   assert.ok(life.includes("'inbox:delete'"), 'the main side deletes a line');

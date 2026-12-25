@@ -40,6 +40,7 @@ export interface NotificationCenterDeps {
   getExistingNotices?: () => TaskNotice[];
   /** Callbacks to keep legacy notices read/cleared in sync. */
   markLegacyRead?: (id?: string) => void;
+  markLegacyUnread?: (id: string) => void;
   clearLegacy?: () => void;
   /** Optional Ironleaf Cloud API fetcher for `/api/v1/notifications`. */
   cloudApiBase?: () => string;
@@ -278,11 +279,14 @@ export class NotificationCenter {
     });
   }
 
-  async markRead(id?: string): Promise<UnifiedNotificationsView> {
+  /** Some of them read (by their ids), or all there are. */
+  async markRead(ids?: readonly string[]): Promise<UnifiedNotificationsView> {
     const state = await this.loadState();
-    if (id && id.trim()) {
-      state.readIds.add(id.trim());
-      this.d.markLegacyRead?.(id.trim());
+    if (ids) {
+      for (const id of ids) {
+        state.readIds.add(id);
+        this.d.markLegacyRead?.(id);
+      }
     } else {
       const current = await this.list();
       for (const item of current.items) state.readIds.add(item.id);
@@ -292,19 +296,26 @@ export class NotificationCenter {
     return this.list();
   }
 
-  async clear(id?: string): Promise<UnifiedNotificationsView> {
+  /** Some of them off the list for good, or all there are. */
+  async clear(ids?: readonly string[]): Promise<UnifiedNotificationsView> {
     const state = await this.loadState();
-    if (id && id.trim()) {
-      state.dismissedIds.add(id.trim());
-      state.readIds.add(id.trim());
-      this.d.markLegacyRead?.(id.trim());
-    } else {
-      const current = await this.list();
-      for (const item of current.items) {
-        state.dismissedIds.add(item.id);
-        state.readIds.add(item.id);
-      }
-      this.d.clearLegacy?.();
+    for (const id of ids ?? (await this.list()).items.map((item) => item.id)) {
+      state.dismissedIds.add(id);
+      state.readIds.add(id);
+      if (ids) this.d.markLegacyRead?.(id);
+    }
+    if (!ids) this.d.clearLegacy?.();
+    await this.saveState(state);
+    return this.list();
+  }
+
+  /** Those cleared by their ids are on the list again; the ones in `fresh` are new again too. */
+  async back(ids: readonly string[], fresh: readonly string[]): Promise<UnifiedNotificationsView> {
+    const state = await this.loadState();
+    for (const id of ids) state.dismissedIds.delete(id);
+    for (const id of fresh) {
+      state.readIds.delete(id);
+      this.d.markLegacyUnread?.(id);
     }
     await this.saveState(state);
     return this.list();

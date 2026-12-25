@@ -73,11 +73,13 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName, hideCr
   const above = useMemo(() => (meta?.props?.parent ? pagesAbove(meta.path, getState().notes) : []), [meta]);
   const mod = moduleOfTab(tab);
   const info = mod ? moduleInfo(mod) : null;
-  const part = info ? partOfTab(tab) : undefined;
+  // Meetings turns to another of its parts in place, and says which on the page.
+  const turns = tab.type === 'meetings';
+  const part = info && !turns ? partOfTab(tab) : undefined;
   const here = part ? moduleById(info!.id)?.sections.find((s) => s.id === part)?.label : hideName ? undefined : title;
   return (
     <header className="d-head">
-      {!hideCrumb && <nav className="d-crumb" aria-label="Where this is">{crumb ?? <Crumbs trail={wayTo(tab, above)} here={here ? <b>{here}</b> : undefined} />}</nav>}
+      {!hideCrumb && <nav className="d-crumb" aria-label="Where this is">{crumb ?? <Crumbs trail={turns ? [] : wayTo(tab, above)} here={here ? <b>{here}</b> : undefined} />}</nav>}
       <span className="d-head-gap" />
       {info && canEdit && <Tool icon="grid" name="Build a dashboard from this pack" onClick={() => void import('../state/dashboardBuilder').then((m) => m.buildDashboard(`pack:${info.id}`))} />}
       {info && <AskAi about={info.name} onPress={() => askAboutPack(info.id)} />}

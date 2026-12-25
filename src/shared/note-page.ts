@@ -139,8 +139,8 @@ export function isEmptyValue(value: unknown): boolean {
   return false;
 }
 
-/** A field's name as it is read: "payg" is PAYG. The note keeps it as it is written. */
-export const keyWords = (key: string): string => key.replace(/\b(abn|acn|bas|fbt|gst|id|payg|pdf|qr|tpar|url)\b/gi, (m) => m.toLocaleUpperCase('en-AU'));
+/** A field's name as it is read: "payg" is PAYG, "made_from" is made from. The note keeps it as it is written. */
+export const keyWords = (key: string): string => key.replace(/_+/g, ' ').replace(/\b(abn|acn|bas|fbt|gst|ias|id|payg|pdf|qr|tpar|url)\b/gi, (m) => m.toLocaleUpperCase('en-AU'));
 
 export interface FieldRow {
   key: string;

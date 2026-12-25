@@ -43,6 +43,7 @@ export function TimelineSheet({ tab }: { tab: TabState; focused: boolean }) {
     <SheetPage
       tab={tab}
       room="wide"
+      className="tl-page"
       title="Timeline"
       lede={rows.length > 0 && <>
         {live.length ? `${many(live.length, true)} ${live.length === 1 ? 'project' : 'projects'}, with ${ahead ? `${many(ahead)} ${ahead === 1 ? 'date' : 'dates'} ahead` : 'no dates ahead'}. ` : 'Nothing with a date on it. '}

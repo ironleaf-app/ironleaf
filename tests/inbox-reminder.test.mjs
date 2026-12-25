@@ -97,7 +97,7 @@ test('a capture with a time files to a reminder by hand', async () => {
   const { items } = await handlers.get('inbox:list')();
   assert.equal(items.length, 1);
   const r = await handlers.get('inbox:file')(items[0].id, { kind: 'reminder', name: 'Reminders', when: whenWords() });
-  assert.match(r.words, /Set a reminder for Saturday \d+ \w+ at 3:00 pm\./, r.words);
+  assert.match(r.words, /Set a reminder for Saturday \d+ \w+(?: \d{4})? at 3:00 pm\./, r.words);
   assert.deepEqual(r.paths, ['Reminders.md']);
   assert.match(read('Reminders.md') ?? '', new RegExp(`- \\[ \\] Ring Priya about the Harbour benchtop on Saturday at 3pm ⏰ ${saturdayIso()} 15:00`), read('Reminders.md') ?? '');
   assert.ok(!(read('Inbox.md') ?? '').includes('Ring Priya'), 'the line leaves the Inbox');

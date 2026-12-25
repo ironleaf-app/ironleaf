@@ -40,7 +40,7 @@ let currency = 'AUD';
 export const setRecordCurrency = (c: string) => void (currency = /^[A-Z]{3}$/.test(c) ? c : 'AUD');
 export function moneyText(v: number): string {
   try {
-    return new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+    return new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v).replace(/^-/, '−');
   } catch {
     return `$${v.toFixed(2)}`;
   }

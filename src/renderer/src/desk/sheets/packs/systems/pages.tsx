@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { MACHINE_KINDS, MACHINE_STATUSES, RUN_RESULTS, RUNBOOK_EVERY, SERVICE_KINDS, SERVICE_STATUSES } from '../../../../../../shared/life-records';
-import { alertsOf, historyOf, machineState, type Machine, type Runbook, type Service } from '../../../../../../shared/systems';
-import { weekdayOf } from '../../../../../../shared/pack-dates';
-import { dueWords } from '../../../../../../shared/finance';
+import { alertsOf, type Machine, type Runbook, type Service } from '../../../../../../shared/systems';
+import { daysChecked, diskOver, lastRead } from '../../../../../../shared/pack-sums';
+import { daysFrom, dueWords } from '../../../../../../shared/finance';
 import { joinNames, plural } from '../../../../../../shared/words';
 import { confirm } from '../../../../components/Dialogs';
 import { linkOf } from '../../../../lib/webLink';
@@ -12,12 +12,15 @@ import * as A from '../../../../state/actions';
 import { useApp } from '../../../../state/store';
 import { workDid } from '../../../../state/workModules';
 import type { TabState } from '../../../../state/workspace';
+import { Curve, Run } from '../../../kit/figures';
 import { Facts, PackSheet } from '../../../kit/pack';
-import { Btn, Part, PickOne, Row, Rows } from '../../../kit/parts';
+import { Btn, Part, PickOne } from '../../../kit/parts';
+import { Been } from '../been';
 import { Change, day, Leads, Ledger, Lines, seen, State, WriteAbout, wrote } from '../pw/parts';
 import { addLoginFor, call, didMake, listOf, newRunbook, newService, openAt, set, type SystemsView } from './act';
+import { Full, Needs } from './Needs';
 import { HealthLog, Logins, Versions } from './parts';
-import { Found, machineSaid, recordMenu, restart, RunbookTable, serviceTone, ServiceTable } from './tables';
+import { Found, machineSaid, recordMenu, restart, Runs, RunbookTable, serviceTone, ServiceTable } from './tables';
 
 type P<T> = { tab: TabState; m: SystemsView; x: T };
 const its = (path: string, back: string, canEdit: boolean) => (listOf(path) ? recordMenu(path, back, canEdit) : []);
@@ -28,14 +31,11 @@ export function MachinePage({ tab, m, x }: P<Machine>) {
   const services = m.services.filter((s) => s.machinePath === x.path);
   const runbooks = m.runbooks.filter((r) => r.for.some((f) => f.path === x.path) || services.some((s) => s.runbookPath === r.path));
   const needs = alertsOf(m).filter((a) => a.path === x.path || services.some((s) => s.path === a.path));
-  const st = machineState(x);
   const said = machineSaid(m, x);
-  const days = historyOf(x.health, m.today);
   const ready = !!x.address && x.credentials.length > 0;
   const run = (action: string, service?: string) => void workDid(call<string>('run-action', x.path, { action, ...(service ? { service } : {}) }));
   const change = (name: string, field: string, value: string) => <Change name={name} value={value} save={set('machine', x.path, field)} />;
   const writeRunbooks = () => void didMake(call<{ words: string; created: string[] }>('ensure-runbooks', x.path));
-  const FIX = { 'free-disk': 'See what fills it', 'install-updates': 'Install updates', 'restart-service': 'Restart it' } as Record<string, string>;
   return (
     <PackSheet
       tab={tab}
@@ -61,21 +61,8 @@ export function MachinePage({ tab, m, x }: P<Machine>) {
       ]}
     >
       <Versions m={m} kind="machine" x={x} />
-      {needs.length > 0 && (
-        <Part name="Needs you" count={needs.length}>
-          <Rows name="Needs you">
-            {needs.map((a) => (
-              <Row
-                key={a.key}
-                name={a.title}
-                say={`${a.nextStep}.`}
-                onOpen={a.path !== x.path ? () => openAt('service', a.path) : undefined}
-                acts={canEdit && (a.key.startsWith('not-checked:') && st.needsLogin && !st.needsAddress ? <Btn onClick={() => addLoginFor(x.path, x.name)}>Add its login</Btn> : a.action && ready ? <Btn onClick={() => run(a.action!, a.action === 'restart-service' ? a.name : undefined)}>{FIX[a.action]}</Btn> : null)}
-              />
-            ))}
-          </Rows>
-        </Part>
-      )}
+      <HowItHasBeen x={x} today={m.today} />
+      <Needs m={m} on={x.path} of={needs} />
       <div className="d-spread pw-two pw-below">
         <Part name="The machine">
           <Facts
@@ -91,11 +78,6 @@ export function MachinePage({ tab, m, x }: P<Machine>) {
           />
         </Part>
         <div>
-          {days.some((d) => d.up !== null) && (
-            <Part name="The last seven days">
-              <div className="pw-week">{days.map((d) => <div key={d.date}><span className="d-count">{weekdayOf(d.date)}</span><State tone={d.up === null ? undefined : !d.up ? 'bad' : d.disk !== null && d.disk > 85 ? 'warn' : 'ok'} words={d.up === null ? 'Not checked' : !d.up ? 'Down' : d.disk !== null ? `${d.disk}% full` : 'Up'} /></div>)}</div>
-            </Part>
-          )}
           <Logins rel={x.path} name={x.name} credentials={x.credentials} plain={x.plain} />
         </div>
       </div>
@@ -109,6 +91,29 @@ export function MachinePage({ tab, m, x }: P<Machine>) {
     </PackSheet>
   );
 }
+
+/** How full it is and how that has gone, beside each day it was looked at. */
+function HowItHasBeen({ x, today }: { x: Machine | Service; today: string }) {
+  const first = x.health.reduce((a, h) => (h.date && h.date < a ? h.date : a), today);
+  const days = daysChecked(x.health, today, Math.max(28, Math.min(84, daysFrom(first, today) + 1)));
+  if (days.filter((d) => d.is !== 'none' && d.is !== 'before').length < 2) return null;
+  const disk = diskOver(x.health);
+  const read = lastRead(x.health);
+  return (
+    <div className="d-spread ps-two" data-lead={disk.length > 2 || undefined}>
+      {read && 'services' in x && (
+        <Part name="How full it is" acts={!!read.updates && <span className="d-count">{plural(read.updates, 'update')} waiting</span>}>
+          <Full x={x} big />
+          <Curve name="How full its disk has been" of={disk} say={(n) => `${n}% full`} axis={(n) => `${n}%`} today={today} height={140} />
+        </Part>
+      )}
+      <Part name="How it has been">
+        <Been today={today} name={`${x.name}, day by day`} of={days} words={BEEN} />
+      </Part>
+    </div>
+  );
+}
+const BEEN = [['yes', 'day all was well', 'days all was well'], ['warn', 'day at risk', 'days at risk'], ['bad', 'day down', 'days down'], ['none', 'day not looked at', 'days not looked at']] as const;
 
 export function ServicePage({ tab, m, x: s }: P<Service>) {
   const canEdit = useApp((a) => a.canEdit);
@@ -124,6 +129,7 @@ export function ServicePage({ tab, m, x: s }: P<Service>) {
       menu={() => its(s.path, 'services', canEdit)}
     >
       <Versions m={m} kind="service" x={s} />
+      <HowItHasBeen x={s} today={m.today} />
       <div className="d-spread pw-two">
         <Part name="The service">
           <Facts
@@ -134,7 +140,7 @@ export function ServicePage({ tab, m, x: s }: P<Service>) {
               ['Port', change('Port', 'port', s.port)],
               ['Address', change('Address', 'url', s.url)],
               ['Needs', change('Needs', 'depends_on', s.dependsOn.map((d) => d.name).join(', '), m.services.filter((o) => o.path !== s.path).map((o) => o.name))],
-              needed.length > 0 && ['Needed by', needed.map((o, i) => <span key={o.path}>{i > 0 && ', '}<button type="button" className="d-link" onClick={() => openAt('service', o.path)}>{o.name}</button></span>)],
+              needed.length > 0 && ['Needed by', <span key="n" className="pk-line">{needed.map((o) => <button key={o.path} type="button" className="d-link" onClick={() => openAt('service', o.path)}>{o.name}</button>)}</span>],
               ['Runbook', <Leads key="b" name="Runbook" value={s.runbook} of={['', ...m.runbooks.map((r) => r.name)]} to={s.runbookPath ? () => openAt('runbook', s.runbookPath!) : undefined} save={set('service', s.path, 'runbook')} />],
               ['Last checked', <Change key="c" name="Last checked" kind="date" value={s.checked ?? ''} shown={s.checked && day(s.checked, m.today)} none="Never" save={set('service', s.path, 'checked')} />],
             ]}
@@ -166,6 +172,7 @@ export function RunbookPage({ tab, m, x: r, running }: P<Runbook> & { running: b
       menu={() => its(r.path, 'runbooks', canEdit)}
     >
       <Versions m={m} kind="runbook" x={r} />
+      {running && r.steps.length > 0 && <div className="pk-top"><Run part={done.size / r.steps.length} tone="ok" name={`${done.size} of ${plural(r.steps.length, 'step')} done`} /></div>}
       <div className="d-spread pw-two" data-lead>
         <Part name="Steps" count={r.steps.length || undefined}>
           {!running && made && r.steps.length > 0 && <p className="d-said">These steps come from a shared pattern. Changing one makes this runbook a note of its own.</p>}
@@ -190,6 +197,7 @@ export function RunbookPage({ tab, m, x: r, running }: P<Runbook> & { running: b
           </Part>
           {r.runs.length > 0 && (
             <Part name="Each time it was run" count={r.runs.length}>
+              {r.runs.length > 1 && <Runs r={r} m={m} most={10} wide />}
               <Ledger name="Runs" first="Day" cap={8} of={r.runs.toSorted((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))} id={(x) => String(x.row)} title={(x) => (x.date ? dueWords(x.date, m.today) : 'No day')} say={(x) => x.note} cols={[{ name: 'How it went', cell: (x) => x.result && <State tone={/fail/i.test(x.result) ? 'bad' : /problem/i.test(x.result) ? 'warn' : 'ok'} words={x.result} /> }]} />
             </Part>
           )}

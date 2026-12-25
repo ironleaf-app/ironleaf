@@ -12,6 +12,7 @@ import { areaOfPath, getAreas } from '../../state/areas';
 import type { NoteMeta } from '../../../../shared/types';
 import { getNoteTypes } from '../../state/noteTypes';
 import { getState, useApp, usePrefs } from '../../state/store';
+import { dayWords } from '../words';
 import { useMemo } from 'react';
 
 let kept: { key: unknown[]; rows: NoteListRow[] } | null = null;
@@ -87,11 +88,11 @@ export function usePackNotes(id: string): NoteMeta[] {
 /** Any note's name as it is said, from its title alone. */
 export const saidTitle = (title: string, label?: string): string => saidName({ title, label, displayTitle: dailyPageTitle(title) || undefined });
 
-/** A note's name as it is said: a day by its day, a week by its number, never "2026-12-02 tasting". */
+/** A note's name as it is said: a day by its day, a week by its number, never "2026-12-02 tasting" or "No. 10 – 2026-11-14". */
 export function saidName(r: { title: string; label?: string; displayTitle?: string }): string {
   const week = /^(\d{4})-W(\d{2})$/.exec(r.title);
   if (week) return `Week ${Number(week[2])}${Number(week[1]) === new Date().getFullYear() ? '' : `, ${week[1]}`}`;
   const month = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(r.title);
   if (month) return new Date(Number(month[1]), Number(month[2]) - 1, 1).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
-  return r.displayTitle ?? (r.label ?? r.title).replace(/^\d{4}-\d{2}-\d{2}[ _-]+/, '');
+  return r.displayTitle ?? (r.label ?? r.title).replace(/^\d{4}-\d{2}-\d{2}[ _-]+/, '').replace(/(?<=\S)[\s·,–—_-]+(\d{4}-\d{2}-\d{2})$/, (_, iso: string) => `, ${dayWords(iso)}`);
 }

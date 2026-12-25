@@ -20,6 +20,7 @@ import { readDate, shortDate, statusReading } from '../lib/projectLook';
 import { Meter } from '../desk/kit/parts';
 import { linkTargetType, notesOfType, typeOfNote } from '../../../shared/note-types';
 import { addLink, isKindKey, isStructuralProp, kindKeyFor, LINK_KINDS, linkFor, looksLikeRelation, mismatchWords, onlyKindShown, pickerPool, pickRefusal, readLinkKinds, relationTargets, resolveRelation, setLinkKind } from '../../../shared/relation-links';
+import { varOf } from '../../../shared/template-vars';
 import { getNoteTypes, pageTypeFor, typeOfPath } from '../state/noteTypes';
 import { fuzzyFilter } from '../lib/fuzzy';
 import { resolveNote } from '../lib/resolve';
@@ -509,7 +510,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
                 ) : kind === 'number' ? (
                   <TextEditor value={String(value ?? '')} readOnly={readOnly} onChange={(v) => apply((doc) => setValue(doc, key, v.trim() === '' ? null : Number.isFinite(Number(v)) ? Number(v) : v))} />
                 ) : (
-                  <TextOrLinks value={value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)} readOnly={readOnly} from={path} onChange={(v) => apply((doc) => setValue(doc, key, v))} onOpen={onOpenLink} kinds={kinds} onKind={(i, anchor) => openKindMenu(key, kinds.length, i, anchor)} onLink={!readOnly && offersLink(key, value) ? () => void pickLink(key, value) : undefined} />
+                  <TextOrLinks value={value === null || value === undefined ? '' : typeof value === 'object' ? varOf(value) ?? JSON.stringify(value) : String(value)} readOnly={readOnly} from={path} onChange={(v) => apply((doc) => setValue(doc, key, v))} onOpen={onOpenLink} kinds={kinds} onKind={(i, anchor) => openKindMenu(key, kinds.length, i, anchor)} onLink={!readOnly && offersLink(key, value) ? () => void pickLink(key, value) : undefined} />
                 ))}
               {mismatch && <div className="field-note">{mismatch}</div>}
             </div>

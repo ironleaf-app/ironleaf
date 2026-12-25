@@ -406,7 +406,7 @@ test('person 3 brings a zip export in: plan first, originals kept, take-back off
 test('the Kit: a ready-made template is read first, then a note is made from it', async () => {
   const w = await begun(await boot((v) => writeFreshVault(v)));
   await w.go('Templates', 900);
-  await w.press('.d-sheet[data-front] .d-row-main', /Meeting notes/);
+  await w.press('.d-sheet[data-front] .lb-open, .d-sheet[data-front] .d-row-main', /Meeting notes/);
   await w.press('.d-sheet[data-front] .d-btn, .d-slip .d-btn', /Use|Make a note|Start a note/);
   // It asks what to call it, with a name ready.
   await w.press('.d-slip .d-btn[data-kind=main]', /Make the note/);

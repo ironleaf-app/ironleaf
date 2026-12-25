@@ -133,6 +133,19 @@ export class MeaningIndex {
     return out.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path)).slice(0, opts.limit ?? 5);
   }
 
+  /** The words these words and a note both use that hardly any other note does: what makes a likeness worth offering. */
+  telling(query: string, path: string): string[] {
+    const note = this.bags.get(path);
+    if (!note) return [];
+    const most = Math.max(3, Math.round(this.bags.size / 100));
+    return [...meaningWords(query).words.keys()].filter((w) => {
+      if (w.length < 5 || !note.words.has(w)) return false;
+      let n = 0;
+      for (const bag of this.bags.values()) if (bag.words.has(w) && ++n > most) return false;
+      return true;
+    });
+  }
+
   /**
    * The notes closest to a query vector (the on-device model's embedding of the query), closest first. Only vectors
    * in the same space answer (a hashed vector never meets an embedding); a long note scores its best piece.

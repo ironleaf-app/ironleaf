@@ -3,12 +3,13 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { EditionDetail, EditionView, PubState } from '../../../../../../main/publications';
-import { productionStages, type Assignment } from '../../../../../../shared/dashboard-workflows';
+import { productionStages, type Assignment, type ProductionStage } from '../../../../../../shared/dashboard-workflows';
 import type { ItemInput, Section } from '../../../../../../shared/publications';
 import { errorMessage } from '../../../../lib/errors';
 import { moduleChanged, useModuleTick } from '../../../../state/modules';
 import { showError, toast, useApp } from '../../../../state/store';
 import { openRecordForm, valueWords } from '../../../../views/modules/RecordForm';
+import type { Stands } from '../../../kit/figures';
 import { openRecord } from '../ph';
 
 export type Cur = NonNullable<PubState['current']>;
@@ -68,6 +69,20 @@ export function useEdition(rel: string): { detail: EditionDetail | null; failed:
   return useMemo(() => (got.rel === rel ? got : { detail: null, failed: '' }), [got, rel]);
 }
 
+/** Who has each piece, how far along it is and when it is needed (kept in the edition's note). */
+export function useStages(rel: string): Record<string, Assignment> {
+  const tick = useModuleTick();
+  const revision = useApp((s) => s.revision);
+  const [who, setWho] = useState<Record<string, Assignment>>({});
+  useEffect(() => {
+    let live = true;
+    window.nv.pub.production(rel).then((b) => live && setWho(Object.fromEntries((b[0]?.pieces ?? []).map((p) => [p.id, p]))), () => undefined);
+    return () => void (live = false);
+  }, [rel, tick, revision]);
+  return who;
+}
+export const STAGE: Record<ProductionStage, Stands> = { Draft: 'none', Review: 'ok', Ready: 'done' };
+
 /** A change made, said, and the page read again. */
 export async function act<T>(run: () => Promise<T>, said?: string | ((v: T) => string)): Promise<T | undefined> {
   try {
@@ -109,6 +124,16 @@ export const editionPdf = (e: EditionView) => e.pdf.split('/').pop() ?? '';
 /** Its day has passed and it never went out. */
 export const isLate = (e: EditionView, today: string) => !!e.date && e.date < today && !e.preview && !isOut(e);
 export const isOut = (e: EditionView) => e.status === 'Delivered' || e.status === 'Printed';
+const SENT: [RegExp, string][] = [[/^Email: Sent/, 'Emailed'], [/^Telegram: Sent/, 'Sent on Telegram']];
+/** How an edition stands, in a word or two with its mark. */
+export function stands(e: EditionView, today: string): { tone: Stands; words: string } {
+  if (isLate(e, today)) return { tone: 'bad', words: 'Never went out' };
+  if (e.status === 'Printed') return { tone: 'done', words: 'Printed' };
+  if (e.status === 'Delivered') return { tone: 'done', words: SENT.find(([is]) => is.test(e.delivered))?.[1] ?? 'Sent' };
+  if (/: Not /.test(e.delivered)) return { tone: 'bad', words: 'Not sent' };
+  if (e.preview) return { tone: 'none', words: 'A preview' };
+  return e.status === 'Built' ? { tone: 'ok', words: 'PDF built' } : { tone: 'none', words: 'Draft' };
+}
 /** The edition being worked on: the next one due, else the newest that hasn't gone out. */
 export const workingOn = (cur: Cur): EditionView | undefined => cur.next?.edition ?? cur.editions.find((e) => !e.preview && !isOut(e));
 
@@ -143,4 +168,6 @@ export async function keepPiece(cur: Cur, piece: Partial<ItemInput> & { headline
 export const without = (shape: Shape, path: string): Shape => shape.map((s) => ({ ...s, items: s.items.filter((x) => x !== key(path)) }));
 
 export const saveSections = (cur: Cur, sections: Section[], said = 'Sections saved in the publication’s note.') => act(() => window.nv.pub.sections(cur.pub.path, sections), said);
+export const roundTenth = (n: number) => Math.round(n * 10) / 10;
+export const counted = (n: number, one: string) => `${n.toLocaleString('en-AU')} ${n === 1 ? one : `${one}s`}`;
 export const pagesWords = (n: number) => (n === 0.5 ? 'half a page' : `${n} ${n === 1 ? 'page' : 'pages'}`);

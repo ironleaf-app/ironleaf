@@ -1,10 +1,11 @@
-// One edition: its day and how it goes out, its sections with the pieces in each, and the real pages beside them, laid
-// out from the same document the PDF is printed from.
+// One edition: its day and how it goes out, its sections with how full each is and how far along its pieces are, and the
+// real pages beside them, laid out from the same document the PDF is printed from.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { EditionDetail, EditionView, ItemView, PubState } from '../../../../../../main/publications';
-import { productionStages, type Assignment } from '../../../../../../shared/dashboard-workflows';
+import { productionStages, type Assignment, type ProductionStage } from '../../../../../../shared/dashboard-workflows';
 import type { LaidOut } from '../../../../../../shared/edition-doc';
+import { minutesToRead } from '../../../../../../shared/pack-sums';
 import { daysFrom } from '../../../../../../shared/personal-records';
 import { EDITION_STATUSES, ITEM_KINDS, kindInfo, shortDate, TEMPLATES, templateOf } from '../../../../../../shared/publications';
 import { solveTimeWords } from '../../../../../../shared/puzzles';
@@ -12,22 +13,24 @@ import { plural } from '../../../../../../shared/words';
 import { confirm } from '../../../../components/Dialogs';
 import { openMenu, type MenuItem } from '../../../../components/Menu';
 import * as A from '../../../../state/actions';
-import { openModule, useModuleTick } from '../../../../state/modules';
+import { openModule } from '../../../../state/modules';
 import { showError, toast, useApp } from '../../../../state/store';
 import type { TabState } from '../../../../state/workspace';
-import { Facts, PackSheet } from '../../../kit/pack';
-import { Btn, Find, Meter, None, Part, Pick, Row, Rows, Slip, Tick, Tool, Wait } from '../../../kit/parts';
+import { Run, Steps } from '../../../kit/figures';
+import { Facts, LIST_KEYS, PackSheet } from '../../../kit/pack';
+import { Btn, Find, None, Part, Pick, Row, Rows, Slip, Tick, Tool, Wait } from '../../../kit/parts';
 import { cap } from '../../today/Line';
-import { day, dueIn, InPlace, listed } from '../ph';
-import { act, askWho, editionPdf, isLate, isOut, pagesWords, placed, saveSections, shapeOf, startEdition, todayIso, useEdition, without, type Cur } from './pub';
+import { type Kind, useNarrow } from '../narrow';
+import { day, dueIn, InPlace, listed, shortDay } from '../ph';
+import { act, askWho, counted, editionPdf, isLate, isOut, pagesWords, placed, roundTenth, saveSections, shapeOf, startEdition, todayIso, useEdition, useStages, without, type Cur } from './pub';
 import { PieceForm } from './Pieces';
 import { PuzzleMaker } from './Puzzles';
+import { Filled } from './tables';
 
 const PAGE_PX = (210 / 25.4) * 96;
-const roundTenth = (n: number) => Math.round(n * 10) / 10;
 
 /** How an edition leaves the house, in words. */
-export function goesOut(cur: Cur): string {
+function goesOut(cur: Cur): string {
   const d = cur.pub.delivery;
   const ways = [d.email.length ? `emailed to ${plural(d.email.length, 'person', 'people')}` : '', d.telegram ? 'sent on Telegram' : '', d.print && d.printer ? `printed on ${d.printer}` : ''].filter(Boolean);
   return listed(ways);
@@ -109,18 +112,8 @@ function Pages({ rel, version, picked, onReport, onPick }: { rel: string; versio
   );
 }
 
-/** Who has each piece, how far along it is and when it is needed (kept in the edition's note). */
-function useWho(rel: string): Record<string, Assignment> {
-  const tick = useModuleTick();
-  const revision = useApp((s) => s.revision);
-  const [who, setWho] = useState<Record<string, Assignment>>({});
-  useEffect(() => {
-    let live = true;
-    window.nv.pub.production(rel).then((b) => live && setWho(Object.fromEntries((b[0]?.pieces ?? []).map((p) => [p.id, p]))), () => undefined);
-    return () => void (live = false);
-  }, [rel, tick, revision]);
-  return who;
-}
+/** What is wrong with a piece as it stands in the edition, in a sentence. */
+const wrongWith = (it: ItemView, report: LaidOut | null): string => (report?.cut.includes(it.path) ? 'Too long for one page.' : report?.sections.some((s) => s.overflow.includes(it.path)) ? 'Doesn’t fit in the section’s pages.' : (it.problems[0] ?? ''));
 
 export function EditionPage({ tab, state, cur, e }: { tab: TabState; state: PubState; cur: Cur; e: EditionView }) {
   const { detail, failed } = useEdition(e.path);
@@ -130,6 +123,19 @@ export function EditionPage({ tab, state, cur, e }: { tab: TabState; state: PubS
   useEffect(() => setReport(null), [e.path]);
   const today = todayIso();
   const out = isOut(e);
+  const who = useStages(e.path);
+  const pieces = detail?.sections.flatMap((s) => s.items) ?? [];
+  const at = (stage: ProductionStage) => (i: ItemView) => (who[i.path]?.stage ?? 'Draft') === stage;
+  const ready = pieces.filter(at('Ready')).length;
+  const kinds: Kind<ItemView>[] = [
+    { id: 'ready', label: 'ready', draw: <Run part={ready / Math.max(1, pieces.length)} tone="ok" name={`${ready} of ${plural(pieces.length, 'piece')} ready`} />, is: at('Ready') },
+    { id: 'review', label: 'being checked', is: at('Review') },
+    { id: 'draft', label: 'still drafts', one: 'still a draft', is: at('Draft') },
+    { id: 'late', label: 'late', tone: 'late', is: (i) => !at('Ready')(i) && !!who[i.path]?.deadline && who[i.path].deadline < today },
+    { id: 'nobody', label: 'with nobody on them', one: 'with nobody on it', is: (i) => !who[i.path]?.owner && pieces.some((x) => who[x.path]?.owner) },
+    { id: 'wrong', label: 'with something wrong', tone: 'late', is: (i) => !!wrongWith(i, report) },
+  ];
+  const { numbers, of, on } = useNarrow(out ? kinds.slice(-1) : kinds, pieces, 'How its pieces stand');
   const set = (patch: Parameters<typeof window.nv.pub.setEdition>[1]) => act(() => window.nv.pub.setEdition(e.path, patch)).then(() => true);
   const during = async (what: string, job: Promise<unknown>) => {
     setBusy(what);
@@ -165,6 +171,8 @@ export function EditionPage({ tab, state, cur, e }: { tab: TabState; state: PubS
       record={{ title: e.label, from: 'overview', path: e.path }}
       lede={<EditionSaid e={e} detail={detail} report={report} today={today} />}
       menu={menu}
+      top={numbers}
+      keys={pieces.length > 0 && LIST_KEYS}
       acts={
         <>
           <Btn disabled={!canEdit || !!busy} aria-haspopup="menu" kind={e.pdf && !out ? 'main' : undefined} onClick={(ev) => openMenu(ev.currentTarget, sendMenu())}>{busy === 'send' ? 'Sending' : 'Send or print'}</Btn>
@@ -183,12 +191,13 @@ export function EditionPage({ tab, state, cur, e }: { tab: TabState; state: PubS
         <Facts
           of={[
             ['PDF', e.pdf ? <button key="p" type="button" className="d-link" onClick={(ev) => A.openPath(e.pdf, { where: A.whereOf(ev) })}>{e.pages ? plural(e.pages, 'page') : editionPdf(e)}</button> : 'Not built yet'],
+            e.words ? ['To read', `${counted(e.words, 'word')}, about ${plural(minutesToRead(e.words), 'minute')}`] : null,
             ['Goes out', <button key="g" type="button" className="d-link" onClick={() => openModule('publications', 'settings')}>{ways ? cap(ways) : 'When you send it'}</button>],
             e.delivered ? ['Went out', e.delivered] : null,
           ]}
         />
       </div>
-      {failed ? <None title="This edition couldn’t be read just now.">{failed}</None> : detail ? <Builder state={state} cur={cur} detail={detail} report={report} onReport={setReport} /> : <Wait />}
+      {failed ? <None title="This edition couldn’t be read just now.">{failed}</None> : detail ? <Builder state={state} cur={cur} detail={detail} report={report} onReport={setReport} who={who} only={on ? new Set(of.map((i) => i.path)) : undefined} /> : <Wait />}
     </PackSheet>
   );
 }
@@ -208,7 +217,8 @@ export function EditionSaid({ e, detail, report, today }: { e: EditionView; deta
   );
 }
 
-function Builder({ state, cur, detail, report, onReport }: { state: PubState; cur: Cur; detail: EditionDetail; report: LaidOut | null; onReport(r: LaidOut): void }) {
+/** `only`: the pieces a number at the top is showing. */
+function Builder({ state, cur, detail, report, onReport, who, only }: { state: PubState; cur: Cur; detail: EditionDetail; report: LaidOut | null; onReport(r: LaidOut): void; who: Record<string, Assignment>; only?: Set<string> }) {
   const canEdit = useApp((s) => s.canEdit);
   const [picked, setPicked] = useState('');
   const [slip, setSlip] = useState<{ what: 'choose' | 'write' | 'puzzle'; section: string } | null>(null);
@@ -217,7 +227,8 @@ function Builder({ state, cur, detail, report, onReport }: { state: PubState; cu
   const list = useRef<HTMLDivElement>(null);
   const { sections, edition } = detail;
   const rel = edition.path;
-  const who = useWho(rel);
+  const today = todayIso();
+  const out = isOut(edition);
   const version = useMemo(() => JSON.stringify([sections.map((s) => [s.name, s.pages, s.items.map((i) => [i.path, i.headline, i.words, i.section])]), edition.template, edition.date, edition.number, cur.pub.style, cur.pub.masthead, cur.pub.motto]), [sections, edition, cur.pub]);
   const onPick = useCallback((id: string) => {
     setPicked(id);
@@ -225,8 +236,6 @@ function Builder({ state, cur, detail, report, onReport }: { state: PubState; cu
   }, []);
   const pieces = sections.flatMap((s) => s.items);
   const used = new Set(pieces.map((i) => i.path));
-  const doesntFit = new Set(report?.sections.flatMap((s) => s.overflow));
-  const tooLong = new Set(report?.cut);
   const lastPuzzle = sections.toReversed().find((s) => s.items.some((i) => kindInfo(i.kind)?.puzzle))?.name ?? sections.at(-1)?.name;
   const save = (next: ReturnType<typeof shapeOf>, said?: string) => act(() => window.nv.pub.setEdition(rel, { sections: next }), said);
   const put = (to: string, paths: string[], before?: string, said?: string) => void save(placed(shapeOf(detail), to, paths, before), said);
@@ -266,13 +275,13 @@ function Builder({ state, cur, detail, report, onReport }: { state: PubState; cu
   return (
     <div className="ph-build">
       <div ref={list}>
-        {sections.map((s) => {
+        {sections.filter((s) => !only || s.items.some((i) => only.has(i.path))).map((s) => {
           const fit = report?.sections.find((x) => x.name === s.name) ?? detail.estimate.find((x) => x.name === s.name);
           return (
             <div key={s.name} className="ph-drop" data-over={over === s.name || undefined} onDragOver={(ev) => drag && (ev.preventDefault(), setOver(s.name))} onDragLeave={(ev) => !ev.currentTarget.contains(ev.relatedTarget as Node) && setOver('')} onDrop={drop(s.name)}>
               <Part
                 name={s.name}
-                count={fit && s.items.length > 0 && (fit.over ? <span className="d-late">{roundTenth(fit.used - fit.budget)} of a page over</span> : <Meter done={fit.used} of={fit.budget} say={`${fit.used} of ${fit.budget} filled`} />)}
+                count={fit && s.items.length > 0 && <Filled fit={fit} name={s.name} />}
                 acts={
                   canEdit && (
                     <>
@@ -285,8 +294,10 @@ function Builder({ state, cur, detail, report, onReport }: { state: PubState; cu
                 {(s.sources || s.rules) && <p className="d-said ph-rules">{[s.rules, s.sources && `Sources: ${s.sources}`].filter(Boolean).map((x) => x.replace(/[.\s]*$/, '.')).join(' ')}</p>}
                 <Rows name={s.name}>
                   {s.items.map((it, i) => {
+                    if (only && !only.has(it.path)) return null;
                     const a = who[it.path];
-                    const wrong = tooLong.has(it.path) ? 'Too long for one page.' : doesntFit.has(it.path) ? 'Doesn’t fit in the section’s pages.' : it.problems[0];
+                    const stage = a?.stage ?? 'Draft';
+                    const wrong = wrongWith(it, report);
                     const solved = cur.board.recent.find((r) => r.item === it.path);
                     return (
                       <Row
@@ -299,13 +310,13 @@ function Builder({ state, cur, detail, report, onReport }: { state: PubState; cu
                           <>
                             <span>{it.lead ? 'The lead story' : it.puzzle ?? it.kindName}</span>
                             {it.source && <span>{it.source}</span>}
-                            {it.words > 20 && <span>{it.words} words</span>}
+                            {it.words > 20 && !it.puzzle && <span>{counted(it.words, 'word')}</span>}
                             {a?.owner && <span>with {a.owner}</span>}
-                            {a?.deadline && <span>needed {shortDate(a.deadline)}</span>}
+                            {a?.deadline && <span className={!out && stage !== 'Ready' && a.deadline < today ? 'd-late' : undefined}>needed {shortDay(a.deadline, today)}</span>}
                             {solved ? <span>{solved.who} solved it in {solveTimeWords(solved.seconds)}</span> : it.solves > 0 && <span>{plural(it.solves, 'solve')}</span>}
                           </>
                         }
-                        aside={a && a.stage !== 'Draft' ? a.stage : undefined}
+                        aside={!out && <span className="pb-stage"><Steps of={productionStages} at={productionStages.indexOf(stage)} name={`How far along “${it.headline}” is: ${stage}`} onPick={canEdit ? (n) => void assign(it.path, { stage: productionStages[n] }) : undefined} /><small>{stage}</small></span>}
                         onOpen={(ev) => A.openPath(it.path, { where: A.whereOf(ev) })}
                         menu={pieceMenu(it, s.name, i, s.items)}
                         acts={<Tool icon="search" size={15} name="Find it on the pages" onClick={() => setPicked(it.path)} />}
@@ -319,7 +330,7 @@ function Builder({ state, cur, detail, report, onReport }: { state: PubState; cu
                   })}
                   {s.name === lastPuzzle && detail.answers && <Row name={`Answers to ${detail.answers.from}`} facts={<><span>Added by itself</span><span>{plural(detail.answers.count, 'puzzle')}</span></>} />}
                 </Rows>
-                {!s.items.length && !s.missing.length && <p className="d-said">Nothing here yet, so it is left out of the pages.</p>}
+                {!s.items.length && !s.missing.length && !(s.name === lastPuzzle && detail.answers) && <p className="d-said">Nothing here yet, so it is left out of the pages.</p>}
                 {s.missing.length > 0 && <p className="d-late">{s.missing.length === 1 ? 'A link here doesn’t lead to a piece' : `${s.missing.length} links here don’t lead to a piece`}: {listed(s.missing)}.</p>}
               </Part>
             </div>

@@ -13,6 +13,7 @@ import { extractKnownWords, withoutTranscript } from '../shared/meeting-words';
 import { applyProjectEdit, isProjectProps, parseProject, serializeProject, type ProjectEdit } from '../shared/project-file';
 import { draftReview, proposalEdit, readAssistantSuggestions, reviewNote, type ProjectReview, type ReviewDraft, type ReviewItem, type ReviewOutcome, type ReviewProposal, type ReviewSource } from '../shared/weekly-review';
 import { formatDate } from '../shared/dates';
+import type { PastWork } from '../shared/pace';
 import type { ProjectEditResult } from '../shared/types';
 import type { Job } from './ai/jobs';
 import type { VaultIndex } from './indexer';
@@ -41,11 +42,16 @@ export interface ReviewsDeps {
   projects: Projects;
   history: ProjectHistory;
   writeNote(rel: string, text: string): Promise<void>;
+  /** Saves a note as it is, with no link back written into the projects it names: those are left as the review left them,
+   *  which is what lets it be undone. */
+  writeAlone(rel: string, text: string): Promise<void>;
   exists(rel: string): Promise<boolean>;
   trash(rel: string): Promise<void>;
   /** The file as Earlier versions kept it: its copies (newest first) and one copy's text. */
   versions(rel: string): Promise<{ id: string; time: number }[]>;
   version(rel: string, id: string): Promise<string>;
+  /** What was finished in the last days, as the day's journal saw it (src/main/day-story.ts). */
+  finished?(days: number): Promise<PastWork>;
   /** What Ironleaf remembers for this folder of notes (the last review, the week's starting copies). */
   load(): Promise<unknown>;
   save(value: unknown): Promise<void>;
@@ -242,6 +248,7 @@ export class Reviews {
         if (matches.length === 1) baselines[card.path] = matches[0][1];
       }
     }
+    const past = await this.d.finished?.(7).catch(() => null);
     const sources: ReviewSource[] = [];
     for (const card of cards) {
       const view = this.d.projects.view(card.path);
@@ -253,6 +260,7 @@ export class Reviews {
         text,
         before: was?.text ?? null,
         beforeTime: was?.time ?? null,
+        finished: past?.finished.filter((t) => t.project === card.path),
         activity: view.activity,
         // Its own notes, and notes elsewhere that link to it (a meeting in Meetings/ with project: [[…]]).
         notes: [...view.notes, ...view.linkedFrom.map((l) => ({ path: l.path, title: l.title, modified: this.d.index.get(l.path)?.mtime ?? 0 }))].filter((n) => !n.path.startsWith(`${REVIEWS_FOLDER}/`) && !n.path.includes('/Activity/') && !isProjectProps(this.d.index.get(n.path)?.props)),
@@ -330,7 +338,7 @@ export class Reviews {
     const name = `Weekly review — ${formatDate('D MMM YYYY', now)}`;
     let note = `${REVIEWS_FOLDER}/${name}.md`;
     for (let n = 2; (await this.d.exists(note)) && n < 50; n++) note = `${REVIEWS_FOLDER}/${name} (${n}).md`;
-    await this.d.writeNote(note, reviewNote(draft, outcomes, now, linkTo));
+    await this.d.writeAlone(note, reviewNote(draft, outcomes, now, linkTo));
     // Next week starts from here.
     const r = await this.remembered();
     const baselines: Remembered['baselines'] = {};

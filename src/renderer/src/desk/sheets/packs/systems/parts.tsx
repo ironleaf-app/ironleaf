@@ -31,7 +31,7 @@ export function HealthLog({ rel, name, kind, status, health, today }: { rel: str
           title={(h) => <span className="pw-said">{h.note}</span>}
           menu={(h) => [{ label: 'Take it out', icon: 'trash', danger: true, disabled: !canEdit, run: () => void workDid(call<string>('remove-health', rel, h.row, h.date)) }]}
           cols={[
-            { name: 'Then', wide: true, cell: (h) => h.status && <State tone={serviceTone(h.status)} words={h.status} /> },
+            { name: 'Then', from: 'l', cell: (h) => h.status && <State tone={serviceTone(h.status)} words={h.status} /> },
             { name: 'Day', cell: (h) => (h.date ? dueWords(h.date, today) : '') },
           ]}
         />

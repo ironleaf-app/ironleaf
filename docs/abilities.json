@@ -242,7 +242,7 @@
       "id": "people-page",
       "group": "organise",
       "title": "People and organisations",
-      "words": "Everyone you know, with what connects to them."
+      "words": "Everyone you know: what each of you owes, when you last met and when you usually would. One key for “Spoke today”."
     },
     {
       "id": "canvases",
@@ -278,7 +278,7 @@
       "id": "assets-page",
       "group": "organise",
       "title": "Files and pictures",
-      "words": "Logos, pictures and files, kept once and reused."
+      "words": "Logos, pictures and files, kept once: where each is used, and which are used nowhere."
     },
     {
       "id": "starters",
@@ -296,7 +296,7 @@
       "id": "client-practice",
       "group": "organise",
       "title": "Run an accounting practice",
-      "words": "A page for each client with entities, BAS cycle, the ATO’s 2026-27 deadlines, the documents you’re waiting on and a polite request to copy. The assistant gets you ready for each client."
+      "words": "A page for each client: what is due and when, the papers you’re waiting on and a polite request to copy. Tick a date off where it stands. The assistant gets you ready for each client."
     },
     {
       "id": "client-get-ready",
@@ -422,7 +422,7 @@
       "id": "projects-home",
       "group": "projects",
       "title": "Projects",
-      "words": "Every project at a glance: health, next steps, due days."
+      "words": "Every project at a glance: how far along, whether that is on pace, what is next and who has it. As a list, a board, cards or over time."
     },
     {
       "id": "new-project",
@@ -434,13 +434,19 @@
       "id": "tasks-page",
       "group": "projects",
       "title": "Tasks",
-      "words": "Every tick box in your notes, filtered and ticked here."
+      "words": "Every tick box in your notes, over the next fortnight, by person, by project or on a board. Tick it, move its day or hand it on where it stands."
     },
     {
       "id": "today-page",
       "group": "projects",
       "title": "Today",
-      "words": "The day’s work across every project."
+      "words": "The day hour by hour, what is late, what is due, and how every project is going."
+    },
+    {
+      "id": "notices",
+      "group": "projects",
+      "title": "Notices",
+      "words": "What is late, due or running out across your notes and packs, the pressing first. Tick, put off or clear each one there."
     },
     {
       "id": "plan-my-day",
@@ -464,13 +470,13 @@
       "id": "project-timeline",
       "group": "projects",
       "title": "Project timelines",
-      "words": "Every project’s dates on one line, clashes called out."
+      "words": "Every project’s dates on one line, dragged to move, with clashes called out."
     },
     {
       "id": "week-review",
       "group": "projects",
       "title": "Weekly review",
-      "words": "What moved, what slipped and what to chase, weekly."
+      "words": "What was finished, what slipped and who to chase. Put it right, then set up next week."
     },
     {
       "id": "workspace",
@@ -494,7 +500,7 @@
       "id": "meetings-page",
       "group": "meetings",
       "title": "Meetings",
-      "words": "Upcoming and past, with attendees and follow-ups."
+      "words": "What is coming, what was agreed and is still open, and what was decided. As a list, a week or a month."
     },
     {
       "id": "new-meeting",
@@ -541,8 +547,8 @@
     {
       "id": "picture-words",
       "group": "find",
-      "title": "Find words in pictures and scans",
-      "words": "Photos of receipts and scanned pages are read and searched, with where each line sits."
+      "title": "Find words in pictures and PDFs",
+      "words": "Photos of receipts, scanned pages and PDFs are read and searched, down to the page and the line."
     },
     {
       "id": "jump",
@@ -554,7 +560,7 @@
       "id": "graph-page",
       "group": "find",
       "title": "Map",
-      "words": "Every note and how they link, drawn as one map."
+      "words": "Every note and how they link, drawn as one map: coloured by area or kind, with the way from one note to another."
     },
     {
       "id": "ask-help",
@@ -614,7 +620,7 @@
       "id": "inbox-page",
       "group": "capture",
       "title": "Inbox",
-      "words": "Captures waiting to be filed, each in one click."
+      "words": "What you caught, each with the place it most likely goes. Put one there with a key, or all of them at once."
     },
     {
       "id": "mail-to-file",
@@ -674,7 +680,7 @@
       "id": "highlights-library",
       "group": "find",
       "title": "Highlights library",
-      "words": "Every highlight from notes, PDFs, books and clips, by colour, source and tag."
+      "words": "Every highlight from notes, PDFs, books and web pages, by colour, place and tag."
     },
     {
       "id": "notebook-binder",
@@ -698,7 +704,7 @@
       "id": "reading-list",
       "group": "capture",
       "title": "Reading list",
-      "words": "Links to read later and new posts from sites you follow, in a clean reader."
+      "words": "Pages to read later and new ones from sites you follow, in a clean reader, with how much you have read."
     },
     {
       "id": "follow-feeds",
@@ -764,7 +770,7 @@
       "id": "bin-page",
       "group": "private",
       "title": "Recently deleted",
-      "words": "Thirty days to change your mind."
+      "words": "Thirty days to change your mind. What comes back is named again in the notes that named it."
     },
     {
       "id": "backups",
@@ -878,7 +884,7 @@
       "id": "templates-gallery",
       "group": "write",
       "title": "Templates gallery",
-      "words": "Ready-made templates to add in one click, and packs of templates to share or bring in."
+      "words": "Every starting point with a picture of what it makes, and packs of templates to share or bring in."
     },
     {
       "id": "pack-health",

@@ -34,6 +34,8 @@ export interface LibraryHighlight {
   title: string;
   /** The line it is on, counted from 0 (notes, books and clips). */
   line?: number;
+  /** The heading it stands under there. */
+  under?: string;
   /** A PDF highlight: the PDF, its page and its id, to open the PDF there. */
   pdf?: string;
   page?: number;
@@ -85,7 +87,8 @@ export function lineHighlights(line: string): { text: string; colour: HlColour }
   return out;
 }
 
-const tidy = (s: string) =>
+/** Marked words as they read: a link by its words, no signs, one space between them. */
+export const tidy = (s: string) =>
   s
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
@@ -159,8 +162,10 @@ const propTags = (props: Record<string, unknown> | undefined): string[] => {
 /** A note's own highlights: marked words in any note; a book note's highlight lines; a clipped selection as one clip. */
 export function noteLibrary(n: NoteForIndex): LibraryHighlight[] {
   const out: LibraryHighlight[] = [];
-  const tags = propTags(n.props);
-  const isBook = n.props?.['highlights-from'] !== undefined || tags.includes('book-highlights');
+  const all = propTags(n.props);
+  // Ironleaf's own sign for a book's note, not a subject.
+  const tags = all.filter((t) => t !== 'book-highlights');
+  const isBook = n.props?.['highlights-from'] !== undefined || all.length > tags.length;
   const isClip = typeof n.props?.clipped === 'string' || n.props?.clipped instanceof Date || (typeof n.props?.source === 'string' && /^https?:/i.test(String(n.props.source)) && n.props?.clipped !== undefined);
   const by = isBook ? String(n.props?.author ?? '') : isClip ? String(n.props?.site ?? '') : '';
   n = { ...n, title: cardTitle(n.title, n.path) };
@@ -174,6 +179,7 @@ export function noteLibrary(n: NoteForIndex): LibraryHighlight[] {
   let inCode = false;
   let inList = false;
   let math = false;
+  let under = '';
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (front) {
@@ -209,7 +215,10 @@ export function noteLibrary(n: NoteForIndex): LibraryHighlight[] {
     inCode = false;
     prevBlank = false;
     if (!indented) inList = /^\s*([-*+]|\d+[.)])\s/.test(line);
-    if (/^#{1,6}\s/.test(line)) inBook = isBook && /^##\s+Highlights\s*$/i.test(line);
+    if (/^#{1,6}\s/.test(line)) {
+      inBook = isBook && /^##\s+Highlights\s*$/i.test(line);
+      under = /^#\s/.test(line) ? '' : tidy(line.replace(/^#+\s+/, '').replace(/==|<\/?mark[^>]*>/g, ''));
+    }
     // A book's highlight: a top list item carrying a ^bk- id (its colour, when it has one, from its mark).
     if (isBook && inBook && /^[-*]\s/.test(line) && /\^bk-[a-z0-9]+\s*$/.test(line)) {
       const marks = lineHighlights(line);
@@ -218,14 +227,14 @@ export function noteLibrary(n: NoteForIndex): LibraryHighlight[] {
       const text = tidy(marks.length === 1 && raw.startsWith('<mark') ? marks[0].text : raw.replace(/<\/?mark[^>]*>/g, '').replace(/==/g, ''));
       const next = lines[i + 1] ?? '';
       const note = /^\s+[-*]\s+Note:\s*/.test(next) ? tidy(next.replace(/^\s+[-*]\s+Note:\s*/, '')) : '';
-      if (text) out.push({ key: `${n.path}#${/\^(bk-[a-z0-9]+)/.exec(line)![1]}`, kind: 'book', text: text.slice(0, 1200), colour: marks[0]?.colour ?? 'yellow', path: n.path, title: n.title, line: i, by, ...(note ? { note } : {}), ...(where ? { id: where } : {}), tags: [...new Set([...tags.filter((t) => t !== 'book-highlights'), ...lineTags(line)])], mtime: n.mtime });
+      if (text) out.push({ key: `${n.path}#${/\^(bk-[a-z0-9]+)/.exec(line)![1]}`, kind: 'book', text: text.slice(0, 1200), colour: marks[0]?.colour ?? 'yellow', path: n.path, title: n.title, line: i, by, ...(note ? { note } : {}), ...(where ? { id: where } : {}), tags: [...new Set([...tags, ...lineTags(line)])], mtime: n.mtime });
       continue;
     }
     if (drawnLine(line.replace(/(?<![=\s])==(?!=)|(?<!=)==(?![=\s])|<\/?mark[^>]*>/g, ''))) continue;
     for (const h of lineHighlights(line)) {
       const text = tidy(h.text);
       if (!wordy(text)) continue;
-      out.push({ key: `${n.path}:${i}:${hash(text)}`, kind: isClip ? 'clip' : 'note', text: text.slice(0, 1200), colour: h.colour, path: n.path, title: n.title, line: i, ...(by ? { by } : {}), tags: [...new Set([...tags, ...lineTags(line)])], mtime: n.mtime });
+      out.push({ key: `${n.path}:${i}:${hash(text)}`, kind: isClip ? 'clip' : 'note', text: text.slice(0, 1200), colour: h.colour, path: n.path, title: n.title, line: i, ...(under ? { under } : {}), ...(by ? { by } : {}), tags: [...new Set([...tags, ...lineTags(line)])], mtime: n.mtime });
     }
   }
   // A clipped selection with no marks in it: the clip itself is the highlight (its words, before the source line).

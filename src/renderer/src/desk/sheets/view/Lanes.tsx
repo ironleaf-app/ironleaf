@@ -146,8 +146,9 @@ export function LaneRow<T>({ book, name, count, folded, onFold, onDrop, children
   );
 }
 
-/** New ones typed at the foot of a column: Enter adds one, a pasted list adds one for each of its lines. */
-export function Quick({ name, hint, first, onAdd }: { name: string; hint: string; first?: string; onAdd(titles: string[]): Promise<void> }) {
+/** New ones typed at the foot of a column: Enter adds one, a pasted list adds one for each of its lines. `onAdd` gives
+ *  back any that couldn't be saved. */
+export function Quick({ name, hint, first, onAdd }: { name: string; hint: string; first?: string; onAdd(titles: string[]): Promise<readonly string[]> }) {
   const [typed, setTyped] = useState('');
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -159,7 +160,7 @@ export function Quick({ name, hint, first, onAdd }: { name: string; hint: string
   const go = (titles: string[]) => {
     if (!titles.length) return;
     setTyped('');
-    void onAdd(titles);
+    void onAdd(titles).then(([left, ...more]) => left && !more.length && setTyped((now) => now || left));
   };
   return <input ref={box} className="rc-quick" aria-label={name} placeholder={hint} value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => isEnterKey(e) && (e.preventDefault(), go(typed.trim() ? [typed.trim()] : []))} onPaste={(e) => ((text) => text.includes('\n') && (e.preventDefault(), go(parseQuickAdd(text))))(e.clipboardData.getData('text/plain'))} />;
 }

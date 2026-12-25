@@ -78,6 +78,7 @@ export function Band({ onNotices }: { onNotices(): void }) {
   const team = useTeams()?.team?.name;
   const update = useUpdateState();
   const news = useNotifications();
+  const pressing = news.groups.find((g) => g.urgency === 'urgent')?.items.filter((n) => !n.read).length ?? 0;
   const net = useSyncExternalStore(online, () => navigator.onLine);
   usePrefs();
   const waiting = update?.stage === 'ready';
@@ -109,10 +110,10 @@ export function Band({ onNotices }: { onNotices(): void }) {
           Update ready
         </button>
       )}
-      {news.unread > 0 && (
-        <button type="button" className="d-news" onClick={onNotices}>
-          <i />
-          {plural(news.unread, 'notice')}
+      {news.items.length > 0 && (
+        <button type="button" className="d-news" data-read={!news.unread || undefined} onClick={onNotices}>
+          {news.unread > 0 && <i />}
+          {pressing ? `${pressing} need${pressing === 1 ? 's' : ''} attention` : news.unread > 0 ? plural(news.unread, 'notice') : 'Notices'}
         </button>
       )}
     </header>

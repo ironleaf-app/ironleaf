@@ -14,17 +14,19 @@ import { useApp } from '../../../../state/store';
 import { workDid } from '../../../../state/workModules';
 import type { TabState } from '../../../../state/workspace';
 import { addBill } from '../../../../views/modules/recordActions';
+import { type OnLine } from '../../../kit/figures';
 import { Facts, PackSheet } from '../../../kit/pack';
-import { Btn, Part, PickOne, Tool } from '../../../kit/parts';
+import { Btn, Part, Tool } from '../../../kit/parts';
+import { DayLine } from '../dayline';
 import { BillTable } from '../money/BillTable';
-import { cash, Change, day, Files, Leads } from '../pw/parts';
+import { Files } from '../files';
+import { askDay, cash, Change, day, Leads } from '../pw/parts';
 import { acceptQuote, addContract, addOrder, addQuote, addVendor, call, extendQuote, keepFile, openOne, setField, type View } from './act';
-import { contractMenu, ContractTable, each, orderMenu, orderName, orderNext, OrderTable, orderWords, quoteMenu, QuoteTable } from './tables';
+import { DaysWith } from './Now';
+import { theirs } from './sums';
+import { contractMenu, ContractTable, each, orderMenu, orderName, orderNext, OrderSteps, OrderTable, orderWords, quoteMenu, QuoteTable } from './tables';
 
 type P<T> = { tab: TabState; m: View; x: T };
-
-/** What is this supplier's: by their note, or by name when they have none yet. */
-export const theirs = <T extends { vendor: string; vendorPath: string | null }>(v: Vendor, of: T[]) => of.filter((x) => (v.path && x.vendorPath ? x.vendorPath === v.path : x.vendor.toLowerCase() === v.name.toLowerCase()));
 
 /** Where a record belongs: its supplier and its project, each a way there and changeable. */
 function belongsTo(kind: 'quote' | 'order' | 'contract', x: Quote | PurchaseOrder | Contract, m: View): (readonly [string, React.ReactNode])[] {
@@ -32,6 +34,22 @@ function belongsTo(kind: 'quote' | 'order' | 'contract', x: Quote | PurchaseOrde
     [kind === 'quote' ? 'From' : 'With', <Leads key="v" name="Supplier" value={x.vendor} of={m.vendors.map((v) => v.name)} to={() => openOne('vendor', x.vendorPath || x.vendor)} save={(v) => setField(kind, x.path, 'vendor', v)} />],
     ['For', <Leads key="p" name="Project" value={x.project} of={['', ...m.projects.map((p) => p.name)]} none="Add its project" to={x.projectPath ? (e) => A.openPath(x.projectPath!, { where: A.whereOf(e) }) : undefined} save={(v) => setField(kind, x.path, 'project', v)} />],
   ];
+}
+
+/** How to reach a supplier, each a way there and changeable. */
+const reach = (v: Vendor): (readonly [string, React.ReactNode])[] => {
+  const save = (field: string) => (x: string) => setField('vendor', v.path, field, x);
+  return [
+    ['You deal with', <Leads key="c" name="Contact" value={v.contact} to={(e) => void openPersonByName(v.contact, A.whereOf(e))} save={save('contact')} />],
+    ['Email', <Leads key="e" name="Email" value={v.email} to={() => window.open(`mailto:${v.email}`)} save={save('email')} />],
+    ['Phone', <Change key="t" name="Phone" value={v.phone} save={save('phone')} />],
+    ['Website', <Leads key="w" name="Website" value={v.website} to={() => window.open(/^https?:/i.test(v.website) ? v.website : `https://${v.website}`)} save={save('website')} />],
+  ];
+};
+/** Beside a quote, an order or a contract: who to ask about it. */
+function WhoToAsk({ x, m }: { x: Quote | PurchaseOrder | Contract; m: View }) {
+  const v = m.vendors.find((s) => s.path && s.path === x.vendorPath);
+  return v ? <Part name="Who to ask"><Facts of={reach(v)} /></Part> : null;
 }
 
 export function SupplierPage({ tab, m, x: v }: P<Vendor>) {
@@ -54,6 +72,7 @@ export function SupplierPage({ tab, m, x: v }: P<Vendor>) {
         ...(contracts ? [{ label: 'New contract', icon: 'doc' as const, disabled: !canEdit, run: () => addContract(m, { vendor: v.name }) }] : []),
         ...(billsOn ? [{ label: 'New bill', icon: 'wallet' as const, disabled: !canEdit, run: () => addBill(f, { name: v.name, supplier: v.name }) }] : []),
       ]}
+      top={<DaysWith v={v} m={m} on={{ contracts, finance: f }} />}
     >
       {v.path && (
         <div className="d-spread pw-two">
@@ -62,10 +81,7 @@ export function SupplierPage({ tab, m, x: v }: P<Vendor>) {
               of={[
                 ['Supplies', change('Supplies', 'category', v.category, VENDOR_CATEGORIES)],
                 ['Standing', change('Standing', 'status', v.status, VENDOR_STATUSES)],
-                ['You deal with', <Leads key="c" name="Contact" value={v.contact} to={(e) => void openPersonByName(v.contact, A.whereOf(e))} save={(x) => setField('vendor', v.path, 'contact', x)} />],
-                ['Email', <Leads key="e" name="Email" value={v.email} to={() => window.open(`mailto:${v.email}`)} save={(x) => setField('vendor', v.path, 'email', x)} />],
-                ['Phone', change('Phone', 'phone', v.phone)],
-                ['Website', <Leads key="w" name="Website" value={v.website} to={() => window.open(/^https?:/i.test(v.website) ? v.website : `https://${v.website}`)} save={(x) => setField('vendor', v.path, 'website', x)} />],
+                ...reach(v),
               ]}
             />
           </Part>
@@ -118,7 +134,7 @@ export function QuotePage({ tab, m, x: q }: P<Quote>) {
             ]}
           />
         </Part>
-        <Files of={q.files} keep={() => void keepFile(q.path, q.name)} none="The PDF they sent can be kept here." />
+        <div><Files of={q.files} keep={() => void keepFile(q.path, q.name)} none="The PDF they sent can be kept here." /><WhoToAsk x={q} m={m} /></div>
       </div>
       {others.length > 0 && <Part name="Others for the same project" count={others.length}><QuoteTable of={others} m={m} orders={orders} /></Part>}
     </PackSheet>
@@ -162,8 +178,6 @@ function Items({ q }: { q: Quote }) {
   );
 }
 
-const STAGES = [{ id: 'Raised', label: 'Raised' }, { id: 'Approved', label: 'Ordered' }, { id: 'Delivered', label: 'Delivered' }, { id: 'Paid', label: 'Paid' }];
-
 export function OrderPage({ tab, m, x: o }: P<PurchaseOrder>) {
   const canEdit = useApp((s) => s.canEdit);
   const belongs = belongsTo('order', o, m);
@@ -176,9 +190,9 @@ export function OrderPage({ tab, m, x: o }: P<PurchaseOrder>) {
       record={{ title: orderName(o), from: 'orders', path: o.path }}
       lede={<>{cash(o.amount, m.currency) || 'No amount yet'}{o.vendor && ` with ${o.vendor}`}{o.project && ` for ${o.project}`}. {o.late ? <span data-tone="late">It was due on {day(o.delivery!, m.today)} and is not marked delivered.</span> : o.open && o.delivery && !['Delivered', 'Invoiced'].includes(o.status) ? `It arrives on ${day(o.delivery, m.today)}.` : `${orderWords(o.status)}.`}</>}
       acts={canEdit && next && <Btn kind="main" onClick={() => void setField('order', o.path, 'status', next.status)}>{next.words}</Btn>}
+      top={!['Draft', 'Cancelled'].includes(o.status) && <OrderSteps wide o={o} />}
       menu={() => [...orderMenu(o, canEdit).slice(next ? 1 : 0, -4), ...(quote ? [{ label: 'The quote it came from', icon: 'tag' as const, run: () => openOne('quote', quote.path) }] : [])]}
     >
-      {!['Draft', 'Cancelled'].includes(o.status) && <div className="d-bar"><PickOne name="Where it is" of={STAGES} value={o.status === 'Invoiced' ? 'Delivered' : o.status} onChange={(s) => canEdit && void setField('order', o.path, 'status', s)} /></div>}
       <div className="d-spread pw-two">
         <Part name="The order">
           <Facts
@@ -193,18 +207,25 @@ export function OrderPage({ tab, m, x: o }: P<PurchaseOrder>) {
             ]}
           />
         </Part>
-        <Files of={o.files} keep={() => void keepFile(o.path, orderName(o))} none="The signed copy or their invoice can be kept here." />
+        <div><Files of={o.files} keep={() => void keepFile(o.path, orderName(o))} none="The signed copy or their invoice can be kept here." /><WhoToAsk x={o} m={m} /></div>
       </div>
       {quote && quote.items.length > 0 && <Part name="What was ordered" count={quote.items.length}><Facts of={quote.items.map((it) => [it.qty !== null ? `${it.qty} of` : '', `${it.item}${it.total !== null ? `, ${cash(it.total, quote.currency)}` : ''}`] as const)} /></Part>}
     </PackSheet>
   );
 }
 
+const DAYS = { starts: 'Starts', notice_by: 'Give notice by', ends: 'Ends' };
+
 export function ContractPage({ tab, m, x: c }: P<Contract>) {
   const belongs = belongsTo('contract', c, m);
   const canEdit = useApp((s) => s.canEdit);
   const set = (field: string) => (v: string) => setField('contract', c.path, field, v);
   const ends = c.ends && day(c.ends, m.today);
+  const line: OnLine[] = [
+    ...(c.starts ? [{ id: 'starts', iso: c.starts, name: DAYS.starts, is: c.starts <= m.today ? 'done' as const : 'next' as const }] : []),
+    ...(c.noticeBy ? [{ id: 'notice_by', iso: c.noticeBy, name: DAYS.notice_by, is: c.noticeBy < m.today ? 'done' as const : 'next' as const }] : []),
+    ...(c.ends ? [{ id: 'ends', iso: c.ends, name: c.renewal === 'Auto-renews' ? 'Renews' : DAYS.ends, is: 'end' as const }] : []),
+  ];
   const date = (name: string, field: string, value: string | null, none?: string) => <Change name={name} kind="date" value={value ?? ''} shown={value && day(value, m.today)} none={none} save={set(field)} />;
   return (
     <PackSheet
@@ -220,6 +241,7 @@ export function ContractPage({ tab, m, x: c }: P<Contract>) {
         </>
       }
       menu={() => contractMenu(c, canEdit).slice(0, -3)}
+      top={line.length > 1 && <DayLine name={`The days of ${c.name}`} today={m.today} start={c.starts} of={line} onOpen={(id) => askDay({ title: DAYS[id as keyof typeof DAYS], value: line.find((x) => x.id === id)!.iso, save: set(id) })} onMove={canEdit ? (id, to) => void set(id)(to) : undefined} />}
     >
       <div className="d-spread pw-two">
         <Part name="The contract">
@@ -237,7 +259,7 @@ export function ContractPage({ tab, m, x: c }: P<Contract>) {
             ]}
           />
         </Part>
-        <Files of={c.files} keep={() => void keepFile(c.path, c.name)} none="The signed copy can be kept here." />
+        <div><Files of={c.files} keep={() => void keepFile(c.path, c.name)} none="The signed copy can be kept here." /><WhoToAsk x={c} m={m} /></div>
       </div>
     </PackSheet>
   );

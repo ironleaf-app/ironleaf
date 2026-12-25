@@ -127,6 +127,7 @@ export function makeVehicles(w: WorkModules): PersonalPart {
         title: `${d.vehicle.name}: ${d.words.charAt(0).toLowerCase()}${d.words.slice(1)}`,
         body: [d.vehicle.rego, d.what === 'insurance' && d.vehicle.insurer, d.date && dayWords(d.date, m.today)].filter(Boolean).join(' · '),
         path: d.vehicle.path,
+        ...(/ km\b/.test(d.words) ? { wrong: d.late } : { day: d.date }),
       }));
     },
     async tool(name, args, ctx) {

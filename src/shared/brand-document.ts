@@ -26,6 +26,7 @@ import { readLevel } from './sensitivity';
 import { okVaultRel, shareBody } from './share';
 import { dueWords, saidTask, shortTime, type SaidTask } from './task-said';
 import { looseDayWords, readDay, WEEKDAYS } from './days';
+import { rowCells } from './table-row';
 
 // ── Words made safe for the page ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -477,12 +478,7 @@ function inline(s: string, o: ParseOpts): string {
 function readTable(lines: string[], i: number, o: ParseOpts): { html: string; next: number } {
   const rows: string[][] = [];
   for (; i < lines.length && TABLE_ROW_RE.test(lines[i]!); i++)
-    rows.push(
-      lines[i]!.trim()
-        .replace(/^\||\|$/g, '')
-        .split(/(?<!\\)\|/)
-        .map((c) => c.replace(/\\\|/g, '|').trim()),
-    );
+    rows.push(rowCells(lines[i]!));
   const ruled = rows.length > 1 && rows[1]!.every((c) => /^:?-{2,}:?$/.test(c));
   const head = ruled ? rows[0]! : null;
   const rest = rows.slice(ruled ? 2 : 0).filter((r) => !r.every((c) => /^:?-{2,}:?$/.test(c)));

@@ -194,11 +194,18 @@ export function openToday(where: W.Where = 'current'): void {
   setWorkspace((ws) => W.open(ws, { type: 'today' }, placeWhere(where)));
 }
 
-export function openProjects(where: W.Where = 'current', ask?: { filter: 'risk' | 'due' | 'track' | 'done' | 'all' }): void {
-  // A count opens the list it counts (3.1 links, #29): "Projects at risk" opens on Needs attention.
+/** What Projects is asked to show: those a count counted, or all of them laid out one way. */
+export interface ProjectsAsk {
+  filter?: 'risk' | 'due' | 'track' | 'done' | 'all';
+  look?: 'board' | 'timeline';
+}
+
+export function openProjects(where: W.Where = 'current', ask?: ProjectsAsk): void {
+  // A count opens the list it counts (3.1 links, #29): "Projects at risk" opens on Needs attention. The page hears it at
+  // once when it is already open, wherever it is asked for, and else takes it as it starts.
   if (ask) {
-    projectsAsk = ask.filter;
-    if (where === 'current') window.dispatchEvent(new CustomEvent('nv-projects-ask'));
+    projectsAsk = ask;
+    window.dispatchEvent(new CustomEvent('nv-projects-ask'));
   }
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'projects');
   if (existing && where === 'current') {
@@ -208,9 +215,9 @@ export function openProjects(where: W.Where = 'current', ask?: { filter: 'risk' 
   setWorkspace((ws) => W.open(ws, { type: 'projects' }, placeWhere(where)));
 }
 
-let projectsAsk: string | null = null;
-/** The filter a count left for Projects, taken once. */
-export function takeProjectsAsk(): string | null {
+let projectsAsk: ProjectsAsk | null = null;
+/** What was left for Projects, taken once. */
+export function takeProjectsAsk(): ProjectsAsk | null {
   const a = projectsAsk;
   projectsAsk = null;
   return a;
@@ -238,7 +245,7 @@ export function openTasks(where: W.Where = 'current', ask?: TasksAsk): void {
       person = getState().notes.find((n) => n.props?.type === 'person' && n.title.toLowerCase() === want)?.path ?? undefined;
     }
     tasksAsk = { ...ask, ...(person ? { person } : { person: undefined }) };
-    if (where === 'current') window.dispatchEvent(new CustomEvent('nv-tasks-ask'));
+    window.dispatchEvent(new CustomEvent('nv-tasks-ask'));
   }
   openSingle('tasks', where);
 }
@@ -897,7 +904,7 @@ async function bringBack(path: string, kept: string | null, title: string, binId
   try {
     const at = await restoreFromBin(path, kept, binId);
     await Promise.all([loadNotes(), loadFiles()]);
-    toast(`“${title}” is back.`, { label: 'Open', run: () => openPath(at) });
+    toast(`“${title}” is back${at.named ? `, and named in ${plural(at.named, 'note')} again` : ''}.`, { label: 'Open', run: () => openPath(at.path) });
   } catch (err) {
     // Already back (restored from Recently deleted meanwhile): said, not an error. Otherwise the words still come back.
     const there = await api().files.readText(path).catch(() => null);
@@ -922,17 +929,21 @@ async function bringBack(path: string, kept: string | null, title: string, binId
 
 /** One thing back from Recently deleted by its Bin id (beside it when something took its place). Returns where it came back. */
 export async function restoreBinItem(binId: string, path: string): Promise<string> {
-  const r = (await api().bin.call({ action: 'restore', id: binId, type: 'vault' })) as { restored?: string } | null;
-  return typeof r?.restored === 'string' && r.restored ? r.restored : path;
+  return (await fromBin(binId, path)).path;
+}
+/** The same, and how many notes name it again. */
+async function fromBin(binId: string, path: string): Promise<{ path: string; named: number }> {
+  const r = (await api().bin.call({ action: 'restore', id: binId, type: 'vault' })) as { restored?: string; namedAgain?: number } | null;
+  return { path: typeof r?.restored === 'string' && r.restored ? r.restored : path, named: r?.namedAgain ?? 0 };
 }
 
 /** One deleted thing restored from Recently deleted by its Bin id (beside it when something took its place); unsaved
  *  words kept over the restored note. Returns where it came back. */
-async function restoreFromBin(path: string, kept: string | null, binId: string): Promise<string> {
-  const at = await restoreBinItem(binId, path);
+async function restoreFromBin(path: string, kept: string | null, binId: string): Promise<{ path: string; named: number }> {
+  const at = await fromBin(binId, path);
   if (kept !== null) {
-    const back = await api().files.readText(at).catch(() => null);
-    if (back !== null && back !== kept) await api().files.writeText(at, kept);
+    const back = await api().files.readText(at.path).catch(() => null);
+    if (back !== null && back !== kept) await api().files.writeText(at.path, kept);
   }
   return at;
 }

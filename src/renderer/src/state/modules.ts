@@ -37,13 +37,15 @@ export function openModule(id: string, part?: string, where: W.Where = 'current'
     const note = /^(?:meeting|series):(.+)$/.exec(part ?? '')?.[1];
     if (note) return void import('./actions').then((A) => A.openPath(decodeURIComponent(note), { where }));
     const path = part ? `meetings:#${part}` : 'meetings:';
+    // The part goes with it: the page may have been turned to another since.
+    const place = { type: 'meetings' as const, path, ...(part ? { section: part } : {}) };
     const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'meetings');
     if (existing && where === 'current') {
-      if (existing.t.path === path) return setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
-      if (existing.t.pinned) return setWorkspace((ws) => W.activate(W.updateTab(ws, existing.t.id, { path }), existing.g.id, existing.t.id));
-      return setWorkspace((ws) => W.open(W.activate(ws, existing.g.id, existing.t.id), { type: 'meetings', path }, 'current'));
+      if (existing.t.path === path) return setWorkspace((ws) => W.activate(part ? W.setTabSection(ws, existing.t.id, part) : ws, existing.g.id, existing.t.id));
+      if (existing.t.pinned) return setWorkspace((ws) => W.activate(W.updateTab(ws, existing.t.id, { path, section: part }), existing.g.id, existing.t.id));
+      return setWorkspace((ws) => W.open(W.activate(ws, existing.g.id, existing.t.id), place, 'current'));
     }
-    return setWorkspace((ws) => W.open(ws, { type: 'meetings', path }, where));
+    return setWorkspace((ws) => W.open(ws, place, where));
   }
   // Asked for the module itself: its first part, in the tab already open on another page (state/module-tabs.ts).
   setWorkspace((ws) => withModuleOpen(ws, id, part, where));

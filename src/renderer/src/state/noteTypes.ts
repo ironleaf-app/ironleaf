@@ -345,6 +345,7 @@ async function watchWriteFirst(): Promise<void> {
   const { isEmptyNote } = await import('../../../shared/note-types');
   const { suggestInboxHome } = await import('../../../shared/inbox-suggest');
   const { isProjectProps } = await import('../../../shared/project-file');
+  const { isFinished } = await import('../../../shared/finished');
   const { modulesOn } = await import('../../../shared/life-modules');
   const { resolveAny } = await import('../lib/resolve');
   docs.onText((path, text) => {
@@ -357,7 +358,7 @@ async function watchWriteFirst(): Promise<void> {
         const areasNow = getAreas()?.areas.filter((a) => !a.hidden) ?? [];
         const { areaOfPath } = await import('./areas');
         const areaOf = (p: string) => areaOfPath(p)?.id;
-        const projects = notes.filter((n) => isProjectProps(n.props)).map((n) => ({ path: n.path, name: n.label || n.title, people: [] as string[], tags: n.tags, modified: n.mtime, area: areaOf(n.path) }));
+        const projects = notes.filter((n) => isProjectProps(n.props) && !isFinished(n.props?.status)).map((n) => ({ path: n.path, name: n.label || n.title, people: [] as string[], tags: n.tags, modified: n.mtime, area: areaOf(n.path) }));
         const people = notes.filter((n) => isPersonCardLocal(n.props?.type)).map((n) => ({ name: n.title, path: n.path, names: n.aliases, area: areaOf(n.path) }));
         const words = String(text).replace(/^---[\s\S]*?\n---\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 500);
         const found = suggestInboxHome({ words, text: words, links: [], task: false }, { projects, people, notes: [], areas: areasNow.map((a) => ({ id: a.id, name: a.name })), modules: modulesOn(prefs().modules).map((m) => ({ id: m.id, name: m.name })), resolve: (t: string) => resolveAny(t, path) });

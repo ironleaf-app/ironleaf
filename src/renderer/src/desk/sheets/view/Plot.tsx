@@ -117,8 +117,16 @@ export function Plot({ type, cats, series: given, targets, time, at, fmt, name, 
       return box;
     };
     const tooltip = { trigger: ring ? 'item' : 'axis', confine: true, className: 'rc-tip', backgroundColor: ink.ink, borderWidth: 0, padding: [7, 12, 8], shadowBlur: 0, extraCssText: 'box-shadow:none;border-radius:var(--r)', textStyle: { ...text, color: ink.sheet }, axisPointer: { type: runs ? 'line' : 'none', lineStyle: { color: ink.grey, width: 1, type: 'solid' } }, formatter: (p: { dataIndex: number } | { dataIndex: number }[]) => tipOf((Array.isArray(p) ? p[0] : p).dataIndex) };
-    const catAxis = { type: 'category', data: cats, inverse: flat, axisTick: { show: false }, axisLine: { show: !flat, lineStyle: { color: ink.grey } }, axisLabel: { ...text, interval: flat ? 0 : 'auto', hideOverlap: !flat, margin: flat ? words + 14 : 10, ...(flat ? { width: words, align: 'left', overflow: 'break', lineHeight: 16 } : runs ? { showMinLabel: true, showMaxLabel: true, alignMinLabel: 'left', alignMaxLabel: 'right' } : {}) }, boundaryGap: !runs };
-    const valAxis = { type: 'value', show: !flat, axisLine: { show: false }, axisTick: { show: false }, splitNumber: 3, splitLine: { show: !flat, lineStyle: { color: ink.rule, width: 1 } }, axisLabel: { ...text, color: ink.ink3, formatter: fmt } };
+    // A line's last figure stands over its end, half of it past there.
+    const past = runs ? Math.max(6, ...series.map((s) => Math.ceil(pen.measureText(fmt(s.values.at(-1) ?? 0)).width / 2) + 4)) : 6;
+    // Its days are named evenly, back from the last one.
+    const widest = Math.max(...cats.map((w) => pen.measureText(w).width));
+    const named = (i: number) => (cats.length - 1 - i) % Math.max(1, Math.ceil((widest * 1.5 + 12) / Math.max(1, (c.getWidth() - past - 44) / Math.max(1, cats.length - 1)))) === 0;
+    const catAxis = { type: 'category', data: cats, inverse: flat, axisTick: { show: false }, axisLine: { show: !flat, lineStyle: { color: ink.grey } }, axisLabel: { ...text, interval: flat ? 0 : runs ? named : 'auto', hideOverlap: !flat, margin: flat ? words + 14 : 10, ...(flat ? { width: words, align: 'left', overflow: 'break', lineHeight: 16 } : runs ? { showMaxLabel: true, alignMinLabel: 'left', alignMaxLabel: 'right' } : {}) }, boundaryGap: !runs };
+    // A bar or a filled area is measured from nothing. A line far from it is drawn from near its lowest, so it shows its moves.
+    const all = series.flatMap((s) => s.values.filter((v): v is number => typeof v === 'number'));
+    const near = type === 'line' && Math.min(...all) > Math.max(...all) * 0.5;
+    const valAxis = { type: 'value', show: !flat, scale: near, axisLine: { show: false }, axisTick: { show: false }, splitNumber: 3, splitLine: { show: !flat, lineStyle: { color: ink.rule, width: 1 } }, axisLabel: { ...text, color: ink.ink3, formatter: fmt } };
     const top = Math.max(0, ...cats.map((_, i) => Math.max(targets?.[i] ?? 0, series.reduce((n, s) => n + (s.values[i] ?? 0), 0)))) || 1;
     // A bar's figure stands after it, in a margin of its own.
     const tip = type === 'stacked' ? 0 : Math.ceil(pen.measureText(fmt(top)).width) + 8;
@@ -126,7 +134,7 @@ export function Plot({ type, cats, series: given, targets, time, at, fmt, name, 
     const option = ring
       ? { series: [{ type: 'pie', radius: ['66%', '96%'], startAngle: 90, label: { show: false }, labelLine: { show: false }, emphasis: { scale: false, itemStyle: { opacity: 0.8 } }, itemStyle: { borderColor: ink.sheet, borderWidth: 2 }, data: parts.map((p, i) => ({ value: p.value, name: p.label, itemStyle: { color: ink.steps[stepOf(parts, i, at)] } })) }] }
       : {
-          grid: { left: flat ? words + 14 : 0, right: flat ? tip + 2 : 6, top: flat ? 2 : 24, bottom: 2, containLabel: !flat },
+          grid: { left: flat ? words + 14 : 0, right: flat ? tip + 2 : past, top: flat ? 2 : 24, bottom: 2, containLabel: !flat },
           xAxis: flat ? { ...valAxis, max: top } : catAxis,
           yAxis: flat ? catAxis : valAxis,
           series: [

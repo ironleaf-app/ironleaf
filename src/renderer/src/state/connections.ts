@@ -9,6 +9,7 @@ import { showError, toast } from './store';
 
 let kept: ConnectView[] | null = null;
 let asking: Promise<ConnectView[]> | null = null;
+let again = false;
 const listeners = new Set<(v: ConnectView[]) => void>();
 let subscribed = false;
 
@@ -17,15 +18,22 @@ const tell = (v: ConnectView[]) => {
   for (const l of listeners) l(v);
 };
 
+/** One read at a time; a change said meanwhile is read after it. */
 export function loadConnections(): Promise<ConnectView[]> {
-  asking ??= Promise.resolve(window.nv.connect?.list?.())
+  if (asking) return (again = true), asking;
+  asking = Promise.resolve(window.nv.connect?.list?.())
     .then((v) => (Array.isArray(v) ? v : []))
     .catch(() => [] as ConnectView[])
     .then((v) => {
       tell(v);
       return v;
     })
-    .finally(() => (asking = null));
+    .finally(() => {
+      asking = null;
+      if (!again) return;
+      again = false;
+      void loadConnections();
+    });
   return asking;
 }
 
