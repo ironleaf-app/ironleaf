@@ -879,9 +879,12 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   installFileGuard(session.defaultSession.webRequest, fileRoots, { platform: process.platform, realpath: (p) => fsp.realpath(p), log: (m) => host.log?.(m) });
   /** One vault, one writer (16 Nov 2026): this vault's lock while open, and who holds it when another app does. */
   let vaultLock: VaultLock | null = null;
-  let lockHeld: LockState = { held: false };
+  const lockHeld = (): LockState => vaultLock?.state ?? { held: false };
   const lockApp: LockApp = 'neuralvault';
-  const lockView = (): VaultLockView => (lockHeld.held ? { mode: 'read-only', words: holderWords(lockHeld.lock, lockApp), otherApp: lockHeld.lock.app } : { mode: 'write', words: null, otherApp: null });
+  const lockView = (): VaultLockView => {
+    const now = lockHeld();
+    return now.held && !now.unsure ? { mode: 'read-only', words: holderWords(now.lock, lockApp), otherApp: now.lock.app } : { mode: 'write', words: null, otherApp: null };
+  };
   let win: BrowserWindow | null = null;
   /** Vault's page in the former host app's window (one product step 1): its webContents while attached, else
 null. */
@@ -1068,8 +1071,9 @@ null. */
 
   /** The lock notice's "Open it there": the other app brought forward (its single lock focuses a running copy). */
   async function openOtherApp(): Promise<void> {
-    if (!lockHeld.held) return;
-    const other = lockHeld.lock.app;
+    const now = lockHeld();
+    if (!now.held) return;
+    const other = now.lock.app;
     throw new Error(other === 'neuralvault' ? 'Another Ironleaf window has these notes open. Switch to it, or close it first.' : 'Another app has these notes open. Close it first.');
   }
 
@@ -1077,11 +1081,9 @@ null. */
   async function requireCreate(): Promise<void> {
     // One vault, one writer (16 Nov 2026): while the other app writes, this side reads only. Each write tries the
     // lock again first, so the first save after the other app closes lands without asking.
-    if (lockHeld.held && vaultLock) {
-      const again = await vaultLock.acquire().catch((): LockState => lockHeld);
+    if (vaultLock && lockHeld().held) {
+      const again = await vaultLock.settled().catch(lockHeld);
       if (again.held) throw new Error(holderWords(again.lock, lockApp));
-      lockHeld = again;
-      send('vault-lock:changed', lockView());
     }
   }
 
@@ -1543,14 +1545,14 @@ null. */
     vault = next;
     // One vault, one writer (16 Nov 2026): this vault's lock while open. A foreign folder opened in place keeps
     // none (nothing is ever written into it); its own writes still queue per file as before.
+    const heldBefore = lockView().words;
     await vaultLock?.release().catch(() => {});
     vaultLock = null;
-    lockHeld = { held: false };
     if (!inPlace) {
-      vaultLock = new VaultLock(next.root, { app: lockApp });
-      lockHeld = await vaultLock.acquire().catch((): LockState => ({ held: false }));
-      if (lockHeld.held) send('vault-lock:changed', lockView());
+      vaultLock = new VaultLock(next.root, { app: lockApp, changed: () => send('vault-lock:changed', lockView()) });
+      await vaultLock.acquire().catch(() => {});
     }
+    if (heldBefore && !lockView().words) send('vault-lock:changed', lockView());
     ocrStore = new OcrStore(path.join(host.dataDir, 'ocr', libraryKey(next.root)));
     ocrQueue = new OcrQueue({
       store: ocrStore,
@@ -8570,9 +8572,8 @@ place. */
       models.stop();
       vault?.close();
       vault = null;
-      void vaultLock?.release();
+      vaultLock?.releaseNow();
       vaultLock = null;
-      lockHeld = { held: false };
     },
   };
 }
