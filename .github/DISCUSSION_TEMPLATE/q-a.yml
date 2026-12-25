@@ -13,4 +13,4 @@ body:
     attributes:
       label: Version and system
       description: Settings › About shows the version.
-      placeholder: Ironleaf 7.0.1, Windows 11
+      placeholder: Ironleaf 7.0.2, Windows 11

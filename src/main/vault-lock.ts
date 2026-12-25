@@ -1,9 +1,11 @@
 // One vault, one writer (the Neural Launcher contract, 16 Nov 2026: standalone Ironleaf opens the same vault
 // folder the former host app's Vault uses). The app writing names itself in the vault; the other says so in
 // plain words and reads only. A crash never leaves a stale lock: the heartbeat stops with the app, and a lock
-// whose app is gone is taken over. No Electron here, so the tests bundle this file as it stands.
+// whose app is gone is taken over. One that only looks left over (its app quit a moment ago, or its process number
+// is another program's now) is watched for a few beats before anything is said, and taken when it doesn't move.
+// No Electron here, so the tests bundle this file as it stands.
 
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, readFileSync, unlinkSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 
@@ -20,7 +22,11 @@ export interface WriterLock {
   heartbeat: string;
 }
 
-export type LockState = { held: false } | { held: true; lock: WriterLock };
+/** `unsure`: probably left over. Nobody is told, and a save waits, until it is certain. */
+export type LockState = { held: false } | { held: true; lock: WriterLock; unsure?: true };
+/** How often somebody else's lock is looked at, and how many looks in a row at the same beat make it nobody's. */
+const LOOK_MS = 3000;
+const STILL = 3;
 
 /** The lock file's words as a lock, or null when missing, torn or for no app (never blocking). */
 export function parseLock(text: string): WriterLock | null {
@@ -70,11 +76,19 @@ export interface VaultLockOpts {
   alive?: (pid: number) => boolean;
   heartbeatMs?: number;
   maxAgeMs?: number;
+  /** Who has the notes changed, for certain: another app took them, or let them go. */
+  changed?: () => void;
 }
 
 export class VaultLock {
   private timer: NodeJS.Timeout | undefined;
   private readonly token: string;
+  /** What acquire() last found. */
+  state: LockState = { held: false };
+  private asking: Promise<LockState> | null = null;
+  private over = false;
+  /** Somebody else's beat as last seen, how many looks in a row it hasn't moved, and whether it ever has. */
+  private seen = { token: '', beat: '', at: 0, still: 0, moved: false };
   constructor(
     private readonly root: string,
     private readonly opts: VaultLockOpts,
@@ -94,10 +108,58 @@ export class VaultLock {
     return fsp.readFile(this.file, 'utf8').then((t) => parseLock(t), () => null);
   }
 
-  /** Takes the lock when free, stale or already ours; otherwise says who holds it. */
-  async acquire(): Promise<LockState> {
+  /** Takes the lock when free, left over or already ours; otherwise says who holds it, and asks again until they let go. */
+  acquire(): Promise<LockState> {
+    this.over = false;
+    return (this.asking ??= this.ask().finally(() => {
+      this.asking = null;
+    }));
+  }
+
+  /** The answer once it is certain. */
+  async settled(): Promise<LockState> {
+    for (;;) {
+      const s = await this.acquire();
+      if (!s.held || !s.unsure || this.over) return s;
+      await new Promise((r) => setTimeout(r, LOOK_MS));
+      if (this.over) return this.state;
+    }
+  }
+
+  private async ask(): Promise<LockState> {
     const current = await this.read();
-    if (current && current.token !== this.token && !lockStale(current, { now: this.wall(), alive: this.opts.alive, maxAgeMs: this.opts.maxAgeMs })) return { held: true, lock: current };
+    if (this.over) return this.state;
+    const next: LockState = current && current.token !== this.token ? this.judge(current) : { held: false };
+    if (!next.held) await this.take();
+    const told = (s: LockState) => s.held && !s.unsure;
+    const news = told(next) !== told(this.state);
+    this.state = next;
+    if (next.held && !this.over) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => void this.acquire().catch(() => {}), LOOK_MS);
+      this.timer.unref?.();
+    }
+    if (news) this.opts.changed?.();
+    return next;
+  }
+
+  /** Whose somebody else's lock is: theirs, probably nobody's, or nobody's. */
+  private judge(lock: WriterLock): LockState {
+    const now = this.wall();
+    if (lockStale(lock, { now, alive: this.opts.alive, maxAgeMs: this.opts.maxAgeMs })) return { held: false };
+    const gap = now - this.seen.at;
+    if (this.seen.token !== lock.token) this.seen = { token: lock.token, beat: lock.heartbeat, at: now, still: 0, moved: false };
+    else if (this.seen.beat !== lock.heartbeat) this.seen = { ...this.seen, beat: lock.heartbeat, at: now, still: 0, moved: true };
+    // The PC slept: its beat did too, so the count starts again.
+    else if (gap < 0 || gap > LOOK_MS * 5) this.seen = { ...this.seen, at: now, still: 0 };
+    else if (gap >= LOOK_MS * 0.9) this.seen = { ...this.seen, at: now, still: this.seen.still + 1 };
+    const young = now - Date.parse(lock.heartbeat) <= (this.opts.maxAgeMs ?? 20_000);
+    const there = lock.host !== hostname() || (this.opts.alive ?? defaultAlive)(lock.pid);
+    if (this.seen.still >= STILL && !(young && there)) return { held: false };
+    return this.seen.moved || (young && there) ? { held: true, lock } : { held: true, lock, unsure: true };
+  }
+
+  private async take(): Promise<void> {
     const at = new Date(this.wall()).toISOString();
     const lock: WriterLock = { app: this.opts.app, pid: this.opts.pid ?? process.pid, token: this.token, host: hostname(), startedAt: at, heartbeat: at };
     await fsp.mkdir(path.dirname(this.file), { recursive: true });
@@ -105,11 +167,11 @@ export class VaultLock {
     await fsp.writeFile(temp, JSON.stringify(lock));
     await fsp.rename(temp, this.file);
     this.beat();
-    return { held: false };
   }
 
   private beat(): void {
     clearTimeout(this.timer);
+    if (this.over) return;
     this.timer = setTimeout(() => void this.pulse().finally(() => this.beat()), this.opts.heartbeatMs ?? 5000);
     this.timer.unref?.();
   }
@@ -124,14 +186,30 @@ export class VaultLock {
     const current = await this.read();
     if (!current || current.token !== this.token) return;
     const temp = `${this.file}.${process.pid}.tmp`;
-    await fsp.writeFile(temp, JSON.stringify({ ...current, heartbeat: new Date(this.wall()).toISOString() })).then(() => fsp.rename(temp, this.file), () => {});
+    await fsp.writeFile(temp, JSON.stringify({ ...current, heartbeat: new Date(this.wall()).toISOString() })).then(() => (this.over ? fsp.unlink(temp) : fsp.rename(temp, this.file)), () => {});
   }
 
   /** Lets go, but only of a lock this holder took. */
   async release(): Promise<void> {
-    clearTimeout(this.timer);
-    this.timer = undefined;
+    this.stop();
     const current = await this.read();
     if (current && current.token === this.token) await fsp.unlink(this.file).catch(() => {});
+  }
+
+  /** release(), done before the next line runs: nothing started while the app quits is sure to finish. */
+  releaseNow(): void {
+    this.stop();
+    try {
+      if (parseLock(readFileSync(this.file, 'utf8'))?.token === this.token) unlinkSync(this.file);
+    } catch {
+      // Already gone.
+    }
+  }
+
+  private stop(): void {
+    this.over = true;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.state = { held: false };
   }
 }

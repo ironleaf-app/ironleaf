@@ -203,10 +203,16 @@ export function Line() {
       if (at !== box.current) back.current = at;
       if (words !== undefined) setText(words);
       setOpen(true);
-      requestAnimationFrame(() => {
+      const take = () => {
         box.current?.focus();
-        if (words === undefined) box.current?.select();
-        else box.current?.setSelectionRange(words.length, words.length);
+        box.current?.select();
+      };
+      // At once: letters typed right behind the keys would go to the page, or be selected here and typed over.
+      take();
+      requestAnimationFrame(() => {
+        if (document.activeElement !== box.current) take();
+        const end = box.current?.value.length ?? 0;
+        if (words !== undefined) box.current?.setSelectionRange(end, end);
       });
     };
     return onLineAsked(focus);

@@ -95,6 +95,23 @@ test('the contents go away and come back, and the page takes the room', { timeou
   await w.until(`document.querySelector('.d-contents')?.getBoundingClientRect().width > 150`, 'back');
 });
 
+test('letters typed right behind Ctrl+K or Ctrl+O are all kept', { timeout: 30000 }, async () => {
+  for (const k of ['k', 'o']) {
+    const got = await w.ev(`new Promise((done) => {
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', code: 'Key${k.toUpperCase()}', ctrlKey: true, bubbles: true, cancelable: true }));
+      document.execCommand('insertText', false, 'Rec');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.execCommand('insertText', false, 'eipts');
+        done(document.querySelector('.d-line textarea').value);
+      }));
+    })`);
+    assert.equal(got, 'Receipts', `after Ctrl+${k.toUpperCase()}`);
+    await w.key('Escape');
+    await w.key('Escape');
+  }
+  assert.deepEqual(await w.errors(), []);
+});
+
 test('over a chat plain words are asked, and Ctrl+O still opens what they name', { timeout: 60000 }, async () => {
   await w.key('Control+j');
   await w.until(`document.querySelector('.d-sheet[data-front] .a-page') != null`, 'the chat is in front');
