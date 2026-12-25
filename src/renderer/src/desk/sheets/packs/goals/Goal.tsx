@@ -1,29 +1,29 @@
 // One goal: how far along it is, its milestones, and the habits and projects that get it there.
 
 import { GOAL_CATEGORIES, GOAL_STATUSES } from '../../../../../../shared/life-records';
-import { amountIn, ofTarget, smallerNextStep, weekDays, type Goal } from '../../../../../../shared/goals';
-import { plural } from '../../../../../../shared/words';
+import { amountIn, smallerNextStep, type Goal } from '../../../../../../shared/goals';
 import * as A from '../../../../state/actions';
 import { usePartOn } from '../../../../state/modules';
 import { useApp } from '../../../../state/store';
 import { Facts } from '../../../kit/pack';
 import { Btn, None, Part, Pick, Row, Rows, Tick, Tool } from '../../../kit/parts';
+import { DayLine } from '../dayline';
 import { cap } from '../../today/Line';
-import { dayShort, whenSaid } from '../self/days';
+import { Cards } from '../card';
+import { dayLong, dayShort, whenSaid } from '../self/days';
 import { useGoalProjects } from '../self/links';
 import { asRead, Cell, NewLine, Put, PutOne } from '../self/Put';
 import { renameItem } from '../self/rename';
-import { GoalsSheet, Habits, part, type GoalsProps } from './Sheet';
+import { countOf, GoalFar } from './Far';
+import { GoalsSheet, type GoalsProps } from './Sheet';
+import { HabitCard } from './Keep';
 import { addMilestone, habitForm, openGoal, removeMilestone, setGoal, setMilestone } from './useGoals';
 
-function saidOf(g: Goal): string {
-  const passed = g.milestones.filter((x) => x.done).length;
-  const far = g.progressFrom === 'habits' ? `${part(g.progress)} of this week’s ticks for it are done` : g.targetValue !== null ? `${ofTarget(g)}, ${part(g.progress)} of the way` : g.milestones.length ? `${passed} of ${plural(g.milestones.length, 'milestone')} reached` : 'Give it a number to reach, or a milestone';
-  if (g.closed) return `${g.status}. ${far}.`;
-  return [
-    `${far}${g.pace === 'Behind' ? ', and behind where it should be by now' : g.pace === 'Ahead' ? ', and ahead' : ''}.`,
-    g.by && (g.daysLeft! < 0 ? `It was for ${dayShort(g.by)}.` : `It is for ${dayShort(g.by)}, ${whenSaid(g.by) === dayShort(g.by) ? `${g.daysLeft} days away` : whenSaid(g.by)}.`),
-  ].filter(Boolean).join(' ');
+function saidOf(g: Goal, today: string): string {
+  if (g.closed) return `${g.status}.${g.progress === null ? '' : ` ${countOf(g)}.`}`;
+  if (g.progress === null) return 'Give it a number to reach, or a milestone.';
+  if (!g.by) return 'Choose a day it is for, and it says here whether it is on pace.';
+  return g.daysLeft! < 0 ? `It was for ${dayShort(g.by, today)}.` : `It is for ${dayLong(g.by, today)}.`;
 }
 
 const update = async (g: Goal) => {
@@ -42,12 +42,14 @@ export function GoalPage({ tab, m, path }: GoalsProps & { path: string }) {
   const habits = m.habits.filter((h) => h.goalPath === g.path && h.status === 'Active');
   const step = smallerNextStep(g);
   const counts = g.targetValue !== null;
+  const dated = g.milestones.filter((x) => x.due || x.doneOn).map((x) => ({ id: String(x.row), iso: x.doneOn ?? x.due!, name: x.title, is: x.done ? ('done' as const) : x.days! < 0 ? ('late' as const) : ('next' as const) }));
   return (
     <GoalsSheet
       tab={tab}
       m={m}
       record={{ title: g.name, from: 'overview', path }}
-      lede={saidOf(g)}
+      lede={saidOf(g, m.today)}
+      top={<GoalFar g={g} today={m.today} />}
       acts={counts && !g.closed && <Btn kind="main" disabled={!canEdit} onClick={() => void update(g)}>Update the number</Btn>}
       menu={() => [
         ...(g.closed
@@ -74,6 +76,7 @@ export function GoalPage({ tab, m, path }: GoalsProps & { path: string }) {
         ]}
       />
       <Part name="Milestones" count={g.milestones.length || undefined}>
+        {dated.length > 1 && <DayLine name="Its milestones" of={dated} today={m.today} start={g.started ?? undefined} onOpen={(_, at) => at.closest('.d-part')?.querySelector<HTMLElement>('.ps-cell')?.focus()} onMove={canEdit ? (id, due) => setMilestone(g.milestones.find((x) => String(x.row) === id)!, { due }) : undefined} />}
         <div className="d-table-box">
           <table className="d-table ps-table" aria-label="Milestones">
             <thead><tr><th aria-label="Reached" /><th>Milestone</th><th>Due</th><th>Reached</th><th aria-label="Take out" /></tr></thead>
@@ -94,7 +97,7 @@ export function GoalPage({ tab, m, path }: GoalsProps & { path: string }) {
       </Part>
       {habitsOn && (
         <Part name="Habits for it" acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => habitForm(m.goals, g.name)}>Add one</Btn>}>
-          {habits.length ? <Habits alone habits={habits} days={weekDays(m.week.start)} goals={m.goals} /> : <p className="d-said">Something small, done most days, that gets it there.</p>}
+          {habits.length ? <Cards name="Habits for it">{habits.map((h) => <HabitCard key={h.path} h={h} m={m} alone />)}</Cards> : <p className="d-said">Something small, done most days, that gets it there.</p>}
         </Part>
       )}
       {(projects.length > 0 || others.length > 0) && (

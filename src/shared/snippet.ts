@@ -2,12 +2,18 @@
 // heading's lead, bold and italic stars, highlights (coloured ones' tags too), strike-through, code ticks, link brackets and a table row's bars — so "**High** — 11
 // *old* mic stands" reads "High — 11 old mic stands". Inline links and images keep their words and drop their targets
 // (t200, 10 Nov 2026, judged on real long notes: "where the awning would hang](assets/awning-photo.png)" read raw),
-// and footnote markers go whole. The words found stay marked: each range moves with the text.
+// and footnote markers go whole. A tick box's own marks go too, but for the day it is for, which is said ("— due 17 Dec").
+// The words found stay marked: each range moves with the text.
+
+import { ANY_MARK, MARK } from './step-marks';
 
 /** Marks dropped wherever they are (doubled first, so "**" goes as one). */
 const PAIRS = ['**', '__', '~~', '==', '[[', ']]'];
 /** A coloured highlight's tags (src/renderer/src/lib/highlights.ts): <mark class="nv-green"> and </mark> go too. */
 const MARK_TAG = /^(?:<mark(?: class="nv-[a-z]+")?>|<\/mark>)/;
+/** A tick box's marks, looked for at one place in the line. */
+const STEP_MARK = new RegExp(MARK.source, 'uy');
+const STEP_DAY = /(?:(📅|🗓)|⏰)\uFE0F?\s*(?=\d{4}-\d{2}-\d{2})/uy;
 
 export function plainLine(line: string, rawRanges: [number, number][]): { text: string; ranges: [number, number][] } {
   // The id a link to this very line uses ("… adding it. ^bk-a1b2") is not something the line says.
@@ -30,9 +36,21 @@ export function plainLine(line: string, rawRanges: [number, number][]): { text: 
   const table = /^\s*\|.*\|\s*$/.test(raw);
   const firstBar = table ? raw.indexOf('|') : -1;
   const lastBar = table ? raw.lastIndexOf('|') : -1;
+  const marked = ANY_MARK.test(raw);
   while (i < raw.length) {
     const two = raw.slice(i, i + 2);
     const c = raw[i];
+    if (marked) {
+      STEP_MARK.lastIndex = STEP_DAY.lastIndex = i;
+      const day = STEP_DAY.exec(raw);
+      const mark = day ?? STEP_MARK.exec(raw);
+      if (mark?.[0]) {
+        for (let k = 0; k < mark[0].length; k++) where[i + k] = out.length;
+        if (day) out += day[1] ? '— due ' : '— remind me ';
+        i += mark[0].length;
+        continue;
+      }
+    }
     if (table && (i <= firstBar || i >= lastBar || c === '|' || (c === ' ' && (raw[i - 1] === '|' || raw[i + 1] === '|')))) {
       // The row's outer bars and the spaces around them go; an inner bar becomes a dot between spaces.
       const inner = c === '|' && i > firstBar && i < lastBar;

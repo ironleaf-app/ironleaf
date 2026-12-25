@@ -13,6 +13,7 @@ import { isIsoDay, isoOf } from '../shared/hub';
 import { splitLineIdentity } from '../shared/one-task';
 import { mergeGroups, sourceKindOf, sourceOf, type MergeRow } from '../shared/unified-tasks';
 import { repeatTick } from './task-repeat';
+import { withPart } from '../shared/task-near';
 import { addSpent, minutesWords, readMinutes, setLength, setRepeat, setScheduled, setSomeday, setStart } from '../shared/task-plan';
 
 export type PlanOp = 'scheduled' | 'start' | 'someday' | 'repeat' | 'length' | 'spent';
@@ -260,6 +261,15 @@ export class TasksService {
     const next = setTaskMark(old, mark);
     await this.replace(path, at, next);
     return { words: mark === '/' ? 'Started.' : 'Back to do.', line: next };
+  }
+
+  /** A part of a task (an indented task under it), written after the parts it has. */
+  async addPart(path: string, line: number, text: string, words: string): Promise<string> {
+    const at = this.locate(path, line, text);
+    const next = withPart(at.content, at.n, words);
+    if (!next) throw new Error('Give it some words.');
+    await this.host.write(path, next);
+    return 'Added.';
   }
 
   /** A task with a day made a reminder at its time (9:00 am when it has none). */

@@ -84,3 +84,9 @@ test('marks written and taken off the plain way', () => {
   assert.deepEqual(D.ensureTaskId('- [ ] Paint', () => 'x1'), { line: '- [ ] Paint 🆔 x1', id: 'x1' });
   assert.equal(D.ensureTaskId('- [ ] Paint 🆔 have').id, 'have');
 });
+
+test('a task named by another that waits on it: its words, without its day or its marks', () => {
+  assert.equal(D.shortWords('Agree the price — due 2026-12-10'), 'Agree the price');
+  assert.equal(D.shortWords('Agree the price — Mia Tran 📅 2026-12-10 ^t-1'), 'Agree the price — Mia Tran');
+  assert.equal(D.shortWords('Send [[Harbour Street/Quote|the quote]] 🔼'), 'Send the quote');
+});

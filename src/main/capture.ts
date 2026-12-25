@@ -12,6 +12,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formatDate } from '../shared/dates';
 import { acceleratorOf, appendUnder, captureLines, captureNotePath, keyWords, noteText, planCapture, screenshotName, taskLine, type CaptureContext, type CaptureKind, type CaptureProject, type CaptureSaved, type CaptureStatus, type NoProjectPlace, type SnipResult } from '../shared/capture';
+import { stampOf } from '../shared/capture-flows';
 import type { Prefs } from '../shared/prefs';
 import { allowDictationMic, dictationHandlers, startDictation, type DictationDeps } from './dictation';
 
@@ -617,7 +618,7 @@ export class QuickCapture {
     }
     if (plan.append && notePath) {
       const before = (await this.host.readNote(notePath)) ?? '';
-      const lines = req.kind === 'task' && plan.what ? [taskLine(plan.what, plan.due, plan.rest), ...embeds.map((e) => `  ${e}`)] : captureLines(req.text, time, embeds);
+      const lines = req.kind === 'task' && plan.what ? [taskLine(plan.what, plan.due, plan.rest), ...embeds.map((e) => `  ${e}`)] : captureLines(req.text, plan.append.place === 'inbox' ? stampOf(now, 'date-time') : time, embeds);
       const after = appendUnder(before, lines);
       await this.host.writeNote(notePath, after);
       undo.push(async () => {

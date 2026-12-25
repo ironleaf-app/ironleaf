@@ -11,11 +11,13 @@ import type { MenuItem } from '../../../components/Menu';
 import { viewExclusions } from '../../../state/savedViews';
 import { getState } from '../../../state/store';
 import type { TabState } from '../../../state/workspace';
-import { Btn, Find, None, Pick, SheetPage } from '../../kit/parts';
+import { Tally, Ways } from '../../kit/figures';
+import { Btn, Find, Keys, None, Pick, SheetPage } from '../../kit/parts';
 import { Pop, type FieldOf } from './Bar';
 import { ofAll, type Group } from './book';
 import { Chart, ChartPicks } from './Chart';
 import { Columns } from './Columns';
+import { useCommon } from './Common';
 import { Cover } from './Cover';
 import { Filters, filterWords } from './Filters';
 import { Grid } from './Grid';
@@ -23,7 +25,7 @@ import { Kanban } from './Kanban';
 import { Lanes } from './Lanes';
 import { Cards, List } from './Lines';
 import { Month } from './Month';
-import { isSum, sumsOf, useNoteBook } from './notes';
+import { isSum, orderOfKind, sumsOf, useNoteBook } from './notes';
 import { Places } from './Places';
 import { PropertySlip } from './Property';
 import { Span } from './Span';
@@ -32,6 +34,17 @@ import { totalItems, totalWords, wayWords } from './totals';
 import type { Notes } from './useNotes';
 
 const VIEW_ICON: Record<ViewLayout, IconName> = { table: 'table', board: 'board', calendar: 'calendar', cards: 'grid', list: 'list', gallery: 'image', timeline: 'timeline', chart: 'chart', map: 'pin' };
+/** Those every note can be laid out as, then those that need a fact of theirs. */
+const IN_ORDER: ViewLayout[] = ['table', 'list', 'cards', 'board', 'calendar', 'timeline', 'chart', 'gallery', 'map'];
+const KEYS: Partial<Record<ViewLayout, [string, string][]>> = {
+  table: [['↑ ↓ ← →', 'move'], ['Enter', 'change it'], ['Space', 'pick a line']],
+  board: [['↑ ↓ ← →', 'move'], ['Alt+← →', 'to the next column'], ['Enter', 'open']],
+  calendar: [['← →', 'move'], ['Alt+← →', 'a day over'], ['Enter', 'open']],
+  timeline: [['↑ ↓', 'move'], ['Alt+← →', 'a day over'], ['Enter', 'open']],
+  list: [['↑ ↓', 'move'], ['Enter', 'open']],
+  cards: [['↑ ↓ ← →', 'move'], ['Enter', 'open']],
+  gallery: [['↑ ↓ ← →', 'move'], ['Enter', 'open']],
+};
 const FILE_FIELDS = [{ key: FIELD_TITLE, label: 'Name' }, { key: FIELD_FOLDER, label: 'Folder' }, { key: FIELD_MODIFIED, label: 'Changed' }, { key: FIELD_TAGS, label: 'Tags' }];
 const ofOnce = <T,>(make: () => T) => {
   let made: T | undefined;
@@ -62,10 +75,16 @@ export interface NotesPageProps {
   near?(r: ViewRow): void;
   /** What to say while it is read, when it can't be, or when nothing is in it. */
   instead?: ReactNode;
+  /** The kind they all are: what they have in common is drawn at the top. */
+  type?: string;
+  /** What they are for, said until there is something to say about how they stand. */
+  hint?: string;
   children?: ReactNode;
 }
 
-export function NotesPage({ tab, title, lede, words: [one, many], def, notes, change, add, menu, names, acts, near, instead, children }: NotesPageProps) {
+const NO_ROWS: ViewRow[] = [];
+
+export function NotesPage({ tab, title, lede, words: [one, many], def, notes, change, add, menu, names, acts, near, instead, type, hint, children }: NotesPageProps) {
   const { rows, source, props, canEdit, write } = notes;
   const { layout } = def;
   const book = useNoteBook(def, notes, near);
@@ -80,7 +99,8 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
   const label = (key: string) => book.label(key);
   const sums = sumsOf(def);
 
-  const found = useMemo(() => (typed ? rows.filter((r) => [r.title, ...[...def.columns, ...def.cardProps].map((c) => valueText(valueOf(r, c)))].join('\n').toLowerCase().includes(typed)) : rows), [rows, typed, def.columns, def.cardProps]);
+  const same = useCommon({ rows: type ? rows : NO_ROWS, words: [one, many], type: type ?? '', label, write });
+  const found = useMemo(() => rows.filter((r) => same.fits(r) && (!typed || [r.title, ...[...def.columns, ...def.cardProps].map((c) => valueText(valueOf(r, c)))].join('\n').toLowerCase().includes(typed))), [rows, typed, def.columns, def.cardProps, same.only]);
   const by = layout === 'board' ? def.groupBy : (def.sectionBy?.prop ?? (layout === 'timeline' ? def.groupBy : undefined));
   const cols = useMemo(() => (usesColumns(layout) ? def.columns : def.cardProps).filter((c) => c !== by || layout !== 'table'), [def, layout, by]);
   const fields = useMemo<FieldOf[]>(() => {
@@ -108,7 +128,7 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found, def, by, folded, book]);
   const lanes = () => {
-    const all = groupBoard(found, def);
+    const all = groupBoard(found, def.groupOrder.length ? def : { ...def, groupOrder: orderOfKind(rows, def.groupBy ?? '') });
     const shown = all.filter((g) => !g.hidden && (g.key || g.rows.length));
     const order = (i: number, to: number) => {
       const next = shown.filter((g) => g.key).map((g) => g.label);
@@ -224,13 +244,23 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
   ];
 
   const n = (list: unknown[]) => list.length.toLocaleString('en-AU');
-  const count = `${typed ? `${n(found)} of ` : ''}${n(rows)} ${rows.length === 1 ? one : many}`;
+  const count = `${found.length < rows.length ? `${n(found)} of ` : ''}${n(rows)} ${rows.length === 1 ? one : many}`;
   const needs = layout === 'board' && !def.groupBy ? 'groupBy' : (layout === 'calendar' || layout === 'timeline') && !def.dateProp ? 'dateProp' : null;
   const chosen = found.filter((r) => picked.has(r.path));
   const grouped = usesColumns(layout) || layout === 'board' || layout === 'timeline';
-  const laidOut = <Pick name="Laid out as" menu={() => LAYOUTS.map((l) => ({ label: LAYOUT_WORDS[l], icon: VIEW_ICON[l], checked: l === layout, run: () => change({ layout: l, ...(l === 'board' && !def.groupBy ? { groupBy: usual().groupBy } : {}), ...((l === 'calendar' || l === 'timeline') && !def.dateProp ? { dateProp: usual().dateProp } : {}), ...(l === 'map' && !def.placeProp ? { placeProp: usual().placeProp } : {}) }) }))}>{LAYOUT_WORDS[layout]}</Pick>;
+  const layAs = (l: ViewLayout) => change({ layout: l, ...(l === 'board' && !def.groupBy ? { groupBy: usual().groupBy } : {}), ...((l === 'calendar' || l === 'timeline') && !def.dateProp ? { dateProp: usual().dateProp } : {}), ...(l === 'map' && !def.placeProp ? { placeProp: usual().placeProp } : {}) });
+  // The ways these notes can be seen are in sight. One that needs a fact none of them has is in the page’s menu.
+  const could = (l: ViewLayout): boolean => {
+    if (l === layout || l === 'table' || l === 'list' || l === 'cards') return true;
+    const u = usual();
+    return !!(l === 'board' ? (def.groupBy ?? u.groupBy) : l === 'chart' ? groupable.length : l === 'gallery' ? (def.cover ?? u.cover) : l === 'map' ? (def.placeProp ?? u.placeProp) : (def.dateProp ?? u.dateProp));
+  };
+  const ways = instead ? [] : IN_ORDER.filter(could);
+  const laidOut = <Ways<ViewLayout> name="Laid out as" value={layout} onChange={layAs} of={ways.map((id) => ({ id, label: LAYOUT_WORDS[id], icon: VIEW_ICON[id] }))} />;
+  const others = LAYOUTS.filter((l) => !ways.includes(l));
   const own = (): MenuItem[] => kanban ? [...boardMenu.current(), { separator: true }, ...menu()] : [
     { label: 'What each one shows', icon: 'eye', run: () => setSlip('columns') },
+    ...(others.length ? [{ label: 'Laid out another way', icon: 'views' as const, submenu: others.map((l) => ({ label: LAYOUT_WORDS[l], icon: VIEW_ICON[l], run: () => layAs(l) })) }] : []),
     ...(canEdit ? [{ label: 'New property', icon: 'plus' as const, run: () => setSlip({ property: '' }) }] : []),
     { label: 'New column worked out by a formula', icon: 'math', run: () => formula() },
     { label: 'New column added up from links', icon: 'link', run: () => rollup() },
@@ -247,6 +277,7 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
         </None>
       );
     }
+    if (!found.length && layout !== 'calendar' && same.only.by !== 'all') return <None title={`None of these ${many} ${typed ? `has “${query.trim()}”` : 'is that any more'}.`} act={<Btn onClick={() => (setQuery(''), same.setOnly({ by: 'all' }))}>Show them all</Btn>} />;
     if (!found.length && layout !== 'calendar') return typed ? <None title={`Nothing here has “${query.trim()}”.`} act={<Btn onClick={() => setQuery('')}>Show them all</Btn>} /> : <None title={`None of the ${source.length} ${many} fits the filter.`} act={<Btn onClick={() => change({ filters: [] })}>Show every one</Btn>} />;
     switch (layout) {
       case 'board':
@@ -287,9 +318,11 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
   };
 
   return (
-    <SheetPage tab={tab} room="wide" title={title} lede={lede} menu={own} acts={canEdit && !instead && !kanban ? <>{acts}<Btn kind="main" onClick={() => add({})}>New {one}</Btn></> : acts}>
+    <SheetPage tab={tab} room="wide" title={title} lede={<>{lede}{same.says || hint}</>} menu={own} acts={canEdit && !instead && !kanban ? <>{acts}<Btn kind="main" onClick={() => add({})}>New {one}</Btn></> : acts}>
       <div className="rc" onKeyDown={(e) => e.key === '/' && !(e.target as HTMLElement).closest('input, textarea, select') && (e.preventDefault(), find.current?.focus())}>
         {children}
+        {!instead && !kanban && same.sums.length > 2 && <Tally name={`These ${many} in numbers`} value={same.only.by === 'stage' || same.only.by === 'step' || same.only.by === 'all' ? undefined : same.only.by} onChange={(id) => same.setOnly({ by: same.only.by === id ? 'all' : id })} of={same.sums} />}
+        {!instead && !kanban && same.band}
         {instead ?? (kanban ? <Kanban def={def} notes={notes} book={book} path={tab.path!} change={change} add={add} laidOut={laidOut} find={find} items={boardMenu} /> : chosen.length ? (
           <div className="d-bar rc-bar" role="toolbar" aria-label={`${chosen.length} selected`} data-picked>
             <b>{chosen.length} selected</b>
@@ -299,11 +332,9 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
             <Btn kind="quiet" onClick={() => setPicked(new Set())}>None</Btn>
           </div>
         ) : (
-          <div className="d-bar rc-bar">
+          <div className="d-bar rc-bar" data-many={ways.length > 5 || undefined}>
             {names}
             <Find value={query} onChange={setQuery} box={find} placeholder={`Find in these ${many}`} />
-            <span className="d-gap" />
-            {laidOut}
             {chart && <ChartPicks chart={chart} by={[...groupable.map((p) => ({ key: p.key, label: label(p.key) })), ...days]} numbers={fields.filter((f) => f.kind === 'number')} label={label} many={many} onChange={(next) => change({ chart: next })} />}
             {(layout === 'calendar' || layout === 'timeline') && <Pick name="Day" menu={() => days.map((f) => pick(f.key, def.dateProp === f.key, { dateProp: f.key }))}>{def.dateProp ? `Day: ${small(label(def.dateProp))}` : 'Day'}</Pick>}
             {layout === 'timeline' && <Pick name="Last day" menu={() => [{ label: 'No last day', checked: !def.endProp, run: () => change({ endProp: undefined }) }, ...days.map((f) => pick(f.key, def.endProp === f.key, { endProp: f.key }))]}>{def.endProp ? `Last day: ${small(label(def.endProp))}` : 'Last day'}</Pick>}
@@ -312,9 +343,12 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
             <Pop name="Filter" words={filterWords(def.filters, fields)}><Filters filters={def.filters} fields={fields} what={many} onChange={(filters) => change({ filters })} /></Pop>
             {layout !== 'chart' && layout !== 'calendar' && layout !== 'map' && <Pick name="Sort" menu={sortMenu}>{sort ? `Sort: ${small(label(sort.prop))}, ${wayWords(book.kind(sort.prop), sort.dir)}${sortsOf(def).slice(1).map((s) => `, then ${small(label(s.prop))}`).join('')}` : 'Sort'}</Pick>}
             {grouped && <Pick name="Group" menu={groupMenu}>{by ? `Group: ${small(label(by))}` : 'Group'}</Pick>}
+            {laidOut}
           </div>
         ))}
+        {!instead && !kanban && same.only.by !== 'all' && found.length > 0 && <p className="lb-now" role="status">{n(found)} of {n(rows)} {many}, {same.said}. <button type="button" className="d-link" onClick={() => same.setOnly({ by: 'all' })}>Show them all</button></p>}
         {!instead && !kanban && laid()}
+        {!instead && !kanban && KEYS[layout] && found.length > 0 && <Keys of={[...KEYS[layout], ['/', 'find'], ['Right click', 'everything else']]} />}
       </div>
       {slip === 'columns' ? (
         <Columns

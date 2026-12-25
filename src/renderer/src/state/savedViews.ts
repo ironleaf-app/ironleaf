@@ -3,9 +3,10 @@
 // or a calendar day (with Undo), and a new note made inside a view already carrying its values.
 
 import { readProps, type PropValue } from '../../../shared/frontmatter';
+import { dayLabel } from '../../../shared/days';
 import { linkTargetType, typeOfNote } from '../../../shared/note-types';
 import { kindSiblingOf, mismatchedLinks, mismatchSentence, relationTargets, resolveRelation } from '../../../shared/relation-links';
-import { defaultView, isViewPath, newNoteText, runView, setNoteProp, sourceWords, suggestDisplay, valueOf, valueText, VIEWS_FOLDER, type ViewDef, type ViewLayout, type ViewRow, type ViewSource } from '../../../shared/views';
+import { defaultView, isViewPath, newNoteText, readDate, runView, setNoteProp, sourceWords, suggestDisplay, valueOf, valueText, VIEWS_FOLDER, type ViewDef, type ViewLayout, type ViewRow, type ViewSource } from '../../../shared/views';
 import { BASE_EXT, writeViewFile } from '../../../shared/base-file';
 import { choose, prompt } from '../components/Dialogs';
 import { pick, pickFile } from '../components/Pickers';
@@ -102,7 +103,12 @@ const textOf = (path: string): Promise<string> => docs.readThrough(path);
  *  back-links are toasted here with the change (this writer's own words and Undo), never twice. */
 const writeOf = (path: string, text: string) => docs.writeThrough(path, text, 'view', { quietSync: true });
 
-const shown = (v: unknown) => (valueText(v) ? `“${valueText(v)}”` : 'nothing');
+/** A day is said as a day, anything else as it is written. */
+const shown = (v: unknown) => {
+  const day = readDate(v);
+  if (day && !day.time) return dayLabel(new Date(`${day.iso}T12:00:00`));
+  return valueText(v) ? `“${valueText(v)}”` : 'nothing';
+};
 
 /**
  * One property set in one note (null takes it off), from a cell, a card moved to another column, or a day; the message

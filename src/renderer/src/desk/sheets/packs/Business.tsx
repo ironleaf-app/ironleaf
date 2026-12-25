@@ -1,14 +1,16 @@
 // Business: a business of your own. What needs you this week, who pays you and what, each release and what changed,
 // campaigns with their posts, support until it is solved, and whether the websites are up.
 
-import { useMemo, useState } from 'react';
-import { BUSINESS_EDITABLE, businessRecords, businessSectionViews, businessWeek, renewalWords, type Post } from '../../../../../shared/business';
+import { useMemo } from 'react';
+import { BUSINESS_EDITABLE, businessRecords, businessSectionViews } from '../../../../../shared/business';
 import { CAMPAIGN_STATUSES } from '../../../../../shared/life-records';
 import { isProjectProps } from '../../../../../shared/project-file';
 import { addLink } from '../../../../../shared/relation-links';
 import { projectsInRoom } from '../../../../../shared/room-links';
-import { dueWords, whenWords } from '../../../../../shared/finance';
-import { joinNames } from '../../../../../shared/words';
+import { dueWords } from '../../../../../shared/finance';
+import { addDays } from '../../../../../shared/hub';
+import { cameIn } from '../../../../../shared/pack-sums';
+import { joinNames, plural } from '../../../../../shared/words';
 import type { MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
 import { usePartOn } from '../../../state/modules';
@@ -16,15 +18,19 @@ import { setProp } from '../../../state/savedViews';
 import { useApp } from '../../../state/store';
 import { useWork } from '../../../state/workModules';
 import { setRecordCurrency } from '../../../views/workspace/recordParts';
-import { PackSheet, PackStart } from '../../kit/pack';
-import { Btn, None, Part, Pick, Row, Rows, Wait } from '../../kit/parts';
+import { Bars, dayShort } from '../../kit/figures';
+import { LIST_KEYS, PackSheet, PackStart } from '../../kit/pack';
+import { Btn, None, Part, Row, Rows, Wait } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
+import { DayLine } from './dayline';
 import { cap } from '../today/Line';
 import { many } from '../today/say';
-import { call, newCampaign, newCustomer, newRelease, newSupport, newWebsite, openAt, type BusinessView } from './business/act';
+import { newCampaign, newCustomer, newRelease, newSupport, newWebsite, openAt, set, type BusinessView } from './business/act';
 import { CampaignPage, CustomerPage, ReleasePage, SupportPage, WebsitePage } from './business/pages';
-import { CampaignTable, CustomerTable, releaseName, ReleaseTable, SiteTable, SupportTable } from './business/tables';
-import { cash, Gone, place, wrote } from './pw/parts';
+import { CAMPAIGNS, CampaignTable, CUSTOMERS, CustomerTable, releaseName, RELEASES, ReleaseTable, SiteTable, SUPPORT, SupportTable, WEBSITES } from './business/tables';
+import { DuePost, Week } from './business/Week';
+import { useNarrow } from './narrow';
+import { cash, Gone, place } from './pw/parts';
 import { Records, Ways } from './pw/Records';
 
 export function BusinessPack({ tab }: SheetProps) {
@@ -35,6 +41,11 @@ export function BusinessPack({ tab }: SheetProps) {
   const records = useMemo(() => (m ? businessRecords(m) : []), [m]);
   const projects = useApp((s) => s.notes).filter((n) => isProjectProps(n.props)).map((n) => ({ path: n.path, title: n.title, props: n.props ?? {} }));
   const mine = projectsInRoom(projects, 'business');
+  const narrowCustomers = useNarrow(CUSTOMERS, m?.customers ?? []);
+  const narrowSupport = useNarrow(SUPPORT, m?.support ?? []);
+  const narrowReleases = useNarrow(m ? RELEASES(m) : [], m?.releases ?? []);
+  const narrowCampaigns = useNarrow(m ? CAMPAIGNS(m) : [], m?.campaigns ?? []);
+  const narrowSites = useNarrow(m ? WEBSITES(m) : [], m?.websites ?? []);
   const at = place(tab);
   const parts = [
     { id: 'overview', label: 'This week' },
@@ -85,73 +96,54 @@ export function BusinessPack({ tab }: SheetProps) {
   const made = businessSectionViews(here);
   const full = (i: number) => <Records key={`${here}${i}`} pack="business" views={[{ key: `${here}:${i}`, first: made[i] }]} records={records} editable={(r) => BUSINESS_EDITABLE[r.kind] ?? []} open={(r) => r.path && openAt(r.kind, r.path)} />;
   const [name, add] = adds[here] ?? adds.customers;
+  const dated = narrowReleases.of.filter((r) => r.date);
+  const [back, on] = [addDays(m.today, -60), addDays(m.today, 400)];
+  const runs = narrowSites.of.flatMap((w) => ([['domain', w.domainRenews], ['certificate', w.certExpires]] as const).flatMap(([what, iso]) => (iso && iso > back && iso < on ? [{ id: `${w.path}|${what}`, iso, name: `${w.name}: ${what}`, is: iso < m.today ? 'late' as const : 'next' as const }] : [])));
+  const shown = narrowSupport.on ? narrowSupport.of : m.openSupport;
+  const solved = m.support.filter((s) => !s.open);
+  const came = cameIn(m.support.map((s) => s.received), m.today);
   return (
-    <PackSheet tab={tab} here={here} parts={parts} menu={menu} lede={<Says m={m} here={here} support={supportOn} sites={sitesOn} />} acts={canEdit && <Btn kind="main" onClick={add}>{name}</Btn>}>
+    <PackSheet
+      tab={tab}
+      here={here}
+      parts={parts}
+      menu={menu}
+      lede={<Says m={m} here={here} support={supportOn} sites={sitesOn} />}
+      acts={canEdit && <Btn kind="main" onClick={add}>{name}</Btn>}
+      keys={here !== 'overview' && LIST_KEYS}
+      top={
+        here === 'customers' ? narrowCustomers.numbers : here === 'support' ? narrowSupport.numbers : here === 'sites' ? <>{narrowSites.numbers}{runs.length > 1 && <DayLine name="What runs out" today={m.today} of={runs} onOpen={(id) => openAt('website', id.split('|')[0])} />}</> : here === 'campaigns' ? narrowCampaigns.numbers : here === 'releases' && (
+          <>
+            {narrowReleases.numbers}
+            {dated.length > 1 && <DayLine name="When each went out" today={m.today} of={dated.map((r) => ({ id: r.path, iso: r.date!, name: releaseName(r), is: r.status === 'Released' ? 'done' : r.date! < m.today ? 'late' : 'next' }))} onOpen={(path) => openAt('release', path)} onMove={canEdit ? (path, iso) => void set('release', path, 'date')(iso) : undefined} />}
+          </>
+        )
+      }
+    >
       {here === 'overview' ? (
         <>
           <Week m={m} support={supportOn} sites={sitesOn} />
           {mine.length > 0 && <Part name="Projects" count={mine.length}><Rows name="Projects">{mine.map((p) => <Row key={p.path} name={p.title} onOpen={(e) => A.openPath(p.path, { where: A.whereOf(e) })} />)}</Rows></Part>}
         </>
       ) : here === 'customers' ? (
-        <Ways name="Customers" count={m.customers.length} made={made} full={full}>{m.customers.length ? <CustomerTable of={m.customers} m={m} /> : <p className="d-said">No customers yet.</p>}</Ways>
+        <Ways name="Customers" count={narrowCustomers.of.length} made={made} full={full}>{m.customers.length ? <CustomerTable of={narrowCustomers.of} m={m} /> : <p className="d-said">No customers yet.</p>}</Ways>
       ) : here === 'support' ? (
-        <Support m={m} />
+        <div>
+          {came.filter((w) => w.n).length > 2 && !narrowSupport.on && <Part name="What came in each week"><Bars name="What came in each week" say={(n) => plural(n, 'item')} short={(n) => (n ? String(n) : '')} height={96} of={came.map((w) => ({ id: w.id, label: dayShort(w.id), n: w.n, part: w.part }))} /></Part>}
+          <Part name={narrowSupport.on === 'done' ? 'Solved and closed' : 'Open'} count={shown.length || undefined}>{shown.length ? <SupportTable of={shown} m={m} /> : <p className="d-said">{m.support.length ? 'Nothing is open.' : 'Nothing has come in.'}</p>}</Part>
+          {!narrowSupport.on && solved.length > 0 && <Part name="Solved and closed" count={solved.length}><SupportTable of={solved} m={m} /></Part>}
+        </div>
       ) : here === 'releases' ? (
-        <Ways name="Releases" count={m.releases.length} made={made} full={full}>{m.releases.length ? <ReleaseTable of={m.releases} m={m} /> : <p className="d-said">No releases yet.</p>}</Ways>
+        <Ways name="Releases" count={narrowReleases.of.length} made={made} full={full}>{m.releases.length ? <ReleaseTable of={narrowReleases.of} m={m} /> : <p className="d-said">No releases yet.</p>}</Ways>
       ) : here === 'campaigns' ? (
-        <>
+        <div>
           {m.postsDue.length > 0 && <Part name="Posts due" count={m.postsDue.length}><Rows name="Posts due">{m.postsDue.map((p) => <DuePost key={`${p.campaign}${p.row}`} p={p} m={m} />)}</Rows></Part>}
-          <Ways name="Campaigns" count={m.campaigns.length} made={made} full={full}>{m.campaigns.length ? <CampaignTable of={m.campaigns} m={m} /> : <p className="d-said">No campaigns yet.</p>}</Ways>
-        </>
+          <Ways name="Campaigns" count={narrowCampaigns.of.length} made={made} full={full}>{m.campaigns.length ? <CampaignTable of={narrowCampaigns.of} m={m} /> : <p className="d-said">No campaigns yet.</p>}</Ways>
+        </div>
       ) : (
-        <Part name="Websites" count={m.websites.length || undefined}>{m.websites.length ? <SiteTable of={m.websites} m={m} /> : <p className="d-said">No websites yet. Once its address is here, a site is checked each day.</p>}</Part>
+        <Part name="Websites" count={narrowSites.of.length || undefined}>{m.websites.length ? <SiteTable of={narrowSites.of} m={m} /> : <p className="d-said">No websites yet. Once its address is here, a site is checked each day.</p>}</Part>
       )}
     </PackSheet>
-  );
-}
-
-function DuePost({ p, m }: { p: Post; m: BusinessView }) {
-  const canEdit = useApp((s) => s.canEdit);
-  return <Row name={`Post “${p.title || 'a post'}”`} say={[p.campaignName, p.channel].filter(Boolean).join(', ')} aside={p.date === m.today ? 'Today' : p.date && dueWords(p.date, m.today)} late={!!p.date && p.date < m.today} onOpen={() => openAt('campaign', p.campaign)} acts={canEdit && <Btn onClick={() => void wrote(call('set-post', p.campaign, p.row, p.title, { status: 'Posted' }))}>It is out</Btn>} />;
-}
-
-const SHOW = { open: 'Open', waiting: 'Waiting on them', done: 'Solved and closed', all: 'All of them' };
-function Support({ m }: { m: BusinessView }) {
-  const [show, setShow] = useState<keyof typeof SHOW>('open');
-  const of = { open: m.openSupport.filter((s) => s.status !== 'Waiting'), waiting: m.openSupport.filter((s) => s.status === 'Waiting'), done: m.support.filter((s) => !s.open), all: m.support };
-  return (
-    <Part name={SHOW[show]} count={of[show].length || undefined} acts={<Pick name="Which to show" menu={() => (Object.keys(SHOW) as (keyof typeof SHOW)[]).map((id) => ({ label: SHOW[id], hint: String(of[id].length), checked: id === show, run: () => setShow(id) }))}>{SHOW[show]}</Pick>}>
-      {of[show].length ? <SupportTable of={of[show]} m={m} /> : <p className="d-said">{show === 'open' && m.support.length ? 'Nothing is open.' : 'Nothing here.'}</p>}
-    </Part>
-  );
-}
-
-/** What needs you, then what went out or is being built, and who renews next. */
-function Week({ m, support, sites }: { m: BusinessView; support: boolean; sites: boolean }) {
-  const week = businessWeek(m);
-  const down = sites ? week.sitesDown : [];
-  const open = support ? m.openSupport.filter((s) => s.status !== 'Waiting') : [];
-  const ending = sites ? m.renewals : [];
-  const releases = [...m.releases.filter((r) => r.status === 'Planned' || r.status === 'In progress'), ...week.releases.filter((r) => r.status === 'Released')];
-  const renewing = m.customers.filter((c) => c.status === 'Active' && c.renewsDays !== null && c.renewsDays >= 0 && c.renewsDays <= 30).sort((a, b) => a.renewsDays! - b.renewsDays!);
-  const count = down.length + open.length + ending.length + m.postsDue.length;
-  return (
-    <>
-      <Part name="Needs you" count={count || undefined}>
-        {count ? (
-          <Rows name="Needs you">
-            {down.map((w) => <Row key={w.path} name={`${w.name} is down`} aside={w.checked && dueWords(w.checked, m.today)} late onOpen={() => openAt('website', w.path)} />)}
-            {open.map((s) => <Row key={s.path} name={s.name} say={[s.customer, s.product].filter(Boolean).join(', ')} facts={s.priority !== 'Normal' && s.priority !== 'Low' ? s.priority : undefined} aside={s.received && whenWords(-(s.age ?? 0))} late={s.priority === 'Urgent'} onOpen={() => openAt('ticket', s.path)} />)}
-            {m.postsDue.map((p) => <DuePost key={`${p.campaign}${p.row}`} p={p} m={m} />)}
-            {ending.map((r) => <Row key={`${r.site.path}${r.what}`} name={`${r.site.name}: ${renewalWords(r, m.today).replace(/ \(.*\)$/, '').replace(/^./, (c) => c.toLowerCase())}`} aside={dueWords(r.date, m.today)} late={r.days < 0} onOpen={() => openAt('website', r.site.path)} />)}
-          </Rows>
-        ) : (
-          <p className="d-said">Nothing does.</p>
-        )}
-      </Part>
-      {releases.length > 0 && <Part name="Releases" count={releases.length}><ReleaseTable of={releases} m={m} /></Part>}
-      {renewing.length > 0 && <Part name="Renewing this month" count={renewing.length}><CustomerTable of={renewing} m={m} /></Part>}
-    </>
   );
 }
 
@@ -176,7 +168,8 @@ function Says({ m, here, support, sites }: { m: BusinessView; here: string; supp
   }
   if (here === 'sites') {
     const unknown = m.websites.filter((w) => w.status === 'Unknown').length;
-    return <>{off || (m.websites.length > unknown ? 'Every site checked was up.' : 'None have been checked yet.')}</>;
+    const slow = m.websites.filter((w) => w.status === 'Slow');
+    return <>{off}{slow.length > 0 && ` ${joinNames(slow.map((w) => w.name))} ${slow.length === 1 ? 'is' : 'are'} slow to answer.`}{!off && !slow.length && (m.websites.length > unknown ? 'Every site checked was up.' : 'None have been checked yet.')}</>;
   }
   return <>{off} {support && asks} {money || (!m.customers.length ? '' : 'Nobody is paying yet.')}</>;
 }

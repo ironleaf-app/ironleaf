@@ -11,6 +11,7 @@ import { newDocumentText, documentName } from '../../shared/id-documents';
 import { APPLICATION_PROPS, CAREER_CELL, CAREER_TABLES, INTERVIEWS_TABLE, LETTER_PROPS, TIMELINE_HEADING, answerCareerTool, applicationName, findApplication, careerModel, interviewWords, letterBody, newApplicationText, newLetterText, planApplicationAdd, planContactAdd, planInterview, planStage, type ApplicationInput, type CareerModel } from '../../shared/career';
 import { dayWords, linkName, readDay, readTime, tableWithRow, withLogLine } from '../../shared/personal-records';
 import type { VaultIndex } from '../indexer';
+import { clockWords } from '../../shared/clock';
 import type { WorkModules, WorkNotice } from '../work-modules';
 import { itemWords, namedIn, personalRecords, S, withProps, remindDaysOption, type PersonalPart } from './common';
 
@@ -145,10 +146,10 @@ export function makeCareer(w: WorkModules): PersonalPart {
       const out: WorkNotice[] = [];
       if (partOn(sw, 'career', 'interviews'))
         for (const i of m.upcoming.filter((x) => x.days! <= 1))
-          out.push({ key: `career-interview:${i.application}:${i.date}:${i.time}`, kind: 'career', title: `${interviewWords(i, m.today)}: ${i.applicationName}`, body: [i.with && `with ${i.with}`, i.where, dayWords(i.date!, m.today)].filter(Boolean).join(' · '), path: i.application });
+          out.push({ key: `career-interview:${i.application}:${i.date}:${i.time}`, kind: 'career', title: `${i.applicationName}: ${interviewWords({ ...i, time: i.time && clockWords(i.time), kind: /interview/i.test(i.kind) || i.kind === 'Other' || !i.kind ? i.kind : `${i.kind} interview` }, m.today).toLocaleLowerCase('en-AU')}`, body: [i.with && `with ${i.with}`, i.where, dayWords(i.date!, m.today)].filter(Boolean).join(' · '), path: i.application, day: i.date });
       if (partOn(sw, 'career', 'followups'))
         for (const a of m.followUps.filter((x) => x.nextDays! <= 0))
-          out.push({ key: `career-follow:${a.path}:${a.nextDate}`, kind: 'career', title: `${a.name}: ${a.nextStep || 'follow up'}`, body: [a.stage, a.nextDays === 0 ? 'Today' : `Was due ${dayWords(a.nextDate!, m.today)}`].join(' · '), path: a.path });
+          out.push({ key: `career-follow:${a.path}:${a.nextDate}`, kind: 'career', title: `${a.name}: ${a.nextStep || 'follow up'}`, body: [a.stage, a.nextDays! < 0 && `was due ${dayWords(a.nextDate!, m.today)}`].filter(Boolean).join(' · '), path: a.path, day: a.nextDate });
       return out;
     },
     async tool(name, args, ctx) {

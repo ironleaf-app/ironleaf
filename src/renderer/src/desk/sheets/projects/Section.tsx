@@ -58,7 +58,7 @@ function Ruled({ table, body, path, today, save }: { table: { head: string[]; ro
                 const words = row[c] ?? '';
                 const name = `${h || 'Words'}${c ? ` for ${plain(row[0] ?? '')}` : ''}`;
                 const shown = /^\d{4}-\d{2}-\d{2}$/.test(words) ? dayWords(words, today) : words;
-                const said = /status|state|health/i.test(h) && words ? <span className="d-state" data-tone={/done|finished|complete/i.test(words) ? 'ok' : /progress|under way|started|doing|active/i.test(words) ? undefined : healthTone(words)}>{plain(shown)}</span> : <Said text={shown} from={path} />;
+                const said = /status|state|health/i.test(h) && words ? <span className="d-state" data-tone={/done|finished|complete/i.test(words) ? 'ok' : /progress|under way|started|doing|active/i.test(words) ? undefined : healthTone(words)}>{plain(shown).replace(/^\p{Ll}/u, (l) => l.toLocaleUpperCase('en-AU'))}</span> : <Said text={shown} from={path} />;
                 if (at === `${r}:${c}`) return <td key={c}><Write value={words} name={name} onDone={(next) => (setAt(''), next !== null && save?.(setTableCell(body, r, c, next), `Changed ${name.toLowerCase()}.`))} /></td>;
                 return <td key={c}>{save ? <button type="button" className="pj-cell" aria-label={`${name}: ${plain(shown) || 'empty'}. Change it`} onClick={() => setAt(`${r}:${c}`)}>{said}</button> : said}</td>;
               })}

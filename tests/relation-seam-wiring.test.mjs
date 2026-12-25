@@ -28,6 +28,9 @@ test('renames rewrite property links and trash takes them out, through the share
   // The guarded write keeps the true author (you or the assistant), threaded from the removal, not a fixed 'you'.
   assert.ok(app.includes('await writeNote(path, text, by)'), 'unlinks land through the guarded write');
   assert.ok(read('src/main/life.ts').includes('relinkPropsInText('), 'a people merge repoints property links too');
+  // Undo and Restore: the names go back as they were, with no matching link grown on the note that came back.
+  assert.match(app, /nameBack\(text, n, notes, moved\);[\s\S]{0,260}writeNote\(n\.path, next, writer\.getStore\(\) \?\? 'you', undefined, \{ relationSync: false \}\)/);
+  assert.ok(app.indexOf('bin.keepNamed(item.id, named)') < app.indexOf('await finishRemoval(v, [...pairs'), 'who named it is kept before anything is taken out');
   assert.ok(!read('src/main/pairing/service.ts').includes('relationsSynced'), 'brought-in notes are not synced back (an import writes nothing else)');
   assert.ok(!read('src/main/vault-home-service.ts').includes('relationsSynced'), 'imported notes are not synced back');
 });

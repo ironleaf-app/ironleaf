@@ -288,3 +288,30 @@ test('the Friday notice: on the chosen day and time, until it’s done or put of
   assert.equal(R.reviewMoment(new Date(2026, 9, 15, 12), 5, '15:00').getDate(), 9, 'on a Thursday the moment is last Friday');
   assert.equal(R.reviewMoment(NOW, 1, '09:30').getDate(), 12);
 });
+
+test('what the day’s journal saw finished is in the draft, once, with its day, though no copy from before was kept', () => {
+  const now = (extra) => R.draftReview([{ path: 'Projects/Studio Upgrade.md', text: STUDIO_NOW, ...extra }], { now: NOW }).projects[0];
+  const finished = [
+    { iso: '2026-10-13', path: 'Projects/Studio Upgrade.md', words: 'Export the device inventory — Sam' },
+    { iso: '2026-10-14', path: 'Meetings/Studio.md', words: 'Ring the installer' },
+    { iso: '2026-10-02', path: 'Meetings/Studio.md', words: 'Long ago' },
+  ];
+  const done = (p) => p.changed.filter((c) => c.words.startsWith('Done: ')).map((c) => [c.words, c.detail, c.open]);
+  assert.deepEqual(done(now({ finished })), [
+    ['Done: Export the device inventory', 'Sam · 13 Oct', { item: 'next:2' }],
+    ['Done: Ring the installer', '14 Oct', { note: 'Meetings/Studio.md' }],
+  ]);
+  assert.equal(done(now({ finished, before: STUDIO_BEFORE, beforeTime: at(9) })).length, 2, 'the copy from before says it too, and it is there once');
+  assert.match(now({ finished }).proposals.find((p) => p.kind === 'update').value, /2 steps done/);
+  assert.deepEqual(done(now({})), [], 'with neither, nothing is claimed');
+});
+
+test('a line says who and what, not the day it was ticked nor a link’s brackets', () => {
+  assert.deepEqual(R.withWhom('Mia Tran, Waiting on [[People/Leo Marsh]]'), { who: 'Mia Tran', waits: 'Leo Marsh' });
+  assert.deepEqual(R.withWhom('Waiting on [[leo|Leo]]'), { who: 'Leo', waits: '' });
+  assert.deepEqual(R.withWhom('Sam'), { who: 'Sam', waits: '' });
+  const page = (done) => `# Cafe\n\n## What's next\n\n- [${done ? 'x' : ' '}] Book the painter — Sam Okafor${done ? ' ✅ 2026-10-13' : ''}\n- [ ] Order the beans — Mia Tran, Waiting on [[Leo Marsh]]\n`;
+  const [p] = R.draftReview([{ path: 'Projects/Cafe.md', text: page(true), before: page(false), beforeTime: at(1) }], { now: NOW }).projects;
+  assert.deepEqual(p.changed.map((c) => [c.words, c.detail]), [['Done: Book the painter', 'Sam Okafor']]);
+  assert.deepEqual(p.chase.map((c) => [c.words, c.who, c.detail]), [['Mia Tran: Order the beans', 'Mia Tran', 'waiting on Leo Marsh · no day set']]);
+});

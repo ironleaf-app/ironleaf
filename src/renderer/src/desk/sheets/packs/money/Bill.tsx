@@ -12,8 +12,10 @@ import { useWork } from '../../../../state/workModules';
 import type { TabState } from '../../../../state/workspace';
 import { payableByHand } from '../../../../views/modules/billRow';
 import { markPaid } from '../../../../views/modules/recordActions';
+import { Curve } from '../../../kit/figures';
 import { Facts, PackSheet } from '../../../kit/pack';
 import { Btn, Part, Switch } from '../../../kit/parts';
+import { DayLine } from '../dayline';
 import { TwoVersions } from '../pw/Lists';
 import { cash, Change, day, Leads, Ledger, WriteAbout } from '../pw/parts';
 import { allBills, billMenu, dueWord, saveBill, stopped } from './BillTable';
@@ -37,6 +39,12 @@ export function BillPage({ tab, b, f }: { tab: TabState; b: Bill; f: FinanceView
   const kept = vendors?.vendors ?? [];
   const project = A.projectPathByName(b.project);
   const row = !!splitBillRow(b.path);
+  const payments = f.spending.filter((x) => billNameKey(x.what.replace(/,/g, '')) === billNameKey(b.name.replace(/,/g, ''))).sort((x, y) => y.date.localeCompare(x.date));
+  // Its prices as written, and what was paid where nothing was; then what it costs now.
+  const priced = b.history.filter((h) => h.date).map((h) => ({ iso: h.date, n: h.amount }));
+  const paid = payments.filter((x) => !priced.some((h) => h.iso <= x.date)).map((x) => ({ iso: x.date, n: x.amount }));
+  const cost = [...paid, ...priced, ...(b.amount !== null && b.next && b.amount !== priced.at(-1)?.n ? [{ iso: b.next, n: b.amount }] : [])];
+  const falls = f.forecast.events.filter((e) => e.path === b.path).map((e) => ({ id: e.date, iso: e.date, name: cash(e.amount, f.currency), is: 'next' as const }));
   const change = (name: string, field: string, value: string, of?: readonly string[], none?: string) => <Change name={name} value={value} of={of} own={field !== 'cycle'} none={none} save={saveBill(b, field)} />;
   return (
     <PackSheet
@@ -46,6 +54,7 @@ export function BillPage({ tab, b, f }: { tab: TabState; b: Bill; f: FinanceView
       acts={canEdit && payableByHand(b, f.today) && <Btn kind="main" onClick={() => markPaid(b)}>Mark paid</Btn>}
       menu={() => (row ? billMenu(b, f, canEdit, allBills) : billMenu(b, f, canEdit).slice(0, -3))}
     >
+      {falls.length > 1 && <DayLine name={`When ${b.name} is due next`} of={falls} today={f.today} onOpen={() => openModule('finance', 'calendar')} />}
       {conflict && <TwoVersions conflict={conflict} labels={VERSION} keep={(i) => window.nv.recmod.billsResolveConflict(conflict.name, i)} />}
       <div className="d-spread pw-two">
         <Part name="The bill">
@@ -65,8 +74,14 @@ export function BillPage({ tab, b, f }: { tab: TabState; b: Bill; f: FinanceView
         </Part>
         <div>
           <Part name="What it has cost">
-            {b.history.length ? <Ledger name="Prices" first="From" of={b.history.map((h, i) => ({ ...h, i }))} id={(h) => String(h.i)} title={(h) => (h.date ? dueWords(h.date, f.today) : 'No day')} say={(h) => h.note} cols={[{ name: 'Amount', n: true, cell: (h) => cash(h.amount, f.currency) }]} /> : <p className="d-said">Its price hasn’t changed since it was added.</p>}
+            <Curve name={`What ${b.name} has cost`} of={cost} say={(n) => cash(n, f.currency)} axis={(n) => cash(n, f.currency)} today={f.today} />
+            {b.history.length ? <Ledger name="Prices" first="From" of={b.history.map((h, i) => ({ ...h, i }))} id={(h) => String(h.i)} title={(h) => (h.date ? dueWords(h.date, f.today) : 'No day')} say={(h) => h.note} short cols={[{ name: 'Amount', n: true, cell: (h) => cash(h.amount, f.currency) }]} /> : cost.length < 2 && <p className="d-said">Its price hasn’t changed since it was added.</p>}
           </Part>
+          {payments.length > 0 && (
+            <Part name="Paid" count={payments.length}>
+              <Ledger name="Payments of a bill" first="Day" of={payments} id={(x) => x.id} title={(x) => dueWords(x.date, f.today)} by={(x) => x.date} open={(x) => A.openPath(x.path, { where: 'current', line: x.line })} cap={6} cols={[{ name: 'From', by: (x) => x.account, cell: (x) => x.account }, { name: 'Amount', n: true, by: (x) => x.amount, cell: (x) => cash(x.amount, f.currency) }]} />
+            </Part>
+          )}
           {row && <Part name="Notes"><WriteAbout name={b.name} save={(words) => window.nv.recmod.billNote(b.path, words).then((rel) => A.openPath(rel, { where: 'current' }))} /></Part>}
         </div>
       </div>

@@ -23,7 +23,9 @@ import { readDay, calendarDayOf, isoDay } from './days';
 import { isMachineProp } from './frontmatter';
 import { findActions, isMeetingNote, notePeople, readAction, sameSubject, sameWhat, FILED_MARK } from './meetings';
 import { isProjectProps, parseProject, projectOwnsFolder, type Project } from './project-file';
+import { stripQuietMarks } from './hub';
 import { personKey } from './relations';
+import { stripDepMarks } from './task-deps';
 import { findAllTasks, isPersonNote } from './tasks';
 import { inFolder } from './paths';
 import { whoIsMe } from './today';
@@ -484,11 +486,12 @@ export function buildRecordModel(input: RecordModelInput): RecordModel {
   const noteProject = new Map(kinds.map((k) => [k.note.path, projectOf(k.note)]));
 
   // 2. People and organisations first, so items can name them.
-  for (const k of kinds.filter((x) => x.kind === 'person')) {
+  for (const k of kinds.filter((x) => x.kind === 'person' || x.kind === 'org')) {
     const props = k.note.props ?? {};
     const rec = b.records.get(k.id)!;
-    const role = str(props.role ?? props.title ?? props.position);
-    const org = str(props.org ?? props.organisation ?? props.organization ?? props.company);
+    const person = k.kind === 'person';
+    const role = person && str(props.role ?? props.title ?? props.position);
+    const org = person && str(props.org ?? props.organisation ?? props.organization ?? props.company);
     const email = str(props.email);
     const phone = str(props.phone ?? props.mobile);
     if (role) rec.facts.push({ key: 'role', label: 'Role', value: role });
@@ -1001,7 +1004,8 @@ function readProjectRecords(b: Builder, k: NoteKind, _resolve: (t: string, f: st
         if (h3) phase = h3[1];
         const box = /^\s*[-*+]\s+\[([^\]])\]\s+(.*)$/.exec(l.text);
         if (!box) continue;
-        const parts = actionParts(box[2], localTitles(), b.ref, true);
+        // Its marks go first: "— Mia Tran ✅ 2026-12-03" is still Mia's once it is ticked.
+        const parts = actionParts(stripDepMarks(stripQuietMarks(box[2])), localTitles(), b.ref, true);
         const what = parts.what;
         if (!what || PLACEHOLDER.test(what)) continue;
         const done = box[1] !== ' ';

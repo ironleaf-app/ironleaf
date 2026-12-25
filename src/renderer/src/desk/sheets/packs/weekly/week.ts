@@ -6,12 +6,13 @@ import type { NamedBrandKit } from '../../../../../../shared/assets';
 import { kitWords } from '../../../../../../shared/brand-kits';
 import { sameWhat } from '../../../../../../shared/meetings';
 import { daysFrom } from '../../../../../../shared/personal-records';
-import { gatheredSections, linkedWeeklyProject, weekTitle, weeklyHtml, type ExportBrand, type ProjectInfo, type WeeklyEdit, type WeeklyList, type WeeklyModel, type WeeklyUpdate, type Workstream } from '../../../../../../shared/weekly-updates';
+import { gatheredSections, linkedWeeklyProject, weekTitle, weeklyHtml, type ExportBrand, type ProjectInfo, type WeeklyEdit, type WeeklyList, type WeeklyModel, type WeeklyUpdate, type Workstream, type WorkstreamHistory } from '../../../../../../shared/weekly-updates';
 import { openModule } from '../../../../state/modules';
 import { noteKit } from '../../../../state/share';
 import { toast } from '../../../../state/store';
 import { workCall, workDid } from '../../../../state/workModules';
 import type { Where } from '../../../../state/workspace';
+import { dayShort, type Stands } from '../../../kit/figures';
 import { cap } from '../../today/Line';
 import { lower, openRecord, withUndo } from '../ph';
 
@@ -23,6 +24,20 @@ export const change = async (u: WeeklyUpdate, edits: WeeklyEdit | WeeklyEdit[], 
 export const markSent = (u: WeeklyUpdate) => workDid(call<string>('mark-sent', u.path, {}));
 
 export const tone = (flag: string) => (flag === 'On track' || flag === 'Done' ? 'ok' : flag === 'At risk' ? 'warn' : flag === 'Blocked' ? 'bad' : undefined);
+/** At risk and blocked are the two that stand out among the numbers. */
+export const flagTone = (flag: string): 'soon' | 'late' | undefined => (flag === 'At risk' ? 'soon' : flag === 'Blocked' ? 'late' : undefined);
+export const shapeOf = (flag: string): Stands => (flag === 'Done' ? 'done' : (tone(flag) ?? 'none'));
+export interface WeekStood { id: string; is: Stands | null; say: string; under: string }
+/** How a piece of work stood in each of the last weeks there is an update for, oldest first. */
+export const stoodIn = (view: WeeklyView, h: WorkstreamHistory, weeks = 10): WeekStood[] =>
+  view.updates.slice(0, weeks).toReversed().map(({ week }) => {
+    const w = h.weeks.find((x) => x.week === week);
+    return { id: week, is: w ? shapeOf(w.flag) : null, say: `${weekName(week, view.today)}: ${w ? w.flag || 'how it went isn’t said' : 'not in it'}`, under: dayShort(week) };
+  });
+/** The same from the first week it was in. */
+export const sinceFirst = (of: WeekStood[]) => of.slice(Math.max(0, of.findIndex((x) => x.is)));
+/** A heading with words under it and nothing else: read and written as words. */
+export const justNotes = (w: Workstream) => !!w.notes.trim() && !w.flag && !w.status && !w.project && !w.progress.length && !w.next.length && !w.blockers.length && !w.metrics.length;
 /** "21 December", with its year when it isn't this one. */
 const dayMonth = (iso: string, today: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', ...(iso.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
 export const weekName = (week: string, today: string) => `Week of ${dayMonth(week, today)}`;

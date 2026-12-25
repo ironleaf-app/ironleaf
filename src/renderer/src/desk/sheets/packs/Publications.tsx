@@ -3,7 +3,9 @@
 
 import { useEffect, useState } from 'react';
 import type { EditionView } from '../../../../../main/publications';
-import { kindInfo, shortDate, type SearchHit } from '../../../../../shared/publications';
+import { monthName, shortMonth } from '../../../../../shared/pack-dates';
+import { minutesToRead, wordsByMonth } from '../../../../../shared/pack-sums';
+import { kindInfo, type SearchHit } from '../../../../../shared/publications';
 import { plural } from '../../../../../shared/words';
 import type { MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
@@ -11,20 +13,24 @@ import { openModal } from '../../../state/modals';
 import { openModule } from '../../../state/modules';
 import { showError, useApp } from '../../../state/store';
 import type { SheetProps } from '../../sheet';
-import { PackSheet, PackStart } from '../../kit/pack';
-import { Btn, Find, None, Part, Pick, Row, Rows } from '../../kit/parts';
-import { day, listed, placeIn, Reading } from './ph';
+import { Bars } from '../../kit/figures';
+import { FIND_KEYS, LIST_KEYS, PackSheet, PackStart } from '../../kit/pack';
+import { Btn, Find, None, Part, Pick, Row, Rows, Wait } from '../../kit/parts';
+import { cap } from '../today/Line';
+import { type Kind, useNarrow } from './narrow';
+import { placeIn, Reading, shortDay } from './ph';
 import { EditionPage, EditionSaid } from './publications/Edition';
 import { PieceForm, Pieces } from './publications/Pieces';
-import { act, choose, isLate, isOut, openEdition, pagesWords, startEdition, todayIso, useEdition, usePub, workingOn, type Cur } from './publications/pub';
+import { choose, counted, isLate, isOut, openEdition, startEdition, todayIso, useEdition, usePub, workingOn, type Cur } from './publications/pub';
 import { PuzzleMaker, Puzzles } from './publications/Puzzles';
 import { Settings } from './publications/Settings';
 import { ImportSlip, startPublication } from './publications/Start';
+import { EditionTable, SectionTable } from './publications/tables';
 
 export function PublicationsPack({ tab }: SheetProps) {
   const { state, failed } = usePub();
   const canEdit = useApp((s) => s.canEdit);
-  const [slip, setSlip] = useState<{ what: 'piece' | 'puzzle' | 'import'; path?: string } | null>(null);
+  const [slip, setSlip] = useState<{ what: 'piece' | 'puzzle' | 'import'; path?: string; section?: string } | null>(null);
   const cur = state?.current;
   if (!state) return <PackSheet tab={tab}><Reading error={failed} /></PackSheet>;
 
@@ -77,12 +83,13 @@ export function PublicationsPack({ tab }: SheetProps) {
       tools={mine.length > 1 && <Pick name="Which publication" menu={() => mine.map((p) => ({ label: p.title, checked: p.path === cur.pub.path, run: () => choose(p.path) }))}>{cur.pub.title}</Pick>}
       lede={part === 'overview' && <Said cur={cur} working={working} />}
       acts={acts}
+      keys={part === 'overview' ? cur.editions.length > 1 && FIND_KEYS : part === 'items' ? cur.items.length > 0 && FIND_KEYS : part === 'puzzles' && puzzles > 0 && LIST_KEYS}
     >
-      {part === 'overview' && <Editions cur={cur} working={working} waiting={bring} />}
-      {part === 'items' && <Pieces cur={cur} />}
+      {part === 'overview' && <Editions cur={cur} working={working} waiting={bring} onWrite={(section) => setSlip({ what: 'piece', section })} />}
+      {part === 'items' && <Pieces cur={cur} working={working} />}
       {part === 'puzzles' && <Puzzles cur={cur} />}
       {part === 'settings' && <Settings state={state} cur={cur} />}
-      {slip?.what === 'piece' && <PieceForm cur={cur} onClose={() => setSlip(null)} />}
+      {slip?.what === 'piece' && <PieceForm cur={cur} section={slip.section} into={slip.section ? working : undefined} onClose={() => setSlip(null)} />}
       {slip?.what === 'puzzle' && <PuzzleMaker cur={cur} into={working} onClose={() => setSlip(null)} />}
       {importing}
     </PackSheet>
@@ -96,87 +103,53 @@ function Said({ cur, working }: { cur: Cur; working?: EditionView }) {
   return <>{cur.pub.masthead}, {working.label}. <EditionSaid e={working} detail={detail} today={todayIso()} />{next}</>;
 }
 
-function Editions({ cur, working, waiting }: { cur: Cur; working?: EditionView; waiting: { title: string; line: string; run(): void }[] }) {
+const EDITIONS = (today: string, pdfs: boolean): Kind<EditionView>[] => [
+  { id: 'out', label: 'sent', is: isOut },
+  { id: 'doing', label: 'being worked on', is: (e) => !isOut(e) && !e.preview && !isLate(e, today) },
+  { id: 'late', label: 'never went out', tone: 'late', is: (e) => isLate(e, today) },
+  // Said only where some are kept.
+  { id: 'nopdf', label: 'sent, with no PDF kept', is: (e) => pdfs && isOut(e) && !e.pdf },
+];
+
+function Editions({ cur, working, waiting, onWrite }: { cur: Cur; working?: EditionView; waiting: { title: string; line: string; run(): void }[]; onWrite(section: string): void }) {
   const today = todayIso();
+  const kinds = EDITIONS(today, cur.editions.some((e) => e.pdf));
+  const { numbers, of, on } = useNarrow(kinds, cur.editions, 'How the editions stand');
+  const [month, setMonth] = useState('');
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
-  const [all, setAll] = useState(false);
   useEffect(() => {
     if (!q.trim()) return setHits(null);
     const t = setTimeout(() => void window.nv.pub.search(q, cur.pub.path).then(setHits, showError), 260);
     return () => clearTimeout(t);
   }, [q, cur.pub.path]);
   const { detail } = useEdition(working?.path ?? '');
-  const others = cur.editions.filter((e) => e !== working && e.path !== working?.path);
+  const months = wordsByMonth(cur.editions.filter(isOut), today);
+  const read = months.reduce((n, m) => n + m.words, 0) / Math.max(1, months.reduce((n, m) => n + m.editions, 0));
+  const whole = !on && !hits;
+  const list = on ? of : month ? cur.editions.filter((e) => isOut(e) && e.date?.startsWith(month)) : cur.editions.filter((e) => e.path !== working?.path);
+  const drawn = whole && months.length > 1 && (
+    <Part name="Words each month" count={`${minutesToRead(read)} min an edition`}>
+      <Bars name="Words that went out each month" of={months.map((m) => ({ id: m.id, label: shortMonth(m.id), n: m.words, part: m.part }))} say={(n) => `${counted(n, 'word')}, about ${plural(minutesToRead(n), 'minute')} to read`} short={(n) => (n ? n.toLocaleString('en-AU') : '')} value={month || undefined} onPick={(id) => setMonth(id === month ? '' : id)} />
+    </Part>
+  );
+  const doing = working && whole && <Part name={working.label} count={working.date && shortDay(working.date, today)}>{detail ? <SectionTable e={working} detail={detail} onWrite={onWrite} /> : <Wait />}</Part>;
   return (
-    <>
-      {waiting.length > 0 && <Part name="Written before this pack"><Rows>{waiting.map((w) => <Row key={w.title} name={w.title} say={w.line} onOpen={w.run} />)}</Rows></Part>}
-      {working && !hits && (
-        <Part name={working.label}>
-          <Rows name={`Sections of ${working.label}`}>
-            {(detail?.sections ?? []).map((s) => {
-              const fit = detail!.estimate.find((x) => x.name === s.name);
-              return (
-                <Row
-                  key={s.name}
-                  name={s.name}
-                  say={s.items.length ? listed(s.items.map((i) => i.headline)) : s.rules}
-                  aside={fit?.over ? 'Runs over' : s.items.length ? pagesWords(s.pages) : 'Nothing yet'}
-                  late={fit?.over}
-                  onOpen={() => openEdition(working.path)}
-                />
-              );
-            })}
-          </Rows>
-        </Part>
-      )}
-      {others.length > 0 && (
-        <Part name={hits ? 'Found' : working ? 'Earlier' : 'Editions'} count={hits ? hits.length : others.length} acts={<Find value={q} onChange={setQ} placeholder="Search every edition" />}>
-          {hits ? <Hits hits={hits} q={q} /> : (
-            <>
-              <Rows name="Editions">{(all ? others : others.slice(0, 24)).map((e) => <Edition key={e.path} e={e} today={today} />)}</Rows>
-              {!all && others.length > 24 && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>Show all {others.length}</Btn>}
-            </>
-          )}
+    <div>
+      <div className="pk-top">{numbers}</div>
+      {waiting.length > 0 && whole && <Part name="Written before this pack"><Rows>{waiting.map((w) => <Row key={w.title} name={w.title} say={w.line} onOpen={w.run} />)}</Rows></Part>}
+      {doing && drawn ? <div className="d-spread ps-two" data-lead>{doing}{drawn}</div> : doing || drawn}
+      {(list.length > 0 || hits) && (
+        <Part name={hits ? 'Found' : on ? cap(kinds.find((k) => k.id === on)!.label) : month ? `Went out in ${monthName(month)}` : working ? 'Other editions' : 'Editions'} count={hits ? hits.length : list.length} acts={<Find value={q} onChange={setQ} placeholder="Search every edition" />}>
+          {hits ? <Hits hits={hits} q={q} today={today} /> : <EditionTable of={list} today={today} />}
         </Part>
       )}
       {!cur.editions.length && <None title="No editions yet">Start the first one: pick its pieces and watch the pages fill.</None>}
-    </>
+    </div>
   );
 }
 
-function Edition({ e, today }: { e: EditionView; today: string }) {
-  const canEdit = useApp((s) => s.canEdit);
-  const late = isLate(e, today);
-  return (
-    <Row
-      name={e.label}
-      say={e.lead}
-      facts={
-        <>
-          <span>{late ? 'Never went out' : e.delivered || (e.preview ? 'A preview' : e.status === 'Delivered' ? 'Sent' : e.status)}</span>
-          {e.pages ? <span>{plural(e.pages, 'page')}</span> : e.pieces > 0 && <span>{plural(e.pieces, 'piece')}</span>}
-          {!e.pdf && isOut(e) && <span>No PDF</span>}
-        </>
-      }
-      aside={e.date ? shortDate(e.date) : 'No day'}
-      late={late}
-      title={day(e.date, today) || undefined}
-      onOpen={() => openEdition(e.path)}
-      menu={() => [
-        { label: 'Open it', icon: 'newspaper', run: () => openEdition(e.path) },
-        { label: 'Open the PDF', icon: 'pdf', disabled: !e.pdf, run: () => A.openPath(e.pdf, { where: 'tab' }) },
-        { label: 'Open its note', icon: 'notes', run: () => A.openPath(e.path, { where: 'tab' }) },
-        { separator: true },
-        { label: 'Save a copy of the PDF', icon: 'download', run: () => void window.nv.pub.exportPdf(e.path).then((f) => f && act(async () => f, `Saved to ${f}.`), showError) },
-        { separator: true },
-        { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(e.path) },
-      ]}
-    />
-  );
-}
-
-function Hits({ hits, q }: { hits: SearchHit[]; q: string }) {
+function Hits({ hits, q, today }: { hits: SearchHit[]; q: string; today: string }) {
   if (!hits.length) return <None title={`Nothing matches “${q}”`}>Search looks in every piece, every puzzle’s answers and clues, and the words of every PDF.</None>;
   return (
     <Rows name="Found">
@@ -186,11 +159,10 @@ function Hits({ hits, q }: { hits: SearchHit[]; q: string }) {
           name={h.headline}
           say={h.snippet}
           facts={<><span>{h.kind === 'edition' ? 'Edition' : kindInfo(h.kind)?.name ?? 'Piece'}</span><span>{h.editionLabel}</span></>}
-          aside={h.date ? shortDate(h.date) : undefined}
+          aside={shortDay(h.date, today) || undefined}
           onOpen={(e) => (h.item ? A.openPath(h.item, { where: A.whereOf(e) }) : h.edition && openEdition(h.edition))}
         />
       ))}
     </Rows>
   );
 }
-

@@ -2,7 +2,7 @@
 // its folder, rename it (links in notes changed to match), delete it (asked first, saying where it is used), put it in
 // a note, copy its link.
 
-import { BRAND_ROLES, isPicture, kitId, type AssetEntry, type BrandAction, type BrandKit, type BrandRole, type BrandSection, type NamedBrandKit } from '../../../../shared/assets';
+import { BRAND_ROLES, isPicture, kitId, type AssetDetails, type AssetEntry, type BrandAction, type BrandKit, type BrandRole, type BrandSection, type NamedBrandKit } from '../../../../shared/assets';
 import { confirm, prompt } from '../../components/Dialogs';
 import type { MenuItem } from '../../components/Menu';
 import * as A from '../../state/actions';
@@ -12,6 +12,7 @@ import * as W from '../../state/workspace';
 import { joinNames, plural } from '../../../../shared/words';
 import { copyLink, insertIntoNote, noteTarget } from './insert';
 import { getAssets, patchAsset, reloadAssets, setAssets } from './store';
+import { forgetThumb } from './thumbs';
 
 export const openAsset = (a: AssetEntry, where: W.Where = 'tab'): void => A.openPath(a.path, { where, reuse: true });
 
@@ -24,6 +25,16 @@ export async function renameAsset(a: AssetEntry): Promise<void> {
     setAssets({ selected: next });
     await reloadAssets();
   }
+}
+
+/** The file back where it was, with what was known about it: that is forgotten when a file goes. */
+async function bringBack(a: AssetEntry, binId: string, known: AssetDetails | null): Promise<void> {
+  const at = await A.restoreBinItem(binId, a.path);
+  if (known) {
+    const { kind, inferred, description, alt, tags, collections, role } = known;
+    await window.nv.assets.update(at, { ...(kind !== inferred ? { kind } : {}), description: description ?? null, alt: alt ?? null, tags, collections, role: role ?? null });
+  }
+  await Promise.all([loadNotes(), loadFiles(), reloadAssets()]);
 }
 
 export async function deleteAsset(a: AssetEntry): Promise<void> {
@@ -44,8 +55,9 @@ export async function deleteAsset(a: AssetEntry): Promise<void> {
     const binId = await window.nv.files.trash(a.path);
     setWorkspace((ws) => W.removed(ws, (p) => p !== a.path));
     if (getAssets().selected === a.path) setAssets({ selected: null });
+    forgetThumb(a);
     await Promise.all([loadNotes(), loadFiles(), reloadAssets()]);
-    toast(`Deleted “${a.name}”. It stays in Recently deleted for 30 days.`, { label: 'Undo', run: () => void A.restoreBinItem(binId, a.path).then(() => Promise.all([loadNotes(), loadFiles(), reloadAssets()])).then(() => toast(`“${a.name}” is back.`), showError) }, 9000);
+    toast(`Deleted “${a.name}”. It stays in Recently deleted for 30 days.`, { label: 'Undo', run: () => void bringBack(a, binId, details).then(() => toast(`“${a.name}” is back.`), showError) }, 9000);
   } catch (err) {
     showError(err);
   }

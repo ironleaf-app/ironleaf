@@ -10,10 +10,14 @@ import { openPersonByName, openRef } from '../../../../state/openRef';
 import { useApp } from '../../../../state/store';
 import { workCall, workDid } from '../../../../state/workModules';
 import type { SheetProps } from '../../../sheet';
+import { Who } from '../../../kit/figures';
 import { PackSheet } from '../../../kit/pack';
 import { Btn, Part, Row, Rows } from '../../../kit/parts';
+import { DayLine } from '../dayline';
 import { day, dueIn, FactList, InPlace, Kept, keepFiles, Ledger, LineBox, listed, setField, takeOut } from '../ph';
-import { newCv, newPerson, newTalk, nextStep, nextTalk, openAd, setJob, stageMenu, stageName, stepDone, talkAt, writeLetter, type CareerView } from './jobs';
+import { askDay } from '../pw/parts';
+import { newCv, newPerson, newTalk, nextStep, nextTalk, openAd, setJob, setTalk, stageMenu, stageName, stepDone, talkAt, writeLetter, type CareerView } from './jobs';
+import { JobSteps } from './lists';
 
 export function ApplicationPage({ tab, m, a }: { tab: SheetProps['tab']; m: CareerView; a: Application }) {
   const canEdit = useApp((s) => s.canEdit);
@@ -21,6 +25,12 @@ export function ApplicationPage({ tab, m, a }: { tab: SheetProps['tab']; m: Care
   const late = (a.nextDays ?? 0) < 0;
   const step = a.nextStep || (a.nextDate ? 'Follow up' : '');
   const note = (path: string | null, name: string) => (path ? () => openRef({ type: 'note', path }, { title: name, type: 'note' }) : undefined);
+  const line = [
+    ...(a.applied ? [{ id: 'applied', iso: a.applied, name: 'Applied', is: 'done' as const, set: (v: string) => setJob(a, 'applied', v) }] : []),
+    ...a.interviews.filter((i) => i.date && i.outcome !== 'Cancelled').map((i) => ({ id: `talk ${i.row}`, iso: i.date!, name: i.kind && i.kind !== 'Other' ? i.kind : 'Interview', is: (i.days ?? 0) < 0 ? ('done' as const) : ('next' as const), set: setTalk(i, 'date') })),
+    ...(a.open && a.nextDate ? [{ id: 'next', iso: a.nextDate, name: step, is: late ? ('late' as const) : ('next' as const), set: (v: string) => setJob(a, 'next_date', v) }] : []),
+  ];
+  const at = (id: string) => line.find((x) => x.id === id)!;
   const prep = [
     { name: 'What the role is', field: 'prep_role', value: a.prepRole, empty: 'The team, the work, the pay' },
     { name: 'What they will ask', field: 'prep_questions', value: a.prepQuestions, empty: 'And what you will say' },
@@ -45,6 +55,12 @@ export function ApplicationPage({ tab, m, a }: { tab: SheetProps['tab']; m: Care
           </>
         )
       }
+      top={
+        <>
+          <JobSteps wide a={a} />
+          {line.length > 1 && <DayLine name={`The days of ${a.name}`} today={m.today} of={line} onOpen={(id) => canEdit && askDay({ title: at(id).name, value: at(id).iso, save: at(id).set })} onMove={canEdit ? (id, to) => void at(id).set(to) : undefined} />}
+        </>
+      }
       menu={() => [
         { label: 'Add an interview', icon: 'calendar', disabled: !canEdit, run: () => newTalk(m, a) },
         { label: 'Say what is next', icon: 'flag', disabled: !canEdit, run: () => nextStep(a) },
@@ -55,7 +71,7 @@ export function ApplicationPage({ tab, m, a }: { tab: SheetProps['tab']; m: Care
         ...(a.url ? [{ separator: true as const }, { label: 'Open the job ad', icon: 'outgoing' as const, run: () => openAd(a.url) }] : []),
       ]}
     >
-      <FactList
+      <Part name="The job"><FactList
         of={[
           { name: 'Next step', field: 'next_step', value: a.nextStep },
           { name: 'By', field: 'next_date', as: 'day', value: a.nextDate ?? '', shown: day(a.nextDate, m.today) },
@@ -71,7 +87,7 @@ export function ApplicationPage({ tab, m, a }: { tab: SheetProps['tab']; m: Care
           m.letters.length > 0 && { name: 'Cover letter', field: 'letter', value: a.letter, of: ['', ...m.letters.map((l) => l.name)], go: a.letterPath ? (e) => A.openPath(a.letterPath!, { where: A.whereOf(e) }) : undefined },
         ]}
         save={(field, v) => setJob(a, field, v)}
-      />
+      /></Part>
       {(a.open || prep.some((p) => p.value)) && (
         <Part name="Getting ready">
           <div className="ph-three">
@@ -108,7 +124,7 @@ export function ApplicationPage({ tab, m, a }: { tab: SheetProps['tab']; m: Care
         <Rows name="People">
           {a.contacts.map((name) => {
             const c = m.contacts.find((x) => x.name.toLowerCase() === name.toLowerCase());
-            return <Row key={name} name={name} facts={<>{c?.role && <span>{c.role}</span>}{c?.email && <span>{c.email}</span>}{c?.phone && <span>{c.phone}</span>}</>} onOpen={(e) => void openPersonByName(name, A.whereOf(e))} menu={() => [{ label: 'Take them off this', icon: 'close', disabled: !canEdit, run: () => void workDid(workCall<string>('career', 'remove-contact', a.path, name)) }]} />;
+            return <Row key={name} lead={<Who name={name} />} name={name} facts={<>{c?.role && <span>{c.role}</span>}{c?.email && <span>{c.email}</span>}{c?.phone && <span>{c.phone}</span>}</>} onOpen={(e) => void openPersonByName(name, A.whereOf(e))} menu={() => [{ label: 'Take them off this', icon: 'close', disabled: !canEdit, run: () => void workDid(workCall<string>('career', 'remove-contact', a.path, name)) }]} />;
           })}
         </Rows>
       </Part>

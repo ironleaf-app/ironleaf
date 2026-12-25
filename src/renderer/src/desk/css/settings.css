@@ -169,7 +169,6 @@
 
 /* A rule is a sentence: the words with a line under them are yours to change. */
 .set-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: var(--s-2) var(--s-3); padding-block: var(--s-3) var(--s-4); border-bottom: 1px solid var(--rule-2); }
-.set-rules { border-top: 1px solid var(--rule); }
 .set-rule > .set-wrong { grid-column: 1; }
 .set-rule > .d-switch { margin-top: var(--s-2); }
 .set-rule > .d-tool { margin-top: var(--s-1); opacity: 0; }
@@ -187,6 +186,15 @@ input.set-slot[data-fill] { font: 400 var(--f-2)/1.6 var(--mono); }
 .set-slot:hover { background: var(--sheet-3); }
 .set-slot:focus { background: var(--wash); border-bottom-color: var(--leaf); outline: none; }
 :is(.set-rules[data-off] > .set-rule, .set-rule[data-off]) > .set-says :is(span, .set-slot), :is(.set-rules[data-off] > .set-rule, .set-rule[data-off]) > .set-says { color: var(--ink-3); }
+/* How a rule has done, under it; pressed, the list beside shows just that. */
+.set-did { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: var(--s-3); min-height: 32px; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); text-align: start; }
+button.set-did { margin-inline: calc(-1 * var(--s-2)); padding-inline: var(--s-2); border-radius: var(--r); color: var(--ink-2); }
+button.set-did:hover { background: var(--sheet-3); color: var(--ink); }
+button.set-did[aria-pressed='true'] { background: var(--wash); color: var(--ink); }
+.set-day + .set-day { margin-top: var(--s-4); }
+.set-day > h3 { padding-bottom: var(--s-1); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.set-start > b { font: 400 var(--f-4)/1.5 var(--prose); color: var(--ink); }
+.set-start > span { align-self: end; font: 600 var(--f-2)/1.4 var(--head); color: var(--leaf); }
 .set-tokens { display: none; font: 400 var(--f-1)/2 var(--fact); color: var(--ink-3); }
 .set-says:has([data-fill]:focus) > .set-tokens { display: block; }
 .set-tokens > button { padding: 0 var(--s-1); margin-inline-start: var(--s-2); border-radius: var(--r-s); font: 400 var(--f-1)/1.6 var(--mono); color: var(--ink-2); }

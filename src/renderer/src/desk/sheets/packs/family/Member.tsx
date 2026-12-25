@@ -5,32 +5,32 @@ import { todayIso } from '../../../../../../shared/health';
 import * as A from '../../../../state/actions';
 import { openPersonByName } from '../../../../state/openRef';
 import { useApp } from '../../../../state/store';
+import { Who } from '../../../kit/figures';
 import { Facts } from '../../../kit/pack';
 import { Btn, None, Part, Rows } from '../../../kit/parts';
 import { cap } from '../../today/Line';
 import { dayShort, whenSaid } from '../self/days';
 import { Put } from '../self/Put';
 import { AlbumPrints } from './Albums';
-import { milestoneForm, rewardForm } from './forms';
+import { eventForm, milestoneForm, rewardForm } from './forms';
 import { MilestoneRow, PaperRow, Rewards } from './Keeps';
+import { Seven } from './Seven';
 import { FamilySheet, firstOf, papersOf, same, type FamilyProps } from './Sheet';
 import { did, openPhotosOf, writeFacts } from './useFamily';
-import { OnDay } from './Week';
 
 export function MemberPage({ tab, state, mem, path }: FamilyProps & { path: string }) {
   const canEdit = useApp((s) => s.canEdit);
   const m = state.members.find((x) => x.path === path);
   if (!m) return <FamilySheet tab={tab} state={state} record={{ title: 'They aren’t here any more', from: 'overview' }}><None title="Their card is gone">It may have been moved, or deleted.</None></FamilySheet>;
   const today = todayIso();
-  // What is on every week is said once, with its days.
-  const week = daysFrom(state.calendar, state.members, today, 7).flatMap((d) => forPerson(d.items, m.name)).filter((h, i, all) => h.kind !== 'activity' || all.findIndex((x) => x.kind === 'activity' && x.row === h.row) === i);
+  const next = daysFrom(state.calendar, state.members, today, 7).flatMap((d) => forPerson(d.items, m.name))[0];
   const milestones = state.calendar.milestones.filter((x) => x.who.some((w) => same(w, m.name))).sort((a, b) => b.date.localeCompare(a.date));
   const rewards = state.rewards.filter((r) => same(r.who, m.name));
   const papers = papersOf(state, m);
   const albums = mem?.people.find((p) => same(p.name, m.name))?.albums.flatMap((a) => mem.albums.filter((x) => x.path === a)) ?? [];
   const birthday = nextBirthday(m.born, today);
   const lede = [
-    week[0] ? `${week[0].what || 'Something'} is next, ${whenSaid(week[0].day)}.` : 'Nothing is on this week.',
+    next ? `${next.what || 'Something'} is next, ${whenSaid(next.day)}.` : 'Nothing is on this week.',
     birthday && birthday.in <= 60 && `${firstOf(m.name)} turns ${birthday.age} ${whenSaid(birthday.day)}.`,
   ].filter(Boolean).join(' ');
   const set = (key: string) => (v: string) => void did(writeFacts(m.path, (doc) => { if (v) doc.set(key, v); else if (key === 'family') doc.set(key, true); else doc.delete(key); if (!doc.get('sensitivity')) doc.set('sensitivity', 'family'); }));
@@ -45,7 +45,14 @@ export function MemberPage({ tab, state, mem, path }: FamilyProps & { path: stri
         { label: `Photos of ${firstOf(m.name)}`, icon: 'image', run: () => openPhotosOf(m.name) },
         { label: 'Show the documents’ folder', icon: 'folder', run: () => void A.revealInExplorer(`${state.folder}/Files`) },
       ]}
+      acts={<Btn kind="main" disabled={!canEdit} onClick={() => eventForm(state, undefined, today, m.name)}>Put something on their week</Btn>}
+      top={
+        <Part name="The next seven days">
+          <Seven days={daysFrom(state.calendar, state.members, today, 7).map((d) => ({ ...d, items: forPerson(d.items, m.name) }))} state={state} today={today} />
+        </Part>
+      }
     >
+      <Part name={<span className="pk-line"><Who name={m.name} />About {firstOf(m.name)}</span>}>
       <Facts
         of={[
           ['They are your', <Put name="They are your" value={m.relation ?? ''} onSave={set('family')} />],
@@ -53,7 +60,7 @@ export function MemberPage({ tab, state, mem, path }: FamilyProps & { path: stri
           ['School', <Put name="School" value={m.school ?? ''} onSave={set('school')} />],
         ]}
       />
-      {week.length > 0 && <Part name="The next seven days"><Rows name="The next seven days">{week.map((h, i) => <OnDay key={`${h.day}${h.what}${i}`} h={h} state={state} />)}</Rows></Part>}
+      </Part>
       <Part name="Working towards" acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => rewardForm(state, m.name)}>Add</Btn>}>
         {rewards.length ? <Rewards of={rewards} /> : <p className="d-said">A habit ticked each day, and what it earns along the way.</p>}
       </Part>

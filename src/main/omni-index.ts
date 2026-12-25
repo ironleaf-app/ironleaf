@@ -273,29 +273,55 @@ export function buildFtsQuery(raw: string): string {
     .join(' ');
 }
 
-/** The line shown under a result: from its own words where they hold what was typed, else their start, else none. */
-function lineOf(body: string, tokens: readonly string[], found?: string): string | undefined {
-  const words = body.split(UNSAID, 1)[0];
-  const line = found?.trim();
-  const inner = line?.replace(/^…|…$/g, '').trim();
-  return inner && words.includes(inner) ? line : makeSnippet(words, tokens);
-}
-
-function makeSnippet(body: string, tokens: readonly string[], maxLen = 160): string | undefined {
-  const clean = body.replace(/\s+/g, ' ').trim();
-  if (!clean) return undefined;
-  const folded = foldDiacritics(clean).toLowerCase();
+/** The line shown under a result: the one that says most of what was typed, else the first, else none. A long one is cut
+ *  to the end of a word, and from the start of a sentence near what was typed, else of a word: never in the middle of one. */
+export function lineOf(body: string, tokens: readonly string[], maxLen = 160): string | undefined {
+  const lines = body
+    .split(UNSAID, 1)[0]
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => /[\p{L}\p{N}]/u.test(l));
+  if (!lines.length) return undefined;
+  const typed = tokens.map((t) => new RegExp(`(?<![\\p{L}\\p{N}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u'));
+  // A sentence says more than a row of a table, and a row more than a heading.
+  const less = (l: string) => (/^#{1,6}\s/.test(l) ? 0.5 : l.startsWith('|') ? 0.25 : 0);
+  let clean = lines[0];
   let at = -1;
-  for (const t of tokens) {
-    const idx = folded.indexOf(t);
-    if (idx >= 0 && (at < 0 || idx < at)) at = idx;
+  let most = -1;
+  for (const line of lines) {
+    const folded = foldDiacritics(line).toLowerCase();
+    const found = typed.map((t) => folded.search(t)).filter((x) => x >= 0);
+    const worth = found.length - less(line);
+    if (worth <= most) continue;
+    [clean, at, most] = [line, found.length ? Math.min(...found) : -1, worth];
   }
-  if (at < 0) return clean.length > maxLen ? `${clean.slice(0, maxLen - 1).trimEnd()}…` : clean;
-  const start = Math.max(0, at - 48);
-  const end = Math.min(clean.length, start + maxLen);
-  const prefix = start > 0 ? '…' : '';
+  const upTo = (n: number) => (n >= clean.length ? clean.length : clean.lastIndexOf(' ', n) > n - 40 ? clean.lastIndexOf(' ', n) : n);
+  if (at < 0) return clean.length > maxLen ? `${clean.slice(0, upTo(maxLen - 1)).trimEnd()}…` : clean;
+  const from = clean.length > maxLen ? Math.max(0, at - 48) : 0;
+  const lead = from ? clean.slice(from, at) : '';
+  const sentence = /^.*[.!?]\s(?=\S|$)/.exec(lead)?.[0].length;
+  const start = from + (sentence ?? /^\S*\s/.exec(lead)?.[0].length ?? 0);
+  const end = upTo(start + maxLen);
+  const prefix = start > 0 && sentence === undefined ? '…' : '';
   const suffix = end < clean.length ? '…' : '';
   return `${prefix}${clean.slice(start, end).trim()}${suffix}`;
+}
+
+interface Match {
+  hit: OmniHit;
+  body: string;
+}
+/** What was found, best first, each with a line of it. What was written comes before the templates notes are made from. */
+function bestOf(found: Iterable<Match>, most: number, tokens: readonly string[], templates: string): OmniHit[] {
+  const all = [...found];
+  for (const { hit } of all) if (hit.ref.path?.toLowerCase().startsWith(templates)) hit.score /= 4;
+  return all
+    .sort(({ hit: a }, { hit: b }) => b.score - a.score || a.title.localeCompare(b.title))
+    .slice(0, most)
+    .map(({ hit, body }) => {
+      const snippet = lineOf(body, tokens);
+      return snippet ? { ...hit, snippet } : hit;
+    });
 }
 
 /**
@@ -1204,6 +1230,8 @@ function buildAllFromSnapshot(snapshot: OmniSnapshot): { docs: IndexedOmniDoc[];
 
 interface OmniEngine {
   readonly kind: 'sqlite-fts5' | 'memory';
+  /** The templates' folder in small letters, with its slash. */
+  templates: string;
   replaceAll(docs: readonly IndexedOmniDoc[], canvasLinks: readonly CanvasLinkRow[]): void;
   replaceForPaths(
     paths: readonly string[],
@@ -1221,6 +1249,7 @@ interface OmniEngine {
 
 class SqliteOmniEngine implements OmniEngine {
   readonly kind = 'sqlite-fts5' as const;
+  templates = 'templates/';
   private db: SqliteDatabaseLike;
   private closed = false;
 
@@ -1408,17 +1437,14 @@ class SqliteOmniEngine implements OmniEngine {
     });
   }
 
-  private rowToHit(row: Record<string, unknown>, score: number, tokens: readonly string[], ftsSnippet?: string): OmniHit | null {
+  private rowToHit(row: Record<string, unknown>, score: number): OmniHit | null {
     try {
       const ref = JSON.parse(String(row.ref_json)) as EntityRef;
       const tagList = JSON.parse(String(row.tags_json || '[]')) as string[];
-      const body = String(row.body ?? '');
-      const snippet = lineOf(body, tokens, ftsSnippet);
       return {
         ref,
         title: String(row.title ?? ''),
         subtitle: String(row.subtitle ?? ''),
-        ...(snippet ? { snippet } : {}),
         score,
         ...(tagList.length ? { tags: tagList } : {}),
       };
@@ -1439,8 +1465,7 @@ class SqliteOmniEngine implements OmniEngine {
     const sql = `
       SELECT
         d.doc_key, d.kind, d.title, d.subtitle, d.alias_json, d.tags_json, d.body, d.ref_json, d.updated_at,
-        bm25(omni_fts, 0.0, 0.0, 10.0, 8.0, 3.0, 4.0, 1.0) AS rank_score,
-        snippet(omni_fts, 6, '', '', '…', 18) AS fts_snip
+        bm25(omni_fts, 0.0, 0.0, 10.0, 8.0, 3.0, 4.0, 1.0) AS rank_score
       FROM omni_fts
       JOIN omni_docs d ON d.doc_key = omni_fts.doc_key
       WHERE omni_fts MATCH ?
@@ -1457,13 +1482,13 @@ class SqliteOmniEngine implements OmniEngine {
     }
 
     const seen = new Set<string>();
-    const out: OmniHit[] = [];
+    const out: Match[] = [];
     for (const row of rows) {
       const rawRank = Number(row.rank_score ?? 0);
       const bm25Score = Number.isFinite(rawRank) ? Math.max(0.01, -rawRank) : 0.01;
       const aliasList = safeJsonArray(row.alias_json);
       const tagList = safeJsonArray(row.tags_json);
-      const hit = this.rowToHit(row, bm25Score, tokens, typeof row.fts_snip === 'string' ? row.fts_snip : undefined);
+      const hit = this.rowToHit(row, bm25Score);
       if (!hit) continue;
       const boost = quickBoost(query, {
         kind: String(row.kind) as EntityKind,
@@ -1477,10 +1502,10 @@ class SqliteOmniEngine implements OmniEngine {
       const k = entityRefKey(hit.ref);
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push(hit);
+      out.push({ hit, body: String(row.body ?? '') });
     }
 
-    return out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, limit);
+    return bestOf(out, limit, tokens, this.templates);
   }
 
   quick(query: string, limit: number): OmniHit[] {
@@ -1501,19 +1526,20 @@ class SqliteOmniEngine implements OmniEngine {
       const out: OmniHit[] = [];
       const seen = new Set<string>();
       for (const row of rows) {
-        const hit = this.rowToHit(row, 1, []);
+        const hit = this.rowToHit(row, 1);
         if (!hit) continue;
         const k = entityRefKey(hit.ref);
         if (seen.has(k)) continue;
         seen.add(k);
-        out.push(hit);
+        const snippet = lineOf(String(row.body ?? ''), []);
+        out.push(snippet ? { ...hit, snippet } : hit);
       }
       return out;
     }
 
     const ftsQuery = buildFtsQuery(trimmed);
     const tokens = queryTokens(trimmed);
-    const byKey = new Map<string, OmniHit>();
+    const byKey = new Map<string, Match>();
 
     // 1. FTS5 candidate retrieval.
     if (ftsQuery) {
@@ -1522,8 +1548,7 @@ class SqliteOmniEngine implements OmniEngine {
           .prepare(
             `SELECT
                d.doc_key, d.kind, d.title, d.subtitle, d.alias_json, d.tags_json, d.body, d.ref_json, d.updated_at,
-               bm25(omni_fts, 0.0, 0.0, 10.0, 8.0, 3.0, 4.0, 1.0) AS rank_score,
-               snippet(omni_fts, 6, '', '', '…', 16) AS fts_snip
+               bm25(omni_fts, 0.0, 0.0, 10.0, 8.0, 3.0, 4.0, 1.0) AS rank_score
              FROM omni_fts
              JOIN omni_docs d ON d.doc_key = omni_fts.doc_key
              WHERE omni_fts MATCH ?
@@ -1536,7 +1561,7 @@ class SqliteOmniEngine implements OmniEngine {
           const rawRank = Number(row.rank_score ?? 0);
           // Scale BM25 into (0..50] so quickBoost tiers (1000 exact > 500 prefix > 200 word-start > 80 substr > FTS5) stay strict.
           const bm25Norm = Math.min(50, Math.max(0.01, Number.isFinite(rawRank) ? -rawRank * 4 : 0.01));
-          const hit = this.rowToHit(row, bm25Norm, tokens, typeof row.fts_snip === 'string' ? row.fts_snip : undefined);
+          const hit = this.rowToHit(row, bm25Norm);
           if (!hit) continue;
           const boost = quickBoost(trimmed, {
             kind: String(row.kind) as EntityKind,
@@ -1549,7 +1574,7 @@ class SqliteOmniEngine implements OmniEngine {
           hit.score = boost + bm25Norm;
           const k = entityRefKey(hit.ref);
           const prev = byKey.get(k);
-          if (!prev || hit.score > prev.score) byKey.set(k, hit);
+          if (!prev || hit.score > prev.hit.score) byKey.set(k, { hit, body: String(row.body ?? '') });
         }
       } catch {
         // Ignore FTS failure on pathological query.
@@ -1570,7 +1595,7 @@ class SqliteOmniEngine implements OmniEngine {
           )
           .all(likeTerm, likeTerm, Math.max(cap * 3, 60));
         for (const row of directRows) {
-          const hit = this.rowToHit(row, 0, tokens);
+          const hit = this.rowToHit(row, 0);
           if (!hit) continue;
           const boost = quickBoost(trimmed, {
             kind: String(row.kind) as EntityKind,
@@ -1584,16 +1609,14 @@ class SqliteOmniEngine implements OmniEngine {
           hit.score = boost;
           const k = entityRefKey(hit.ref);
           const prev = byKey.get(k);
-          if (!prev || hit.score > prev.score) byKey.set(k, hit);
+          if (!prev || hit.score > prev.hit.score) byKey.set(k, { hit, body: String(row.body ?? '') });
         }
       } catch {
         // Ignore LIKE fallback error.
       }
     }
 
-    return [...byKey.values()]
-      .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
-      .slice(0, cap);
+    return bestOf(byKey.values(), cap, tokens, this.templates);
   }
 
   canvasesHolding(notePath: string): CanvasHoldingHit[] {
@@ -1651,6 +1674,7 @@ interface MemoryDocEntry {
 
 class MemoryOmniEngine implements OmniEngine {
   readonly kind = 'memory' as const;
+  templates = 'templates/';
   private docs = new Map<string, MemoryDocEntry>();
   private canvasLinks = new Map<string, CanvasLinkRow[]>(); // canvasPath -> links
   private byTarget = new Map<string, Map<string, string>>(); // targetNorm -> (canvasPath -> canvasTitle)
@@ -1778,7 +1802,7 @@ class MemoryOmniEngine implements OmniEngine {
     if (!tokens.length) return [];
     this.ensureStats();
 
-    const hits: OmniHit[] = [];
+    const hits: Match[] = [];
     const seen = new Set<string>();
     for (const entry of this.docs.values()) {
       if (kinds && !kinds.has(entry.doc.kind)) continue;
@@ -1789,17 +1813,12 @@ class MemoryOmniEngine implements OmniEngine {
       const k = entityRefKey(entry.doc.ref);
       if (seen.has(k)) continue;
       seen.add(k);
-      const snippet = lineOf(entry.doc.body, tokens);
       hits.push({
-        ref: entry.doc.ref,
-        title: entry.doc.title,
-        subtitle: entry.doc.subtitle,
-        ...(snippet ? { snippet } : {}),
-        score,
-        ...(entry.doc.tagList.length ? { tags: entry.doc.tagList } : {}),
+        hit: { ref: entry.doc.ref, title: entry.doc.title, subtitle: entry.doc.subtitle, score, ...(entry.doc.tagList.length ? { tags: entry.doc.tagList } : {}) },
+        body: entry.doc.body,
       });
     }
-    return hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, limit);
+    return bestOf(hits, limit, tokens, this.templates);
   }
 
   quick(query: string, limit: number): OmniHit[] {
@@ -1822,26 +1841,18 @@ class MemoryOmniEngine implements OmniEngine {
 
     const tokens = queryTokens(trimmed);
     this.ensureStats();
-    const byKey = new Map<string, OmniHit>();
+    const byKey = new Map<string, Match>();
     for (const entry of this.docs.values()) {
       const boost = quickBoost(trimmed, entry.doc);
       const bm = tokens.length ? this.bm25Match(entry, tokens) : 0;
       if (boost <= 0 && bm <= 0) continue;
       const score = boost + Math.min(50, bm * 4);
       const k = entityRefKey(entry.doc.ref);
-      const snippet = lineOf(entry.doc.body, tokens);
-      const hit: OmniHit = {
-        ref: entry.doc.ref,
-        title: entry.doc.title,
-        subtitle: entry.doc.subtitle,
-        ...(snippet ? { snippet } : {}),
-        score,
-        ...(entry.doc.tagList.length ? { tags: entry.doc.tagList } : {}),
-      };
+      const hit: OmniHit = { ref: entry.doc.ref, title: entry.doc.title, subtitle: entry.doc.subtitle, score, ...(entry.doc.tagList.length ? { tags: entry.doc.tagList } : {}) };
       const prev = byKey.get(k);
-      if (!prev || hit.score > prev.score) byKey.set(k, hit);
+      if (!prev || hit.score > prev.hit.score) byKey.set(k, { hit, body: entry.doc.body });
     }
-    return [...byKey.values()].sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, cap);
+    return bestOf(byKey.values(), cap, tokens, this.templates);
   }
 
   canvasesHolding(notePath: string): CanvasHoldingHit[] {
@@ -1907,6 +1918,7 @@ export class OmniIndex {
   /** Rebuilds the entire index from a snapshot across all entity sources. */
   rebuild(snapshot: OmniSnapshot): OmniStatus {
     const { docs, canvasLinks } = buildAllFromSnapshot(snapshot);
+    this.engine.templates = `${normPath(snapshot.templatesFolder || 'Templates').toLowerCase()}/`;
     this.engine.replaceAll(docs, canvasLinks);
     this.ready = true;
     this.updatedAt = Date.now();

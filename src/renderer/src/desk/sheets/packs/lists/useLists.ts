@@ -18,7 +18,7 @@ export const useLists = (on = true) => useWork<ListsState>('lists', 'model', [],
 const call = (name: string, ...args: unknown[]) => inTurn(() => workDid(workCall('lists', name, ...args)));
 export const openList = (path: string) => openModule('lists', `list:${encodeURIComponent(path)}`);
 export const setItem = (l: { path: string }, i: ListItem, values: Record<string, string>) => void changeRow('lists', 'set-item', l.path, i, values);
-export const addItem = (l: { path: string }, values: Record<string, string>) => void call('add-item', l.path, values);
+export const addItem = (l: { path: string }, values: Record<string, string>) => call('add-item', l.path, values).then((said) => said !== null);
 export const setList = (l: ListRecord, field: 'list_kind' | 'list_for', value: string) => void call('set-field', { kind: 'list', path: l.path, field, value });
 export const tickItem = (l: { path: string }, i: ListItem, done: boolean) => setItem(l, i, { status: done ? doneStatus(i.kind) : LIST_FLOW[i.kind].statuses[0] });
 

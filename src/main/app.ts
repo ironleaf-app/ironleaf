@@ -147,6 +147,7 @@ import { countsOnNotes } from '../shared/notes-list';
 import { allowDictationMic, dictationHandlers, startDictation, type DictationDeps } from './dictation';
 import { QuickCapture, type CaptureHost } from './capture';
 import { appendUnder, captureLines, parseDue, taskLine } from '../shared/capture';
+import { stampOf } from '../shared/capture-flows';
 import { ClipperService, outsideAsar } from './clipper';
 import { canonicalClipUrl } from '../shared/clipper';
 import { undoFull, type FullHost, type VaultFileUndo } from './agent-full';
@@ -170,7 +171,7 @@ import { GROUPS, noteFromTemplate, projectFromTemplate, starterTemplate, templat
 import { applyItemEdit, copyTarget, relinkBoardFiles, relinkBoardText } from '../shared/project-canvas';
 import { readProps } from '../shared/frontmatter';
 import { diffRelationProps, relinkPropsInText } from '../shared/relation-links';
-import { applyRelationWrites, planSyncAfterWrite, planUnlinkForTrash, templateNote, withoutTemplates } from './relation-sync';
+import { applyRelationWrites, nameBack, namedIn, newNames, planSyncAfterWrite, planUnlinkForTrash, templateNote, withoutTemplates, type NamedIn } from './relation-sync';
 import { rebaseViewFolders } from '../shared/base-file';
 import { readTypesFile, writeTypesFile } from './note-types';
 import { followMoves, listViews, loadWorkspace, removeView, saveView, saveWorkspace } from './workspaces';
@@ -228,7 +229,7 @@ import { newDrawingText } from '../shared/drawing';
 import { catalogueFor, sparkDefs, sparkServed, VAULT_TOOLS, type SparkVaultHost } from '../shared/vault-tools';
 import { encodeLinkPath, findUnlinkedPhrase, normalizeTarget, replaceMarkdownLinks, replaceWikilinks, titleFromPath } from '../shared/markdown';
 import { cleanFileName as sharedCleanFileName, folderOfPath, inFolder, isRelativeTarget, isReservedName, joinPath, relativePath } from '../shared/paths';
-import { cascadeForStep, closedStepOf } from './one-task';
+import { cascadeForStep, closedStepOf, projectOfNote } from './one-task';
 import { ownerNamesKept, type MatchStep } from '../shared/one-task';
 import { historyNoteText, historyPathFor, planTidy } from '../shared/project-tidy';
 import type { ChatOptions, CheckedWrite, ModelConnectionInput, ProjectConversation, FolderHereResult, ModelChoice, ModelsView, MoveResult, ProjectEditResult, ProjectFileText, SettingsPatch, SyncedBacklink, TidyPreview, TidyResult, VaultInfo, VaultLockView } from '../shared/types';
@@ -244,7 +245,7 @@ import { cleanHits, pageTitle, readGivenPage, readPage, webDownload } from './we
 import { openAbout } from './update-about';
 import { installFileGuard } from './file-url-guard';
 /* wave C */
-import { registerDayStory } from './day-story';
+import { type DayStoryService, registerDayStory } from './day-story';
 import { registerContacts } from './contacts';
 import { PopoutWindows } from './popout';
 import { cleanPopouts } from '../shared/popout';
@@ -795,19 +796,17 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
     return hits.sort((a, b) => a.title.localeCompare(b.title));
   };
   /** A PDF's pages, and which hold no words (scans): read with the file search's PDF reader. */
-  const ocrPdfPages = async (abs: string): Promise<{ pages: number; empty: boolean[] }> => {
+  const ocrPdfPages = async (abs: string): Promise<{ pages: number; empty: boolean[]; words: string[] }> => {
     const buf = await fsp.readFile(abs);
     const text = await pdfReader.read(new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)), OCR_LIMITS.pages, OCR_LIMITS.fileChars);
     const parts = text.split(/^\fpage (\d+)$/gm).slice(1);
-    let pages = 0;
-    const empty: boolean[] = [];
+    const words: string[] = [];
     for (let i = 0; i + 1 < parts.length; i += 2) {
       const n = Number(parts[i]);
-      if (!Number.isFinite(n) || n < 1 || n > OCR_LIMITS.pages) continue;
-      pages = Math.max(pages, n);
-      empty[n - 1] = !parts[i + 1].replace(/\s+/g, '');
+      if (Number.isFinite(n) && n >= 1 && n <= OCR_LIMITS.pages) words[n - 1] = parts[i + 1].trim();
     }
-    return { pages, empty: Array.from({ length: pages }, (_, i) => empty[i] ?? true) };
+    const all = Array.from(words, (w) => w ?? '');
+    return { pages: all.length, empty: all.map((w) => !w), words: all };
   };
   /** Pictures and PDFs among the notes, as the words-in-pictures queue takes them. */
   function ocrFilesOf(v: Vault, files: ListedFile[]): OcrQueueFile[] {
@@ -1042,6 +1041,7 @@ null. */
   /* wave C */
   /** Pop-out windows (src/main/popout.ts): made with the handlers, heard by every event the window hears. */
   let popouts: PopoutWindows | null = null;
+  let dayStory: DayStoryService | null = null;
   /* end wave C */
   const send = (channel: string, payload: unknown) => {
     if (win && !win.isDestroyed()) win.webContents.send(CHANNEL(channel), payload);
@@ -2229,14 +2229,23 @@ null. */
       const { files } = await v.listAll();
       extra = files.filter((f) => f.rel === own || f.rel.startsWith(`${own}/`)).map((f) => f.rel);
     }
+    const bin = createVaultBin({ root: v.root });
     let item: BinItem;
     try {
-      item = await createVaultBin({ root: v.root }).put(p, { ...(opts?.by ? { by: opts.by } : {}), ...(opts?.why ? { why: opts.why } : {}) });
+      item = await bin.put(p, { ...(opts?.by ? { by: opts.by } : {}), ...(opts?.why ? { why: opts.why } : {}) });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       const stayed = await v.any(p).catch(() => false);
       throw new Error(`“${titleFromPath(p)}” couldn’t go to Recently deleted (${reason.replace(/\.\s*$/, '')}).${stayed ? ' It is still where it was.' : ''}`);
     }
+    // Who named it is kept with it first: an app closed in the middle loses nobody's words.
+    const named: NamedIn[] = [];
+    for (const u of unlinks) {
+      const text = index.content(u.path) ?? (await v.read(u.path).catch(() => null));
+      const n = text === null ? null : namedIn(u.path, text, u.writes);
+      if (n) named.push(n);
+    }
+    await bin.keepNamed(item.id, named).catch((err: unknown) => host.log?.(`bin: who named ${p} could not be kept: ${err instanceof Error ? err.message : String(err)}`));
     await finishRemoval(v, [...pairs.map(([f]) => f), ...extra], unlinks, writer.getStore() ?? (opts?.by === 'You' ? 'you' : 'assistant'));
     return item;
   }
@@ -2259,17 +2268,27 @@ null. */
     return { emptied };
   }
 
-  /** Back from the vault's own Bin: the files again, indexed and told. */
+  /** Back from the vault's own Bin: the files again, indexed and told, and named again where they were. */
   async function binRestore(which: string): Promise<BinRestored> {
     const v = requireVault();
-    const r = await createVaultBin({ root: v.root }).restore(which);
+    const { named = [], ...r }: BinRestored = await createVaultBin({ root: v.root }).restore(which);
     const { files } = await v.listAll();
     const back = files.filter((f) => f.rel === r.restored || f.rel.startsWith(`${r.restored}/`) || (r.files && (f.rel === r.files || f.rel.startsWith(`${r.files}/`))));
     for (const f of back.filter((f) => f.kind === 'note')) await indexFile(v, f.rel);
+    const moved = r.renamed ? newNames(r.path, r.restored) : undefined;
+    const notes = named.length ? index.allMeta().map((m) => ({ path: m.path, title: m.label || m.title })) : [];
+    const again: string[] = [];
+    for (const n of named) {
+      const text = index.content(n.path) ?? (await v.read(n.path).catch(() => null));
+      if (text === null) continue;
+      const next = nameBack(text, n, notes, moved);
+      // Both sides are put back as they were, so neither is written again for the other.
+      if (next !== text && (await writeNote(n.path, next, writer.getStore() ?? 'you', undefined, { relationSync: false }).then(() => true, () => false))) again.push(n.path);
+    }
     await refreshFiles(v);
-    notifyChanged(back.map((f) => f.rel));
+    notifyChanged([...back.map((f) => f.rel), ...again]);
     filesChanged();
-    return r;
+    return again.length ? { ...r, namedAgain: again.length } : r;
   }
 
   // Reminders (19 Oct 2026, approved them): task lines with ⏰ in the notes, said when they come due by a Windows
@@ -2915,12 +2934,13 @@ reminders. */
       projects: () => (vault ? projects.list().map((c) => ({ path: c.path, name: c.name, folder: c.folder })) : []),
       status: () => fileIndex.status(),
     },
-    // The words read in pictures and scans (src/main/ocr.ts), for the assistant's search and reading (gated like notes).
+    // The words in pictures and PDFs (src/main/ocr.ts), for the assistant's search and reading (gated like notes). A PDF
+    // with words on every page is read whole, as a document.
     pictureWords: {
       search: (query: string, limit: number) =>
-        ocrStore ? searchOcr(ocrStore.all(), query, { isExcluded: (rel) => index.isExcluded(rel), limit }).map((h) => ({ path: h.path, kind: h.kind, ...(h.page ? { page: h.page } : {}), lines: h.snippets.map((s) => s.text) })) : [],
+        ocrStore ? searchOcr(ocrStore.all(), query, { isExcluded: (rel) => index.isExcluded(rel), limit }).map((h) => ({ path: h.path, kind: h.kind, ...(h.page ? { page: h.page } : {}), ...(h.own ? { own: true } : {}), lines: h.snippets.map((s) => s.text) })) : [],
       read: (rel: string) => (ocrStore ? ocrFileText(ocrStore.get(rel)) : null),
-      has: (rel: string) => !!ocrStore?.get(rel),
+      has: (rel: string) => (ocrStore?.get(rel)?.state ?? 'clear') !== 'clear',
     },
     // The words in a Word, Excel, PowerPoint, PDF or text file among the notes (seams O4: read_note and note_read
     // read them as documents; gated like notes, through the caller's gate).
@@ -3094,7 +3114,7 @@ reminders. */
    * `base` is the fingerprint of what the writer read; left out, the index's (taken synchronously, so a tick's read
    * and this can't part). A write that would clobber another change is refused in plain words instead (F1, F8).
    */
-  async function writeNote(rel: string, text: string, by?: VersionAuthor, base?: string | null): Promise<void> {
+  async function writeNote(rel: string, text: string, by?: VersionAuthor, base?: string | null, o: { relationSync?: boolean } = {}): Promise<void> {
     await requireCreate();
     const v = requireVault();
     const isNew = !(await v.any(rel));
@@ -3112,7 +3132,7 @@ reminders. */
       if (r.missing) throw new Error('That note is no longer there.');
       throw new Error('That note changed just now somewhere else, so this change didn’t land. Try it again.');
     }
-    await noteWritten(v, rel, text, author, r);
+    await noteWritten(v, rel, text, author, r, o);
     if (isNew) filesChanged();
     /* wave B */ void rules.afterWrite(rel, known, text).catch((e) => host.log?.(`Rules: ${String(e)}`));
   }
@@ -3194,12 +3214,14 @@ reminders. */
     history: projectHistory,
     embed: embedForWrites,
     writeNote,
+    writeAlone: (rel, text) => writeNote(rel, text, undefined, undefined, { relationSync: false }),
     exists: async (rel) => !!vault && (await vault.any(rel)),
     trash: async (rel) => {
       await trashRel(rel);
     },
     versions: (rel) => recovery.versions(rel),
     version: (rel, id) => recovery.read(rel, id),
+    finished: async (days) => dayStory!.finished(days),
     load: async () => (vault ? state.load(vault.root, 'reviews') : null),
     save: async (value) => {
       if (vault) await state.save(vault.root, 'reviews', value);
@@ -4433,7 +4455,11 @@ reminders. */
       const testDir = !app.isPackaged && host.kind === 'standalone' ? process.env.NV_TEST_EXPORT_DIR : '';
       const result = testDir ? { canceled: false, filePath: path.join(testDir, `${base}.pdf`) } : await showSave({ title: 'Export to PDF', defaultPath: path.join(app.getPath('documents'), `${base}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
       if (result.canceled || !result.filePath) return null;
-      const pdf = await page.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: 0.55, bottom: 0.55, left: 0.6, right: 0.6 }, generateDocumentOutline: true });
+      // Paper is white: the window's own colour would fill the page to its edges.
+      const under = BrowserWindow.fromWebContents(page);
+      const colour = under?.getBackgroundColor();
+      under?.setBackgroundColor('#ffffff');
+      const pdf = await page.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: 0.55, bottom: 0.55, left: 0.6, right: 0.6 }, generateDocumentOutline: true }).finally(() => colour && under?.setBackgroundColor(colour));
       await fsp.writeFile(result.filePath, pdf);
       exported.add(result.filePath);
       return result.filePath;
@@ -5299,6 +5325,11 @@ reminders. */
       await requireCreate();
       return tidy.applyAll();
     });
+    handle('tidy:again', async (id: unknown) => {
+      if (typeof id !== 'string') throw new Error('Which line?');
+      await requireCreate();
+      return tidy.again(id);
+    });
     handle('tidy:undo', async (id: unknown) => {
       if (typeof id !== 'string') throw new Error('Which line?');
       await requireCreate();
@@ -5330,7 +5361,7 @@ reminders. */
     handle('hub:day', (iso: unknown, opened: unknown) => hub.day(String(iso ?? ''), Array.isArray(opened) ? opened.filter((p): p is string => typeof p === 'string').slice(0, 200) : undefined));
     /* wave C */
     // The day's story and On this day (src/main/day-story.ts).
-    registerDayStory({ handle, index, root: () => vault?.root ?? null, day: (iso) => hub.day(iso), dailyPath: (d) => dailyPath(d), log: (m) => host.log?.(m) });
+    dayStory = registerDayStory({ handle, index, root: () => vault?.root ?? null, day: (iso) => hub.day(iso), dailyPath: (d) => dailyPath(d), log: (m) => host.log?.(m), projectOf: () => ((rels) => (path: string) => projectOfNote(index, path, rels))(index.relations()) });
     // Keep in touch, birthdays on Today, contacts in and out as vCard (src/main/contacts.ts).
     registerContacts({ handle, index, records: () => index.records({ templatesFolder: settings.raw.prefs.templatesFolder || 'Templates' }), writeNote: (rel, text) => writeNote(rel, text), freeName: (folder, base) => uniqueRel(requireVault(), folder, cleanFileName(base, 'Someone'), '.md'), requireCreate,
       pickVcf: async () => {
@@ -5433,6 +5464,11 @@ reminders. */
       if (typeof text !== 'string' || typeof line !== 'number' || (mark !== ' ' && mark !== '/' && mark !== 'x')) throw new Error('Which task?');
       await requireCreate();
       return tasks.mark(cleanNotePath(rel), line, text, mark);
+    });
+    handle('tasks:part', async (rel: unknown, line: unknown, text: unknown, words: unknown) => {
+      if (typeof text !== 'string' || typeof line !== 'number' || typeof words !== 'string') throw new Error('Which task?');
+      await requireCreate();
+      return tasks.addPart(cleanNotePath(rel), line, text, words.slice(0, 500));
     });
     // Shared spaces (10.0 item 26): the list and one space's home.
     handle('shared-spaces:list', () => spaces.list());
@@ -5867,11 +5903,12 @@ reminders. */
     handle('bin:available', () => true);
     handle('bin:call', async (input: unknown) => {
       const i = (input ?? {}) as Record<string, unknown>;
-      const action = ['list', 'restore', 'purge', 'empty'].includes(String(i.action)) ? String(i.action) : 'list';
+      const action = ['list', 'read', 'restore', 'purge', 'empty'].includes(String(i.action)) ? String(i.action) : 'list';
+      if (action === 'read') return typeof i.id === 'string' ? createVaultBin({ root: requireVault().root }).read(i.id) : null;
       if (!hostBin?.call) {
         if (action === 'list') {
           const kindWords: Record<string, string> = { note: 'Note', canvas: 'Canvas', view: 'View', file: 'File', folder: 'Folder' };
-          const others = (await binList()).map((it) => ({ type: 'vault', id: it.id, app: 'vault', kind: it.kind === 'folder' ? 'folder' : it.kind === 'note' ? 'note' : 'file', kindWords: kindWords[it.kind] ?? 'File', title: it.title, detail: `Ironleaf · ${it.path.includes('/') ? it.path.slice(0, it.path.lastIndexOf('/')) : 'the vault'}${it.by && it.by !== 'You' ? ` · taken out by ${it.by}` : ''}`, where: it.path, deletedAt: it.at, daysLeft: it.daysLeft }));
+          const others = (await binList()).map((it) => ({ type: 'vault', id: it.id, app: 'vault', kind: it.kind === 'folder' ? 'folder' : it.kind === 'note' ? 'note' : 'file', kindWords: kindWords[it.kind] ?? 'File', title: it.title, detail: `Ironleaf · ${it.path.includes('/') ? it.path.slice(0, it.path.lastIndexOf('/')) : 'the vault'}${it.by && it.by !== 'You' ? ` · taken out by ${it.by}` : ''}`, where: it.path, by: it.by, why: it.why, deletedAt: it.at, daysLeft: it.daysLeft }));
           return { items: [], others, keepDays: KEEP_DAYS };
         }
         if (action === 'restore' && typeof i.id === 'string') {
@@ -6606,6 +6643,7 @@ reminders. */
         if (own) readHostCopies(own);
         if (host.notices && (!id || !own)) host.notices.read(id);
       },
+      markLegacyUnread: (id) => reminders.unread(id),
       clearLegacy: () => {
         reminders.clear();
         host.notices?.clear();
@@ -7862,7 +7900,6 @@ reminders. */
     await quickCaptureHost.writeNote('Inbox.md', appendUnder(before, lines));
   };
   /* wave D */ let phoneScan: ((bytes: Buffer, ext: string, words: string) => Promise<string>) | null = null;
-  const phoneTime = () => formatDate(settings.raw.prefs.timeFormat || 'HH:mm', new Date());
   const phone = new PhoneCapture({
     dataDir: host.dataDir,
     // The screen checks on a server with no home network (never in the product): a stand-in address to show.
@@ -7876,7 +7913,7 @@ reminders. */
         await phoneInbox([taskLine(first.trim() || note.text.split('\n')[0], due, rest.join('\n'))]);
         return due ? `Task in your Inbox, by ${due.words}.` : 'Task in your Inbox.';
       }
-      await phoneInbox(captureLines(note.text, phoneTime(), []));
+      await phoneInbox(captureLines(note.text, stampOf(new Date(), 'date-time'), []));
       return 'Note in your Inbox.';
     },
     photo: async (bytes, ext, words) => {
@@ -7885,7 +7922,7 @@ reminders. */
       const now = new Date();
       const name = `Phone photo ${formatDate('YYYY-MM-DD HHmm', now)}.${ext}`;
       const rel = await quickCaptureHost.saveFile(attachmentsFolder('Inbox.md'), name, bytes);
-      await phoneInbox(captureLines(words || 'Photo from your phone', phoneTime(), [`!${newLink(rel, 'Inbox.md')}`]));
+      await phoneInbox(captureLines(words || 'Photo from your phone', stampOf(now, 'date-time'), [`!${newLink(rel, 'Inbox.md')}`]));
       return 'Photo in your Inbox.';
     },
     log: (message) => host.log?.(message),
@@ -8032,7 +8069,7 @@ reminders. */
       const st = await fsp.stat(v.absolute(rel));
       const kept: Record<string, ReturnType<typeof toLines>> = {};
       reads.forEach((r, i) => (kept[String(i + 1)] = toLines(r)));
-      store.set({ rel, mtime: st.mtimeMs, size: st.size, state: 'words', at: Date.now(), pages: kept, ...(/\.pdf$/i.test(rel) ? { scanned: reads.map((_, i) => i + 1) } : {}) });
+      store.set({ rel, mtime: st.mtimeMs, size: st.size, state: 'words', at: Date.now(), pages: kept, ...(/\.pdf$/i.test(rel) ? { scanned: reads.map((_, i) => i + 1), own: {} } : {}) });
       await store.flush();
       if (id) await scanJobs.done(id);
     } catch (e) {

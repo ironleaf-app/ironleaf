@@ -53,3 +53,10 @@ test('the chip keeps the full name to type on hover', () => {
   assert.match(chip, /title=\{[`'"]Type /, 'hover says what to type');
   assert.match(chip, /tpl-var/, 'the chip has its shared style');
 });
+
+test('a property still to be filled in is said as it is written, not as what YAML made of it', async () => {
+  const F = await import('yaml');
+  assert.equal(V.varOf(F.parse('due: {{ date }}').due), '{{ date }}');
+  assert.equal(V.varOf(F.parse('due: {{date}}').due), '{{ date }}');
+  for (const other of [null, 'x', ['a'], { a: null }, { '{ a }': 1 }, {}]) assert.equal(V.varOf(other), null);
+});

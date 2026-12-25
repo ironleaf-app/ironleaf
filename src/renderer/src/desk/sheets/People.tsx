@@ -1,100 +1,115 @@
-// People: the ones something is open with, or who have gone quiet, first; then everybody, A to Z. A name opens their page.
+// People: the numbers that matter first, then everybody: the ones something is open with, or who have gone quiet, before
+// the rest. As a list, as cards, or under the organisations they are from. A name opens their page.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { filterPeople, isProtected, mergePreviewWords, personRecordIdOfTab, sortPeopleByAction, type PersonAction, type PersonCard } from '../../../../shared/people';
-import { isoDay, spanWords } from '../../../../shared/days';
+import { useEffect, useMemo, useState } from 'react';
+import { isPart, type PeoplePart, weeksKnown } from '../../../../shared/contact-beat';
+import { isoDay } from '../../../../shared/days';
+import { daysApart } from '../../../../shared/hub';
+import { filterPeople, personRecordIdOfTab, sortPeopleByAction } from '../../../../shared/people';
+import type { IconName } from '../../components/Icon';
 import type { MenuItem } from '../../components/Menu';
 import { useFindMemory } from '../../lib/findMemory';
 import * as A from '../../state/actions';
-import { areaOfPath } from '../../state/areas';
-import { lifeChanged, mergePair, openLife } from '../../state/life';
-import { fileMenu } from '../../state/menus';
+import { lifeChanged, openLife, takePeopleAsk } from '../../state/life';
 import { newNoteOfType, openTypePage } from '../../state/noteTypes';
 import { openPersonPage } from '../../state/openRef';
 import { showError, toast, useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
-import { Icon } from '../../components/Icon';
-import { Btn, Find, None, Part, Pick, Row, Rows, SheetPage, Wait } from '../kit/parts';
-import { listWords, midDay, shortDay } from './meeting/say';
-import { bringContactsIn, doing, firstName, namesOrg, saveContacts, spokeToday, usePeople, type People } from './people/data';
-import { Person } from './people/Person';
-import { many } from './today/say';
 import { setBare, setGlance } from '../glance';
+import { Bricks, type Sum, Tally, Ways } from '../kit/figures';
+import { Btn, Find, Keys, None, type Order, Pick, SheetPage, Wait } from '../kit/parts';
+import { listWords, midDay, shortDay } from './meeting/say';
+import { useOwed } from './people/bits';
+import { bringContactsIn, doing, saveContacts, usePeople } from './people/data';
+import { type Known, knownOf, lookFor } from './people/known';
+import { Cards, type Group, Listed } from './people/Listed';
+import { Person } from './people/Person';
+import { Same } from './people/Same';
+import { many } from './today/say';
+import { keep, kept } from './view/book';
+import { useUndoKey } from '../work/jobs';
 
 const newOrganisation = () => void window.nv.life.people.make([{ name: 'New organisation', type: 'org' }]).then((r) => { lifeChanged(); if (r.made[0]) A.openPath(r.made[0]); }, showError);
 
-/** What is open with someone, and the next or the last time you meet. */
-function between(c: PersonCard): string {
-  const few = ([one, ...more]: PersonAction[]) => {
-    const [words, rest] = [doing(one), more.length && `${many(more.length)} more.`];
-    return /[?!]$/.test(words) ? `${words}${rest && ` And ${rest}`}` : rest ? `${words}, and ${rest}` : `${words}.`;
-  };
-  return [c.youOweItems.length && `You owe: ${few(c.youOweItems)}`, c.owesYouItems.length && `Owes you: ${few(c.owesYouItems)}`].filter(Boolean).join(' ');
+type Look = 'list' | 'cards' | 'orgs';
+const WAYS: { id: Look; label: string; icon: IconName }[] = [{ id: 'list', label: 'List', icon: 'list' }, { id: 'cards', label: 'Cards', icon: 'grid' }, { id: 'orgs', label: 'Organisations', icon: 'briefcase' }];
+const BAR = 'nv-people';
+interface Bar {
+  look: Look;
+  tag?: string;
 }
 
 export function PeopleSheet({ tab, focused }: { tab: TabState; focused: boolean }) {
-  return tab.path && tab.path !== 'people:' ? <Person tab={tab} id={personRecordIdOfTab(tab.path)} /> : <Everybody tab={tab} focused={focused} />;
+  return tab.path && tab.path !== 'people:' ? <Person tab={tab} id={personRecordIdOfTab(tab.path)} focused={focused} /> : <Everybody tab={tab} focused={focused} />;
 }
+
+/** Something is open between you, or they have gone quiet. */
+const wants = (k: Known) => !!(k.c.youOwe || k.c.owesYou || k.quiet);
 
 function Everybody({ tab, focused }: { tab: TabState; focused: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
   const byPath = useApp((s) => s.byPath);
   const { data, failed, again } = usePeople();
+  const owed = useOwed();
   const [query, setQuery] = useFindMemory('people');
-  const [order, setOrder] = useState<'name' | 'last'>('name');
-  const find = useRef<HTMLInputElement>(null);
+  const [bar, setBar] = useState<Bar>(() => ({ look: 'list', ...kept<Partial<Bar>>(BAR, {}) }));
+  const [part, setPart] = useState<PeoplePart | ''>('');
+  const [order, setOrder] = useState<Order | undefined>(undefined);
+  const undoKey = useUndoKey(focused);
   const today = isoDay(new Date());
+  const set = (patch: Partial<Bar>) => {
+    const next = { ...bar, ...patch };
+    setBar(next);
+    keep(BAR, next);
+  };
 
-  const { first, rest, due } = useMemo(() => {
-    const cards = data?.cards ?? [];
-    const due = new Map((data?.touch?.due ?? []).map((d) => [d.id, d]));
-    const fits = filterPeople(cards, 'all', today, query);
-    const quiet = (c: PersonCard) => !!c.quiet || due.has(c.id);
-    const wants = (c: PersonCard) => !!(c.youOwe || c.owesYou) || quiet(c);
+  const all = useMemo<Known[]>(() => {
+    const due = new Set((data?.touch?.due ?? []).map((d) => d.id));
+    const by = new Map((data?.cards ?? []).map((c) => [c.id, knownOf(c, today, byPath, due.has(c.id))]));
+    const names = [...by.values()].sort((a, b) => a.c.name.localeCompare(b.c.name, 'en-AU')).filter((k) => !wants(k));
     // Who you owe, then who has gone quiet, then who owes you.
-    const rank = (c: PersonCard) => (c.youOwe ? 0 : quiet(c) ? 1 : 2);
-    const first = query.trim() ? [] : sortPeopleByAction(fits.filter(wants)).sort((a, b) => rank(a) - rank(b));
-    const rest = query.trim() ? fits : fits.filter((c) => !wants(c));
-    rest.sort((a, b) => (order === 'last' ? (b.lastContact?.date ?? '').localeCompare(a.lastContact?.date ?? '') : 0) || a.name.localeCompare(b.name, 'en-AU'));
-    return { first, rest, due };
-  }, [data, query, order, today]);
+    const rank = (k: Known) => (k.owe.late ? 0 : k.c.youOwe ? 1 : k.quiet ? 2 : 3);
+    const first = sortPeopleByAction([...by.values()].filter(wants).map((k) => k.c)).map((c) => by.get(c.id)!);
+    return [...first.sort((a, b) => rank(a) - rank(b)), ...names];
+  }, [data, byPath, today]);
+  const tags = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const k of all) for (const t of k.tags) n.set(t, (n.get(t) ?? 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [all]);
+  const tag = tags.some(([t]) => t === bar.tag) ? bar.tag : undefined;
+  // As far back as the notes go, half a year at most: new notes don't say nobody was met for months.
+  const weeks = useMemo(() => Math.max(8, weeksKnown(all.map((k) => k.rhythm.days), today)), [all, today]);
+  const q = query.trim();
+  const finds = all.length > 6 || !!q;
+  const tagged = useMemo(() => all.filter((k) => !tag || k.tags.includes(tag)), [all, tag]);
+  const shown = useMemo(() => {
+    const fits = new Set(filterPeople(tagged.map((k) => k.c), 'all', today, q).map((c) => c.id));
+    return tagged.filter((k) => fits.has(k.c.id) && (!part || isPart(k.c, part, today, !!k.quiet)));
+  }, [tagged, q, part, today]);
 
+  // Asked for by one of its parts ("Who owes me"): just those, of everybody.
+  useEffect(() => {
+    const take = () => {
+      const ask = takePeopleAsk();
+      if (ask) (setPart(ask), setQuery(''), setBar((b) => ({ ...b, tag: undefined })));
+    };
+    take();
+    window.addEventListener('nv-people-ask', take);
+    return () => window.removeEventListener('nv-people-ask', take);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (failed && !data) toast('Your people couldn’t be read.', { label: 'Try again', run: again });
   }, [failed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // What is beside the list: the page of whoever is under the pointer, the first of them to begin with.
-  const top = [...first, ...rest].find((c) => c.path)?.path;
+  // Beside the list: whoever is under the pointer or the keys, the first of them to begin with.
+  const near = (k: Known) => ((at) => at && setGlance(tab.id, at))(lookFor(k.c));
+  const top = shown.find((k) => lookFor(k.c));
   useEffect(() => {
-    if (focused && top) setGlance(tab.id, { path: top });
+    if (focused && top) near(top);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focused, tab.id, !!top]);
-  useEffect(() => (setBare(tab.id, !!data && !top), () => setBare(tab.id, false)), [tab.id, data, top]);
-
-  const row = (c: PersonCard, open: boolean, letter?: string) => {
-    const touch = due.get(c.id);
-    const shut = isProtected(c.path ? byPath.get(c.path)?.props : undefined, areaOfPath(c.path ?? c.namedIn ?? '')?.id);
-    const quiet = touch?.line ?? (c.quiet ? `Quiet for ${spanWords(c.quiet.days)}${c.quiet.usualDays ? `, usually every ${spanWords(c.quiet.usualDays)}` : ''}.` : '');
-    const last = c.lastContact;
-    const when = c.nextMeeting?.date ? `Meet ${midDay(shortDay(c.nextMeeting.date, today))}` : last ? `${c.meetings.some((m) => m.id === last.id) ? 'Met' : 'Spoke'} ${midDay(shortDay(last.date, today))}` : undefined;
-    const org = c.type === 'person' && !namesOrg(c) && c.orgName;
-    return (
-      <Row
-        key={c.id}
-        lead={letter === undefined ? undefined : <span className="pp-letter" aria-hidden="true">{letter}</span>}
-        name={<>{c.name}{shut && <span title="Kept from the assistant unless you allow it"><Icon name="lock" size={12} /></span>}</>}
-        say={open ? [between(c), quiet].filter(Boolean).join(' ') : undefined}
-        facts={c.role || org || (c.type === 'org' && c.people.length) || !c.page ? <>{c.role && <span>{c.role}</span>}{org && <span>{org}</span>}{c.type === 'org' && c.people.length > 0 && <span>{listWords(c.people.slice(0, 4).map((p) => p.title))}{c.people.length > 4 && ` and ${c.people.length - 4} more`}</span>}{!c.page && <span>No note yet</span>}</> : undefined}
-        aside={when}
-        onOpen={(e) => openPersonPage(c.id, A.whereOf(e))}
-        onNear={() => c.path && setGlance(tab.id, { path: c.path })}
-        acts={quiet && c.path && canEdit ? <Btn kind="quiet" onClick={() => spokeToday(c.path!, firstName(c))}>Spoke today</Btn> : undefined}
-        menu={() => [
-          ...(c.path ? [{ label: 'Spoke today', icon: 'people' as const, disabled: !canEdit || c.type === 'org', run: () => spokeToday(c.path!, firstName(c)) }, { label: 'Open the note', icon: 'file' as const, run: () => A.openPath(c.path!) }, { separator: true as const }, ...fileMenu(c.path)] : [{ label: 'Make a note for them', icon: 'plus' as const, disabled: !canEdit, run: () => void newNoteOfType(c.type === 'org' ? 'organisation' : 'person', { title: c.name }) }]),
-        ]}
-      />
-    );
-  };
+  }, [focused, tab.id, !!top, part, q, tag, bar.look]);
+  useEffect(() => (setBare(tab.id, !!data && !top, !!q), () => setBare(tab.id, false)), [tab.id, data, top, q]);
 
   const menu = (): MenuItem[] => [
     { label: 'New organisation', icon: 'plus', disabled: !canEdit, run: newOrganisation },
@@ -105,68 +120,107 @@ function Everybody({ tab, focused }: { tab: TabState; focused: boolean }) {
     { label: 'Save as contacts', icon: 'download', run: () => void saveContacts().catch(showError) },
     { label: 'Show as a table', icon: 'table', run: () => openTypePage('person', 'tab', { asTable: true }) },
   ];
-  const cards = data?.cards ?? [];
-  const owed = cards.filter((c) => c.youOwe).length;
-  const still = cards.filter((c) => c.quiet || due.has(c.id)).length;
-  const people = (n: number, start = false) => `${many(n, start)} ${n === 1 ? 'person' : 'people'}`;
+
+  const n = (id: PeoplePart) => tagged.filter((k) => isPart(k.c, id, today, !!k.quiet)).length;
+  const bricks = (side: 'owe' | 'owed') => <Bricks late={tagged.reduce((sum, k) => sum + k[side].late, 0)} open={tagged.reduce((sum, k) => sum + k[side].open, 0)} most={9} />;
+  const sums: Sum<PeoplePart>[] = [
+    { id: 'people', n: n('people'), label: n('people') === 1 ? 'person' : 'people' },
+    { id: 'owe', n: n('owe'), label: 'you owe', title: 'You have something to do for them', draw: n('owe') > 0 && bricks('owe') },
+    { id: 'owed', n: n('owed'), label: n('owed') === 1 ? 'owes you' : 'owe you', title: 'They have something to do for you', draw: n('owed') > 0 && bricks('owed') },
+    ...(n('meet') ? [{ id: 'meet' as const, n: n('meet'), label: 'to meet soon', title: 'You meet in the next seven days' }] : []),
+    ...(n('quiet') ? [{ id: 'quiet' as const, n: n('quiet'), label: 'gone quiet', tone: 'soon' as const, title: 'It has been longer than it usually is' }] : []),
+    ...(n('orgs') ? [{ id: 'orgs' as const, n: n('orgs'), label: n('orgs') === 1 ? 'organisation' : 'organisations' }] : []),
+  ];
+
+  // A list is in two parts until it is narrowed: what is open between you, and everybody else.
+  const groups = useMemo<Group[]>(() => {
+    if (bar.look === 'orgs') return byOrganisation(shown, all);
+    const open = q || (part && part !== 'people' && part !== 'orgs') ? [] : shown.filter(wants);
+    const rest = shown.filter((k) => !open.includes(k));
+    const [people, orgs] = q || part ? [rest, []] : [rest.filter((k) => k.c.type === 'person'), rest.filter((k) => k.c.type === 'org')];
+    return [
+      ...(open.length ? [{ id: 'open', label: 'Between you', of: open, after: !q && !part && !tag && data && canEdit ? <Same data={data} /> : undefined }] : []),
+      ...(people.length ? [{ id: 'rest', label: open.length ? 'Everybody else' : '', of: people, letters: !q && people.length > 12 }] : []),
+      ...(orgs.length ? [{ id: 'orgs', label: 'Organisations', of: orgs }] : []),
+    ];
+  }, [shown, all, bar.look, q, part, tag, data, canEdit]);
+  const clear = () => (setQuery(''), setPart(''), set({ tag: undefined }));
 
   return (
     <SheetPage
       tab={tab}
+      room="wide"
+      className="pp-folk"
       title="People"
-      lede={data ? (owed || still ? `${owed ? `You owe ${people(owed)} something` : ''}${owed && still ? ', and ' : ''}${still ? (owed ? `${many(still)} ${still === 1 ? 'has' : 'have'} gone quiet` : `${people(still, true)} ${still === 1 ? 'has' : 'have'} gone quiet`) : ''}.` : data.cards.length ? 'Nothing is open between you and anyone.' : undefined) : undefined}
+      lede={!data ? ' ' : data.cards.length ? leadSays(tagged, today) : undefined}
       acts={canEdit ? <Btn kind="main" onClick={() => void newNoteOfType('person')}>New person</Btn> : undefined}
       menu={menu}
     >
-      <div className="pp-whole" onKeyDown={(e) => {
-        if (e.key === '/' && !(e.target as HTMLElement).closest('input')) (e.preventDefault(), find.current?.focus());
-      }}>
-        {!data ? <Wait lines={7} name="Your people" /> : !data.cards.length ? (
-          <None title="Nobody here yet." act={canEdit ? <Btn onClick={() => void bringContactsIn().catch(showError)}>Add contacts from a file</Btn> : undefined}>People named in your meetings and projects turn up by themselves.</None>
-        ) : (
-          <>
-            {data.cards.length > 6 && (
-              <div className="d-bar">
-                <Find value={query} onChange={setQuery} placeholder="Find a person" box={find} onDown={() => document.querySelector<HTMLElement>('[data-front] .d-row-main')?.focus()} />
-                <span className="d-gap" />
-                <Pick name="Order" menu={() => [{ label: 'A to Z', icon: order === 'name' ? 'check' : undefined, run: () => setOrder('name') }, { label: 'Last spoken to', icon: order === 'last' ? 'check' : undefined, run: () => setOrder('last') }]}>{order === 'name' ? 'A to Z' : 'Last spoken to'}</Pick>
-              </div>
-            )}
-            {first.length > 0 && <Part name="Between you"><Rows name="Between you">{first.map((c) => row(c, true))}</Rows></Part>}
-            <Same data={data} canEdit={canEdit} shown={!query.trim()} />
-            {rest.length > 0 && (
-              <Part name={query.trim() ? 'Found' : first.length ? 'Everybody else' : 'Everybody'} count={rest.length}>
-                <Rows name="Everybody" className={order === 'name' && !query.trim() && rest.length > 12 ? 'pp-letters' : undefined}>
-                  {rest.map((c, i) => row(c, false, order === 'name' && !query.trim() && rest.length > 12 ? (rest[i - 1]?.name[0].toLocaleLowerCase('en-AU') === c.name[0].toLocaleLowerCase('en-AU') ? '' : c.name[0].toLocaleUpperCase('en-AU')) : undefined))}
-                </Rows>
-              </Part>
-            )}
-            {!first.length && !rest.length && <None title={`Nobody here fits “${query.trim()}”.`} act={canEdit ? <Btn onClick={() => void newNoteOfType('person', { title: query.trim() })}>Make a page for them</Btn> : undefined} />}
-            {!query.trim() && data.unmade.length > 0 && canEdit && <p className="d-said pp-end">{many(data.unmade.length, true)} more {data.unmade.length === 1 ? 'name turns' : 'names turn'} up in your projects without a note: {listWords(data.unmade.slice(0, 3).map((s) => s.name))}{data.unmade.length > 3 ? ' among them' : ''}. <button type="button" className="d-link" onClick={() => openLife({ kind: 'make-cards' })}>Make notes for them</button></p>}
-          </>
-        )}
-      </div>
+      {!data ? <Wait lines={7} name="Your people" /> : !data.cards.length ? (
+        <None title="Nobody here yet." act={canEdit ? <Btn onClick={() => void bringContactsIn().catch(showError)}>Add contacts from a file</Btn> : undefined}>People named in your meetings and projects turn up by themselves.</None>
+      ) : (
+        <div onKeyDown={undoKey}>
+          <Tally name="Your people in numbers" value={part} onChange={(id) => setPart(part === id ? '' : id)} of={sums as Sum<PeoplePart | ''>[]} />
+          <div className="d-bar">
+            {finds && <Find value={query} onChange={setQuery} placeholder="Find a person" onDown={() => document.querySelector<HTMLElement>('[data-front] :is(.pp-list .d-row-main, .pp-card h3 > button)')?.focus()} />}
+            {tags.length > 0 && <Pick name="Tagged" menu={() => [{ label: 'Everybody', checked: !tag, hint: String(all.length), run: () => set({ tag: undefined }) }, { separator: true }, ...tags.slice(0, 14).map(([t, count]) => ({ label: `#${t}`, checked: tag === t, hint: String(count), run: () => set({ tag: t }) }))]}>{tag ? `#${tag}` : 'Everybody'}</Pick>}
+            {order && bar.look !== 'cards' && <Btn kind="quiet" onClick={() => setOrder(undefined)}>Back in groups</Btn>}
+            <span className="d-gap" />
+            <Ways value={bar.look} onChange={(look) => (set({ look }), setOrder(undefined))} of={WAYS} />
+          </div>
+          {!shown.length ? (
+            <None title={q ? `Nobody here fits “${q}”.` : 'Nobody just now.'} act={<div className="pp-none">{q && canEdit && <Btn onClick={() => void newNoteOfType('person', { title: q })}>Make a page for them</Btn>}<Btn kind={q ? 'quiet' : undefined} onClick={clear}>Show everybody</Btn></div>} />
+          ) : bar.look === 'cards' ? (
+            <Cards of={shown} today={today} canEdit={canEdit} owed={owed} weeks={weeks} near={near} />
+          ) : (
+            <Listed groups={groups} order={order} onOrder={setOrder} today={today} canEdit={canEdit} owed={owed} weeks={weeks} near={near} />
+          )}
+          {!q && !part && !tag && bar.look !== 'list' && canEdit && <Same data={data} />}
+          {!q && data.unmade.length > 0 && canEdit && <p className="d-said pp-end">{many(data.unmade.length, true)} more {data.unmade.length === 1 ? 'name turns' : 'names turn'} up in your projects without a note: {listWords(data.unmade.slice(0, 3).map((s) => s.name))}{data.unmade.length > 3 ? ' among them' : ''}. <button type="button" className="d-link" onClick={() => openLife({ kind: 'make-cards' })}>Make notes for them</button></p>}
+          {shown.length > 0 && <Keys of={[...(finds ? [['/', 'find'] as const] : []), ['↑ ↓', 'move'], ['Enter', 'open'], ...(canEdit ? [['S', 'spoke today'] as const] : []), ['Right click', 'everything else']]} />}
+        </div>
+      )}
     </SheetPage>
   );
 }
 
-/** Two names that look like one person: put together, or said to be two. */
-function Same({ data, canEdit, shown }: { data: People; canEdit: boolean; shown: boolean }) {
-  if (!shown || !canEdit || !data.same.length) return null;
-  const apart = (keep: string, other: string) => void window.nv.life.people.notSame(keep, other).then(() => lifeChanged(), showError);
-  return (
-    <Part name="One person, or two?">
-      <Rows name="One person, or two?">
-        {data.same.slice(0, 3).map((p) => (
-          <Row
-            key={`${p.keep}:${p.other}`}
-            name={`${p.keepName} and ${p.otherName}`}
-            say={<span className="d-pencil">{p.why}{/[.!?]$/.test(p.why) ? '' : '.'}{p.preview ? ` ${mergePreviewWords(p.preview)}` : ''}</span>}
-            onOpen={(e) => openPersonPage(p.keep, A.whereOf(e))}
-            acts={<><Btn kind="quiet" onClick={() => apart(p.keep, p.other)}>Two people</Btn><Btn kind="quiet" onClick={() => void mergePair(p.keep, p.other)}>Put them together</Btn></>}
-          />
-        ))}
-      </Rows>
-    </Part>
-  );
+/** Under the organisation each is from, then those on their own, and the organisations nobody here is from. */
+function byOrganisation(shown: readonly Known[], all: readonly Known[]): Group[] {
+  const orgs = new Map(all.filter((k) => k.c.type === 'org').map((k) => [k.c.name.toLowerCase(), k]));
+  const by = new Map<string, { name: string; of: Known[] }>();
+  const add = (name: string, k: Known) => {
+    const at = by.get(name.toLowerCase()) ?? { name, of: [] };
+    at.of.push(k);
+    by.set(name.toLowerCase(), at);
+  };
+  for (const k of shown) if (k.c.type === 'person') add(k.c.orgName, k);
+  const none = shown.filter((k) => k.c.type === 'org' && !by.has(k.c.name.toLowerCase()));
+  const groups: Group[] = [...by]
+    .sort(([a, x], [b, y]) => Number(!a) - Number(!b) || x.name.localeCompare(y.name, 'en-AU'))
+    .map(([key, { name, of }]) => {
+      const org = orgs.get(key);
+      const open = org && [org.c.youOwe && `You owe them ${org.c.youOwe}`, org.c.owesYou && `they owe you ${org.c.owesYou}`].filter(Boolean).join(', ');
+      return {
+        id: key || 'none',
+        org: name,
+        label: !name ? 'On their own' : (
+          <>
+            {org ? <button type="button" className="pp-org" onClick={(e) => openPersonPage(org.c.id, A.whereOf(e))}>{name}</button> : name}
+            <span className="d-count">{of.length}</span>
+            {open && <span className="pp-org-open">{open}</span>}
+          </>
+        ),
+        of,
+      };
+    });
+  return none.length ? [...groups, { id: 'nobody', label: 'Nobody named there yet', of: none }] : groups;
+}
+
+/** What the numbers don't say: who has waited on you longest, or whom you meet next. */
+function leadSays(all: readonly Known[], today: string): string {
+  const [late] = all.flatMap((k) => k.c.youOweItems.filter((x) => x.date && x.date < today).map((x) => ({ k, x }))).sort((a, b) => a.x.date!.localeCompare(b.x.date!));
+  if (late) return `${late.k.c.name} has waited longest, ${((n) => (n === 1 ? 'a day' : `${n} days`))(daysApart(late.x.date!, today))} now, for “${doing(late.x).replace(/[.!?]+$/, '')}”.`;
+  const [next] = all.filter((k) => k.c.type === 'person' && k.c.nextMeeting?.date).sort((a, b) => a.c.nextMeeting!.date!.localeCompare(b.c.nextMeeting!.date!));
+  if (next) return `You meet ${next.c.name} next, ${midDay(shortDay(next.c.nextMeeting!.date!, today)).replace(/^(?!today|tomorrow)/, 'on ')}.`;
+  return all.some((k) => k.c.youOwe || k.c.owesYou) ? 'Nothing you owe anybody is late.' : 'Nothing is open between you and anyone.';
 }

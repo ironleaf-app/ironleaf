@@ -179,7 +179,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
   const near = (f: Found, line?: number) => setGlance(tab.id, f.note ? { path: f.note, ...(line === undefined ? {} : { line }) } : null);
   const top = parts.flatMap((p) => p.list).find((f) => f.note);
   useEffect(() => {
-    if (!found.busy) setBare(tab.id, !top);
+    if (!found.busy) setBare(tab.id, !top, !!q);
     if (top) near(top, top.lines[0]?.line);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top?.key, found.busy]);
@@ -212,7 +212,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
   const said = [
     [many('notes'), 'note', 'notes'],
     [many('files'), 'file', 'files'],
-    [many('pictures'), 'picture or scan', 'pictures and scans'],
+    [many('pictures'), 'picture or PDF', 'pictures and PDFs'],
     [many('people'), 'person or organisation', 'people and organisations'],
     [many('boards') + many('comments'), 'place on a canvas or in a comment', 'places on canvases and in comments'],
   ].flatMap(([n, one, more]) => (n ? [plural(n as number, one as string, more as string)] : []));

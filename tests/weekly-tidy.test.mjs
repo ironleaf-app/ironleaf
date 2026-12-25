@@ -407,6 +407,25 @@ test('undo refuses when a note changed since, and keeps the new words', async ()
   tidy.stop();
 });
 
+test('a line left as it was, or undone, can be taken up again', async () => {
+  const host = serviceHost(messyFiles());
+  const tidy = new M.WeeklyTidy(host);
+  const line = (await tidy.get()).lines.find((l) => l.kind === 'empty');
+  const now = async () => (await tidy.get()).lines.find((l) => l.id === line.id).status;
+  await tidy.skip(line.id);
+  await tidy.again(line.id);
+  assert.equal(await now(), 'waiting');
+  assert.ok((await tidy.prepare(true)).lines.some((l) => l.key === line.key), 'and it is quiet no longer');
+  const next = (await tidy.get()).lines.find((l) => l.key === line.key);
+  await tidy.apply(next.id);
+  await tidy.again(next.id);
+  assert.equal((await tidy.get()).lines.find((l) => l.id === next.id).status, 'applied', 'what is done stays done until it is undone');
+  await tidy.undo(next.id);
+  await tidy.again(next.id);
+  assert.equal((await tidy.get()).lines.find((l) => l.id === next.id).status, 'waiting');
+  tidy.stop();
+});
+
 test('skip is quiet, apply all runs the rest, failures stay on their lines', async () => {
   const host = serviceHost(messyFiles());
   const tidy = new M.WeeklyTidy(host);
@@ -503,4 +522,31 @@ test('the seam the host app reads: tidy_list to look, tidy_apply to change', () 
   assert.ok(!def.deletes, 'a Bin move is not a delete: the person’s approval rules for edits apply');
   assert.match(A.AGENT_TOOLS.find((t) => t.name === 'tidy_list').description, /thin notes/, 'the list names thin notes');
   assert.match(def.description, /thin note/, 'applying one is said too');
+});
+
+test('a record that is all facts is never offered for deleting (25 Dec 2026: a passport was)', () => {
+  const facts = (props) => `---\n${props}\n---\n# Ada passport\n`;
+  assert.equal(S.holdsFacts(facts('type: id-document\nkind: Passport\nholder: Ada\nexpires: 2027-02-14')), true, 'a passport says a good deal');
+  assert.equal(S.holdsFacts(facts('type: person\nphone:\nemail: ""\ntags: [friend]\ncreated: 2026-01-01')), false, 'a form nobody filled in says nothing');
+  assert.equal(S.holdsFacts(facts('type: list\nof:\n  - Milk\n  - Flour')), true, 'a list written one to a line counts');
+  assert.equal(S.holdsFacts(facts('tags:\n  - friend\naliases:\n  - Ads')), false, 'its tags and other names are not facts');
+  assert.equal(S.holdsFacts('# Only a title\n'), false);
+
+  const notes = [
+    note('Papers/Ada passport.md', 'Ada passport', facts('type: id-document\nkind: Passport\nnumber: "made up 4471"')),
+    note('People/Nobody yet.md', 'Nobody yet', facts('type: person\nphone:\nemail:')),
+    note('Machines/Old laptop.md', 'Old laptop', `${facts('type: machine\nlocation: Top drawer')}\nKept for its files.\n`),
+  ];
+  assert.deepEqual(S.planWeeklyTidy(ctx(notes)).map((i) => [i.kind, i.paths[0]]), [['empty', 'People/Nobody yet.md']]);
+});
+
+test('a link to a meeting by its name alone finds the one filed under its day', () => {
+  const meeting = (day) => note(`Meetings/${day} Winter tasting.md`, `${day} Winter tasting`, longBody('Winter tasting'));
+  const link = note('Notes/Roast.md', 'Roast', `# Roast\n\nAs agreed at [[Winter tasting]].\n`);
+  const [one] = S.planWeeklyTidy(ctx([meeting('2026-08-04'), link])).filter((i) => i.kind === 'broken-link');
+  assert.deepEqual(one.action, { op: 'relink', path: 'Notes/Roast.md', from: 'Winter tasting', to: 'Meetings/2026-08-04 Winter tasting.md' });
+  // Two of them: nothing here can say which was meant, so it says how many there are.
+  const [two] = S.planWeeklyTidy(ctx([meeting('2026-08-04'), meeting('2026-09-01'), link])).filter((i) => i.kind === 'broken-link');
+  assert.equal(two.action.op, 'unlink');
+  assert.equal(two.among, 2);
 });

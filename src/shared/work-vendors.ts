@@ -162,8 +162,9 @@ export interface Attention {
   tone: 'bad' | 'warn';
   /** Its one action: give the quote a new day, mark it lapsed, mark an order delivered, or open it. */
   action: 'extend' | 'lapse' | 'delivered' | 'open';
-  /** For notices: a stable key (said once). */
+  /** For notices: a stable key (said once), and the day it is about. */
   key: string;
+  day: string;
   project: string;
 }
 
@@ -410,23 +411,23 @@ function attentionOf(quotes: Quote[], orders: PurchaseOrder[], contracts: Contra
     const label = whose(q.vendor, 'quote');
     const sub = [q.project, q.amount !== null ? moneyWords(q.amount, q.currency) : ''].filter(Boolean).join(' · ');
     if (q.state === 'Lapsed' && (q.status === 'Received' || q.status === 'Requested'))
-      out.push({ kind: 'quote', path: q.path, words: `${label} lapsed ${q.days === -1 ? 'yesterday' : `on ${dueWords(q.validUntil, today)}`}`, sub: sub || q.name, tone: 'bad', action: 'extend', key: `quote:${q.path}:${q.validUntil}:lapsed`, project: q.project, sort: q.days });
-    else if (q.state === 'Lapses soon') out.push({ kind: 'quote', path: q.path, words: `${label} lapses ${whenWords(q.days)}`, sub: [sub || q.name, dueWords(q.validUntil, today)].join(' · '), tone: q.days <= 3 ? 'bad' : 'warn', action: 'extend', key: `quote:${q.path}:${q.validUntil}:soon`, project: q.project, sort: q.days });
+      out.push({ kind: 'quote', path: q.path, words: `${label} lapsed ${q.days === -1 ? 'yesterday' : `on ${dueWords(q.validUntil, today)}`}`, sub: sub || q.name, tone: 'bad', action: 'extend', key: `quote:${q.path}:${q.validUntil}:lapsed`, day: q.validUntil, project: q.project, sort: q.days });
+    else if (q.state === 'Lapses soon') out.push({ kind: 'quote', path: q.path, words: `${label} lapses ${whenWords(q.days)}`, sub: [sub || q.name, dueWords(q.validUntil, today)].join(' · '), tone: q.days <= 3 ? 'bad' : 'warn', action: 'extend', key: `quote:${q.path}:${q.validUntil}:soon`, day: q.validUntil, project: q.project, sort: q.days });
   }
   for (const c of contracts) {
     if (c.state === 'Ended' || c.state === 'Draft' || !c.ends || c.days === null) continue;
     const label = whose(c.vendor, 'contract');
     if (c.state === 'Notice period soon' && c.noticeBy && c.noticeIn !== null)
-      out.push({ kind: 'contract', path: c.path, words: `Give notice on ${label.replace(/^A /, 'a ')} ${c.noticeIn === 0 ? 'today' : `by ${dueWords(c.noticeBy, today)}`}`, sub: `${c.renewal === 'Auto-renews' ? 'Renews by itself' : 'Ends'} ${dueWords(c.ends, today)}${c.noticeDays ? ` · ${c.noticeDays} days’ notice` : ''}`, tone: c.noticeIn <= 7 ? 'bad' : 'warn', action: 'open', key: `contract:${c.path}:${c.noticeBy}:notice`, project: c.project, sort: c.noticeIn });
+      out.push({ kind: 'contract', path: c.path, words: `Give notice on ${label.replace(/^A /, 'a ')} ${c.noticeIn === 0 ? 'today' : `by ${dueWords(c.noticeBy, today)}`}`, sub: `${c.renewal === 'Auto-renews' ? 'Renews by itself' : 'Ends'} ${dueWords(c.ends, today)}${c.noticeDays ? ` · ${c.noticeDays} days’ notice` : ''}`, tone: c.noticeIn <= 7 ? 'bad' : 'warn', action: 'open', key: `contract:${c.path}:${c.noticeBy}:notice`, day: c.noticeBy, project: c.project, sort: c.noticeIn });
     else if (c.state === 'In notice period' && c.renewal === 'Auto-renews' && c.days <= remind)
       // One plain line (packs uplift item 15): "renews on X; too late to give notice", with the notice day kept as
       // the receipt underneath.
-      out.push({ kind: 'contract', path: c.path, words: `${label} renews on ${dueWords(c.ends, today)}; too late to give notice`, sub: [c.project, c.noticeBy ? `notice was due ${dueWords(c.noticeBy, today)}` : ''].filter(Boolean).join(' · '), tone: 'warn', action: 'open', key: `contract:${c.path}:${c.ends}:renews`, project: c.project, sort: c.days });
+      out.push({ kind: 'contract', path: c.path, words: `${label} renews on ${dueWords(c.ends, today)}; too late to give notice`, sub: [c.project, c.noticeBy ? `${c.project ? 'notice' : 'Notice'} was due ${dueWords(c.noticeBy, today)}` : ''].filter(Boolean).join(' · '), tone: 'warn', action: 'open', key: `contract:${c.path}:${c.ends}:renews`, day: c.ends, project: c.project, sort: c.days });
     else if (c.state === 'Ending' || (c.state === 'In notice period' && c.days <= remind))
-      out.push({ kind: 'contract', path: c.path, words: `${label} ends ${whenWords(c.days)}`, sub: [dueWords(c.ends, today), c.renewal === 'Option to renew' ? 'option to renew' : ''].filter(Boolean).join(' · '), tone: c.days <= 7 ? 'bad' : 'warn', action: 'open', key: `contract:${c.path}:${c.ends}:end`, project: c.project, sort: c.days });
+      out.push({ kind: 'contract', path: c.path, words: `${label} ends ${whenWords(c.days)}`, sub: [dueWords(c.ends, today), c.renewal === 'Option to renew' ? 'option to renew' : ''].filter(Boolean).join(' · '), tone: c.days <= 7 ? 'bad' : 'warn', action: 'open', key: `contract:${c.path}:${c.ends}:end`, day: c.ends, project: c.project, sort: c.days });
   }
   for (const o of orders)
-    if (o.late && o.delivery) out.push({ kind: 'order', path: o.path, words: `${o.number ? `PO ${o.number}` : o.name}${o.vendor ? ` from ${o.vendor}` : ''} was due ${dueWords(o.delivery, today)}`, sub: [o.project, o.amount !== null ? moneyWords(o.amount) : '', o.status].filter(Boolean).join(' · '), tone: 'warn', action: 'delivered', key: `po:${o.path}:${o.delivery}:late`, project: o.project, sort: daysFrom(today, o.delivery) });
+    if (o.late && o.delivery) out.push({ kind: 'order', path: o.path, words: `${o.number ? `PO ${o.number}` : o.name}${o.vendor ? ` from ${o.vendor}` : ''} was due ${dueWords(o.delivery, today)}`, sub: [o.project, o.amount !== null ? moneyWords(o.amount) : '', o.status].filter(Boolean).join(' · '), tone: 'warn', action: 'delivered', key: `po:${o.path}:${o.delivery}:late`, day: o.delivery, project: o.project, sort: daysFrom(today, o.delivery) });
   return out.sort((a, b) => Number(a.tone !== 'bad') - Number(b.tone !== 'bad') || a.sort - b.sort).map(({ sort: _s, ...x }) => x);
 }
 

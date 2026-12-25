@@ -9,21 +9,23 @@ import * as A from '../../../state/actions';
 import { showError, useApp } from '../../../state/store';
 import { itemOf, revealItem } from '../../../views/timeline/reveal';
 import { changeCard } from '../projects/acts';
-import { isLate, isMine, useOpenJobs } from '../projects/cards';
+import { useCards } from '../projects/cards';
 import { plain } from '../projects/edit';
 import { stands } from '../projects/say';
 import { many } from '../today/say';
 import { Plan, type PlanMark, type PlanPart, type PlanRow } from './Plan';
 
+/** The person's own steps late in a project, and how far along it is. */
+export interface How { late: number; part: number | null }
 export interface Entry { path: string; version: string; project: Project }
 
 /** Every project with its dates, read again when the notes change. */
 export function useEntries(today: number) {
   const revision = useApp((s) => s.revision);
   const [entries, setEntries] = useState<Entry[] | null>(null);
-  const open = useOpenJobs();
-  /** How many of the person's own steps are late in each: a project that says on track is not, then. */
-  const late = useMemo(() => new Map([...(open ?? [])].map(([path, jobs]) => [path, jobs.filter((j) => isMine(j) && isLate(j)).length])), [open]);
+  const cards = useCards();
+  /** How many of the person's own steps are late in each (a project that says on track is not, then), and how far along it is. */
+  const late = useMemo(() => new Map((cards ?? []).map((c) => [c.path, { late: c.lateMine ?? 0, part: c.far?.part ?? null }])), [cards]);
   const load = useCallback(() => window.nv.projects.all().then(setEntries, showError), []);
   useEffect(() => void load(), [load, revision]);
   const rows = useMemo(() => entries?.map((e) => projectTimeline(e.path, e.project, today)) ?? null, [entries, today]);
@@ -48,8 +50,8 @@ function mark(p: TimelineProject, m: Mark, problems: Problems): PlanMark {
   };
 }
 
-export function rowOf(p: TimelineProject, problems: Problems, today: number, lateMine?: number): PlanRow {
-  const s = stands(p, { overdue: p.due !== undefined && p.due < today, lateMine });
+export function rowOf(p: TimelineProject, problems: Problems, today: number, how?: How): PlanRow {
+  const s = stands(p, { overdue: p.due !== undefined && p.due < today, lateMine: how?.late });
   return {
     key: p.path,
     name: p.name,
@@ -58,12 +60,13 @@ export function rowOf(p: TimelineProject, problems: Problems, today: number, lat
     done: p.done,
     from: p.start,
     to: p.due,
+    part: how?.part,
     marks: p.marks.filter((m) => m.kind !== 'decision' && m.kind !== 'update' && !(m.kind === 'next' && m.done)).map((m) => mark(p, m, problems)),
   };
 }
 
 /** The live ones in their groups, then the ones with no dates, then the finished. */
-export function partsOf(groups: { key: string; label: string; rows: TimelineProject[] }[], problems: Problems, today: number, late: ReadonlyMap<string, number>): PlanPart[] {
+export function partsOf(groups: { key: string; label: string; rows: TimelineProject[] }[], problems: Problems, today: number, late: ReadonlyMap<string, How>): PlanPart[] {
   const all = groups.flatMap((g) => g.rows);
   const live = (r: TimelineProject) => !r.done && r.marks.length > 0;
   const part = (key: string, name: string | undefined, rows: TimelineProject[]) => ({ key, name, rows: rows.map((r) => rowOf(r, problems, today, late.get(r.path))) });

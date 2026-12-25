@@ -16,6 +16,7 @@ import { filesFolderFor } from '../shared/file-records';
 import { MODULE_ALIASES, moduleInfo, modulesOn as switchesOn, partOn, resolveModule, type ModuleSwitches } from '../shared/life-modules';
 import { MODULE_OPTIONS_FILE, moduleTypeInputs, readModuleOptions, remindDaysOf, typeFolder, moduleFolder, withModuleOptions, writeModuleOptions, type ModuleOptions, type ModuleOptionsFile } from '../shared/module-records';
 import { readTypes, resolveTypes, typeOfNote, type NoteType } from '../shared/note-types';
+import type { PackNotice } from '../shared/notices';
 import type { ProjectEdit } from '../shared/project-file';
 import type { RecordModel } from '../shared/records';
 import { safeName } from '../shared/project-file';
@@ -48,13 +49,7 @@ export interface WorkNote {
   links: string[];
 }
 
-export interface WorkNotice {
-  key: string;
-  kind: string;
-  title: string;
-  body: string;
-  path: string;
-}
+export type WorkNotice = PackNotice;
 
 export interface WorkModulesDeps {
   /** A login kept in Secrets, for Systems and Home Lab's Check now (its user name and value; never shown or written). */

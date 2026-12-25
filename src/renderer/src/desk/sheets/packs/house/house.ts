@@ -10,7 +10,7 @@ import { openModule } from '../../../../state/modules';
 import { workCall, workDid } from '../../../../state/workModules';
 import type { Where } from '../../../../state/workspace';
 import { openRecordForm, valueFiles, valueWords } from '../../../../views/modules/RecordForm';
-import { day, dueIn, openRecord, setField, withUndo } from '../ph';
+import { day, keepFiles, openRecord, setField, withUndo } from '../ph';
 
 export type HouseView = HouseModel & { folder: string; currency: string; people: string[] };
 
@@ -20,8 +20,6 @@ export const openRoom = (room: string, where?: Where) => openRecord('house', 'ro
 
 export const isGone = (a: Appliance) => a.status === 'Replaced' || a.status === 'Sold';
 export const comesRound = (j: Job) => j.state !== 'Paused' && j.state !== 'Done';
-/** "14 days late", "in 5 days", "Paused". */
-export const jobDue = (j: Job): string => (!comesRound(j) ? j.state : j.days === null ? 'No day yet' : dueIn(j.days));
 /** "Under warranty until 4 February 2027". */
 export const warranty = (a: Appliance, today: string): string => {
   if (!a.warranty || a.warrantyDays === null) return '';
@@ -67,6 +65,33 @@ export const jobMenu = (j: Job, m: HouseView, canEdit: boolean): MenuItem[] => [
   { label: 'Done on another day', icon: 'calendar', disabled: !canEdit, run: () => doneOn(j, m) },
   { label: comesRound(j) ? 'Pause it' : 'Start it again', icon: 'pause', disabled: !canEdit, run: () => void setField('house', 'upkeep', j.path, 'status', comesRound(j) ? 'Paused' : 'Active') },
 ];
+
+export const applianceMenu = (a: Appliance, m: HouseView, canEdit: boolean): MenuItem[] => [
+  { label: 'Add a manual or receipt', icon: 'paperclip', disabled: !canEdit, run: () => void keepFiles('house', a.path, a.name, 'documents') },
+  { label: 'Add a job for it', icon: 'task', disabled: !canEdit, run: () => newJob(m, { appliance: a.name, room: a.room }) },
+  { label: 'Add a service or repair', icon: 'settings', disabled: !canEdit, run: () => addHistory(a, m.today) },
+  ...(a.room ? [{ label: `Show ${a.room}`, icon: 'grid' as const, run: () => openRoom(a.room) }] : []),
+  { separator: true },
+  { label: 'Open its note', icon: 'notes', run: () => A.openPath(a.path, { where: 'tab' }) },
+  { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(a.path) },
+];
+
+/** What was done to an appliance: a service or a repair, and what it cost. */
+export function addHistory(a: Appliance, today: string): void {
+  openRecordForm({
+    title: `A service or repair for ${a.name}`,
+    icon: 'settings',
+    ok: 'Add it',
+    fields: [
+      { key: 'what', label: 'What was done', kind: 'text', required: true, wide: true, placeholder: 'Replaced the door seal' },
+      { key: 'date', label: 'Day', kind: 'date', value: today },
+      { key: 'by', label: 'By', kind: 'text' },
+      { key: 'cost', label: 'Cost', kind: 'money' },
+      { key: 'notes', label: 'Notes', kind: 'text', wide: true },
+    ],
+    submit: async (v) => void (await workDid(workCall<string>('house', 'add-row', a.path, 'history', Object.fromEntries(['what', 'date', 'by', 'cost', 'notes'].map((k) => [k, valueWords(v, k)]))))),
+  });
+}
 
 export function newHome(): void {
   openRecordForm({

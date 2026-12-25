@@ -259,14 +259,14 @@ export function makeBusiness(w: WorkModules): PersonalPart {
       }
       const m = await model();
       const out: WorkNotice[] = [];
-      if (partOn(sw, 'business', 'support')) for (const s of m.openSupport.filter((x) => x.priority === 'Urgent' || (x.status === 'New' && x.priority === 'High'))) out.push({ key: `biz-support:${s.path}:${s.priority}`, kind: 'business', title: `${s.priority} support: ${s.name}`, body: [s.customer, s.product && `${s.product}${s.version ? ` ${s.version}` : ''}`].filter(Boolean).join(' · '), path: s.path });
+      if (partOn(sw, 'business', 'support')) for (const s of m.openSupport.filter((x) => x.priority === 'Urgent' || (x.status === 'New' && x.priority === 'High'))) out.push({ key: `biz-support:${s.path}:${s.priority}`, kind: 'business', title: `${s.priority} support: ${s.name}`, body: [s.customer, s.product && `${s.product}${s.version ? ` ${s.version}` : ''}`].filter(Boolean).join(' · '), path: s.path, wrong: s.priority === 'Urgent' });
       if (partOn(sw, 'business', 'sites')) {
-        for (const site of m.websites.filter((x) => x.status === 'Down')) out.push({ key: `biz-down:${site.path}:${site.checked ?? ''}`, kind: 'business', title: `${site.name} is down`, body: site.url, path: site.path });
+        for (const site of m.websites.filter((x) => x.status === 'Down')) out.push({ key: `biz-down:${site.path}:${site.checked ?? ''}`, kind: 'business', title: `${site.name} is down`, body: site.url, path: site.path, wrong: true });
         for (const site of m.websites) {
           const last = [...site.checks].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0];
           if (last && /page words changed/i.test(last.note)) out.push({ key: `biz-changed:${site.path}:${last.date}`, kind: 'business', title: `${site.name}: its page words have changed`, body: site.url, path: site.path });
         }
-        for (const r of m.renewals) out.push({ key: `biz-renew:${r.site.path}:${r.what}:${r.date}`, kind: 'business', title: `${r.site.name}: ${renewalWords(r, m.today).replace(/^./, (c) => c.toLocaleLowerCase('en-AU'))}`, body: r.site.host || r.site.url, path: r.site.path });
+        for (const r of m.renewals) out.push({ key: `biz-renew:${r.site.path}:${r.what}:${r.date}`, kind: 'business', title: `${r.site.name}: ${renewalWords(r, m.today).replace(/^./, (c) => c.toLocaleLowerCase('en-AU')).replace(/ \(.*\)$/, '')}`, body: `${r.site.host || r.site.url} · ${dayWords(r.date, m.today)}`, path: r.site.path, day: r.date });
         // Said once, so nobody counts on a daily check that is still waiting for their first press.
         const waiting = m.websites.filter((x) => siteChecks(x).ask);
         const one = waiting.length === 1;

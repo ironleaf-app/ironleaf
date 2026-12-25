@@ -1,4 +1,4 @@
-// What Today says at its top: the state of the day in a sentence or two, never a row of numbers in boxes.
+// What Today says at its top, in a sentence: what is on, what is next. How many of each stands in numbers under it.
 
 const ONES = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
@@ -7,26 +7,30 @@ export const many = (n: number, start = false): string => (n > 9 ? n.toLocaleStr
 export const some = (n: number, one: string, more = `${one}s`, start = false): string => `${many(n, start)} ${n === 1 ? one : more}`;
 const join = (parts: string[]): string => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 
-export interface DayFigures {
+export interface DaySaid {
+  now: number;
+  meets: readonly { name: string; at: { from: number; to: number } | null; is: 'over' | 'now' | 'next' }[];
+  /** What is for today, in words, with its time when it has one ("15:00"). */
+  due: readonly { words: string; time: string | null }[];
   late: number;
-  /** How many days late the oldest is. */
-  oldest: number;
-  today: number;
-  meetings: number;
   done: number;
 }
 
-/** Today. `late` is said on its own, so the page can colour it. */
-export function todaySays(f: DayFigures): { late: string; rest: string } {
-  const late = f.late ? `${some(f.late, 'task is', 'tasks are', true)} late${f.oldest > 1 ? `, the oldest by ${f.oldest} days` : ''}.` : '';
-  const meetings = f.meetings ? some(f.meetings, 'meeting') : '';
-  const due = f.today ? some(f.today, 'task') : '';
-  let rest: string;
-  if (due && meetings) rest = `Today has ${meetings} and ${due}.`;
-  else if (due) rest = `${some(f.today, 'task', 'tasks', true)} for today, and no meetings.`;
-  else if (meetings) rest = `${some(f.meetings, 'meeting', 'meetings', true)} today, and nothing else due.`;
-  else rest = f.late ? 'Nothing new is due today, and there are no meetings.' : f.done ? `Nothing left for today. ${some(f.done, 'task', 'tasks', true)} done.` : 'Nothing is due today, and there are no meetings.';
-  return { late, rest };
+/** Today. How many of each stands in numbers under it, so this says what is on, what is next, or that nothing is. */
+export function daySays({ now, meets, due, late, done }: DaySaid): string {
+  const minute = new Date(now).getHours() * 60 + new Date(now).getMinutes();
+  const at = (min: number) => `${Math.floor(min / 60) % 12 || 12}${min % 60 ? `:${String(min % 60).padStart(2, '0')}` : ''} ${min < 720 ? 'am' : 'pm'}`;
+  const on = meets.find((m) => m.is === 'now');
+  const coming = [
+    ...meets.flatMap((m) => (m.is === 'next' && m.at ? [{ what: `${m.name} is`, from: m.at.from }] : [])),
+    ...due.flatMap((t) => { const [h, m] = (t.time ?? '').split(':').map(Number); return t.time && h * 60 + m > minute ? [{ what: `“${t.words}” is`, from: h * 60 + m }] : []; }),
+  ].sort((a, b) => a.from - b.from);
+  const next = coming[0];
+  const first = on ? `${on.name} is on now.` : '';
+  if (next) return [first, `${next.what} ${on ? 'after it' : 'next'}, at ${at(next.from)}${!on && next.from - minute < 60 ? `, in ${next.from - minute} ${next.from - minute === 1 ? 'minute' : 'minutes'}` : ''}.`].filter(Boolean).join(' ');
+  if (first) return `${first} Nothing else has a time today.`;
+  if (due.length || late) return meets.length ? 'The day’s meetings are over.' : 'No meetings today.';
+  return `${done ? `Nothing left for today. ${some(done, 'task', 'tasks', true)} done.` : 'Nothing is due today'}${done ? '' : meets.length ? ', and the day’s meetings are over.' : ', and there are no meetings.'}`;
 }
 
 /** Another day: what it holds, or what it held. */

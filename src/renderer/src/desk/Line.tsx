@@ -3,18 +3,20 @@
 // the words come in a moment later, from the full search.
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { PeoplePart } from '../../../shared/contact-beat';
 import type { OmniHit } from '../../../shared/entity-ref';
-import { modulesOn } from '../../../shared/life-modules';
+import { modulesOn, partOn } from '../../../shared/life-modules';
 import type { PluginCommandView } from '../../../shared/plugins';
 import type { FileKind, ListedFile } from '../../../shared/types';
 import { Icon } from '../components/Icon';
 import { dictate, fieldTarget } from '../lib/dictation';
-import { hotkeyOf, available, COMMANDS, commandContext, listedCommands, noteCommandUsed } from '../state/commands';
+import { hotkeyOf, available, COMMANDS, commandContext, listedCommands, noteCommandUsed, runCommand } from '../state/commands';
 import { openArea, quietPath, useAreas } from '../state/areas';
 import * as A from '../state/actions';
 import { askOnly, attachFiles, noteBeside, sendChat, stopChat, useChat } from '../state/chat';
 import { openEntity } from '../state/entityNav';
 import { openAsk } from '../state/fit';
+import { openPeople } from '../state/life';
 import { getWorkspace, setWorkspace, useWorkspace } from '../state/layout';
 import { openModule, useModules } from '../state/modules';
 import { openNotesFolder, openTypePage, useNoteTypes } from '../state/noteTypes';
@@ -22,11 +24,14 @@ import { pluginCommands } from '../state/plugins';
 import { showError, toast, useApp, usePrefs } from '../state/store';
 import * as W from '../state/workspace';
 import { formatHotkey } from '../lib/hotkeys';
+import { roomOf, type TasksAsk } from '../lib/openRules';
 import { settingsFor } from '../lib/settingsSearch';
 import { intentWords, nameIn, readLine, type Intent, type LineCommand, type LineContext, type LineNote, type LinePlace, type LineSetting } from './line/intent';
 import { Btn, Key, Pick } from './kit/parts';
+import { PACK_CALLED, PAGE_PARTS } from './line/parts';
 import { OPENERS, PLACES, SAME, SHEET } from './line/places';
 import { AddTo, With } from './line/With';
+import { heldOnce, keysBack } from './kit/keys';
 import { onLineAsked } from './lineFocus';
 import { saidTitle } from './work/notes';
 import { dayWords, placeWords, sayWords } from './words';
@@ -58,7 +63,8 @@ function useContext(open: boolean, talking: boolean): LineContext {
   const canAsk = useApp((s) => s.settings?.ai.ready !== false);
   const ws = useWorkspace();
   const kinds = useNoteTypes();
-  const packs = modulesOn(useModules());
+  const modules = useModules();
+  const packs = modulesOn(modules);
   const areas = useAreas()?.areas;
   const [added, setAdded] = useState<PluginCommandView[]>([]);
   useEffect(() => {
@@ -79,22 +85,27 @@ function useContext(open: boolean, talking: boolean): LineContext {
       .map((c): LineCommand => ({ id: c.id, name: c.name, keys: hotkeyOf(c), words: c.keywords, place: SAME.has(c.id) }))
       .concat(added.map((c) => ({ id: `plugin:${c.pluginId}:${c.commandId}`, name: c.title, words: [c.pluginName, c.description].filter(Boolean).join(' ') })));
   }, [open, ws, added]);
-  // A pack's page and the list of its kind of note can share a name ("Sites"): the pack's page is the one meant.
+  // A pack's page shows its kinds of note better than their plain lists do ("Sites", "Bills"): those come when it is off.
   const places = useMemo(() => {
     const all: LinePlace[] = [
       ...PLACES.filter(([id]) => OPENERS.has(id) || COMMANDS.some((c) => c.id === id && available(c))).map(([id, name, ...aliases]) => ({ id, name, aliases })),
-      ...packs.filter((m) => m.id !== 'meetings').map((m) => ({ id: `pack:${m.id}`, name: m.name })),
+      ...packs.filter((m) => m.id !== 'meetings').map((m) => ({ id: `pack:${m.id}`, name: m.name, aliases: [...(m.aliases ?? []), ...(PACK_CALLED[m.id] ?? [])] })),
       ...(areas ?? []).map((a) => ({ id: `area:${a.id}`, name: a.name })),
-      ...kinds.filter((k) => !['project', 'meeting', 'person', 'note'].includes(k.id)).map((k) => ({ id: `type:${k.id}`, name: k.plural })),
+      ...PAGE_PARTS.filter(({ needs }) => !needs || (packs.some((m) => m.id === needs[0]) && (!needs[1] || partOn(modules, needs[0], needs[1])))).map((p) => ({ id: `part:${p.id}`, name: p.name, of: p.of, called: p.called })),
+      ...kinds.filter((k) => !['project', 'meeting', 'person', 'note'].includes(k.id) && !packs.some((m) => m.id === roomOf(k.id)?.module)).map((k) => ({ id: `type:${k.id}`, name: k.plural })),
       ...(open ? folders : []).filter((f) => !quietPath(`${f}/a`)).map((f) => {
         const up = f.split('/').slice(0, -1).join('/');
         return { id: `folder:${f}`, name: f.split('/').pop()!, folder: up ? `Folder in ${placeWords(up)}` : 'Folder' };
       }),
     ];
     const names = new Set<string>();
-    return all.filter((p) => p.folder?.startsWith('Folder in') || (!names.has(p.name) && names.add(p.name)));
+    return all.filter((p) => {
+      const first = !names.has(p.name);
+      names.add(p.name);
+      return first || !!p.of || !!p.folder?.startsWith('Folder in');
+    });
     // The packs are a new list each time: what is on is read from the settings.
-  }, [kinds, areas, packs.map((m) => m.id).join(), ws, folders, open]);
+  }, [kinds, areas, modules, ws, folders, open]);
   return {
     notes: lined,
     places,
@@ -120,13 +131,29 @@ async function jot(text: string): Promise<boolean> {
   }
 }
 
+/** Opens a page at one of its parts (line/parts.ts). */
+function goPart(id: string, where: W.Where): void {
+  const [page, part, of] = id.split('/') as [string, string, string | undefined];
+  if (page === 'pack') openModule(part, of, where);
+  else if (page === 'meetings') openModule('meetings', part, where);
+  else if (page === 'people') openPeople(where, part as PeoplePart);
+  else if (page === 'settings') A.openSettings(part, where, 'Version history');
+  else if (page === 'projects') A.openProjects(where, part === 'board' || part === 'timeline' ? { look: part } : { filter: part as 'risk' });
+  else if (part === 'others') A.openTasks(where, { ownership: 'others' });
+  else if (part === 'person') A.openTasks(where, { ownership: 'everyone', by: 'person' });
+  else if (part === 'board' || part === 'month') A.openTasks(where, { look: part });
+  else A.openTasks(where, { when: part as TasksAsk['when'] });
+}
+
 /** Opens a place: on a clear desk, as the contents do, or beside what is there when asked. */
 function go(place: string, where: W.Where): true {
-  if (place.startsWith('type:')) openTypePage(place.slice(5), where);
+  if (place.startsWith('part:')) goPart(place.slice(5), where);
+  else if (place.startsWith('type:')) openTypePage(place.slice(5), where);
   else if (place.startsWith('pack:')) openModule(place.slice(5), undefined, where);
   else if (place.startsWith('folder:')) openNotesFolder(place.slice(7), where);
   else if (place.startsWith('area:')) openArea(place.slice(5), undefined, where);
   else if (OPENERS.has(place)) A.openPlace(place, '', where);
+  else if (place === 'notices') runCommand('notices');
   else if (place === 'settings') A.openSettings(undefined, where);
   else if (place === 'private') A.openLocked('notes', where);
   else if (place === 'assets') A.openAssets(where);
@@ -192,6 +219,8 @@ export function Line() {
   const box = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLFormElement>(null);
   const back = useRef<HTMLElement | null>(null);
+  /** Goes up when the line is asked for and when it is done with: what was still to follow the one before no longer does. */
+  const turn = useRef(0);
   const ctx = useContext(open, talking);
   const typed = useDeferredValue(text);
   // In a conversation plain words go to it: the rows wait until something else is asked for.
@@ -210,7 +239,9 @@ export function Line() {
       };
       // At once: letters typed right behind the keys would go to the page, or be selected here and typed over.
       take();
+      const mine = ++turn.current;
       requestAnimationFrame(() => {
+        if (mine !== turn.current) return;
         if (document.activeElement !== box.current) take();
         const end = box.current?.value.length ?? 0;
         if (words !== undefined) box.current?.setSelectionRange(end, end);
@@ -254,13 +285,15 @@ export function Line() {
   const at = Math.min(on, Math.max(0, rows.length - 1));
 
   const leave = () => {
+    turn.current++;
     setOpen(false);
     const to = back.current;
     back.current = null;
-    if (to?.isConnected) to.focus({ preventScroll: true });
+    if (to?.isConnected) keysBack(to);
     else box.current?.blur();
   };
   const done = () => {
+    turn.current++;
     setText('');
     setOpen(false);
     back.current = null;
@@ -273,7 +306,13 @@ export function Line() {
       openEntity(row.hit.ref, { event: { ctrlKey: where === 'tab' } });
       return done();
     }
-    void run(row.intent, where).then((ok) => ok && done());
+    // The line is done with at once: the next thing is often begun while this one is still being saved. What is only
+    // written down gives the keys back to where they were.
+    const said = text;
+    if (row.intent.kind === 'task' || row.intent.kind === 'jot') (setText(''), leave());
+    else done();
+    // Words that couldn't be saved come back, under any begun since.
+    void run(row.intent, where).then((ok) => ok || setText((now) => [now, said].filter((x) => x.trim()).join('\n')));
   };
   const reading = chat.attachments.find((a) => !a.ready);
   const ask = () => {
@@ -296,6 +335,8 @@ export function Line() {
       else leave();
     } else if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      if (e.repeat) return;
+      heldOnce('Enter');
       if (e.ctrlKey || e.metaKey) ask();
       // The rows follow a beat behind the typing: Enter means the words in the box now.
       else if (talking && !showing) ask();

@@ -2,7 +2,7 @@
 // Reactive renderer store for the Unified Notification Center (`notifications:*`).
 
 import { useSyncExternalStore } from 'react';
-import type { UnifiedNotificationsView } from '../../../shared/notifications';
+import type { UnifiedNotification, UnifiedNotificationsView } from '../../../shared/notifications';
 
 const EMPTY: UnifiedNotificationsView = { items: [], unread: 0, groups: [] };
 
@@ -68,22 +68,19 @@ export function useNotifications(): UnifiedNotificationsView & { failed: boolean
   return useSyncExternalStore(subscribe, () => snap);
 }
 
-export async function markNotificationRead(id?: string): Promise<void> {
+type Some = readonly Pick<UnifiedNotification, 'id' | 'read'>[];
+const idsOf = (of: Some): string[] => of.map((n) => n.id);
+/** Asks for a change, and shows the list it leaves. */
+async function ask(change: (api: Window['nv']['notifications']) => Promise<UnifiedNotificationsView>): Promise<void> {
   const api = window.nv?.notifications;
   if (!api) return;
   try {
-    apply(await api.read(id));
+    apply(await change(api));
   } catch {
     onFail();
   }
 }
-
-export async function clearNotifications(id?: string): Promise<void> {
-  const api = window.nv?.notifications;
-  if (!api) return;
-  try {
-    apply(await api.clear(id));
-  } catch {
-    onFail();
-  }
-}
+export const readNotifications = (of: Some): Promise<void> => ask((api) => api.read(idsOf(of)));
+export const clearNotifications = (of: Some): Promise<void> => ask((api) => api.clear(idsOf(of)));
+/** Back as they were before they were read or cleared: on the list, and new if nobody had read them. */
+export const putBackNotifications = (of: Some): Promise<void> => ask((api) => api.back(idsOf(of), idsOf(of.filter((n) => !n.read))));

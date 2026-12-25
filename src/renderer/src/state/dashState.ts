@@ -5,6 +5,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 import type { VaultTask } from '../../../shared/tasks';
 import { buildDashSnapshot, DashQueryCache, type DashSnapshot } from '../../../shared/dash-query';
 import { isViewPath } from '../../../shared/views';
+import { openPath } from './actions';
 import { docs } from './docs';
 import { viewExclusions } from './savedViews';
 import { getState, showError, useApp, usePrefs, useReading } from './store';
@@ -46,6 +47,12 @@ export async function loadDashPrefs(): Promise<DashVaultPrefs> {
   dashPrefs = cleanPrefs(saved);
   emitPrefs();
   return dashPrefs;
+}
+
+/** The page chosen to open on, brought to the front as the notes open. What was left out lies behind it. */
+export async function openStartPage(): Promise<void> {
+  const { startPage } = await loadDashPrefs();
+  if (startPage && getState().files.some((f) => f.rel === startPage)) openPath(startPage, { reuse: true });
 }
 
 function saveDashPrefs(next: DashVaultPrefs): void {

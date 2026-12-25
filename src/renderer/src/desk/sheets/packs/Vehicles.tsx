@@ -1,21 +1,25 @@
 // Cars: what is due on each vehicle and when, then fuel, services and the kilometres driven for work, across all of them.
 
-import { useMemo, useState, type ReactNode } from 'react';
-import { distanceByYear, vehicleRecords, vehicleSectionViews, VEHICLE_EDITABLE, type DueItem } from '../../../../../shared/vehicles';
-import { monthWords } from '../../../../../shared/personal-records';
+import { useMemo, useState } from 'react';
+import { carCosts, kmByReason, taxYear } from '../../../../../shared/pack-sums';
+import { vehicleRecords, vehicleSectionViews, VEHICLE_EDITABLE, type DueItem } from '../../../../../shared/vehicles';
 import { plural } from '../../../../../shared/words';
 import { openMenu, type MenuItem } from '../../../components/Menu';
-import { fileUrl } from '../../../lib/resolve';
 import * as A from '../../../state/actions';
 import { openModule, usePartOn } from '../../../state/modules';
 import { useApp } from '../../../state/store';
 import { useWork } from '../../../state/workModules';
-import { PackSheet, PackStart } from '../../kit/pack';
+import { Lines } from '../../kit/figures';
+import { Numbers, PackSheet, PackStart } from '../../kit/pack';
 import { Btn, None, Part, Row, Rows } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
-import { lower, money, placeIn, Reading, RecordTables, shortDay, Trend, useAsTable } from './ph';
+import { DayLine } from './dayline';
+import { lower, money, placeIn, Reading, RecordTables, shortDay, useAsTable } from './ph';
 import { CarPage } from './vehicles/Car';
-import { carMenu, carOptions, dueOn, km, latest, live, logFill, logTrip, newCar, openCar, serviceDone, settle, use, type VehiclesView } from './vehicles/cars';
+import { CarCards } from './vehicles/Cards';
+import { carOptions, dueOn, km, latest, live, logFill, logTrip, newCar, openCar, serviceDone, setCar, thereBy, type VehiclesView } from './vehicles/cars';
+import { Costs, FuelMonths, fuelMonths, KmYears, ServiceRun, taxWords, UseCurve, used } from './vehicles/parts';
+import { DueTable, FillTable, ServiceTable, TripTable } from './vehicles/tables';
 
 export function VehiclesPack({ tab }: SheetProps) {
   const canEdit = useApp((s) => s.canEdit);
@@ -25,7 +29,7 @@ export function VehiclesPack({ tab }: SheetProps) {
   const parts = [{ id: 'overview', label: 'Due' }, ...(fuel ? [{ id: 'fuel', label: 'Fuel' }] : []), { id: 'service', label: 'Service' }, { id: 'distance', label: 'Distance' }];
   const place = placeIn(tab);
   const part = parts.some((p) => p.id === place.part) ? place.part : 'overview';
-  const [asTable, tableTool] = useAsTable(`vehicles-${part}`);
+  const [asTable, ways] = useAsTable(`vehicles-${part}`);
   const records = useMemo(() => (m && asTable ? vehicleRecords(m) : []), [m, asTable]);
   if (!m) return <PackSheet tab={tab} parts={parts} here={part}><Reading error={error} again={reload} /></PackSheet>;
   if (place.key !== undefined) {
@@ -48,7 +52,7 @@ export function VehiclesPack({ tab }: SheetProps) {
         : fuel ? <Btn kind="main" onClick={() => logFill(m)}>Log a fill-up</Btn> : <Btn kind="main" onClick={() => newCar()}>Add a vehicle</Btn>;
   const tables = (section: string) => <RecordTables module="vehicles" part={section} made={vehicleSectionViews(section)} records={records} editable={VEHICLE_EDITABLE} open={(r) => r.path && openCar(r.path)} />;
   return (
-    <PackSheet tab={tab} parts={m.vehicles.length ? parts : []} here={part} menu={menu} tools={m.vehicles.length > 0 && tableTool} acts={canEdit && m.vehicles.length > 0 && main} lede={m.vehicles.length > 0 && part === 'overview' && reminders ? <Say m={m} /> : undefined}>
+    <PackSheet tab={tab} parts={m.vehicles.length ? parts : []} here={part} menu={menu} ways={m.vehicles.length > 0 && ways} acts={canEdit && m.vehicles.length > 0 && main} lede={m.vehicles.length > 0 ? <Say m={m} part={part} reminders={reminders} /> : undefined}>
       {!m.vehicles.length ? (
         <PackStart
           id="vehicles"
@@ -70,9 +74,19 @@ export function VehiclesPack({ tab }: SheetProps) {
 }
 
 const thing = (d: DueItem) => `${d.vehicle.name}: ${d.label === 'Service' ? 'its service' : lower(d.label)}`;
-function Say({ m }: { m: VehiclesView }) {
+function Say({ m, part, reminders }: { m: VehiclesView; part: string; reminders: boolean }) {
   const late = m.due.filter((d) => d.late);
   const soon = m.due.filter((d) => !d.late);
+  if (part === 'fuel') {
+    const last = latest(m.vehicles.flatMap((v) => v.fills.map((f) => ({ ...f, v })))).find((f) => f.price !== null);
+    return last ? <>The last fill was {money(last.price, m.currency)} a {last.v.unit === 'kWh' ? 'kWh' : 'litre'}{last.station && ` at ${last.station}`}.</> : null;
+  }
+  if (part === 'service') {
+    const next = live(m).flatMap((v) => v.dues.filter((d) => d.what === 'service').map((d) => ({ ...d, v }))).sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999))[0];
+    return next ? <>{next.v.name}: its next service is {next.late ? <span className="d-late">{dueOn(next)}</span> : `due ${dueOn(next)}`}.</> : null;
+  }
+  if (part === 'distance') return <>Trips for work, July to June, the way tax counts them.</>;
+  if (!reminders) return null;
   return (
     <>
       {late.length === 1 && <span className="d-late">{thing(late[0])} is {dueOn(late[0])}. </span>}
@@ -84,145 +98,121 @@ function Say({ m }: { m: VehiclesView }) {
   );
 }
 
+type Which = '' | 'late' | 'soon' | 'cars' | 'cost';
 function Every({ m, fuel, reminders }: { m: VehiclesView; fuel: boolean; reminders: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
-  const kept = [...live(m), ...m.vehicles.filter((v) => v.status === 'Sold')];
+  const [which, setWhich] = useState<Which>('');
+  const cars = live(m);
+  const late = reminders ? m.due.filter((d) => d.late) : [];
+  const soon = reminders ? m.due.filter((d) => !d.late) : [];
+  const kinds = carCosts(m.vehicles, m.today);
+  const cost = kinds.reduce((n, k) => n + k.n, 0);
+  const has = { late: late.length, soon: soon.length, cars: cars.length, cost };
+  const at = which && has[which] ? which : '';
+  const due = at === 'late' ? late : at === 'soon' ? soon : at ? [] : m.due;
+  const days = reminders ? cars.flatMap((v) => v.dues.filter((d) => d.date).map((d) => ({ id: `${d.what} ${v.path}`, iso: d.date!, name: `${d.label}, ${v.name}`, is: d.late ? ('late' as const) : ('next' as const) }))) : [];
+  const FIELD = { rego: 'rego_due', insurance: 'insurance_due', service: 'service_due' };
+  const of = (id: string) => ({ field: FIELD[id.split(' ')[0] as keyof typeof FIELD], v: cars.find((v) => v.path === id.slice(id.indexOf(' ') + 1))! });
   return (
     <>
-      {reminders && m.due.length > 0 && (
-        <Part name="Due" count={m.due.length}>
-          <Rows name="Due">
-            {m.due.map((d) => (
-              <Row
-                key={`${d.vehicle.path}${d.what}`}
-                name={`${d.label}, ${d.vehicle.name}`}
-                facts={<>{d.what === 'insurance' && d.vehicle.insurer && <span>{d.vehicle.insurer}</span>}{d.what === 'rego' && d.vehicle.rego && <span>{d.vehicle.rego}</span>}{d.date && <span>{shortDay(d.date, m.today)}</span>}</>}
-                aside={dueOn(d)}
-                late={d.late}
-                onOpen={(e) => openCar(d.vehicle.path, A.whereOf(e))}
-                acts={canEdit && <Btn kind="quiet" onClick={() => settle(m, d.vehicle, d.what)}>{d.what === 'service' ? 'Service done' : 'Renewed'}</Btn>}
-              />
-            ))}
-          </Rows>
-        </Part>
-      )}
-      <Part name="Vehicles" count={live(m).length} acts={canEdit && <Btn kind="quiet" onClick={() => newCar()}>Add</Btn>}>
-        <Rows name="Vehicles">
-          {kept.map((v) => {
-            const next = v.dues.filter((d) => d.date || d.kmLeft !== null).sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999))[0];
-            const what = [v.year, v.make, v.model].filter(Boolean).join(' ');
-            return (
-              <Row
-                key={v.path}
-                lead={v.photos[0] && <img className="ph-thumb" src={fileUrl(v.photos[0])} alt="" loading="lazy" />}
-                name={v.name}
-                facts={<>{what && what !== v.name && <span>{what}</span>}{v.rego && <span>{v.rego}</span>}{v.odometer !== null && <span>{km(v.odometer)}</span>}{fuel && v.per100 !== null && <span>{use(v)}</span>}{v.status !== 'Active' && <span>{v.status}</span>}</>}
-                aside={v.status === 'Sold' || !next ? undefined : `${next.label} ${dueOn(next)}`}
-                late={v.status !== 'Sold' && next?.late}
-                done={v.status === 'Sold'}
-                onOpen={(e) => openCar(v.path, A.whereOf(e))}
-                menu={() => [
-                  ...(v.status === 'Sold' ? [] : carMenu(m, v, fuel, canEdit)),
-                  { separator: true },
-                  { label: 'Open its note', icon: 'notes', run: () => A.openPath(v.path, { where: 'tab' }) },
-                  { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(v.path) },
-                ]}
-              />
-            );
-          })}
-        </Rows>
-      </Part>
+      <div className="pk-top">
+        <Numbers<Which>
+          name="What needs doing, and what they cost"
+          value={at || undefined}
+          onChange={(id) => setWhich(id === which ? '' : id)}
+          of={[
+            late.length > 0 && { id: 'late', n: late.length, label: 'late', tone: 'late' },
+            soon.length > 0 && { id: 'soon', n: soon.length, label: `due within ${plural(m.remindDays, 'day')}`, tone: 'soon' },
+            cars.length > 1 && { id: 'cars', n: cars.length, label: 'vehicles' },
+            cost > 0 && { id: 'cost', n: money(cost, m.currency, false), label: 'to run, the last 12 months' },
+          ]}
+        />
+        {!at && days.length > 1 && <DayLine name="What is due on them" today={m.today} of={days} onOpen={(id) => openCar(of(id).v.path)} onMove={canEdit ? (id, to) => void setCar(of(id).v, of(id).field, to) : undefined} />}
+      </div>
+      <div>
+        {due.length > 0 && <Part name="Due" count={due.length}><DueTable m={m} of={due} /></Part>}
+        {(!at || at === 'cars') && <Part name="Vehicles" count={cars.length || undefined} acts={canEdit && <Btn kind="quiet" onClick={() => newCar()}>Add</Btn>}><CarCards m={m} fuel={fuel} of={at ? cars : [...cars, ...m.vehicles.filter((v) => v.status === 'Sold')]} /></Part>}
+        {(!at || at === 'cost') && kinds.length > 0 && <Part name="What they cost, the last 12 months"><Costs cars={m.vehicles} m={m} onPick={(kind) => openModule('vehicles', kind === 'Fuel' && fuel ? 'fuel' : 'service')} /></Part>}
+      </div>
     </>
   );
 }
 
-/** The first few of a long list, and the rest at a press. */
-function Some<T>({ of, name, row }: { of: T[]; name: string; row(x: T): ReactNode }) {
-  const [all, setAll] = useState(false);
-  return (
-    <Part name={name} count={of.length}>
-      <Rows name={name}>{(all ? of : of.slice(0, 20)).map(row)}</Rows>
-      {!all && of.length > 20 && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>Show all {of.length}</Btn>}
-    </Part>
-  );
-}
-
 function Fuel({ m }: { m: VehiclesView }) {
+  const [path, setPath] = useState('');
+  const [month, setMonth] = useState('');
   const cars = m.vehicles.filter((v) => v.fills.length);
+  const only = cars.find((v) => v.path === path);
+  const shown = only ? [only] : cars;
+  const spent = shown.reduce((n, v) => n + v.spend12, 0);
+  const curves = shown.filter((v) => used(v).length > 1);
   if (!cars.length) return <None title="No fill-ups yet">Log each one with the kilometres on the clock and you see what each vehicle uses, and what it costs.</None>;
-  const fills = latest(cars.flatMap((v) => v.fills.map((f) => ({ ...f, v }))));
-  const year = cars[0].months.map((x, i) => ({ at: monthWords(x.month), value: cars.reduce((n, v) => n + (v.months[i]?.cost ?? 0), 0) }));
-  const months = year.slice(year.findIndex((x) => x.value > 0));
+  const months = fuelMonths(shown).length > 1 && <Part name="Each month"><FuelMonths cars={shown} m={m} value={month || undefined} onPick={(id) => setMonth(id === month ? '' : id)} /></Part>;
+  const fills = latest(shown.flatMap((v) => v.fills.map((x) => ({ v, x, date: x.date, row: x.row })))).filter((o) => !month || o.x.date?.startsWith(month));
   return (
     <>
-      <div className="ph-trends">
-        {months.length > 1 && <Trend name="This month" points={months} say={(n) => money(n, m.currency, false)} also={<span>{money(months.reduce((n, x) => n + x.value, 0), m.currency, false)} over 12 months</span>} />}
-        {cars.map((v) => {
-          const points = latest(v.fills).reverse().filter((f) => f.per100 !== null).slice(-24).map((f) => ({ at: shortDay(f.date, m.today) || f.dateWords, value: f.per100! }));
-          return points.length > 1 && <Trend key={v.path} name={v.name} points={points} say={(n) => `${n} ${v.unit}/100 km`} also={v.trend === 'better' ? <span>Using less</span> : v.trend === 'worse' ? <span>Using more</span> : undefined} />;
-        })}
+      <div className="pk-top">
+        <Numbers
+          name="What each uses"
+          value={only ? only.path : undefined}
+          onChange={(id) => (setMonth(''), setPath(id === path || id === 'all' ? '' : id))}
+          of={[
+            spent > 0 && { id: 'all', n: money(spent, m.currency, false), label: 'on fuel, the last 12 months' },
+            ...cars.filter((v) => v.per100 !== null).slice(0, 5).map((v) => ({ id: v.path, n: String(v.per100), label: `${v.unit}/100 km, ${v.name}${v.trend === 'better' ? ', less than it did' : v.trend === 'worse' ? ', more than it did' : ''}`, tone: v.trend === 'worse' ? ('soon' as const) : undefined })),
+          ]}
+        />
       </div>
-      <Some
-        of={fills}
-        name="Fill-ups"
-        row={(f) => (
-          <Row
-            key={`${f.v.path}${f.row}`}
-            name={f.station || (f.full ? 'Full tank' : 'Part fill')}
-            facts={<>{cars.length > 1 && <span>{f.v.name}</span>}{f.litres !== null && <span>{f.litres} {f.v.unit}</span>}{f.price !== null && <span>{money(f.price, m.currency)} a {f.v.unit === 'kWh' ? 'kWh' : 'litre'}</span>}{f.odometer !== null && <span>{km(f.odometer)}</span>}<span>{shortDay(f.date, m.today) || f.dateWords}</span></>}
-            aside={money(f.cost, m.currency)}
-            onOpen={(e) => openCar(f.v.path, A.whereOf(e))}
-          />
-        )}
-      />
+      <div>
+        {curves.length % 2 === 0 && months}
+        <div className="d-spread ps-two">
+          {curves.length % 2 === 1 && months}
+          {curves.map((v) => <Part key={v.path} name={cars.length > 1 ? v.name : 'From tank to tank'}><UseCurve v={v} m={m} /></Part>)}
+        </div>
+        <Part name="Fill-ups" count={fills.length}><FillTable m={m} of={fills} /></Part>
+      </div>
     </>
   );
 }
 
 function Services({ m }: { m: VehiclesView }) {
-  const all = latest(m.vehicles.flatMap((v) => v.services.map((s) => ({ ...s, v }))));
-  if (!all.length) return <None title="No services recorded yet">Record one and the next is worked out from it.</None>;
+  const [kind, setKind] = useState('');
+  const all = latest(m.vehicles.flatMap((v) => v.services.map((x) => ({ v, x, date: x.date, row: x.row }))));
+  const kinds = [...new Set(carCosts(m.vehicles.map((v) => ({ fills: [], services: v.services })), m.today).map((k) => k.kind))];
+  const next = live(m).filter((v) => v.dues.some((d) => d.what === 'service'));
+  const at = kinds.includes(kind) ? kind : '';
+  const of = all.filter((o) => !at || (o.x.what || 'Service').toLowerCase() === at.toLowerCase());
   return (
-    <Some
-      of={all}
-      name="Services"
-      row={(s) => (
-        <Row
-          key={`${s.v.path}${s.row}`}
-          name={s.what || 'Service'}
-          facts={<><span>{s.v.name}</span>{s.where && <span>{s.where}</span>}{s.odometer !== null && <span>{km(s.odometer)}</span>}<span>{shortDay(s.date, m.today) || s.dateWords}</span></>}
-          aside={money(s.cost, m.currency)}
-          onOpen={(e) => openCar(s.v.path, A.whereOf(e))}
-        />
-      )}
-    />
+    <div>
+      <div className="d-spread ps-two">
+        {next.length > 0 && (
+          <Part name="Next services" count={next.length}>
+            <Rows name="The next services">
+              {next.map((v) => { const d = v.dues.find((x) => x.what === 'service')!; const there = thereBy(v); return <Row key={v.path} name={v.name} facts={<>{d.date && <span>{shortDay(d.date, m.today)}</span>}{v.serviceKm !== null && <span>at {km(v.serviceKm)}</span>}{there && <span>there about {shortDay(there.day, m.today)}, at {km(there.pace)} a month</span>}</>} aside={<ServiceRun v={v} m={m} />} onOpen={(e) => openCar(v.path, A.whereOf(e))} />; })}
+            </Rows>
+          </Part>
+        )}
+        {kinds.length > 1 && <Part name="What they cost, the last 12 months"><Costs cars={m.vehicles.map((v) => ({ ...v, fills: [] }))} m={m} value={at || undefined} onPick={(k) => setKind(k === at ? '' : k)} /></Part>}
+      </div>
+      {all.length ? <Part name={at || 'Services'} count={of.length}><ServiceTable m={m} of={of} /></Part> : <None title="No services recorded yet">Record one and the next is worked out from it.</None>}
+    </div>
   );
 }
 
 function Trips({ m }: { m: VehiclesView }) {
-  const all = latest(m.vehicles.flatMap((v) => v.trips.map((t) => ({ ...t, v }))));
+  const [year, setYear] = useState('');
+  const [why, setWhy] = useState('');
+  const all = latest(m.vehicles.flatMap((v) => v.trips.map((x) => ({ v, x, date: x.date, row: x.row }))));
   if (!all.length) return <None title="No trips logged yet">Log each work trip with its kilometres and the financial year adds itself up, ready for tax.</None>;
-  const years = distanceByYear(all);
+  const within = all.filter((o) => !year || (o.x.date && taxYear(o.x.date) === year));
+  const reasons = kmByReason(within.map((o) => o.x)).slice(0, 8);
+  const of = within.filter((o) => !why || o.x.reason.toLowerCase() === why.toLowerCase());
   return (
-    <>
-      <Part name="By financial year">
-        <Rows name="By financial year">
-          {years.map((y) => <Row key={y.year} name={y.year.replace('-', '–')} facts={<><span>{plural(y.trips, 'trip')}</span>{m.vehicles.length > 1 && m.vehicles.map((v) => ({ v, mine: distanceByYear(v.trips).find((x) => x.year === y.year) })).filter((x) => x.mine).map((x) => <span key={x.v.path}>{x.v.name} {km(x.mine!.km)}</span>)}</>} aside={km(y.km)} />)}
-        </Rows>
-      </Part>
-      <Some
-        of={all}
-        name="Trips"
-        row={(t) => (
-          <Row
-            key={`${t.v.path}${t.row}`}
-            name={t.reason || 'A trip'}
-            facts={<><span>{t.v.name}</span>{(t.from || t.to) && <span>{[t.from, t.to].filter(Boolean).join(' to ')}</span>}<span>{shortDay(t.date, m.today) || t.dateWords}</span></>}
-            aside={km(t.km)}
-            onOpen={(e) => openCar(t.v.path, A.whereOf(e))}
-          />
-        )}
-      />
-    </>
+    <div>
+      <div className="d-spread ps-two">
+        <Part name="Each financial year"><KmYears of={all.map((o) => o.x)} m={m} value={year || undefined} onPick={(y) => (setWhy(''), setYear(y === year ? '' : y))} /></Part>
+        {reasons.length > 1 && <Part name={year ? `What for in ${taxWords(year)}` : 'What for'}><Lines name="What the kilometres were for" of={reasons.map((r) => ({ id: r.reason, name: r.reason, n: r.km, say: km(r.km), title: plural(r.trips, 'trip') }))} value={why || undefined} onPick={(r) => setWhy(r === why ? '' : r)} /></Part>}
+      </div>
+      <Part name={year ? `Trips in ${taxWords(year)}` : 'Trips'} count={of.length}><TripTable m={m} of={of} /></Part>
+    </div>
   );
 }

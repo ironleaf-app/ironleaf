@@ -298,7 +298,7 @@ test('one Undo restores the vault byte for byte', async () => {
 });
 
 test('People asks whether two names are one person, with reasons, what a merge moves, and one tap', () => {
-  const src = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/People.tsx'), 'utf8');
+  const src = readFileSync(path.join(root, 'src/renderer/src/desk/sheets/people/Same.tsx'), 'utf8');
   assert.ok(src.includes('One person, or two?') && src.includes('p.why'), 'asked, with the reason');
   assert.ok(src.includes('mergePreviewWords(p.preview)'), 'each pair carries what a merge moves');
   assert.ok(src.includes('mergePair(p.keep, p.other)'), 'one tap merges into the kept card');

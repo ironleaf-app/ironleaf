@@ -9,10 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { AREAS_FILE, areaOf, defaultConfig, homeIn, isPeopleNote, kindOf, readAreas, writeAreas, type Area, type AreaPlaces, type AreasConfig } from '../shared/areas';
 import { followPathsIn, movedPaths, movesOf, planMigration, planWords, withChoices, type MigrationPlan } from '../shared/area-migration';
+import { AWAY_FILE, putAway, readAway, stillAway, type Away, type AwayRecord } from '../shared/inbox-away';
 import { appendUnder } from '../shared/capture';
 import { newLogText, projectLogPath } from '../shared/capture-flows';
 import { changeProps, readProps } from '../shared/frontmatter';
-import { folderNoteTitle, folderNoteWords, inboxLines, INBOX_FOLDER, INBOX_NOTE, isFillerNoteTitle, itemLines, itemNoteText, itemStep, itemTitle, sharedTitleWords, suggestFiling, withoutItem, type FilingTarget, type InboxItem, type InboxSuggestion } from '../shared/inbox';
+import { folderNoteTitle, folderNoteWords, inboxLines, INBOX_FOLDER, INBOX_NOTE, isFillerNoteTitle, itemLines, itemNoteText, itemStep, itemTitle, saysWhat, sharedTitleWords, suggestFiling, withoutItem, type FilingTarget, type InboxItem, type InboxSuggestion } from '../shared/inbox';
 import { encodeLinkPath, escapeRegExp, maskCode, normalizeTarget, replaceMarkdownLinks, replaceWikilinks, titleFromPath, trackFence } from '../shared/markdown';
 import { isEmptyNote, readTypes, resolveTypes } from '../shared/note-types';
 import { cardSuggestions, cardText, isProtected, lastContactOf, mergedHeading, personCard, personCards, personQuiet, pickNewCards, samePairKey, samePeople, type CardSuggestion, type MergePreview, type PersonCard, type SamePerson } from '../shared/people';
@@ -695,11 +696,12 @@ export function registerLife(d: LifeDeps): LifeApi {
     const deps = await purposefulDeps(model);
     return personCards(model, propsOf).map((c) => purposefulCard(c, deps));
   });
-  handle('people:card', async (id: unknown): Promise<PersonCard | null> => {
-    if (typeof id !== 'string') return null;
+  /** By its record's id, or by the path of its own note. */
+  handle('people:card', async (at: unknown): Promise<PersonCard | null> => {
+    if (typeof at !== 'string') return null;
     const model = d.records();
-    const r = model.records.get(id);
-    const c = personCard(model, id, r?.page ? propsOf(r.path) : undefined);
+    const r = model.records.get(at) ?? [...model.records.values()].find((x) => x.page && x.path === at && (x.type === 'person' || x.type === 'org'));
+    const c = r && personCard(model, r.id, r.page ? propsOf(r.path) : undefined);
     return c ? purposefulCard(c, await purposefulDeps(model)) : null;
   });
   handle('people:suggestions', (): CardSuggestion[] => cardSuggestions(d.records()));
@@ -1050,7 +1052,7 @@ export function registerLife(d: LifeDeps): LifeApi {
     // linked, never a meeting sharing no word with the capture — similarity alone filed a bank task into an
     // awning meeting, a bank email to a stranger's card, and filler notes as alternatives.
     {
-      let meanings: { search(query: string, opts?: { limit?: number }): { path: string; score: number }[] } | null = null;
+      let meanings: { search(query: string, opts?: { limit?: number }): { path: string; score: number }[]; telling?(query: string, path: string): string[] } | null = null;
       try {
         meanings = d.index.meanings?.() ?? null;
       } catch {
@@ -1076,22 +1078,28 @@ export function registerLife(d: LifeDeps): LifeApi {
             const person = !p ? ctx.people.find((x) => x.path === h.path) : undefined;
             const note = !p && !person ? ctx.notes.find((x) => x.path === h.path) : undefined;
             if (!p && !person && !note) continue;
-            // A person needs a link (a said name already suggests through words, never through here).
-            if (person && !linked.has(person.path)) continue;
-            if (note && !linked.has(note.path)) {
-              // A filler note or a past meeting needs a link; any other meeting needs a shared word.
-              if (isFillerNoteTitle(note.title)) continue;
-              const props = index.get(note.path)?.props ?? {};
-              if (isMeetingNote(note.path, props)) {
-                const day = meetingDay({ path: note.path, props }, now);
-                if ((day && day < todayIso) || sharedTitleWords(it.words || it.text, note.title).length === 0) continue;
-              }
-            }
+            const byLink = linked.has(h.path);
             const name = p ? p.name : person ? person.name : note!.title;
-            have.push({
-              target: p ? { kind: 'project', path: p.path, name } : person ? { kind: 'person', path: person.path, name } : { kind: 'note', path: note!.path, name },
-              why: `About ${name}`,
-            });
+            const words = it.words || it.text;
+            let why = `Links to ${name}`;
+            if (!byLink) {
+              // A person needs a link (a said name already suggests through words, never through here), and so does a
+              // filler note or a past meeting.
+              if (person || (note && isFillerNoteTitle(note.title))) continue;
+              const props = (note && index.get(note.path)?.props) ?? {};
+              const meeting = !!note && isMeetingNote(note.path, props);
+              const day = meeting ? meetingDay({ path: note!.path, props }, now) : null;
+              if (day && day < todayIso) continue;
+              // Likeness alone offers nothing: a word of its name has to be said, or (not for a meeting) one that hardly
+              // any other note uses.
+              // A page or an email has to say it in its own name: anything can turn up in the rest.
+              const own = it.kind === 'line' ? words : itemTitle(it);
+              const said = sharedTitleWords(own, name);
+              const both = said.length || !note || meeting ? undefined : meanings.telling?.(own, h.path).find(saysWhat);
+              if (!said.length && !both) continue;
+              why = both ? `Both say “${own.split(/[^\p{L}\p{N}’']+/u).find((x) => x.toLowerCase().startsWith(both)) ?? both}”` : `Says ${said.slice(0, 2).map((w) => `“${w}”`).join(' and ')}`;
+            }
+            have.push({ target: p ? { kind: 'project', path: p.path, name } : person ? { kind: 'person', path: person.path, name } : { kind: 'note', path: note!.path, name }, why });
             suggestions[it.id] = have;
           }
         }
@@ -1117,6 +1125,76 @@ export function registerLife(d: LifeDeps): LifeApi {
       return false;
     }
   }
+
+  // What left the Inbox lately (src/shared/inbox-away.ts).
+
+  /** Filled the first time from what filing kept for its Undo. */
+  async function awayRecord(): Promise<AwayRecord> {
+    const kept = readAway(await readSmall(abs(AWAY_FILE)));
+    if (kept) return kept;
+    let r: AwayRecord = { since: new Date().toISOString(), away: [] };
+    const files = (await fsp.readdir(abs(AUTO_DIR)).catch(() => [] as string[])).filter((f) => /^inbox-auto-[a-z0-9]+\.json$/.test(f)).sort();
+    for (const f of files) {
+      try {
+        const j = JSON.parse((await readSmall(abs(`${AUTO_DIR}/${f}`))) ?? '') as { at: string; journal: AutoJournalEntry[]; undone?: boolean };
+        if (j.undone || Number.isNaN(Date.parse(j.at))) continue;
+        for (const e of j.journal) r = putAway(r, { ...filedAway(e, f.replace(/\.json$/, '')), at: j.at });
+        if (j.at < r.since) r = { ...r, since: j.at };
+      } catch {
+        // One that can't be read isn't counted.
+      }
+    }
+    return r;
+  }
+  const filedAway = (e: AutoJournalEntry, undo: string): Omit<Away, 'at'> => {
+    const path = e.movedTo ?? e.dest;
+    return { id: e.id, how: 'filed', words: e.words, to: e.name, ...(path ? { path } : {}), undo };
+  };
+  const changeAway = async (change: (r: AwayRecord) => AwayRecord): Promise<void> => {
+    try {
+      await writeWhole(abs(AWAY_FILE), `${JSON.stringify(change(await awayRecord()))}\n`);
+    } catch {
+      // The thing itself is put away all the same; only the count goes without it.
+    }
+  };
+  const noteAway = (one: Omit<Away, 'at'>) => changeAway((r) => putAway(r, { ...one, at: new Date().toISOString() }));
+
+  handle('inbox:away', async () => {
+    const waiting = new Set((await inboxItems(true)).map((i) => i.id));
+    const r = await awayRecord();
+    // What puts a filed thing back is kept for 30 days (pruneAutoJournals).
+    const kept = Date.now() - 30 * 86400000;
+    return { since: r.since, away: stillAway(r, waiting).map(({ undo, ...x }) => (undo && Date.parse(x.at) > kept ? { ...x, undo } : x)) };
+  });
+
+  /** The page puts a note or a file in Recently deleted itself, and says so here first. */
+  inboxHandle('inbox:thrown', async (id: unknown) => {
+    const item = (await inboxItems()).find((x) => x.id === id);
+    if (item && item.kind !== 'line') await noteAway({ id: item.id, how: 'deleted', words: item.words });
+  });
+
+  /** What was done with, or a line that was thrown away, waiting again. */
+  inboxHandle('inbox:back', async (id: unknown) => {
+    await d.requireCreate();
+    const v = d.vault();
+    const one = (await awayRecord()).away.find((x) => x.id === id);
+    const gone = () => new Error('It isn’t where the Inbox kept it any more.');
+    if (!one || one.how === 'filed') throw gone();
+    if (one.id.startsWith('line:')) {
+      const note = (await v.exists(INBOX_NOTE)) ? await v.read(INBOX_NOTE) : '';
+      const line = inboxLines(note, INBOX_NOTE, true).find((x) => x.id === one.id);
+      const rest = line ? withoutItem(note, line, true) : null;
+      if (!line || rest === null) throw gone();
+      await v.write(INBOX_NOTE, appendUnder(rest, itemLines(line)));
+      await d.indexFile(v, INBOX_NOTE);
+    } else {
+      if (!one.path || !(await v.any(one.path))) throw gone();
+      await moveWithFiles(one.path, await freePlace(INBOX_FOLDER, baseOf(one.id)));
+    }
+    d.changed([INBOX_NOTE]);
+    d.filesChanged();
+    return { words: 'Back in the Inbox.' };
+  });
 
   interface AutoJournalEntry { id: string; text: string; words: string; dest: string | null; before: string | null; created: string | null; step: string | null; project: string | null; name: string; reminder: string | null; madeText?: string | null; movedFrom?: string | null; movedTo?: string | null; linkLines?: string[] | null; alsoMoved?: { from: string; to: string }[] | null; docLine?: { project: string; line: string; more: string[] } | null; noteLink?: { note: string; line: string } | null }
 
@@ -1288,6 +1366,7 @@ export function registerLife(d: LifeDeps): LifeApi {
       }
     }
     await writeWhole(abs(`${AUTO_DIR}/${id}.json`), JSON.stringify({ at: new Date().toISOString(), journal, undone: true }, null, 2));
+    await changeAway((r) => ({ ...r, away: r.away.filter((x) => x.undo !== id) }));
     d.changed([INBOX_NOTE, ...changed]);
     d.filesChanged();
     const names = [...new Set(kept)];
@@ -1360,6 +1439,16 @@ export function registerLife(d: LifeDeps): LifeApi {
     throw new Error('There is no free name for it there.');
   }
 
+  /** A note or a file moved; an email takes its attachments with it (t243), never orphaned in the Inbox. */
+  async function moveWithFiles(from: string, to: string): Promise<void> {
+    // Read before the move (the move reindexes the old path away).
+    const email = isEmailProps(index.get(from)?.props);
+    await d.movePath(from, to, true);
+    const [fromDir, toDir] = email ? [emailAttachmentsFor(from), emailAttachmentsFor(to)] : [];
+    if (!fromDir || !toDir) return;
+    for (const f of (await d.vault().listAll()).files) if (f.rel === fromDir || f.rel.startsWith(`${fromDir}/`)) await d.movePath(f.rel, await freePlace(toDir, baseOf(f.rel)), true);
+  }
+
   /** One Undo for one tap's filing (9 Nov 2026, t119 one-tap filing): the same journal the self-filing wrote,
    *  one entry, undone by the same inbox:undo-auto — one undo path for every filing. The id carries two random
    *  characters, so two quick taps never share a journal. Old journals are pruned here now the page files by hand. */
@@ -1367,6 +1456,7 @@ export function registerLife(d: LifeDeps): LifeApi {
     await pruneAutoJournals();
     const undo = `inbox-auto-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, '0')}`;
     await writeWhole(abs(`${AUTO_DIR}/${undo}.json`), JSON.stringify({ at: new Date().toISOString(), journal: [entry] }, null, 2));
+    await noteAway(filedAway(entry, undo));
     return undo;
   }
 
@@ -1499,6 +1589,7 @@ export function registerLife(d: LifeDeps): LifeApi {
       const r = await d.fileReceipt(item);
       changed.push(...r.paths);
       if (item.kind === 'line') await removeLine(item);
+      await noteAway({ id: item.id, how: 'filed', words: item.words, to: t.name, ...(r.paths[0] ? { path: r.paths[0] } : {}) });
       words = r.words;
       d.changed([INBOX_NOTE, ...changed]);
       d.filesChanged();
@@ -1511,6 +1602,7 @@ export function registerLife(d: LifeDeps): LifeApi {
     } else throw new Error('Choose where it goes.');
     d.changed([INBOX_NOTE, ...changed]);
     d.filesChanged();
+    if (!entry) await noteAway({ id: item.id, how: 'filed', words: item.words, to: t.name, ...(changed[0] ? { path: changed[0] } : {}) });
     // One tap's Undo (a journal that won't write still leaves the filing done, as before, only un-undoable).
     if (entry) {
       try {
@@ -1526,24 +1618,10 @@ export function registerLife(d: LifeDeps): LifeApi {
     await d.requireCreate();
     const item = (await inboxItems()).find((x) => x.id === id);
     if (!item) throw new Error('That item isn’t in the Inbox any more.');
-    if (item.kind === 'line') await removeLine(item, { heading: 'Done', lines: itemLines(item) });
-    else {
-      // Read before the move (the move reindexes the old path away).
-      const doneEmail = item.kind === 'note' && isEmailProps(index.get(item.path)?.props);
-      const doneDest = await freePlace(`${INBOX_FOLDER}/Done`, baseOf(item.path));
-      await d.movePath(item.path, doneDest, true);
-      // A done email keeps its attachments with it (t243), not orphaned in the Inbox.
-      if (doneEmail) {
-        const fromDir = emailAttachmentsFor(item.path);
-        const toDir = emailAttachmentsFor(doneDest);
-        if (fromDir && toDir) {
-          for (const f of (await d.vault().listAll()).files) {
-            if (f.rel !== fromDir && !f.rel.startsWith(`${fromDir}/`)) continue;
-            await d.movePath(f.rel, await freePlace(toDir, baseOf(f.rel)), true);
-          }
-        }
-      }
-    }
+    const doneDest = item.kind === 'line' ? null : await freePlace(`${INBOX_FOLDER}/Done`, baseOf(item.path));
+    if (doneDest) await moveWithFiles(item.path, doneDest);
+    else await removeLine(item, { heading: 'Done', lines: itemLines(item) });
+    await noteAway({ id: item.id, how: 'done', words: item.words, ...(doneDest ? { path: doneDest } : {}) });
     d.changed([INBOX_NOTE]);
     d.filesChanged();
     return { words: 'Marked done; it’s kept under Done in the Inbox.' };
@@ -1557,6 +1635,7 @@ export function registerLife(d: LifeDeps): LifeApi {
     if (!item) throw new Error('That item isn’t in the Inbox any more.');
     if (item.kind !== 'line') throw new Error('That one goes to Recently deleted instead.');
     await removeLine(item, { heading: 'Deleted', lines: itemLines(item) });
+    await noteAway({ id: item.id, how: 'deleted', words: item.words });
     d.changed([INBOX_NOTE]);
     d.filesChanged();
     return { words: 'Deleted; it’s kept under Deleted in the Inbox note.' };

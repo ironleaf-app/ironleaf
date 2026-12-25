@@ -3,11 +3,13 @@
 // line of a note uses plainText here, never the raw line. Pure: no reading, no writing.
 import { linkWords } from './markdown';
 import { plainLine } from './snippet';
+import { unmarked } from './step-marks';
 
-/** A line (or a few) of Markdown as one plain line: marks, links, images, tags and table bars gone, spaces tidied. */
+/** A line (or a few) of Markdown as one plain line: marks (a tick box's among them), links, images, tags and table bars gone,
+ *  spaces tidied. */
 export function plainText(text: string | null | undefined): string {
   if (!text) return '';
-  let s = String(text).replace(/\r\n?/g, '\n');
+  let s = unmarked(String(text).replace(/\r\n?/g, '\n'));
   // HTML comments are never words for a person (round 2: a card showed "<!-- the former host app keeps the
   // part below up to date"); a comment left open takes the rest with it.
   s = s.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<!--[\s\S]*$/, ' ');

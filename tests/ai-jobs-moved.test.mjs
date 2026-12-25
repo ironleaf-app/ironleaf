@@ -81,6 +81,7 @@ async function reviews(v, jobs) {
     projects: { list: () => [], view: () => ({ project: { folder: null }, activity: [], notes: [], linkedFrom: [] }), known: () => ({ people: [] }) },
     history: { record: () => {}, peek: () => undefined, counts: () => ({}) },
     writeNote: async () => {},
+    writeAlone: async () => {},
     exists: async () => false,
     trash: async () => {},
     versions: async () => [],

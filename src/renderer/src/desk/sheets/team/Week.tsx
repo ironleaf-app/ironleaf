@@ -1,154 +1,29 @@
-// What a team opens its page for: what is due and whose it is, what changed, and where its notes are.
+// What a team opens its page for: how it stands in numbers, who has what, where its notes are and which of them changed.
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { TeamsMemberView, TeamsVaultView } from '../../../../../main/teams/view';
-import { cleanTaskWords, groupActivityByDay, inviterLabel, relativeWhen, shortClock, spaceSummary, teamTasksByPerson, teamWeekSchedule, type TeamTaskItem } from '../../../../../shared/biz-team-helpers';
+import { inviterLabel, pathInSpace, relativeWhen, shortClock, spaceSummary, type TeamTaskItem } from '../../../../../shared/biz-team-helpers';
 import { weekdayDate } from '../../../../../shared/due-words';
-import { addDays, dueDayWords, isoOf } from '../../../../../shared/hub';
-import { doneWords } from '../../../../../shared/tasks';
-import { personLabel } from '../../../../../shared/team-people';
-import { plural } from '../../../../../shared/words';
+import { addDays, isoOf } from '../../../../../shared/hub';
+import type { ChangedNote } from '../../../../../shared/team-week';
+import { joinNames, plural } from '../../../../../shared/words';
 import type { MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
-import { Btn, Part, Pick, PickOne, Row, Rows, Tick } from '../../kit/parts';
+import { type Sum, Tally } from '../../kit/figures';
+import { Btn, Keys, type Order, Part, PickOne, Row, Rows } from '../../kit/parts';
+import { useUndoKey } from '../../work/jobs';
+import { keep, kept } from '../view/book';
 import { Face } from './Face';
-import type { Room } from './room';
+import { weekAgo, type Room } from './room';
 import type { OpenSlip } from './Slips';
+import { Loads, NOBODY, TEAM_KEYS, TeamTasks, type TasksBy } from './Tasks';
 
-const SOME = 6;
-
-/** `where` and `who` say the space and the person, `dated` says the day is already in the heading above. */
-export function TaskRow({ item, room, where, who, dated, drag }: { item: TeamTaskItem; room: Room; where?: boolean; who?: boolean; dated?: boolean; drag?(): void }) {
-  const { task, assignee } = item;
-  const { members } = room.view;
-  const today = isoOf(new Date());
-  const words = doneWords(cleanTaskWords(task.words, assignee));
-  const done = room.ticked.has(task.key);
-  const menu = (): MenuItem[] => [
-    { label: 'Open where it is written', icon: 'doc', run: () => A.openAtLine(task.path, task.line) },
-    { separator: true },
-    { heading: 'Give it to' },
-    ...members.map((m) => ({ label: m.me ? `${personLabel(m)} (you)` : personLabel(m), checked: assignee?.accountId === m.accountId, run: () => room.give(task, m) })),
-    { label: 'Nobody yet', checked: !assignee, run: () => room.give(task, null) },
-  ];
-  return (
-    <Row
-      name={words}
-      done={done}
-      tick={<Tick on={done} name={`${words}, done`} disabled={done} onChange={() => room.tick(task)} />}
-      aside={task.due && !dated ? dueDayWords(task.due, today) : undefined}
-      late={!!task.due && task.due < today}
-      facts={(who || where) && <>{who && <span>{assignee ? personLabel(assignee) : 'Nobody yet'}</span>}{where && <span>{item.spaceName}</span>}</>}
-      onOpen={() => A.openAtLine(task.path, task.line)}
-      menu={menu}
-      drag={drag && ((e) => {
-        e.dataTransfer.setData('text/plain', words);
-        drag();
-      })}
-    />
-  );
-}
-
-function Some<T>({ of, first = SOME, children }: { of: readonly T[]; first?: number; children(shown: readonly T[]): ReactNode }) {
-  const [all, setAll] = useState(false);
-  const more = of.length - first;
-  return (
-    <>
-      {children(all ? of : of.slice(0, first))}
-      {more > 0 && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${more} more`}</Btn>}
-    </>
-  );
-}
-
-interface Group {
-  id: string;
-  name: string;
-  /** Whose they are: tasks can be dropped here. */
-  person?: TeamsMemberView | null;
-  dated?: boolean;
-  items: readonly TeamTaskItem[];
-}
-
-function byPerson(tasks: readonly TeamTaskItem[], members: readonly TeamsMemberView[]): Group[] {
-  return teamTasksByPerson(tasks, members).filter((c) => c.tasks.length).map((c) => ({ id: c.key, name: c.member ? c.label : 'Nobody yet', person: c.member, items: c.tasks }));
-}
-
-function byDay(tasks: readonly TeamTaskItem[]): Group[] {
-  const end = addDays(isoOf(new Date()), 6);
-  return [
-    { id: 'late', name: 'Late', items: tasks.filter((t) => t.late) },
-    ...teamWeekSchedule(tasks).map((d) => ({ id: d.iso, name: d.heading, dated: true, items: d.tasks })),
-    { id: 'later', name: 'Later', items: tasks.filter((t) => t.task.due && t.task.due > end) },
-    { id: 'none', name: 'No day set', items: tasks.filter((t) => !t.task.due) },
-  ].filter((g) => g.items.length);
-}
-
-function WhoHasWhat({ room, openPerson, slip }: { room: Room; openPerson(id: string): void; slip: OpenSlip }) {
-  const { members, vaults } = room.view;
-  const [by, setBy] = useState<'person' | 'day'>('person');
-  const [only, setOnly] = useState<string | null>(null);
-  const [held, setHeld] = useState<TeamTaskItem | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  const spaces = vaults.filter((v) => v.here);
-  const chosen = spaces.find((v) => v.id === only);
-  const tasks = chosen ? room.open.filter((t) => t.spaceId === only) : room.open;
-  const groups = by === 'person' ? byPerson(tasks, members) : byDay(tasks);
-  const idle = members.filter((m) => !tasks.some((t) => t.assignee?.accountId === m.accountId));
-  const target = (id: string, person: TeamsMemberView | null) => ({
-    'data-over': (held && over === id) || undefined,
-    onDragOver: (e: React.DragEvent) => {
-      if (!held) return;
-      e.preventDefault();
-      setOver(id);
-    },
-    onDrop: (e: React.DragEvent) => {
-      if (!held) return;
-      e.preventDefault();
-      room.give(held.task, person);
-      setHeld(null);
-    },
-  });
-  return (
-    <Part
-      name="Who has what"
-      acts={
-        room.open.length > 0 && <span className="tm-acts">
-          {spaces.length > 1 && <Pick name="Space" menu={() => [{ label: 'Every space', checked: !chosen, run: () => setOnly(null) }, ...spaces.map((v) => ({ label: v.name ?? 'Shared space', checked: v.id === only, run: () => setOnly(v.id) }))]}>{chosen?.name ?? 'Every space'}</Pick>}
-          <PickOne<'person' | 'day'> name="Sorted by" of={[{ id: 'person', label: 'By person' }, { id: 'day', label: 'By day' }]} value={by} onChange={setBy} />
-        </span>
-      }
-    >
-      {groups.length ? (
-        <div className="tm-who" onDragEnd={() => setHeld(null)}>
-          {groups.map((g) => (
-            <section key={g.id} aria-label={g.name} {...(g.person !== undefined && target(g.id, g.person))}>
-              <h3 className="tm-whose" data-tone={g.id === 'late' ? 'late' : undefined}>
-                {g.person && <Face who={g.person} among={members} here={room.here.has(g.person.accountId)} />}
-                {g.person ? <button type="button" className="tm-named" onClick={() => openPerson(g.person!.accountId)}>{g.name}</button> : g.name}
-                <small className="d-count">{g.items.length}</small>
-              </h3>
-              <Some of={g.items}>
-                {(shown) => <Rows name={g.name}>{shown.map((t) => <TaskRow key={t.task.key} item={t} room={room} where={spaces.length > 1 && !chosen} who={by === 'day'} dated={g.dated} drag={by === 'person' ? () => setHeld(t) : undefined} />)}</Rows>}
-              </Some>
-            </section>
-          ))}
-        </div>
-      ) : (
-        <p className="d-said">{spaces.length ? 'No open tasks in the team’s notes.' : 'Tasks written in the team’s notes gather here, under the person each one is for.'}</p>
-      )}
-      {by === 'person' && groups.length > 0 && idle.length > 0 && (
-        <p className="d-said tm-idle">
-          Nothing on:
-          {idle.map((m) => (
-            <button key={m.accountId} type="button" className="tm-named" title={`Give ${personLabel(m)} a task`} onClick={() => slip({ id: 'task', to: m.accountId })} {...target(m.accountId, m)}>
-              <Face who={m} among={members} here={room.here.has(m.accountId)} /> {personLabel(m)}
-            </button>
-          ))}
-        </p>
-      )}
-    </Part>
-  );
-}
+/** What the page is narrowed to: a number pressed, or none. */
+type At = 'late' | 'week' | 'nobody' | 'changed' | 'here' | '';
+const HEADS: Record<Exclude<At, 'changed'>, string> = { '': 'Tasks', late: 'Late', week: 'Due this week', nobody: 'With nobody yet', here: 'With those here now' };
+const BY = 'nv-team-by';
+/** More than this many people, and those with nothing on are a press away. */
+const MANY = 12;
 
 function whenWords(at: number) {
   const now = new Date();
@@ -157,36 +32,34 @@ function whenWords(at: number) {
   return day === addDays(isoOf(now), -1) ? `Yesterday, ${shortClock(at)}` : weekdayDate(new Date(at), now);
 }
 
-function Changed({ room }: { room: Room }) {
-  const { view, team, notes, changes, unread } = room;
-  const days = useMemo(() => groupActivityByDay(changes, notes, view.vaults, unread), [changes, notes, view.vaults, unread]);
-  const all = days.flatMap((d) => d.items);
+/** The notes that changed, each once, with everybody who changed it. */
+function Changed({ room, of, first, name }: { room: Room; of: readonly ChangedNote[]; first?: number; name: string }) {
+  const { view, team } = room;
+  const [all, setAll] = useState(false);
   const spaces = view.vaults.filter((v) => v.here).length;
+  const shown = all || !first || of.length <= first + 1 ? of : of.slice(0, first);
   return (
-    <Part name="What changed">
-      {all.length ? (
-        <Some of={all} first={8}>
-          {(shown) => (
-            <Rows name="What changed">
-              {shown.map((c) => (
-                <Row
-                  key={c.key}
-                  name={c.title}
-                  lead={c.who ? <Face who={{ name: c.who }} among={view.members} /> : undefined}
-                  facts={[c.who && (c.deleted ? `${c.who} removed it` : c.who), !c.who && c.deleted && 'Removed', spaces > 1 && c.spaceName, c.unread && 'New to you'].filter(Boolean).map((f) => <span key={String(f)} className={f === 'New to you' ? 'tm-new' : undefined}>{f}</span>)}
-                  aside={whenWords(c.at)}
-                  onOpen={c.deleted ? undefined : (e) => A.openPath(c.path, { where: A.whereOf(e) })}
-                  menu={c.deleted || !team.isOwner ? undefined : () => [
-                    { label: 'Pin it for the team', icon: 'pin', disabled: view.pinnedNotice?.path === c.path, run: () => void room.ask(() => window.nv.teams.setNotice(c.path), 'Pinned for the team.') },
-                  ]}
-                />
-              ))}
-            </Rows>
-          )}
-        </Some>
+    <Part name={name} count={first ? undefined : of.length}>
+      {of.length ? (
+        <Rows name={name}>
+          {shown.map((c) => (
+            <Row
+              key={c.key}
+              name={c.title}
+              lead={c.who.length ? <Face who={{ name: c.who[0] }} among={view.members} /> : <i className="tk-nobody" />}
+              facts={<>{c.deleted ? <span>{c.who[0] ? `${c.who[0]} removed it` : 'Removed'}</span> : c.who.length > 0 && <span>{joinNames(c.who)}</span>}{c.times > 1 && <span>{c.times} changes</span>}{spaces > 1 && <span>{c.spaceName}</span>}{c.unread && <span className="tm-new">New to you</span>}</>}
+              aside={whenWords(c.at)}
+              onOpen={c.deleted ? undefined : (e) => A.openPath(c.path, { where: A.whereOf(e) })}
+              menu={c.deleted || !team.isOwner ? undefined : () => [
+                { label: 'Pin it for the team', icon: 'pin', disabled: view.pinnedNotice?.path === c.path, run: () => void room.ask(() => window.nv.teams.setNotice(c.path), 'Pinned for the team.') },
+              ]}
+            />
+          ))}
+        </Rows>
       ) : (
         <p className="d-said">Notes the team writes show here, with who wrote them.</p>
       )}
+      {shown.length < of.length && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>All {of.length}</Btn>}
     </Part>
   );
 }
@@ -217,7 +90,7 @@ export function Spaces({ room, slip }: { room: Room; slip: OpenSlip }) {
             const name = v.name ?? 'A locked space';
             const s = spaceSummary(v, room.notes, room.changes, room.open);
             const last = s.latestNotes[0];
-            const facts = !v.here ? undefined : [s.noteCount ? plural(s.noteCount, 'note') : 'No notes yet', s.openTaskCount > 0 && plural(s.openTaskCount, 'open task')].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>);
+            const facts = !v.here ? undefined : <><span>{s.noteCount ? plural(s.noteCount, 'note') : 'No notes yet'}</span>{s.openTaskCount > 0 && <span>{plural(s.openTaskCount, 'open task')}</span>}{s.lateTaskCount > 0 && <span className="d-late">{s.lateTaskCount} late</span>}</>;
             return (
               <Row
                 key={v.id}
@@ -240,11 +113,44 @@ export function Spaces({ room, slip }: { room: Room; slip: OpenSlip }) {
   );
 }
 
-export function Week({ room, openPerson, slip }: { room: Room; openPerson(id: string): void; slip: OpenSlip }) {
+export function Week({ room, focused, space, openPerson, slip, whereabouts, menuOf }: { room: Room; focused: boolean; /** The one space the week is of. */ space?: TeamsVaultView; openPerson(id: string): void; slip: OpenSlip; whereabouts(m: TeamsMemberView): string; menuOf(m: TeamsMemberView): MenuItem[] }) {
   const { view, team } = room;
+  const { members } = view;
+  const [at, setAt] = useState<At>('');
+  const [whose, setWhose] = useState('');
+  const [by, setBy] = useState<TasksBy>(() => kept<TasksBy>(BY, 'person'));
+  const [order, setOrder] = useState<Order | undefined>(undefined);
+  const [everybody, setEverybody] = useState(false);
+  const open = space ? room.open.filter((t) => t.spaceId === space.id) : room.open;
+  const changed = space ? room.changed.filter((c) => pathInSpace(c.path, space.folder ?? '')) : room.changed;
+  const lately = changed.filter((c) => !c.deleted && c.at >= weekAgo());
+  const isHere = (m: TeamsMemberView) => room.here.has(m.accountId);
+  const present = members.filter(isHere);
+  const parts: Record<Exclude<At, 'changed'>, readonly TeamTaskItem[]> = {
+    '': open,
+    late: open.filter((t) => t.late),
+    week: open.filter((t) => t.dueThisWeek),
+    nobody: open.filter((t) => !t.assignee),
+    here: open.filter((t) => t.assignee && isHere(t.assignee)),
+  };
+  const sums: Sum<At>[] = [
+    ...(parts.late.length ? [{ id: 'late' as const, n: parts.late.length, label: 'late', tone: 'late' as const }] : []),
+    ...(open.length ? [{ id: 'week' as const, n: parts.week.length, label: 'due this week' }] : []),
+    ...(parts.nobody.length ? [{ id: 'nobody' as const, n: parts.nobody.length, label: 'with nobody' }] : []),
+    ...(lately.length ? [{ id: 'changed' as const, n: lately.length, label: lately.length === 1 ? 'note changed' : 'notes changed' }] : []),
+    ...(present.length > 1 ? [{ id: 'here' as const, n: present.length, label: 'here now', draw: <span className="tm-faces">{present.slice(0, 5).map((m) => <Face key={m.accountId} who={m} among={members} />)}</span> }] : []),
+  ];
+  // What was pressed may be gone: ticked, given away, or somebody left.
+  const now = sums.some((s) => s.id === at) ? at : '';
+  const items = now === 'changed' ? [] : parts[now];
+  const listed = whose ? items.filter((t) => (t.assignee?.accountId ?? NOBODY) === whose) : items;
+  const busy = (m: TeamsMemberView) => open.some((t) => t.assignee?.accountId === m.accountId);
+  const idle = members.length > MANY && now !== 'here' ? members.filter((m) => !busy(m)) : [];
   const pinned = view.pinnedNotice;
+  const undoKey = useUndoKey(focused);
   return (
     <>
+      {sums.length > 1 && <Tally name="The team in numbers" of={sums} value={now} onChange={(id) => setAt(id === now ? '' : id)} />}
       {pinned && (
         <div className="tm-pinned">
           <Row
@@ -259,11 +165,24 @@ export function Week({ room, openPerson, slip }: { room: Room; openPerson(id: st
           />
         </div>
       )}
-      <WhoHasWhat room={room} openPerson={openPerson} slip={slip} />
-      <div className="d-spread tm-under" data-lead>
-        <div><Changed room={room} /></div>
-        <div><Spaces room={room} slip={slip} /></div>
-      </div>
+      {now === 'changed' ? <Changed room={room} of={lately} name="Changed this week" /> : (
+        <div className="tm-week" onKeyDown={undoKey}>
+          <Part name="Who has what">
+            <Loads room={room} items={open} only={now === 'here' ? isHere : undefined} idle={idle.length > 0 && !everybody} value={whose} onPick={(id) => setWhose(id === whose ? '' : id)} whereabouts={whereabouts} menuOf={menuOf} />
+            {idle.length > 0 && <Btn kind="quiet" className="d-rows-more" onClick={() => setEverybody(!everybody)}>{everybody ? 'Only who has something on' : `${idle.length} with nothing on`}</Btn>}
+          </Part>
+          <Part name={HEADS[now]} count={listed.length || undefined} acts={open.length > 0 && <PickOne<TasksBy | ''> name="In groups" of={[{ id: 'person', label: 'By person' }, { id: 'day', label: 'By day' }]} value={order ? '' : by} onChange={(v) => v && (setBy(v), keep(BY, v), setOrder(undefined))} />}>
+            {open.length ? (
+              <TeamTasks room={room} items={listed} by={by} whose={whose || undefined} folder={space?.folder} openPerson={openPerson} order={order} onOrder={setOrder} narrowed={now === 'late' || now === 'week'} />
+            ) : (
+              <p className="d-said">{view.vaults.some((v) => v.here) ? 'No open tasks in the team’s notes.' : 'Tasks written in the team’s notes gather here, under the person each one is for.'}</p>
+            )}
+          </Part>
+          <Spaces room={room} slip={slip} />
+          <Changed room={room} of={changed} first={6} name="What changed" />
+          {listed.length > 0 && <Keys of={TEAM_KEYS} />}
+        </div>
+      )}
     </>
   );
 }

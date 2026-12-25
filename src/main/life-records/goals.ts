@@ -254,8 +254,8 @@ export function makeGoals(w: WorkModules): PersonalPart {
       const m = await model(w.d.index, false);
       const out: WorkNotice[] = [];
       for (const ms of m.milestonesDue.filter((x) => x.days !== null && x.days <= 1))
-        out.push({ key: `goal-ms:${ms.goal}:${ms.title}:${ms.due}`, kind: 'goals', title: ms.days! < 0 ? `${ms.title} was due ${dayWords(ms.due!, m.today)}` : `${ms.title} is due ${ms.days === 0 ? 'today' : 'tomorrow'}`, body: `A milestone of ${ms.goalName}`, path: ms.goal });
-      if (m.reviewDue && w.part('goals', 'review')) out.push({ key: `goal-review:${m.week.start}`, kind: 'goals', title: 'Time for this week’s goals review', body: `${m.goals.filter((g) => !g.closed).length} goals and ${m.habits.filter((h) => h.status === 'Active').length} habits to look back on.`, path: '' });
+        out.push({ key: `goal-ms:${ms.goal}:${ms.title}:${ms.due}`, kind: 'goals', title: ms.days! < 0 ? `${ms.title} was due ${dayWords(ms.due!, m.today)}` : `${ms.title} is due ${ms.days === 0 ? 'today' : 'tomorrow'}`, body: `A milestone of ${ms.goalName}`, path: ms.goal, day: ms.due });
+      if (m.reviewDue && w.part('goals', 'review')) out.push({ key: `goal-review:${m.week.start}`, kind: 'goals', title: 'Time for this week’s goals review', body: `${m.goals.filter((g) => !g.closed).length} goals and ${m.habits.filter((h) => h.status === 'Active').length} habits to look back on.`, path: '', day: m.today });
       return out;
     },
     async tool(name, args, ctx) {

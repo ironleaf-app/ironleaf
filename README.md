@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 7.1.0. Free, open source, and every update is free.
+  Version 7.2.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
   <a href="https://github.com/ironleaf-app/ironleaf/discussions">Community</a>
 </p>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.webp"><img alt="Today in Ironleaf: the day's two meetings, three tasks and the day's own note, side by side on one page" src="docs/images/today-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.webp"><img alt="Today in Ironleaf: the week above, the day drawn hour by hour, then what is late and for today beside the day's own note" src="docs/images/today-light.webp" width="100%"></picture>
 
 <p align="center"><sub>Every picture here is the real app, with the notes of a made-up coffee roastery and an example answer from its assistant.</sub></p>
 
@@ -52,7 +52,7 @@ Tick it in one place and it is ticked in all of them, because there is only one 
 
 ## Take the tour
 
-### A desk, not a dashboard
+### Notes laid out on a desk
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-dark.webp"><img alt="Two notes open side by side as sheets of paper on a desk" src="docs/images/desk-light.webp" width="100%"></picture>
 
@@ -64,7 +64,10 @@ with. What a note is linked to waits beside it, with why in plain words.
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/line-dark.webp"><img alt="The line at the foot of the window with harbour typed in it, and what Enter would do listed above" src="docs/images/line-light.webp" width="100%"></picture>
 
 Press Ctrl+K and type. The line opens a note, adds a task with its day, changes a setting, writes something down or asks
-the assistant, and it says which before you press Enter.
+the assistant, and it says which before you press Enter. It knows the words people use, too: `late`, `waiting on`,
+`decisions`, `calendar` and `who owes me` each go to the very part of the page that shows it.
+
+Searching looks inside pictures, scans and PDFs as well as notes, and opens a PDF at the page the words are on.
 
 ### A map of how it all links
 
@@ -75,24 +78,29 @@ from one note to another. It stays quick with thousands of notes.
 
 ### Meetings that turn into work
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/meeting-dark.webp"><img alt="The notes of a planning meeting, with who was there and the project it belongs to" src="docs/images/meeting-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/meeting-dark.webp"><img alt="The notes of a planning meeting, with who was there, what was decided and how long each person spoke" src="docs/images/meeting-light.webp" width="100%"></picture>
 
 Record a meeting, read back who said what, and draft the minutes. What was agreed becomes tasks and decisions on the
 right project, each one linked to the moment it came from.
 
-### Projects that say where they stand
+### Projects that say how they are going
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/project-dark.webp"><img alt="A project page with its next steps, what others owe it, what it is about and what was decided" src="docs/images/project-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/projects-dark.webp"><img alt="Ten projects, each with how far along it is, its next step, how it stands, what was done each week, who is on it and when it is due" src="docs/images/projects-light.webp" width="100%"></picture>
 
-What is next, who you are waiting on, the dates, the decisions and the money, read from your notes and kept in one file
-you can open anywhere.
+How far along each one is beside where it should be by today, what is next and who has it. Tick the next step, change how
+it stands or move its day right there, as a list, a board, cards or over time.
 
-### Tasks as a list or a board
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/project-dark.webp"><img alt="A project's page: 22 of 34 tasks done, a chart of what was done over time and where that pace leads, who has what, and its key dates on one line" src="docs/images/project-light.webp" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp"><img alt="Every task as a board with three columns: to do, doing and done" src="docs/images/board-light.webp" width="100%"></picture>
+A project's own page shows what was done over time and where that pace leads, with its key dates on one line you can drag.
+All of it is read from one file you can open anywhere.
 
-Every task from every note. Repeats, start dates, reminders, tasks that wait on other tasks, and a filter for what is
-yours.
+### Tasks, a fortnight at a time
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp"><img alt="Tasks: the next fortnight as bricks on their days with the late ones in a pile, and the list under it" src="docs/images/tasks-light.webp" width="100%"></picture>
+
+Every task from every note, on its day. Drop one on another day to move it. See them as a list, a board or a month, with
+repeats, start dates, reminders and tasks that wait on other tasks.
 
 ### Writing with room to think
 
@@ -146,12 +154,12 @@ what is due shows on Today.
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-money-dark.webp"><img alt="The Money pack: bills due, and what has been spent against the budget this month" src="docs/images/pack-money-light.webp" width="100%"></picture><br><sub>Money</sub></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-trips-dark.webp"><img alt="The Trips pack: a coffee expo planned day by day" src="docs/images/pack-trips-light.webp" width="100%"></picture><br><sub>Trips</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-money-dark.webp"><img alt="The Money pack: what is left each week for three months ahead, with the tightest one marked" src="docs/images/pack-money-light.webp" width="100%"></picture><br><sub>Money</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-trips-dark.webp"><img alt="The Trips pack: Christmas at the farm planned day by day, with what to book and pack beside it" src="docs/images/pack-trips-light.webp" width="100%"></picture><br><sub>Trips</sub></td>
   </tr>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-goals-dark.webp"><img alt="The Goals pack: three goals with how far along they are, and the habits behind them" src="docs/images/pack-goals-light.webp" width="100%"></picture><br><sub>Goals</sub></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-weekly-dark.webp"><img alt="The Weekly pack: a team update written from what the projects say" src="docs/images/pack-weekly-light.webp" width="100%"></picture><br><sub>Weekly</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-goals-dark.webp"><img alt="The Goals pack: three goals, each with how far along it is beside where it should be by now" src="docs/images/pack-goals-light.webp" width="100%"></picture><br><sub>Goals</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pack-weekly-dark.webp"><img alt="The Weekly pack: a team update written from what the projects say, under how the last ten weeks went" src="docs/images/pack-weekly-light.webp" width="100%"></picture><br><sub>Weekly</sub></td>
   </tr>
 </table>
 
@@ -183,6 +191,9 @@ The window runs with context isolation, no Node, and Chromium's sandbox. On Linu
 </details>
 
 ## What's new in 7
+
+**In 7.2:** pages show how things are going. Progress beside where it should be by today, the days ahead on a line you can
+drag, who has how much and what was finished each week, with more room for all of it.
 
 - **A new front, made again from nothing.** Sheets on a desk, one line at the foot, and none of the tabs, ribbons and side panels.
 - **A new map**, with names that never overlap and room for thousands of notes.
@@ -218,8 +229,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.1.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-7.1.0.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.2.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-7.2.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

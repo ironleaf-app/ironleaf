@@ -215,8 +215,8 @@ test('item 13: a habit linked to a goal feeds its progress with this week’s ti
   assert.ok(Math.abs(fed.progress - 2 / 3) < 0.001, 'two of three ticks this week');
   const lone = m.goals.find((g) => g.name === 'Save money');
   assert.equal(lone.progress, null, 'a goal with no linked habits still has no progress');
-  const ui = read('src/renderer/src/desk/sheets/packs/goals/Goal.tsx');
-  assert.ok(ui.includes("progressFrom === 'habits'"), 'the goal page says where its progress comes from');
+  const ui = read('src/renderer/src/desk/sheets/packs/goals/Far.tsx');
+  assert.ok(ui.includes("progressFrom === 'habits'") && ui.includes('of this week’s ticks for it'), 'the goal page says where its progress comes from');
 });
 
 test('item 13: with no training at all there is nothing “to do” yet', () => {

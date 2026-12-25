@@ -7,6 +7,7 @@ import { needsWindowsRepair } from '../shared/paths';
 // item is a folder of its own:
 //   .neuralvault/bin/<id>/item.json   {id, path, kind, title, by, at, why, files?, attachments?}
 //   .neuralvault/bin/<id>/item/…      the note (or folder) as it was, and a note's own Files folder beside it
+//   .neuralvault/bin/<id>/named.json  the notes whose properties named it, and what they said (relation-sync.ts NamedIn)
 // Restore puts it back at its path (a free name when something else is there now). After 30 days an item leaves the Bin;
 // that is the only removal, and it is the Bin's, never a tool's. The operating system's trash is never used for the
 // vault here: what went there could not be listed or brought back by anyone but the person.
@@ -16,11 +17,16 @@ import { cp, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile
 import path from 'node:path';
 import { emailAttachmentsFor, isEmailNoteText } from '../shared/email-note';
 import { filesFolderFor, ownsFolder, parseSidecar, writeSidecar } from '../shared/file-records';
+import type { NamedIn } from './relation-sync';
 
 export const BIN_DIR = '.neuralvault/bin';
 export const KEEP_DAYS = 30;
 const DAY = 86400000;
 const ID = /^[a-z0-9]{6,12}-[a-z0-9]{4,10}$/;
+/** As much of a note, and as big a picture, as is read to be looked at. */
+const READ_MAX = 40_000;
+const PICTURE_MAX = 6_000_000;
+const PICTURES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 const KIND_WORDS: Record<string, string> = { note: 'note', canvas: 'canvas', view: 'view', file: 'file', folder: 'folder' };
 
 export type BinKind = 'note' | 'canvas' | 'view' | 'file' | 'folder';
@@ -52,10 +58,22 @@ export interface BinListed extends BinItem {
   daysLeft: number;
 }
 
+/** What something taken out is, to be looked at before it comes back: a note's words, the notes a folder holds, or a
+ *  picture. Nothing of these for any other file. */
+export interface BinSaid {
+  text?: string;
+  holds?: string[];
+  picture?: string;
+}
+
 export interface BinRestored extends BinItem {
   /** Where it came back (a free name when something else is there now). */
   restored: string;
   renamed: boolean;
+  /** The notes whose properties named it when it went, for the caller to put the name back in. */
+  named?: NamedIn[];
+  /** How many of them name it again. */
+  namedAgain?: number;
 }
 
 const sha = (text: string | null): string | null => (text === null ? null : createHash('sha256').update(text).digest('hex'));
@@ -162,7 +180,9 @@ function nearTitled(want: string, items: BinItem[]): { matches: BinItem[]; sugge
 /** The Bin over one vault folder. `now` is the clock (tests move it past 30 days). */
 export function createVaultBin({ root, now = () => Date.now() }: { root: string; now?: () => number }): {
   put(rel: string, opts?: { by?: string; why?: string }): Promise<BinItem>;
+  keepNamed(id: string, named: readonly NamedIn[]): Promise<void>;
   list(): Promise<BinListed[]>;
+  read(id: string): Promise<BinSaid | null>;
   restore(which: string): Promise<BinRestored>;
   forget(id: string): Promise<{ forgotten: boolean }>;
 } {
@@ -332,6 +352,17 @@ export function createVaultBin({ root, now = () => Date.now() }: { root: string;
     return left;
   }
 
+  async function read(id: string): Promise<BinSaid | null> {
+    const it = await readItem(id);
+    if (!it) return null;
+    const kept = path.join(binOf(), it.id, 'item', path.posix.basename(it.path));
+    if (it.kind === 'folder') return { holds: (await notesUnder(kept)).slice(0, 200) };
+    if (it.kind === 'note') return { text: (await readFile(kept, 'utf8').catch(() => '')).slice(0, READ_MAX) };
+    const type = PICTURES[path.extname(kept).toLowerCase()];
+    const size = type ? await stat(kept).then((s) => s.size, () => Infinity) : Infinity;
+    return size > PICTURE_MAX ? {} : { picture: `data:${type};base64,${await readFile(kept, 'base64')}` };
+  }
+
   /**
    * Into the Bin: a note, canvas, view or file in the vault, or a folder (a project's whole folder) with everything
    * in it. A note that keeps its files in a folder of its own takes them with it. Never anything for good: restore
@@ -426,6 +457,21 @@ export function createVaultBin({ root, now = () => Date.now() }: { root: string;
     return (await prune()).map((it) => ({ ...it, daysLeft: daysLeft(it.at, now()) }));
   }
 
+  /** Who named it, kept beside it before their properties are changed. */
+  async function keepNamed(id: string, named: readonly NamedIn[]): Promise<void> {
+    if (!named.length || !(await readItem(id))) return;
+    await writeFile(path.join(binOf(), id, 'named.json'), JSON.stringify(named));
+  }
+  async function namedOf(id: string): Promise<NamedIn[]> {
+    try {
+      if (!(await noLinks(`${BIN_DIR}/${id}/named.json`))) return [];
+      const v = JSON.parse(await readFile(path.join(binOf(), id, 'named.json'), 'utf8')) as NamedIn[];
+      return v.filter((n) => validStoredPath(n?.path) && Array.isArray(n.props) && n.props.every((p) => typeof p?.key === 'string') && (n.head === undefined || (typeof n.head?.was === 'string' && typeof n.head.now === 'string')));
+    } catch {
+      return [];
+    }
+  }
+
   /** Back where it was (a free name when something is there now), its own files with it; links to it work again. */
   async function restore(given: string): Promise<BinRestored> {
     const all = await prune();
@@ -504,12 +550,13 @@ export function createVaultBin({ root, now = () => Date.now() }: { root: string;
         attachmentsLeftBehind = it.attachments;
       }
     }
+    const named = await namedOf(it.id);
     // Files that could not come back stay in the Bin's home (never deleted with it), named for the retry.
     if (filesLeftBehind || attachmentsLeftBehind) {
       await rm(path.join(home, 'item'), { recursive: true, force: true }).catch(() => {});
       await rm(path.join(home, 'item.json'), { force: true }).catch(() => {});
     } else await rm(home, { recursive: true, force: true });
-    return { ...it, restored: rel, renamed, ...(files ? { files } : {}), ...(filesLeftBehind ? { filesLeftBehind } : {}), ...(attachments ? { attachments } : {}), ...(attachmentsLeftBehind ? { attachmentsLeftBehind } : {}) };
+    return { ...it, restored: rel, renamed, ...(named.length ? { named } : {}), ...(files ? { files } : {}), ...(filesLeftBehind ? { filesLeftBehind } : {}), ...(attachments ? { attachments } : {}), ...(attachmentsLeftBehind ? { attachmentsLeftBehind } : {}) };
   }
 
   /** One item removed for good before its 30 days (Recently deleted's Delete now, or Empty all). Never a tool's. */
@@ -521,7 +568,7 @@ export function createVaultBin({ root, now = () => Date.now() }: { root: string;
     return { forgotten: true };
   }
 
-  return { put, list, restore, forget };
+  return { put, keepNamed, list, read, restore, forget };
 }
 
 /** The words for things taken out, put back, or the Bin's list (the same words the former host app's Bin tool uses, so
@@ -544,7 +591,7 @@ export function binnedWords(items: { path: string; title?: string; kind?: string
 
 export function restoredWords(r: BinRestored): string {
   const what = r.kind === 'folder' ? `the folder “${r.title}”${r.notes ? ` with ${r.notes} ${r.notes === 1 ? 'note' : 'notes'}` : ''}` : `“${titleOf(r.restored)}”`;
-  return `Restored ${what} to ${r.restored}${r.renamed ? ` (something else is at ${r.path} now, so it came back beside it)` : ''}${r.files ? `, with its files in ${r.files}` : ''}${r.filesLeftBehind ? `, but its files from ${r.filesLeftBehind} could not come back: they are still in Recently deleted’s storage` : ''}${r.attachments ? `, with its attachments in ${r.attachments}` : ''}${r.attachmentsLeftBehind ? `, but its attachments from ${r.attachmentsLeftBehind} could not come back: they are still in Recently deleted’s storage` : ''}.`;
+  return `Restored ${what} to ${r.restored}${r.renamed ? ` (something else is at ${r.path} now, so it came back beside it)` : ''}${r.namedAgain ? `, named again in ${r.namedAgain} ${r.namedAgain === 1 ? 'note' : 'notes'}` : ''}${r.files ? `, with its files in ${r.files}` : ''}${r.filesLeftBehind ? `, but its files from ${r.filesLeftBehind} could not come back: they are still in Recently deleted’s storage` : ''}${r.attachments ? `, with its attachments in ${r.attachments}` : ''}${r.attachmentsLeftBehind ? `, but its attachments from ${r.attachmentsLeftBehind} could not come back: they are still in Recently deleted’s storage` : ''}.`;
 }
 
 export function binListWords(list: BinListed[]): string {

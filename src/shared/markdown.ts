@@ -25,14 +25,14 @@ export function partWords(part: string): string {
   return page ? `, page ${page[1]}` : ` › ${part.replace(/^\^/, '')}`;
 }
 
-/** Splits the inside of a [[...]] link into target, heading and alias. */
+/** Splits the inside of a [[...]] link into target, heading and alias. In a table its bar is often written "\|". */
 export function parseWikilink(inner: string): ParsedWikilink {
   let rest = inner;
   let alias: string | undefined;
   const pipe = rest.indexOf('|');
   if (pipe >= 0) {
     alias = rest.slice(pipe + 1).trim() || undefined;
-    rest = rest.slice(0, pipe);
+    rest = rest.slice(0, pipe).replace(/\\$/, '');
   }
   let heading: string | undefined;
   const hash = rest.indexOf('#');
@@ -283,7 +283,8 @@ export function tokenize(text: string): string[] {
 
 /**
  * Calls `replace` for every wikilink outside code and splices in what it returns.
- * Used to render wikilinks in reading view and to rewrite links when a note is renamed.
+ * Used to render wikilinks in reading view and to rewrite links when a note is renamed. A bar written "\|", as in a
+ * table, stays written so.
  */
 export function replaceWikilinks(
   content: string,
@@ -295,7 +296,8 @@ export function replaceWikilinks(
   for (const m of masked.matchAll(WIKILINK_RE)) {
     const start = m.index ?? 0;
     const raw = content.slice(start, start + m[0].length);
-    out += content.slice(last, start) + replace(parseWikilink(m[2]), raw, m[1] === '!');
+    const now = replace(parseWikilink(m[2]), raw, m[1] === '!');
+    out += content.slice(last, start) + (raw.includes('\\|') ? now.replace(/(?<!\\)\|/g, '\\|') : now);
     last = start + m[0].length;
   }
   return out + content.slice(last);

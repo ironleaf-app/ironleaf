@@ -57,7 +57,8 @@ week: "{{date:YYYY [week] w}}"
 project: "[[{{project}}]]"
 tags: [status]
 ---
-**Week of {{date:D MMMM YYYY}}** · Overall: On track / At risk / Off track (keep one)
+**Week of:** {{date:D MMMM YYYY}}
+**Overall:** On track / At risk / Off track (keep one)
 
 ## Summary
 Two or three sentences someone can read in twenty seconds: where it’s at, what changed, and anything they need to do.
@@ -187,7 +188,8 @@ closing:
 project: "[[{{project}}]]"
 tags: [close-down]
 ---
-**Closing:** (the date) · **Site contact:**
+**Closing:** (the date)
+**Site contact:**
 
 ## Weeks before
 - [ ] Tell staff first, then customers and suppliers: the date, and what changes for them
@@ -290,7 +292,8 @@ type: monthly-update
 month: "{{date:MMMM YYYY}}"
 tags: [monthly-update]
 ---
-**{{date:MMMM YYYY}}** · For:
+**Month:** {{date:MMMM YYYY}}
+**For:**
 
 ## Highlights
 Three things that went well, a line each.

@@ -12,6 +12,7 @@
 
 import { answersText, DIFFICULTY_WORDS, solveTimeWords, type Crossword, type DailyWord, type Puzzle, type Sudoku, type WordSearch } from './puzzles';
 import { BULLET_RE, imageExtOf, kindInfo, longDate, TABLE_ROW_RE, type AnswerBlock, type Item, type Publication, type Template } from './publications';
+import { rowCells } from './table-row';
 
 export interface DocSection {
   name: string;
@@ -87,12 +88,7 @@ export function mdHtml(md: string, url: (rel: string) => string, o: { firstClass
       flush();
       const rows: string[][] = [];
       for (; i < lines.length && TABLE_ROW_RE.test(lines[i]!); i++)
-        rows.push(
-          lines[i]!.trim()
-            .replace(/^\||\|$/g, '')
-            .split(/(?<!\\)\|/)
-            .map((c) => c.replace(/\\\|/g, '|').trim()),
-        );
+        rows.push(rowCells(lines[i]!));
       i--;
       const ruled = rows.length > 1 && rows[1]!.every((c) => /^:?-{2,}:?$/.test(c));
       const head = ruled ? rows[0]! : null;

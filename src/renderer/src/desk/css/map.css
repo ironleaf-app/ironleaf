@@ -1,18 +1,32 @@
 /* The map. Class names start with m-. */
-.m-page { display: flex; flex-direction: column; }
+.m-page {
+  display: flex; flex-direction: column;
+  /* The nine colours an area or a kind can be given, as inks: worked out from the look's own, so they go with it. */
+  --m-stone: var(--ink-3);
+  --m-clay: oklch(from var(--draw-orange) l c 42);
+  --m-slate: oklch(from var(--draw-blue) l .045 262);
+  --m-sky: oklch(from var(--draw-orange) l .115 240);
+  --m-ochre: oklch(from var(--draw-orange) calc(l + .09) .13 84);
+  --m-sage: oklch(from var(--draw-orange) l .105 136);
+  --m-plum: oklch(from var(--draw-red) l .13 318);
+  --m-rose: oklch(from var(--draw-orange) calc(l + .06) .14 2);
+  --m-teal: oklch(from var(--draw-orange) l .085 194);
+}
 .m-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: 2px clamp(22px, 3cqi, 40px) var(--s-3); border-bottom: 1px solid var(--rule-2); }
 .m-top > .d-title { font-size: var(--f-6); }
 .m-top > .d-title + .d-lede { margin: 6px 0 0; font-size: var(--f-3); }
 .m-top > .d-find { flex: 0 1 240px; }
-.m-field { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.m-body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.m-field { position: relative; min-width: 0; overflow: hidden; }
 .m-field > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
-.m-field > canvas:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--leaf) 55%, transparent); }
+.m-field > canvas:focus-visible { outline: 2px solid color-mix(in srgb, var(--leaf) 55%, transparent); outline-offset: -2px; }
 .m-field > :is(.d-none, .d-wait) { margin: var(--s-6) clamp(26px, 5.4cqi, 72px); }
 .m-zoom { position: absolute; left: clamp(14px, 2cqi, 26px); bottom: var(--s-4); display: grid; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); }
-.m-said { position: absolute; left: 0; right: 0; bottom: var(--s-5); text-align: center; pointer-events: none; }
+.m-said { position: absolute; left: 0; right: 0; bottom: var(--s-5); width: fit-content; margin-inline: auto; padding: var(--s-1) var(--s-3); background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); pointer-events: none; }
 .m-card { position: absolute; top: var(--s-4); right: var(--s-4); width: min(320px, 44cqi); max-height: calc(100% - 2 * var(--s-4)); padding: var(--s-4) 20px 20px; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift); scrollbar-gutter: auto; }
 .m-card > h2 { padding-inline-end: var(--s-5); font: 650 var(--f-5)/1.22 var(--head); letter-spacing: -.018em; overflow-wrap: anywhere; }
 .m-close { position: absolute; top: 12px; right: 10px; }
+.m-sort > i { display: inline-block; width: 9px; height: 9px; margin-inline-end: var(--s-2); border-radius: 50%; background: currentcolor; }
 .m-facts { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); margin-top: 5px; font: 400 var(--f-1)/1.6 var(--fact); color: var(--ink-3); }
 .m-say { margin-top: var(--s-3); font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); }
 .m-card > .d-btn { margin-top: var(--s-4); }
@@ -23,8 +37,36 @@
 .m-card > :is(ul, ol) button:hover { background: var(--sheet-2); }
 .m-card > :is(ul, ol) b { display: block; font: 550 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; }
 .m-card > :is(ul, ol) small { display: block; font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-3); }
+.m-card > ul q { display: block; max-height: 3lh; margin-top: var(--s-0); overflow: hidden; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); quotes: none; }
 .m-way { margin-top: var(--s-3); border-inline-start: 2px solid var(--leaf); padding-inline-start: var(--s-4); }
 .m-hint { font-size: var(--f-2); }
+/* The key on a narrow sheet: the colours along the foot. */
+.m-strip { position: absolute; left: 60px; bottom: var(--s-4); display: flex; flex-wrap: wrap; max-width: calc(100% - 60px - var(--s-4)); background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); }
+.m-strip > button { display: flex; align-items: center; gap: var(--s-2); min-height: 28px; padding-inline: var(--s-2); border-radius: var(--r-s); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); }
+.m-strip > button:hover { background: var(--sheet-2); }
+.m-strip > button[aria-pressed='true'] { color: var(--leaf-2); background: var(--wash); }
+.m-strip i { width: 10px; height: 10px; background: currentcolor; }
+.m-strip i[data-shape='dot'] { border-radius: 50%; }
+/* What each mark is, under the key. */
+.m-marks { display: grid; gap: var(--s-1); margin-top: var(--s-5); padding-inline: var(--s-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.m-marks > li:has(> i) { display: grid; grid-template-columns: 10px 1fr; align-items: center; gap: var(--s-2); }
+.m-marks i { height: 10px; background: currentcolor; }
+:is(.m-marks, .m-strip) i:is([data-shape='ring'], [data-shape='dash']) { border: 2px solid; border-radius: 50%; background: none; }
+:is(.m-marks, .m-strip) i[data-shape='dash'] { border: 1px dashed; }
+:is(.m-marks, .m-strip) i[data-shape='bar'] { border-inline: 3.75px solid transparent; background-clip: content-box; }
+.m-marks i[data-late] { outline: 1.5px solid var(--red); outline-offset: 1px; scale: .8; }
+@container sheet (width >= 920px) {
+  .m-strip { display: none; }
+  .m-body[data-key] { grid-template-columns: minmax(0, 1fr) clamp(216px, 16cqi, 264px); }
+  .m-body > .lb-shelves { display: block; min-height: 0; overflow-y: auto; padding: var(--s-4) clamp(var(--s-4), 3cqi, var(--s-6)) var(--s-4) var(--s-4); border-inline-start: 1px solid var(--rule-2); }
+}
+@container sheet (width < 920px) {
+  /* The name and its sentence have the first line, so the picks stay where they are when the sentence changes. */
+  .m-top { row-gap: var(--s-3); }
+  .m-top > .d-lede { flex: 1 1 70%; }
+  .m-top > .d-find { flex-grow: 1; }
+  .m-said { bottom: calc(var(--s-7) + var(--s-5)); }
+}
 @container sheet (width < 640px) {
   .m-top > .d-lede { flex-basis: 100%; }
   .m-card { top: auto; bottom: var(--s-3); left: var(--s-3); right: var(--s-3); width: auto; max-height: 52%; }

@@ -1,8 +1,8 @@
 // Career: the interviews and next steps coming up, every application by where it is up to, the roles you took, and the
 // letters, CVs and people that went with them.
 
-import { useMemo, useState } from 'react';
-import { careerRecords, careerSectionViews, CAREER_EDITABLE, type Application, type Interview } from '../../../../../shared/career';
+import { useMemo } from 'react';
+import { careerRecords, careerSectionViews, CAREER_EDITABLE, type Application, type Contact, type Cv } from '../../../../../shared/career';
 import { OPEN_STAGES } from '../../../../../shared/personal-modules';
 import { plural } from '../../../../../shared/words';
 import type { MenuItem } from '../../../components/Menu';
@@ -11,13 +11,19 @@ import { openModule, usePartOn } from '../../../state/modules';
 import { openPersonByName, openRef } from '../../../state/openRef';
 import { useApp } from '../../../state/store';
 import { useWork } from '../../../state/workModules';
-import { PackSheet, PackStart } from '../../kit/pack';
-import { Btn, None, Part, Row, Rows, Tick } from '../../kit/parts';
+import { Who } from '../../kit/figures';
+import { BOARD_KEYS, LIST_KEYS, PackSheet, PackStart } from '../../kit/pack';
+import { Btn, None, Part } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
 import { many } from '../today/say';
-import { dueIn, placeIn, Reading, RecordTables, shortDay, useAsTable } from './ph';
+import { type Kind, useNarrow } from './narrow';
+import { dueIn, InPlace, placeIn, plain, Reading, RecordTables, setField, shortDay, useAsTable } from './ph';
 import { ApplicationPage } from './career/Application';
-import { newCv, newJob, nextStep, nextTalk, openAd, openJob, stageMenu, stageName, stepDone, talkAt, talkDay, type CareerView } from './career/jobs';
+import { newCv, newJob, openJob, stageName, talkAt, type CareerView } from './career/jobs';
+import { JobTable } from './career/lists';
+import { Next } from './career/Next';
+import { Talks } from './career/Talks';
+import { Goes, Ledger } from './ledger';
 
 const PARTS = [{ id: 'overview', label: 'What is next' }, { id: 'applications', label: 'Applications' }, { id: 'interviews', label: 'Interviews' }, { id: 'letters', label: 'Letters and CVs' }, { id: 'contacts', label: 'Contacts' }];
 
@@ -55,7 +61,8 @@ export function CareerPack({ tab }: SheetProps) {
       parts={empty ? [] : PARTS}
       here={part}
       menu={menu}
-      tools={table && tableTool}
+      ways={table && tableTool}
+      keys={!empty && (part === 'overview' ? BOARD_KEYS : LIST_KEYS)}
       acts={canEdit && !empty && (part === 'letters' ? <Btn kind="main" onClick={() => newCv(m)}>Add a CV version</Btn> : <Btn kind="main" onClick={() => newJob(m)}>Add an application</Btn>)}
       lede={!empty && part === 'overview' ? <Say m={m} /> : undefined}
     >
@@ -73,7 +80,7 @@ export function CareerPack({ tab }: SheetProps) {
         />
       ) : asTable && table ? part === 'applications' ? <>{tables('pipeline')}{tables('applications')}</> : tables(part)
         : part === 'applications' ? <Applications m={m} />
-          : part === 'interviews' ? <Interviews m={m} />
+          : part === 'interviews' ? <Talks m={m} />
             : part === 'letters' ? <Letters m={m} />
               : part === 'contacts' ? <People m={m} />
                 : <Next m={m} interviews={interviewsOn} steps={stepsOn} />}
@@ -87,134 +94,80 @@ function Say({ m }: { m: CareerView }) {
   const late = m.followUps.filter((a) => (a.nextDays ?? 0) < 0);
   return (
     <>
-      {open.length ? `${many(open.length, true)} ${open.length === 1 ? 'application is' : 'applications are'} open. ` : 'Nothing is open. '}
+      {!open.length ? 'Nothing is open. ' : !talk && !late.length && `${many(open.length, true)} ${open.length === 1 ? 'application is' : 'applications are'} open. `}
       {talk && `Your next interview is ${talkAt(talk, m.today)}, at ${talk.company || talk.applicationName}. `}
       {late.length > 0 && <span className="d-late">{late.length === 1 ? `“${late[0].nextStep || 'Follow up'}” is ${dueIn(late[0].nextDays!)}` : `${many(late.length, true)} next steps are late`}.</span>}
     </>
   );
 }
 
-function Next({ m, interviews, steps }: { m: CareerView; interviews: boolean; steps: boolean }) {
-  const canEdit = useApp((s) => s.canEdit);
-  const open = m.applications.filter((a) => a.open);
-  const todo = steps ? open.filter((a) => a.nextStep || a.nextDate).sort((a, b) => (a.nextDate ?? '9').localeCompare(b.nextDate ?? '9')) : [];
-  const quiet = open.filter((a) => !a.nextStep && !a.nextDate && !nextTalk(a));
-  const took = m.applications.filter((a) => a.stage === 'Accepted');
-  return (
-    <>
-      {interviews && m.upcoming.length > 0 && <Part name="Interviews" count={m.upcoming.length}><Talks m={m} of={m.upcoming} /></Part>}
-      {todo.length > 0 && (
-        <Part name="Next steps" count={todo.length}>
-          <Rows name="Next steps">
-            {todo.map((a) => (
-              <Row
-                key={a.path}
-                tick={<Tick on={false} name={`${a.nextStep || 'Follow up'}, done`} disabled={!canEdit} onChange={() => stepDone(a)} />}
-                name={a.nextStep || 'Follow up'}
-                facts={<><span>{a.name}</span><span>{stageName(a.stage)}</span></>}
-                aside={a.nextDays === null ? undefined : a.nextDays < 0 || a.nextDays < 14 ? dueIn(a.nextDays) : shortDay(a.nextDate, m.today)}
-                late={(a.nextDays ?? 0) < 0}
-                onOpen={(e) => openJob(a.path, A.whereOf(e))}
-                menu={() => [{ label: 'Change what is next', icon: 'flag', disabled: !canEdit, run: () => nextStep(a) }, { separator: true }, ...stageMenu(a)]}
-              />
-            ))}
-          </Rows>
-        </Part>
-      )}
-      {([['Waiting to hear', quiet.filter((a) => a.stage !== 'Saved')], ['Saved, not applied for yet', quiet.filter((a) => a.stage === 'Saved')]] as const).map(([name, of]) => of.length > 0 && <Part key={name} name={name} count={of.length}><Jobs m={m} of={of} name={name} stage={name === 'Waiting to hear'} /></Part>)}
-      {!open.length && <None title="No open applications" act={canEdit && <Btn onClick={() => newJob(m)}>Add one</Btn>} />}
-      {took.length > 0 && <Part name="Roles you took" count={took.length}><Jobs m={m} of={took} name="Roles you took" /></Part>}
-    </>
-  );
-}
-
-function Talks({ m, of }: { m: CareerView; of: Interview[] }) {
-  return (
-    <Rows name="Interviews">
-      {of.map((i) => (
-        <Row
-          key={`${i.application}${i.row}`}
-          name={`Interview at ${i.company || i.applicationName}`}
-          facts={<>{i.role && <span>{i.role}</span>}{i.kind && <span>{i.kind}</span>}{i.with && <span>With {i.with}</span>}{i.where && <span>{i.where}</span>}{i.outcome && i.outcome !== 'Booked' && <span>{i.outcome}</span>}</>}
-          aside={talkDay(i, m.today)}
-          onOpen={(e) => openJob(i.application, A.whereOf(e))}
-        />
-      ))}
-    </Rows>
-  );
-}
-
-function Jobs({ m, of, name, stage }: { m: CareerView; of: Application[]; name: string; stage?: boolean }) {
-  const canEdit = useApp((s) => s.canEdit);
-  return (
-    <Rows name={name}>
-      {of.map((a) => {
-        const talk = nextTalk(a);
-        const at = talk ? talkDay(talk, m.today) : a.applied ? `Applied ${shortDay(a.applied, m.today)}` : a.nextDate ? `Closes ${shortDay(a.nextDate, m.today)}` : undefined;
-        return (
-          <Row
-            key={a.path}
-            name={a.name}
-            facts={<>{stage && !at?.startsWith(stageName(a.stage)) && <span>{stageName(a.stage)}</span>}{a.location && <span>{a.location}</span>}{a.salary && <span>{a.salary}</span>}{a.open && a.nextStep && <span>Next: {a.nextStep}</span>}</>}
-            aside={at}
-            onOpen={(e) => openJob(a.path, A.whereOf(e))}
-            menu={() => [
-              { label: 'Move it to', icon: 'forward', disabled: !canEdit, submenu: stageMenu(a) },
-              { label: 'Say what is next', icon: 'flag', disabled: !canEdit, run: () => nextStep(a) },
-              ...(a.url ? [{ label: 'Open the job ad', icon: 'outgoing' as const, run: () => openAd(a.url) }] : []),
-              { separator: true },
-              { label: 'Open its note', icon: 'notes', run: () => A.openPath(a.path, { where: 'tab' }) },
-              { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(a.path) },
-            ]}
-          />
-        );
-      })}
-    </Rows>
-  );
-}
-
+const EVERY: readonly Kind<Application>[] = [
+  ...OPEN_STAGES.map((s): Kind<Application> => ({ id: s, label: { Saved: 'saved', Applied: 'applied', Interview: 'at interview', Offer: 'offers' }[s], one: s === 'Offer' ? 'offer' : undefined, is: (a) => a.stage === s })),
+  { id: 'Accepted', label: 'you took', is: (a) => a.stage === 'Accepted' },
+  { id: 'ended', label: 'ended', is: (a) => !a.open && a.stage !== 'Accepted' },
+];
 function Applications({ m }: { m: CareerView }) {
-  const at = (stage: string) => m.applications.filter((a) => a.stage === stage);
-  const groups = [...OPEN_STAGES.toReversed(), 'Accepted', 'Declined', 'Rejected', 'Withdrawn'];
+  const order = [...OPEN_STAGES.toReversed(), 'Accepted'] as string[];
+  const { numbers, of } = useNarrow(EVERY, m.applications);
+  const rank = (a: Application) => (order.includes(a.stage) ? order.indexOf(a.stage) : order.length);
   if (!m.applications.length) return <None title="No applications yet">The role, the company and where each is up to.</None>;
-  return groups.map((s) => at(s).length > 0 && <Part key={s} name={s === 'Accepted' ? 'Roles you took' : stageName(s)} count={at(s).length}><Jobs m={m} of={at(s)} name={stageName(s)} /></Part>);
-}
-
-function Interviews({ m }: { m: CareerView }) {
-  const past = m.interviews.filter((i) => i.days === null || i.days < 0).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
-  const ahead = m.interviews.filter((i) => i.days !== null && i.days >= 0).sort((a, b) => a.date!.localeCompare(b.date!));
-  if (!m.interviews.length) return <None title="No interviews yet">Add one on the application it is for: it comes to Today the day before.</None>;
   return (
     <>
-      {ahead.length > 0 && <Part name="Coming up" count={ahead.length}><Talks m={m} of={ahead} /></Part>}
-      {past.length > 0 && <Part name="Past" count={past.length}><Talks m={m} of={past} /></Part>}
+      <div className="pk-top">{numbers}</div>
+      <JobTable m={m} name="Applications" of={of.toSorted((a, b) => rank(a) - rank(b))} />
     </>
   );
 }
+
+/** How many of the applications a CV went with got as far as an interview. */
+const talked = (m: CareerView, c: Cv) => c.usedBy.filter((path) => m.applications.some((a) => a.path === path && a.interviews.length > 0)).length;
 
 function Letters({ m }: { m: CareerView }) {
-  const [all, setAll] = useState(false);
+  const canEdit = useApp((s) => s.canEdit);
   return (
-    <div className="d-spread ph-beside">
+    <div className="d-spread ps-two">
       <Part name="CV versions" count={m.cvs.length || undefined}>
-        {!m.cvs.length && <p className="d-said">Add one with its file, and each application can say which it went with.</p>}
-        <Rows name="CV versions">
-          {m.cvs.map((c, i) => (
-            <Row
-              key={c.path}
-              name={c.name}
-              facts={<>{i === 0 && m.cvs.length > 1 && <span>The latest</span>}<span>{c.usedBy.length ? `Sent with ${plural(c.usedBy.length, 'application')}` : 'Not sent yet'}</span>{!c.files.length && <span>No file kept</span>}</>}
-              aside={shortDay(c.issued, m.today)}
-              onOpen={(e) => (c.files[0] ? A.openPath(c.files[0], { where: A.whereOf(e) }) : openRef({ type: 'note', path: c.path }, { title: c.name, type: 'note' }))}
-              menu={() => [{ label: 'Open its note', icon: 'notes', run: () => A.openPath(c.path, { where: 'tab' }) }]}
-            />
-          ))}
-        </Rows>
+        {!m.cvs.length ? <p className="d-said">Add one with its file, and each application can say which it went with.</p> : (
+          <Ledger
+            name="CV versions"
+            first="Version"
+            of={m.cvs}
+            id={(c) => c.path}
+            title={(c) => c.name}
+            say={(c) => (c === m.cvs[0] && m.cvs.length > 1 ? `The latest${c.files.length ? '' : ', no file kept'}` : c.files.length ? '' : 'No file kept')}
+            near={(c) => c.path}
+            open={(c, e) => (c.files[0] ? A.openPath(c.files[0], { where: A.whereOf(e) }) : openRef({ type: 'note', path: c.path }, { title: c.name, type: 'note' }))}
+            menu={(c) => [{ label: 'Open its note', icon: 'notes', run: () => A.openPath(c.path, { where: 'tab' }) }]}
+            cols={[
+              { name: 'From', w: 'minmax(92px, max-content)', by: (c) => c.issued, cell: (c) => shortDay(c.issued, m.today) },
+              { name: 'Sent with', w: 'minmax(110px, max-content)', by: (c) => c.usedBy.length, cell: (c) => (c.usedBy.length ? plural(c.usedBy.length, 'application') : 'Not sent yet') },
+              ...(m.cvs.some((c) => talked(m, c)) ? [{ name: 'Got to an interview', from: 'm' as const, under: 'Interviews from', w: 'minmax(120px, max-content)', by: (c: Cv) => talked(m, c) || null, cell: (c: Cv) => talked(m, c) > 0 && `${talked(m, c)} of ${c.usedBy.length}` }] : []),
+            ]}
+          />
+        )}
       </Part>
       <Part name="Cover letters" count={m.letters.length || undefined}>
-        {!m.letters.length && <p className="d-said">Write one from an application’s page. Each starts from your last.</p>}
-        <Rows name="Cover letters">{(all ? m.letters : m.letters.slice(0, 20)).map((l) => <Row key={l.path} name={l.name} facts={<>{(l.application || l.company) && <span>{l.application || l.company}</span>}<span>{plural(l.words, 'word')}</span></>} aside={shortDay(l.written, m.today)} onOpen={(e) => A.openPath(l.path, { where: A.whereOf(e) })} />)}</Rows>
-        {!all && m.letters.length > 20 && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>Show all {m.letters.length}</Btn>}
+        {!m.letters.length ? <p className="d-said">Write one from an application’s page. Each starts from your last.</p> : (
+          <Ledger
+            name="Cover letters"
+            first="Letter"
+            of={m.letters}
+            id={(l) => l.path}
+            title={(l) => l.name}
+            say={(l) => l.application || l.company}
+            near={(l) => l.path}
+            cap={20}
+            open={(l, e) => A.openPath(l.path, { where: A.whereOf(e) })}
+            cols={[
+              { name: 'Written', w: 'minmax(92px, max-content)', by: (l) => l.written, cell: (l) => <InPlace name="Written" as="day" value={l.written ?? ''} shown={shortDay(l.written, m.today)} save={(v) => setField('career', 'letter', l.path, 'written', v)} /> },
+              { name: 'Words', n: true, by: (l) => l.words, cell: (l) => l.words },
+            ]}
+            menu={(l) => [
+              ...(l.applicationPath ? [{ label: `Open ${l.application}`, icon: 'briefcase' as const, run: () => openJob(l.applicationPath!) }] : []),
+              { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(l.path) },
+            ]}
+          />
+        )}
       </Part>
     </div>
   );
@@ -223,18 +176,23 @@ function Letters({ m }: { m: CareerView }) {
 function People({ m }: { m: CareerView }) {
   if (!m.contacts.length) return <None title="Nobody yet">Add the recruiter or the hiring manager on an application, and they show here with every one they are part of.</None>;
   return (
-    <Rows name="People">
-      {m.contacts.map((c) => (
-        <Row
-          key={c.name}
-          name={c.name}
-          say={c.applications.map((x) => x.name).join(', ')}
-          facts={<>{c.role && <span>{c.role}</span>}{c.org && <span>{c.org}</span>}{c.email && <span>{c.email}</span>}{c.phone && <span>{c.phone}</span>}</>}
-          aside={shortDay(c.last, m.today) || undefined}
-          onOpen={(e) => void openPersonByName(c.name, A.whereOf(e))}
-          menu={() => c.applications.map((x) => ({ label: `Open ${x.name}`, icon: 'briefcase', run: () => openJob(x.path) }))}
-        />
-      ))}
-    </Rows>
+    <Ledger
+      name="People"
+      first="Person"
+      of={m.contacts}
+      id={(c) => c.name}
+      title={(c) => c.name}
+      say={(c) => [c.role, plain(c.org)]}
+      lead={(c) => <Who name={c.name} />}
+      near={(c) => c.path}
+      open={(c, e) => void openPersonByName(c.name, A.whereOf(e))}
+      menu={(c) => c.applications.map((x) => ({ label: `Open ${x.name}`, icon: 'briefcase', run: () => openJob(x.path) }))}
+      cols={[
+        { name: 'Part of', w: 'minmax(180px, 1.6fr)', cell: (c) => <span className="cr-part-of">{c.applications.map((x) => <button key={x.path} type="button" className="g-press" title={`${x.name}, ${stageName(x.stage)}`} onClick={(e) => openJob(x.path, A.whereOf(e))}>{x.name}</button>)}</span> },
+        { name: 'Email', from: 'm', w: 'minmax(190px, 1.5fr)', by: (c) => c.email, cell: (c) => c.email && <Goes className="g-press" href={`mailto:${c.email}`}>{c.email}</Goes> },
+        ...(m.contacts.some((c) => c.phone) ? [{ name: 'Phone', from: 'l' as const, by: (c: Contact) => c.phone, cell: (c: Contact) => c.phone }] : []),
+        { name: 'Last heard', from: 'm', under: 'Last heard', w: 'minmax(92px, max-content)', by: (c) => c.last, cell: (c) => shortDay(c.last, m.today) },
+      ]}
+    />
   );
 }

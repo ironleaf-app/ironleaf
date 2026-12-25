@@ -591,6 +591,12 @@ export function doneWords(words: string): string {
   return plain;
 }
 
+/** A task by its words alone, from another that waits on it: its day and who has it left off. */
+export const itsWords = (words: string): string => doneWords(readTaskDue(words).words || words);
+
+/** A project's step in words: the marks a tick box carries (its id, what it waits on, how pressing it is, when it starts) left off. */
+export const stepWords = (what: string): string => parseTaskLine(`- [ ] ${what}`)?.words || what;
+
 /** A task line's words as a title field opens with (4 Nov 2026): the title, owner tail, tags and marks
  *  as written; the due marks and block id off (they go back on save). Null when the line isn't a
  *  task. A day's-note link stays: it is the person's own link. */
@@ -638,9 +644,11 @@ const TAIL_KEEP = /#[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*|🔺|⏫|🔼|�
 /** A task line with its owner tail set (" — Name", the tail Tasks reads as its
  *  owner): '' takes it off (a "by …" tail, tags and marks stay). The title,
  *  day and the rest stay as written. Unchanged when the line isn't a task. */
-export function setTaskWho(line: string, who: string, ref: Date = new Date()): string {
+export function setTaskWho(was: string, who: string, ref: Date = new Date()): string {
+  // The team's own mark names whose it was: left on, My team would go on giving it to them.
+  const line = was.replace(/\s*<!-- team-owner:[a-f0-9-]{36} -->/g, '');
   const rest = taskEditableRest(line, ref);
-  if (rest === null) return line;
+  if (rest === null) return was;
   const { title: rawTitle, tail } = splitTaskRest(rest);
   const title = extractAtMentions(rawTitle).title;
   const parts = tail

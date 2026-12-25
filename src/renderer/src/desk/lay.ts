@@ -9,6 +9,8 @@ export interface Room {
   min: number;
   ideal: number;
   max: number;
+  /** On a big desk, how wide it is rather than leave what lies beside it wider than that is read at. */
+  big?: number;
 }
 
 export const SPINE = 46;
@@ -20,29 +22,43 @@ export const edgesIn = (width: number): number => Math.max(2, Math.min(6, Math.f
 /** Spare desk at least this wide shows the neighbours of the sheet in front. */
 export const NEARBY = 290;
 const NEARBY_IDEAL = 350;
+/** A look at a note reads well from this wide. With room past it, what lies near that note is shown there too. */
+export const LOOK = 640;
 /** Less desk than this left over is a page a little wider, not a page out of line with the last. */
 const ALONE = 320;
 
 // A sheet is opened beside another only with room to be read in: rather one page at its ease than three squeezed.
 const NOTE: Room = { min: 620, ideal: 860, max: 980 };
-const LIST: Room = { min: 500, ideal: 660, max: 900 };
+// A list is read at 500, its facts under each name; given the room, they stand in columns.
+const LIST: Room = { min: 500, ideal: 1120, max: 1360, big: 1700 };
+const SHORT: Room = { min: 500, ideal: 900, max: 1160, big: 1500 };
 const TALK: Room = { min: 480, ideal: 640, max: 800 };
-const PAGE: Room = { min: 780, ideal: 1080, max: 1300 };
-const WHOLE: Room = { min: 780, ideal: 1200, max: Infinity };
+const PAGE: Room = { min: 780, ideal: 1080, max: 1300, big: 1700 };
+/** Two things side by side: a list and what is read or added up beside it. */
+const PAIR: Room = { min: 780, ideal: 1200, max: 2000 };
+export const WHOLE: Room = { min: 780, ideal: 1200, max: Infinity };
 
 const WHOLE_DESK = new Set<TabState['type']>(['graph', 'canvas', 'drawing', 'view', 'records', 'dashboards', 'timeline', 'assets', 'stickies', 'binder', 'project-file', 'team', 'shared-space', 'shared-spaces']);
+
+const PAIRS = new Set<TabState['type']>(['area', 'bin', 'reading', 'review', 'rules', 'templates']);
+
+/** What a sheet shows: itself, or for an empty one the page it stands for, a dashboard chosen to open on or Today. */
+export const standsFor = (tab: TabState, start: string | null, today: boolean): TabState => (tab.type !== 'empty' ? tab : start ? { ...tab, type: 'canvas', path: start } : today ? { ...tab, type: 'today' } : tab);
 
 export function roomFor(tab: Pick<TabState, 'type' | 'path' | 'mode'>): Room {
   if (tab.type === 'note' || tab.type === 'loose') return tab.mode === 'page' ? { min: 780, ideal: 1120, max: 1360 } : NOTE;
   if (tab.type === 'today' || tab.type === 'home') return { min: 780, ideal: 1220, max: 1400 };
-  if (tab.type === 'tasks') return { min: 620, ideal: 860, max: 1040 };
+  if (tab.type === 'tasks') return { min: 560, ideal: 1160, max: 1400, big: 1700 };
+  if (tab.type === 'meetings') return { min: 780, ideal: 1160, max: 1400, big: 1700 };
   if (tab.type === 'type' && !/^type:(?:note)?(?:[?#]|$)/.test(tab.path ?? 'type:')) return PAGE;
-  if (tab.type === 'type' || tab.type === 'inbox' || tab.type === 'bookmarks' || tab.type === 'tag') return LIST;
+  if (tab.type === 'type' || tab.type === 'tidy') return LIST;
+  if (tab.type === 'inbox' || tab.type === 'bookmarks' || tab.type === 'tag') return SHORT;
   if (tab.type === 'index') return { min: 500, ideal: 900, max: 1760 };
-  if (tab.type === 'people') return tab.path?.startsWith('person:') ? NOTE : LIST;
+  if (tab.type === 'people') return tab.path?.startsWith('person:') ? { min: 640, ideal: 1040, max: 1300 } : LIST;
   // A pack's parts stand two abreast where there is room for it.
   if (tab.type === 'module') return { min: 780, ideal: 1200, max: 1760 };
   if (tab.type === 'ask') return TALK;
+  if (PAIRS.has(tab.type)) return PAIR;
   // The small windows and the pages stand in rows of three or more, and still leave the page they change in sight.
   if (tab.type === 'look' || tab.type === 'design') return { min: 620, ideal: 1000, max: 1400 };
   if (tab.type === 'empty') return { min: 420, ideal: 640, max: 860 };
@@ -127,7 +143,14 @@ export function layDesk(sheets: readonly { id: string; room: Room }[], front: st
   grow((r) => r.max);
   let aside = 0;
   if (left > 0) {
-    if (nearby) nearby += left;
+    if (nearby) {
+      const look = Math.min(left, Math.max(0, LOOK - nearby));
+      nearby += look;
+      left -= look;
+      // Too little past the look for anything more: the list has it.
+      if (left < GAP + NEARBY) grow((r) => r.big ?? r.max);
+      nearby += left;
+    }
     // One page alone on a wide desk lies in the middle of it, as wide as it is read at, not stretched to the edges.
     else if (open.length === 1 && !whole && left > ALONE) aside = left / 2;
     else {

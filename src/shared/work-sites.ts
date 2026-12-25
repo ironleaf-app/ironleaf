@@ -22,6 +22,7 @@ import { DEVICE_KINDS, DEVICE_STATUSES, PATCH_STATUSES, SITE_KINDS, SITE_STATUSE
 import { dateOf, daysFrom, isoOf } from './finance';
 import { linkName, str, yamlWords } from './work-text';
 import { plural } from './words';
+import { rowCells } from './table-row';
 
 export { daysFrom, isoOf, linkName };
 /** A day as people write it in a property or a cell ("2027-03-01", "1/3/2027", "1 Mar 2027") → YYYY-MM-DD, else null. */
@@ -98,12 +99,6 @@ export const PATCH_HEAD = ['Point', 'Room', 'Switch', 'Port', 'VLAN', 'Device', 
 export const ROOM_COLS: Record<string, RegExp> = { title: /^(room|name|space|area)$/i, floor: /^(floor|level|storey)$/i, purpose: /^(purpose|use|what|type)$/i, notes: /^notes?$/i };
 export const PATCH_COLS: Record<string, RegExp> = { title: /^(point|patch(\s*point)?|outlet|label|id|data point|socket)$/i, room: /^(room|location|where)$/i, switch: /^(switch|stack)$/i, port: /^(port|switch port)$/i, vlan: /^vlan$/i, device: /^(device|connected|connected to|what)$/i, status: /^status$/i, date: /^(date|due|when|scheduled|patch date)$/i, notes: /^notes?$/i };
 
-const splitRow = (l: string) =>
-  l
-    .trim()
-    .replace(/^\||\|$/g, '')
-    .split(/(?<!\\)\|/)
-    .map((c) => c.replace(/\\\|/g, '|').trim());
 const isRule = (cells: string[]) => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
 /** A table's line: it starts with a pipe and holds another (its closing pipe may be missing, as hand-written tables
  *  often leave it off; a lone "| words" line is prose, not a row). Kept the same as layouts.ts, so a row read is one
@@ -116,7 +111,7 @@ export function sectionTable(body: string): { head: string[]; rows: string[][] }
   let i = lines.findIndex((l) => TABLE_LINE.test(l));
   if (i < 0) return null;
   const block: string[][] = [];
-  for (; i < lines.length && TABLE_LINE.test(lines[i]); i++) block.push(splitRow(lines[i]));
+  for (; i < lines.length && TABLE_LINE.test(lines[i]); i++) block.push(rowCells(lines[i]));
   if (block.length >= 2 && isRule(block[1])) return { head: block[0], rows: block.slice(2).filter((r) => !isRule(r) && r.some((c) => c)) };
   return { head: [], rows: block.filter((r) => !isRule(r) && r.some((c) => c)) };
 }
@@ -495,7 +490,7 @@ export function withColumn(body: string, name: string): string {
   let first = true;
   for (; i < lines.length && TABLE_LINE.test(lines[i]); i++) {
     const l = lines[i].replace(/\s+$/, '');
-    const cells = splitRow(l);
+    const cells = rowCells(l);
     const shut = l.endsWith('|') ? l : `${l} |`;
     lines[i] = first ? `${shut} ${name} |` : isRule(cells) ? `${shut} --- |` : `${shut}  |`;
     first = false;

@@ -86,11 +86,11 @@ export function makeTravel(w: WorkModules): PersonalPart {
       const m = await model();
       const out: WorkNotice[] = [];
       for (const x of m.upcoming.filter((t) => t.daysTo !== null && t.daysTo >= 0 && t.daysTo <= Math.min(m.remindDays, 2)))
-        out.push({ key: `trip-soon:${x.path}:${x.starts}`, kind: 'travel', title: `${x.name}: leaving ${x.daysTo === 0 ? 'today' : x.daysTo === 1 ? 'tomorrow' : `in ${x.daysTo} days`}`, body: [tripDates(x, m.today), x.bookings.length ? `${x.bookings.length} bookings` : 'No bookings yet', ...x.passports.filter((p) => !p.ok).map((p) => p.words)].filter(Boolean).join(' · '), path: x.path });
+        out.push({ key: `trip-soon:${x.path}:${x.starts}`, kind: 'travel', title: `${x.name}: leaving ${x.daysTo === 0 ? 'today' : x.daysTo === 1 ? 'tomorrow' : `in ${x.daysTo} days`}`, body: [tripDates(x, m.today), x.bookings.length ? `${x.bookings.length} bookings` : 'No bookings yet', ...x.passports.filter((p) => !p.ok).map((p) => p.words)].filter(Boolean).join(' · '), path: x.path, day: x.starts });
       // A week out, the leaving checklist (30 Oct 2026, the uplift): passports, unpaid and codeless bookings, in the bell.
-      for (const x of m.upcoming.filter((t) => t.daysTo !== null && t.daysTo > 2 && t.daysTo <= m.remindDays)) out.push({ key: `trip-checklist:${x.path}:${x.starts}`, kind: 'travel', title: `Leaving checklist: ${x.name}`, body: leavingChecklist(x, m.today).slice(0, 3).join(' · '), path: x.path });
+      for (const x of m.upcoming.filter((t) => t.daysTo !== null && t.daysTo > 2 && t.daysTo <= m.remindDays)) out.push({ key: `trip-checklist:${x.path}:${x.starts}`, kind: 'travel', title: `Leaving checklist: ${x.name}`, body: leavingChecklist(x, m.today).slice(0, 3).join(' · '), path: x.path, day: x.starts });
       for (const b of m.bookings.filter((b) => b.days === 0 && /^(Flight|Hotel|Car hire|Train|Ferry|Transfer)$/.test(b.kind)))
-        out.push({ key: `trip-booking:${b.trip}:${b.row}:${b.date}`, kind: 'travel', title: `${bookingWords(b, m.today)} today`, body: [b.tripName, b.where, b.booking && `booking ${b.booking}`].filter(Boolean).join(' · '), path: b.trip });
+        out.push({ key: `trip-booking:${b.trip}:${b.row}:${b.date}`, kind: 'travel', title: `${bookingWords(b, m.today)} today`, body: [b.tripName, b.where, b.booking && `booking ${b.booking}`].filter(Boolean).join(' · '), path: b.trip, day: b.date });
       return out;
     },
     async tool(name, args, ctx) {

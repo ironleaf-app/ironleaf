@@ -1,85 +1,89 @@
 // The projects as a board: a lane for how each is going, its stage, or who leads it. Dragging one to another lane says so
-// in its page; from the keyboard, Alt with the arrows does the same.
+// in its page; from the keyboard, Alt with the arrows does the same. A lane with nothing in it keeps to its name.
 
-import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { isFinished } from '../../../../../shared/finished';
-import type { ProjectEdit } from '../../../../../shared/project-file';
+import { useState } from 'react';
 import type { ProjectCard } from '../../../../../shared/types';
-import { openMenu, type MenuItem } from '../../../components/Menu';
+import type { MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
-import { dayOfCard, nextOf } from './List';
-import { type BoardBy, cardStanding, HOLD, LANES, laneOf, NOBODY, toLane } from './say';
+import { Whos } from '../../kit/figures';
+import type { JobsApi } from '../../work/jobs';
+import { keep, kept, type TicketBook } from '../view/book';
+import { Lanes, type Lane } from '../view/Lanes';
+import { type Change, DueDay, Far, NextStep, peopleOf, ToDo } from './bits';
+import type { Card } from './cards';
+import { type BoardBy, laneOf, LANES, NOBODY, toLane } from './say';
 
-export function Board({ cards, by, today, canEdit, change, finish, menu }: { cards: ProjectCard[]; by: BoardBy; today: number; canEdit: boolean; change(c: ProjectCard, edits: ProjectEdit[], says?: string): void; finish(path: string): void; menu(c: ProjectCard): MenuItem[] }) {
-  const [over, setOver] = useState('');
-  const board = useRef<HTMLDivElement>(null);
-  /** The card just moved from the keyboard: the keys stay with it while it settles (it moves again once its tasks are counted). */
-  const moved = useRef({ path: '', till: 0 });
-  useEffect(() => {
-    if (Date.now() < moved.current.till && document.activeElement === document.body) board.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(moved.current.path)}"]`)?.focus();
-  });
+const KEPT = 'nv-projects-board-folded';
+const MARK: Record<string, string> = { 'off-track': 'coral', 'at-risk': 'amber', 'on-track': 'leaf', active: 'leaf', planning: 'sky' };
+let carried: Card | null = null;
+
+/** The lanes of a list of projects, the same ones whichever way they are shown. */
+export function lanesOf(cards: readonly Card[], by: BoardBy, today: number): { id: string; label: string; cards: Card[] }[] {
   const at = (c: ProjectCard) => laneOf(c, by, today);
-  const lanes: [string, string][] = by === 'owner' ? [...new Set(cards.map(at))].sort((a, b) => Number(a === NOBODY) - Number(b === NOBODY) || a.localeCompare(b)).map((x) => [x, x]) : LANES[by].filter(([id]) => by === 'status' || id !== HOLD || cards.some((c) => at(c) === HOLD));
-  const put = (c: ProjectCard, lane: string) => {
-    if (at(c) === lane || !canEdit) return;
+  const lanes: [string, string][] = by === 'owner' ? [...new Set(cards.map(at))].sort((a, b) => Number(a === NOBODY) - Number(b === NOBODY) || a.localeCompare(b)).map((x) => [x, x]) : LANES[by];
+  return lanes.map(([id, label]) => ({ id, label, cards: cards.filter((c) => at(c) === id) }));
+}
+
+export function Board({ cards, by, today, canEdit, change, finish, menu, api, near }: { cards: Card[]; by: BoardBy; today: number; canEdit: boolean; change: Change; finish(path: string): void; menu(c: Card): MenuItem[]; api: JobsApi; near(c: Card): void }) {
+  const [folded, setFolded] = useState<string[]>(() => kept<string[]>(KEPT, []));
+  const fold = (id: string) => {
+    const next = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id];
+    setFolded(next);
+    keep(KEPT, next);
+  };
+  const put = (c: Card, lane: string) => {
+    if (laneOf(c, by, today) === lane || !canEdit) return;
     if (by !== 'owner' && lane === 'done') return finish(c.path);
     const { sets, says } = toLane(c, by, lane, today);
     change(c, sets.map((e) => ({ kind: 'set', ...e })), says);
   };
-  const drop = (lane: string) => ({
-    onDragOver: (e: DragEvent) => (e.preventDefault(), setOver(lane)),
-    onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(''),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      setOver('');
-      const c = cards.find((x) => x.path === e.dataTransfer.getData('text/plain'));
-      if (c) put(c, lane);
+  const book: TicketBook<Card> = {
+    id: (c) => c.path,
+    name: (c) => c.name,
+    open: (c, e) => A.openPath(c.path, { where: e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'tab' : 'current' }),
+    menu,
+    done: () => false,
+    lift: (e, c) => {
+      carried = c;
+      e.dataTransfer.setData('text/plain', c.path);
+      e.dataTransfer.effectAllowed = 'move';
+      addEventListener('dragend', () => (carried = null), { once: true, capture: true });
     },
+    held: () => carried,
+    near,
+  };
+  const lanes: Lane<Card>[] = lanesOf(cards, by, today).map((l) => {
+    const late = l.cards.reduce((n, c) => n + c.late, 0);
+    return {
+      key: l.id,
+      label: l.label,
+      rows: l.cards,
+      folded: folded.includes(`${by}:${l.id}`),
+      fold: () => fold(`${by}:${l.id}`),
+      mark: by === 'owner' ? undefined : (MARK[l.id] ?? 'stone'),
+      say: late > 0 && l.id !== 'off-track' ? `${late} ${late === 1 ? 'task' : 'tasks'} late` : undefined,
+      take: (c) => (canEdit && laneOf(c, by, today) !== l.id ? { words: `Move ${c.name} to ${l.label}`, run: () => put(c, l.id) } : null),
+      put: canEdit ? (c) => put(c, l.id) : undefined,
+      foot: l.cards.length ? undefined : <p className="d-said">Nothing here.</p>,
+    };
   });
   return (
-    <div className="d-board" ref={board}>
-      {lanes.map(([id, label], i) => {
-        const mine = cards.filter((c) => at(c) === id);
-        return (
-          <section key={id} className={`d-lane${over === id ? ' is-drop' : ''}`} aria-label={`${label}, ${mine.length}`} {...drop(id)}>
-            <header><h2 className="d-sub">{label}</h2><span className="d-count">{mine.length}</span></header>
-            {mine.map((c) => {
-              const day = isFinished(c.status) ? null : dayOfCard(c, today);
-              const next = isFinished(c.status) ? '' : nextOf(c);
-              const stand = cardStanding(c, today);
-              return (
-                <button
-                  key={c.path}
-                  type="button"
-                  className="d-ticket pj-ticket"
-                  data-movable={canEdit || undefined}
-                  data-path={c.path}
-                  draggable={canEdit}
-                  onDragStart={(e) => (e.dataTransfer.setData('text/plain', c.path), (e.dataTransfer.effectAllowed = 'move'))}
-                  onClick={(e) => A.openPath(c.path, { where: A.whereOf(e) })}
-                  onContextMenu={(e) => (e.preventDefault(), openMenu(e, menu(c)))}
-                  onKeyDown={(e) => {
-                    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-                    if (!step) {
-                      const to = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.key === 'ArrowUp' ? e.currentTarget.previousElementSibling : null;
-                      if (to?.matches('button')) (e.preventDefault(), (to as HTMLElement).focus());
-                      return;
-                    }
-                    e.preventDefault();
-                    if (e.altKey && lanes[i + step]) (moved.current = { path: c.path, till: Date.now() + 5000 }), put(c, lanes[i + step][0]);
-                    else if (!e.altKey) e.currentTarget.closest('.d-board')!.querySelectorAll('.d-lane')[i + step]?.querySelector<HTMLElement>('.d-ticket')?.focus();
-                  }}
-                >
-                  <b>{c.name}</b>
-                  {next && <span className="d-say">{next}</span>}
-                  <span className="d-facts">{day && <span className={day.late ? 'd-late' : undefined}>{day.words}</span>}{by !== 'owner' && c.owner && <span>{c.owner}</span>}{(by === 'health' ? id === HOLD : stand.open) && stand.words !== label && <span>{stand.words}</span>}</span>
-                </button>
-              );
-            })}
-            {!mine.length && <p className="d-said">Nothing here.</p>}
-          </section>
-        );
-      })}
-    </div>
+    <Lanes
+      name="Projects"
+      book={book}
+      lanes={lanes}
+      top={(c) => (
+        <span className="pj-ticket-top">
+          <Far c={c} today={today} size={42} />
+          <DueDay c={c} today={today} change={change} canEdit={canEdit} />
+        </span>
+      )}
+      more={(c) => (
+        <span className="pj-ticket-foot">
+          {!!c.steps.length && <NextStep c={c} api={api} day={false} />}
+          <span><ToDo c={c} />{by !== 'owner' && <Whos of={peopleOf(c)} />}</span>
+        </span>
+      )}
+    />
   );
 }

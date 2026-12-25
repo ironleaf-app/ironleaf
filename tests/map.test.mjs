@@ -132,3 +132,19 @@ test('a preview never shows a callout’s marker', () => {
   assert.equal(N.snippetForDisplay('[!note] Weekly wrap'), 'Weekly wrap');
   assert.equal(N.snippetForDisplay('Plain words [!x] stay apart'), 'Plain words stay apart');
 });
+
+test('a group’s name stands where it hides the fewest dots, near its middle, and never on another name', () => {
+  const group = { hub: 'a', ids: [], x: 0, y: 0, w: 400, h: 400 };
+  const at = (spot, w, h) => ({ x0: spot.x - w / 2, x1: spot.x + w / 2, y0: spot.y - h / 2, y1: spot.y + h / 2 });
+  const hidden = (spot, dots) => { const b = at(spot, 200, 60); return dots.filter((p) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1).length; };
+  const ring = Array.from({ length: 12 }, (_, i) => ({ x: 180 * Math.cos((i * Math.PI) / 6), y: 180 * Math.sin((i * Math.PI) / 6), w: 0, h: 0 }));
+  assert.deepEqual(M.clearSpot(group, 200, 60, ring, []), { x: 0, y: 0 }, 'nothing in the way: the middle');
+  const heap = Array.from({ length: 12 }, (_, i) => ({ x: -60 + (i % 4) * 40, y: -25 + Math.floor(i / 4) * 25, w: 0, h: 0 }));
+  const spot = M.clearSpot(group, 200, 60, heap, []);
+  assert.equal(hidden({ x: 0, y: 0 }, heap), 12);
+  assert.equal(hidden(spot, heap), 0, 'a heap of them in the middle: clear of it');
+  assert.ok(Math.abs(spot.x) <= 160 && Math.abs(spot.y) <= 240, 'and still on its own land');
+  const name = { x: -100, y: -30, w: 200, h: 60 };
+  const other = at(M.clearSpot(group, 200, 60, ring, [name]), 200, 60);
+  assert.ok(other.x0 >= 100 || other.x1 <= -100 || other.y0 >= 30 || other.y1 <= -30, 'another name is there already: beside it');
+});

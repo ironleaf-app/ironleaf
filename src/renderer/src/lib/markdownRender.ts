@@ -11,7 +11,7 @@ import footnote from 'markdown-it-footnote';
 import { isBoxDone } from '../../../shared/finished';
 import { frontMatterRange } from '../../../shared/frontmatter';
 import { isNotATag, maskCode, parseWikilink, partWords } from '../../../shared/markdown';
-import { dueChipTone, taskChips } from '../../../shared/note-task';
+import { dueChipTone, marksIn, taskChips } from '../../../shared/note-task';
 import { CALLOUT_TYPES, calloutKind } from './callouts';
 import { isDrawnFile } from './drawnFile';
 import { COLOUR_CLOSE, COLOUR_OPEN } from './highlights';
@@ -334,7 +334,28 @@ function taskRule(state: StateCore): void {
     box.meta = { done, line: item.map?.[0] ?? -1, mark: m[1] };
     inline.children?.unshift(box);
     dueChipInline(state, inline, item, lines, m[0].length, now);
+    marksInline(state, inline, now);
   }
+}
+
+/** The other marks on a task's line, in the words Live says them in; a machine's own mark isn't shown. */
+function marksInline(state: StateCore, inline: Token, now: Date): void {
+  inline.children = (inline.children ?? []).flatMap((c) => {
+    const marks = c.type === 'text' ? marksIn(c.content, now) : [];
+    if (!marks.length) return [c];
+    const out: Token[] = [];
+    const text = (s: string) => {
+      if (s) out.push(Object.assign(new state.Token('text', '', 0), { content: s }));
+    };
+    let at = 0;
+    for (const m of marks) {
+      text(c.content.slice(at, m.at));
+      if (m.words) out.push(Object.assign(new state.Token('nv_due', 'span', 0), { meta: { words: m.words, tone: 'done', written: c.content.slice(m.at, m.end).trim() } }));
+      at = m.end;
+    }
+    text(c.content.slice(at));
+    return out;
+  });
 }
 
 /** A task line's written due day as the Live chip words: the due span taskChips read becomes an nv_due span with

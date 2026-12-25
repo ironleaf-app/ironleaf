@@ -116,3 +116,27 @@
 .rd-goes { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); font: 400 var(--f-2)/1.6 var(--prose); color: var(--ink-3); }
 .rd-work .d-part .d-sub, .rd-work .d-part .d-sub > button { display: flex; align-items: center; gap: var(--s-3); }
 @container slip (width < 700px) { .rd-things { grid-template-columns: minmax(0, 1fr); height: auto; } .rd-things > .sl-list { max-height: 44vh; } .rd-things > article { padding: var(--s-4) 0 0; border-inline-start: 0; border-top: 1px solid var(--rule); } }
+
+/* ── The reading list: a ring for how far through each page the reading is ── */
+.rd-pages-list { container: sheet / inline-size; }
+:is(.lb-list, .rd-pages-list) > .pj-group > h2 { padding-bottom: var(--s-1); }
+.rd-pages-list .d-say { max-height: 1lh; overflow: hidden; }
+.rd-pages-list .d-row[data-done] .d-row-main > b { text-decoration: none; }
+.rd-pages-list .d-row[data-done]:not([data-on]) .d-row-main > b { color: var(--ink-3); }
+.rd-ring { position: relative; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }
+:is(.rd-ring, .rd-left) text { display: none; }
+.rd-ring .g-ring-way { stroke: var(--ink-4); }
+.rd-ring:hover .g-ring-way { stroke: var(--leaf); }
+.rd-months { margin-bottom: var(--s-5); }
+.rd-months > .g-bars { margin-top: var(--s-2); }
+/* Beside the page being read the list is only its names. */
+.rd-beside .d-say { display: none; }
+.rd-open:focus-visible { outline: none; }
+/* What can be done with a page, and how much of it is left, stay in sight while it is read. */
+.rd-acts { position: sticky; top: 0; z-index: 2; padding-block: var(--s-2); background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.rd-left { display: inline-flex; align-items: center; gap: var(--s-2); margin-inline-start: auto; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-end { margin-top: var(--s-6); padding-top: var(--s-4); border-top: 1px solid var(--ink-3); }
+.rd-end > button:not(.d-btn) { display: grid; gap: var(--s-0); width: 100%; padding: var(--s-3) 0; text-align: start; }
+.rd-end small, .rd-end span { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.rd-end b { font: 600 var(--f-4)/1.35 var(--head); letter-spacing: -.012em; }
+.rd-end > button:hover b { color: var(--leaf); }

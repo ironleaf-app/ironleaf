@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { VaultIndex } from './indexer';
-import type { MirroredNotice, TaskNotice } from '../shared/notices';
+import type { MirroredNotice, PackNotice, TaskNotice } from '../shared/notices';
 import { inFolder } from '../shared/paths';
 import { isDormantProjectText } from '../shared/today-count';
 import { isDormantOwned, projectLive } from './one-task';
@@ -237,7 +237,7 @@ export class Reminders {
    * record's note. `key` names the one occasion ("bill:Me/Finance/Bills/Internet.md:2026-11-03"), so a restart or
    * another check never says it again. `kind` is the module's id (the bell's icon).
    */
-  post(items: { key: string; kind: string; title: string; body: string; path: string; line?: number }[], opts: { quiet?: boolean } = {}): number {
+  post(items: readonly PackNotice[], opts: { quiet?: boolean } = {}): number {
     const s = this.load();
     const now = this.now();
     const posted = (s.posted ??= {});
@@ -245,7 +245,7 @@ export class Reminders {
     if (!fresh.length) return 0;
     for (const i of fresh) {
       posted[i.key] = now;
-      s.notices.unshift({ id: randomUUID(), at: now, kind: i.kind, title: clip(i.title, 120), body: clip(i.body, 300), sessionId: '', read: false, note: i.path, line: i.line ?? 0 });
+      s.notices.unshift({ id: randomUUID(), at: now, kind: i.kind, title: clip(i.title, 120), body: clip(i.body, 300), sessionId: '', read: false, note: i.path, line: i.line ?? 0, ...(i.day && { day: i.day }), ...(i.wrong && { wrong: true }) });
       // The modules' notices go to the former host app's bell too (3 Nov 2026): the two bells count
       // as one.
       if (i.kind === 'finance' || i.kind === 'documents' || i.kind === 'tidy') {
@@ -484,6 +484,15 @@ export class Reminders {
       this.save();
       this.host.changed();
     }
+  }
+
+  /** One read, or cleared, and taken back: new again. */
+  unread(id: string): void {
+    const n = this.get(id);
+    if (!n?.read) return;
+    n.read = false;
+    this.save();
+    this.host.changed();
   }
 
   private readNotices(key: string): void {

@@ -30,6 +30,10 @@ export interface LinePlace {
   aliases?: readonly string[];
   /** A folder of yours, and where it is: it gives way to a page or a note of the same name. */
   folder?: string;
+  /** A part of a page, and which page: it gives way to a note found as well by the same words. */
+  of?: string;
+  /** What else a part is asked for by. Each counts only when it is all that is typed. */
+  called?: readonly string[];
 }
 /** A setting: its name, where it is, and whether its own name has the words typed (or is them). */
 export interface LineSetting {
@@ -58,7 +62,8 @@ export interface LineContext {
 
 export type Intent =
   | { kind: 'open'; path: string; title: string; folder: string; at: number }
-  | { kind: 'go'; place: string; name: string; folder?: string }
+  /** `folder` and `of` are said beside it: where a folder is, or the page a part is on. */
+  | { kind: 'go'; place: string; name: string; folder?: string; of?: string }
   | { kind: 'day'; iso: string; name: string }
   | { kind: 'tag'; tag: string }
   | { kind: 'do'; command: string; name: string; keys?: string }
@@ -70,7 +75,7 @@ export type Intent =
   | { kind: 'find'; text: string }
   | { kind: 'new'; title: string };
 
-const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[‘’]/g, "'").toLowerCase().trim();
 /** A note's file, or the way to it, without the ending every note has. */
 const bare = (path: string) => fold(path).replaceAll('\\', '/').replace(/^\/+/, '').replace(/\.(md|markdown)$/, '');
 const words = (s: string) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -122,6 +127,8 @@ export const dayName = (iso: string, now = new Date()): string => new Date(`${is
 export function readDayOnly(text: string, now: Date): string | null {
   const t = text.trim().replace(/(?:['’]s)?\s+(?:daily\s+)?(?:note|page|diary)$/i, '');
   if (!t || t.length > 28 || !/\d|day|today|tonight|tomorrow|yesterday|week|month/i.test(t)) return null;
+  // A whole week or month is no one day.
+  if (/^(?:(?:this|next|last)\s+)?(?:week|month)$/i.test(t)) return null;
   if (/^yesterday$/i.test(t)) return isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
   const due = parseDue(`by ${t}`, now) ?? parseDue(t, now);
   if (!due) return null;
@@ -198,7 +205,15 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
         })
         .filter((x) => x.s >= 42)
         .sort((a, b) => b.s - a.s || b.n.at - a.n.at);
-  const places = lines ? [] : ctx.places.map((p) => ({ p, s: Math.max(match(p.name) - (p.folder ? 3 : 0), ...(p.aliases ?? []).map((a) => match(a) - 3)) })).filter((x) => x.s >= 70).sort((a, b) => b.s - a.s);
+  /** What a place is called besides its name: from the fourth letter, so that a note's first few still find the note. */
+  const aliased = (p: LinePlace) => Math.max(0, ...(p.aliases ?? []).map((a) => (text.length > 3 || fold(a) === fold(named) ? match(a) - 3 : 0)));
+  /** A part goes by its own name as it is typed, behind a page, or by something it is called, whole ("what's late?"). */
+  const bareWords = fold(named).replace(/[\s?!.]+$/, '');
+  const ofPage = (p: LinePlace) => {
+    const name = match(p.name);
+    return name === 100 ? 100 : Math.max(name - 6, (p.called ?? []).some((c) => fold(c) === bareWords) ? 97 : 0);
+  };
+  const places = lines ? [] : ctx.places.map((p) => ({ p, s: p.of ? ofPage(p) : Math.max(match(p.name) - (p.folder ? 3 : 0), aliased(p)) })).filter((x) => x.s >= 70).sort((a, b) => b.s - a.s);
   const dos = lines || count > 6 ? [] : ctx.commands.filter((c) => !c.place).map((c) => ({ c, s: matchCommand(text, c) })).filter((x) => x.s >= 62).sort((a, b) => b.s - a.s).slice(0, 3);
   const day = lines ? null : readDayOnly(text, ctx.now);
   const sets = lines || asked || marked || count > 5 ? [] : (ctx.settings?.(named) ?? []);
@@ -207,9 +222,9 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
   const best = opens[0]?.s ?? 0;
   const soundsLikeTask = marked || (!asked && !day && count >= 2 && best < 80 && (VERBS.test(text) || (!!task.due && count >= 3)));
 
-  const goTo = ({ p }: (typeof places)[number]): Intent => ({ kind: 'go', place: p.id, name: p.name, ...(p.folder ? { folder: p.folder } : {}) });
-  // A folder comes after the note or the board that has its name.
-  const second = places.slice(0, 3).filter((x) => x.p.folder && x.s <= best);
+  const goTo = ({ p }: (typeof places)[number]): Intent => ({ kind: 'go', place: p.id, name: p.name, ...(p.folder ? { folder: p.folder } : {}), ...(p.of ? { of: p.of } : {}) });
+  // A folder, or a part of a page, comes after the note or the board that has its name.
+  const second = places.slice(0, 3).filter((x) => (x.p.folder || x.p.of) && x.s <= best);
   const firsts = places.slice(0, 3).filter((x) => !second.includes(x));
   const go: Intent[] = firsts.map(goTo);
   const open: Intent[] = opens.slice(0, MAX_OPEN).map(({ n }) => ({ kind: 'open', path: n.path, title: n.title, folder: n.folder, at: n.at }));
@@ -226,7 +241,7 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
   if (marked) return [...add, ...jot, ...ask, ...find];
   // A place or a command said by its whole name is what is meant, whatever else it sounds like ("Write as a book",
   // "Plan my day", "Finish the day").
-  const said = (firsts[0]?.s ?? 0) >= (opening ? 84 : 100) ? go.slice(0, 1) : dos[0]?.s === 100 ? run.slice(0, 1) : opening && best >= 88 ? open.slice(0, 1) : [];
+  const said = (firsts[0]?.s ?? 0) >= (opening ? 84 : firsts[0]?.p.of ? 97 : 100) ? go.slice(0, 1) : dos[0]?.s === 100 ? run.slice(0, 1) : opening && best >= 88 ? open.slice(0, 1) : [];
   if (asked) return [...said, ...ask, ...open.slice(0, 4).filter((i) => i !== said[0]), ...find, ...jot, ...add];
   if (lines) return [...jot, ...ask, ...add];
   // A place or a command said by its whole name beats a note that merely starts with it.
@@ -236,8 +251,8 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
     if (score >= 86) sure.push(...list);
     else rest.push(...list);
   }
-  // A setting by its own name; by the other words for it only when nothing else goes by them.
-  const set: Intent[] = sets.filter((x) => !places.some((p) => p.p.name === x.name) && (x.named || !(sure.length + rest.length))).slice(0, 3).map((x) => ({ kind: 'set', setting: x.id, name: x.name, place: x.place }));
+  // A setting by its own name; by the other words for it only when nothing else goes by them, and they are words by now.
+  const set: Intent[] = sets.filter((x) => !places.some((p) => !p.p.of && p.p.name === x.name) && (x.named || (named.length > 3 && !(sure.length + rest.length)))).slice(0, 3).map((x) => ({ kind: 'set', setting: x.id, name: x.name, place: x.place }));
   if (sets[0]?.whole && set.length) sure.push(...set.splice(0, 1));
   if (soundsLikeTask) return [...said, ...add, ...[...sure, ...rest].filter((i) => i !== said[0]), ...jot, ...ask, ...find, ...make];
   if (!sure.length && !rest.length && count >= 7) return [...jot, ...ask, ...find, ...add];
@@ -248,7 +263,7 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
 export function intentWords(i: Intent): { does: string; what: string; aside?: string } {
   switch (i.kind) {
     case 'open': return { does: 'Open', what: i.title, aside: i.folder };
-    case 'go': return { does: 'Go to', what: i.name, aside: i.folder };
+    case 'go': return { does: 'Go to', what: i.name, aside: i.of ?? i.folder };
     case 'day': return { does: 'Go to', what: i.name };
     case 'tag': return { does: 'Open', what: `#${i.tag}` };
     case 'do': return { does: 'Do', what: i.name, aside: i.keys };

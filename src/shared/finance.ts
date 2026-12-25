@@ -175,8 +175,9 @@ export function accountCellOf(raw: unknown): string {
 export function readMoney(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
   // European thousands/decimals ("1.234,50") read as written, never as ~1.23 (9.2).
-  const eu = /^-?\(?[$€£]?\s?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?\)?$/.test(str(v).trim());
-  const s = (eu ? str(v).replace(/\./g, '').replace(',', '.') : str(v).replace(/[\s,]/g, '')).replace(/^[A-Z]{3}/i, '').replace(/[A-Z]{3}$/i, '');
+  const said = str(v).replace(/−/g, '-');
+  const eu = /^-?\(?[$€£]?\s?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?\)?$/.test(said.trim());
+  const s = (eu ? said.replace(/\./g, '').replace(',', '.') : said.replace(/[\s,]/g, '')).replace(/^[A-Z]{3}/i, '').replace(/[A-Z]{3}$/i, '');
   const neg = /^\(.*\)$/.test(s) || /^-/.test(s) || /^\$?-/.test(s);
   // A thousands/millions/billions suffix ("$1.5k") multiplies; anything else keeps the bare figure.
   const suf = /^[(+\-$€£¥]*\$?\d+(?:\.\d+)?([kmb])$/i.exec(s.replace(/^\(|\)$/g, ''));
@@ -663,11 +664,11 @@ export function affordCheck(forecast: FinanceForecast, amount: number): { ok: bo
 
 // ── Money in words ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** "$1,234.50" (the currency's own sign; A$ never needed for Australians). */
+/** "$1,234.50", or "−$17.00" with a real minus (the currency's own sign; A$ never needed for Australians). */
 export function moneyWords(n: number | null | undefined, currency = 'AUD'): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '';
   try {
-    return new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: Number.isInteger(n) && Math.abs(n) >= 1000 ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+    return new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: Number.isInteger(n) && Math.abs(n) >= 1000 ? 0 : 2, maximumFractionDigits: 2 }).format(n).replace(/^-/, '−');
   } catch {
     return `$${n.toFixed(2)}`;
   }

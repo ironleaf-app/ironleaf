@@ -22,6 +22,8 @@
 import { readDay } from './timeline';
 import { isBoxDone } from './finished';
 import { cleanFileName, fitTypedName } from './paths';
+import { MARK, unmarked } from './step-marks';
+import { rowCells, splitRow } from './table-row';
 
 // Each line may carry `more`: the indented lines written under it (a sub-list, a note), kept word for word.
 export interface ProjectNext {
@@ -34,7 +36,7 @@ export interface ProjectNext {
   before?: string;
   /** What followed its dash as written ("Ben · by 20 Nov · after: the quote"), with the who and when read from it: written
    *  back the same while they haven't changed (the parts in the person's order). */
-  tail?: { text: string; who?: string; when?: string };
+  tail?: { text: string; who?: string; when?: string; marks?: string };
 }
 export interface ProjectDate {
   when: string;
@@ -390,13 +392,7 @@ function tableRows(body: string): string[][] {
   const rows = body
     .split(/\r?\n/)
     .filter((l) => /^\s*\|.*\|\s*$/.test(l))
-    .map((l) =>
-      l
-        .trim()
-        .replace(/^\||\|$/g, '')
-        .split(/(?<!\\)\|/)
-        .map((c) => c.replace(/\\\|/g, '|').trim()),
-    );
+    .map(rowCells);
   // Without its header and the --- row.
   return rows.filter((r, i) => !(i === 0 && rows[1] && rows[1].every((c) => /^:?-{2,}:?$/.test(c))) && !r.every((c) => /^:?-{2,}:?$/.test(c)));
 }
@@ -404,23 +400,20 @@ function tableRows(body: string): string[][] {
 /** A table's data lines as written, in the same order as tableRows: lines a list cannot fully read are kept from these. */
 function tableRowLines(body: string): string[] {
   const lines = body.split(/\r?\n/).filter((l) => /^\s*\|.*\|\s*$/.test(l));
-  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim());
-  const rows = lines.map(cells);
+  const rows = lines.map(rowCells);
   return lines.filter((_, i) => !(i === 0 && rows[1] && rows[1].every((c) => /^:?-{2,}:?$/.test(c))) && !rows[i].every((c) => /^:?-{2,}:?$/.test(c)));
 }
 
 /** A table's header and separator lines as written, when it has a header. */
 function tableHeadLines(body: string): string[] {
   const lines = body.split(/\r?\n/).filter((l) => /^\s*\|.*\|\s*$/.test(l));
-  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
-  return lines.length >= 2 && cells(lines[1]).every((c) => /^:?-{2,}:?$/.test(c)) ? lines.slice(0, 2) : [];
+  return lines.length >= 2 && splitRow(lines[1]).every((c) => /^:?-{2,}:?$/.test(c)) ? lines.slice(0, 2) : [];
 }
 
 /** A table's header cells, when it has a header (a --- row under its first line). */
 function tableHead(body: string): string[] | null {
   const lines = body.split(/\r?\n/).filter((l) => /^\s*\|.*\|\s*$/.test(l));
-  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
-  return lines.length >= 2 && cells(lines[1]).every((c) => /^:?-{2,}:?$/.test(c)) ? cells(lines[0]) : null;
+  return lines.length >= 2 && splitRow(lines[1]).every((c) => /^:?-{2,}:?$/.test(c)) ? splitRow(lines[0]) : null;
 }
 
 // A risks table's columns (docs/PROJECTS.md: | Risk | Impact | Owner | Status |), found by their names.
@@ -635,7 +628,7 @@ export function parseProject(text: string, fileName = ''): Project {
               .flatMap((seg) => seg.split(/,\s*(?=(?:by|due)\s+)/i));
             for (const part of segments) {
               const lead = /^(?:by|due)\s+(.+)$/i.exec(part.trim());
-              if (lead && when === undefined) when = lead[1].trim();
+              if (lead && when === undefined) when = unmarked(lead[1]) || lead[1].trim();
               else if (part.trim()) others.push(part.trim());
             }
             if (others.length) who = others.join(' · ');
@@ -655,14 +648,15 @@ export function parseProject(text: string, fileName = ''): Project {
           };
           what = stripMark(what);
           if (who !== undefined) {
-            const cleaned = stripMark(who);
-            who = cleaned ? cleaned : undefined;
+            who = stripMark(who).split(/\s+·\s+/).map(unmarked).filter(Boolean).join(' · ') || undefined;
           }
           if (when === undefined) when = markWhen;
           // Kept as written only when writing who · by when again would put its parts in another order.
           const written = tail?.[1].trim() ?? '';
+          // The step's other marks ("Noor ⛔ price1") are no part of a name or a day; they stay on its line whoever has it next.
+          const marks = written.split(/\s+·\s+/).flatMap((part) => part.match(MARK) ?? []).map((m) => m.trim()).join(' ');
           const asWritten = !!tail && written !== [who ?? '', when ? `by ${when}` : ''].filter(Boolean).join(' · ');
-          if (what) project.next.push(setRaw(withMore({ done, what, ...(who ? { who } : {}), ...(when ? { when } : {}), ...(asWritten ? { tail: { text: written, ...(who ? { who } : {}), ...(when ? { when } : {}) } } : {}) }, i.more, i.before), i.raw));
+          if (what) project.next.push(setRaw(withMore({ done, what, ...(who ? { who } : {}), ...(when ? { when } : {}), ...(asWritten ? { tail: { text: written, ...(who ? { who } : {}), ...(when ? { when } : {}), ...(marks ? { marks } : {}) } } : {}) }, i.more, i.before), i.raw));
           else lost(i);
         }
         break;
@@ -1051,7 +1045,8 @@ export function serializeProject(p: Project, previous = ''): string {
           const when = keepStyle(n.when, 'next');
           const asRead = n.tail && (n.tail.who ?? '') === (n.who ?? '') && (n.tail.when ?? '') === (when ?? '') && (n.who || when);
           const tail = asRead ? n.tail!.text : [n.who ? emit(n.who) : '', when ? `by ${emit(when)}` : ''].filter(Boolean).join(' · ');
-          return `- [${n.done ? 'x' : ' '}] ${emit(n.what)}${tail ? ` — ${tail}` : ''}`;
+          const marks = !asRead && n.tail?.marks;
+          return `- [${n.done ? 'x' : ' '}] ${emit(n.what)}${tail ? ` — ${tail}` : ''}${marks ? ` ${marks}` : ''}`;
         });
         break;
       case 'dates':

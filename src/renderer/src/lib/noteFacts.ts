@@ -8,6 +8,7 @@
 import { noteFactWrite, type VaultRecord } from '../../../shared/records';
 import { readProps } from '../../../shared/frontmatter';
 import { setNoteProp } from '../../../shared/views';
+import { offer } from '../desk/work/jobs';
 import { docs } from '../state/docs';
 import { showError, toast } from '../state/store';
 
@@ -39,21 +40,9 @@ export async function saveNoteFact(path: string, record: Pick<VaultRecord, 'type
     showError(err);
     return false;
   }
-  toast(words, {
-    label: 'Undo',
-    run: () => {
-      void (async () => {
-        const now = await docs.readThrough(path).catch(() => null);
-        if (now !== next) {
-          toast('The note changed since, so nothing was undone.');
-          return;
-        }
-        await docs.writeThrough(path, current, 'note-fact-undo').then(
-          () => toast('Undone.'),
-          showError,
-        );
-      })();
-    },
+  offer(words, async () => {
+    if ((await docs.readThrough(path)) !== next) throw new Error('The note changed since, so nothing was undone.');
+    await docs.writeThrough(path, current, 'note-fact-undo');
   });
   return true;
 }

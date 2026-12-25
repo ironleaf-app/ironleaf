@@ -38,6 +38,9 @@ export const LINT = `(() => {
       const hides = /(hidden|clip)/.test(s.overflowX + s.overflowY);
       const cut = hides && (el.scrollWidth > el.clientWidth + 1 && s.textOverflow !== 'clip' || s.webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight + 2);
       if (cut && !el.closest('[title]') && !el.closest('[aria-label]')) say('cut', el);
+      // A name that stops after so many lines hides its end without a sign, unless what holds it says the whole of it.
+      const told = el.closest('[title], [aria-label]');
+      if (/(hidden|clip)/.test(s.overflowY) && el.matches('b, strong, h1, h2, h3, h4, th') && el.scrollHeight > el.clientHeight + (px(s.lineHeight) || 18) / 2 && !((told?.getAttribute('title') ?? '') + ' ' + (told?.getAttribute('aria-label') ?? '')).includes(text)) say('cut', el, 'after ' + Math.round(el.clientHeight / (px(s.lineHeight) || 18)) + ' lines');
       const plain = !el.closest('[aria-hidden=true], [disabled], [aria-disabled=true], .cm-content, .hljs, code, pre, [data-lint=quiet]');
       if (plain && text.length > 1) {
         const back = paper(el);

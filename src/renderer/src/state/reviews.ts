@@ -4,7 +4,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { reviewDue } from '../../../shared/weekly-review';
-import { prefs as getPrefs } from './store';
+import { getState, prefs as getPrefs } from './store';
 import { isFinished } from '../../../shared/finished';
 
 export interface ReviewStanding {
@@ -20,12 +20,17 @@ export interface ReviewStanding {
 
 let standing: ReviewStanding | null = null;
 let reading: Promise<void> | null = null;
+let again = false;
+/** The notes as they stood when it was last read. */
+let readAt = -1;
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 
-/** Reads the standing again (one read at a time). */
+/** Reads the standing again (one read at a time; one asked for meanwhile is done after it). */
 export function refreshReviewStanding(): Promise<void> {
-  reading ??= Promise.all([window.nv.reviews.status(), window.nv.projects.list()])
+  if (reading) return (again = true), reading;
+  readAt = getState().revision;
+  reading = Promise.all([window.nv.reviews.status(), window.nv.projects.list()])
     .then(
       ([status, list]) => {
         standing = { last: status.last, putOff: status.putOff, projects: list.filter((p) => !isFinished(p.status)).length, all: list.length };
@@ -35,6 +40,9 @@ export function refreshReviewStanding(): Promise<void> {
     .finally(() => {
       reading = null;
       listeners.forEach((fn) => fn());
+      if (!again) return;
+      again = false;
+      void refreshReviewStanding();
     });
   return reading;
 }
@@ -55,7 +63,7 @@ function subscribe(fn: () => void): () => void {
 export function useReviewStanding(revision?: number): ReviewStanding | null {
   const s = useSyncExternalStore(subscribe, () => standing);
   useEffect(() => {
-    if (revision !== undefined) void refreshReviewStanding();
+    if (revision !== undefined && revision !== readAt) void refreshReviewStanding();
   }, [revision]);
   return s;
 }

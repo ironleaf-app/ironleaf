@@ -12,6 +12,7 @@ import { openMenu } from '../../../components/Menu';
 import { refreshNotifications } from '../../../state/notifications';
 import { showError, toast, useApp } from '../../../state/store';
 import { Btn, Field, Find, Part, Row, Rows, Slip, Tool, Wait } from '../../kit/parts';
+import { offer } from '../../work/jobs';
 import { Composer, takeFiles, type Waiting } from './Composer';
 import { Face } from './Face';
 import { Huddle } from './Huddle';
@@ -222,7 +223,10 @@ export function Talk({ room, chosen, onChoose, drafts }: { room: Room; chosen: s
     }).catch(showError),
     keep: (m, as, targetPath) => void api[as === 'task' ? 'toTask' : 'toDecision']({ ...at(m), targetPath }).then(async ({ path, previousContent: was }) => {
       refreshNotifications();
-      toast(`${as === 'task' ? 'The task is in' : 'The decision is in'} ${path.split('/').pop()!.replace(/\.md$/, '')}.`, was === null ? undefined : await wayBack(path, was, refreshNotifications));
+      const said = `${as === 'task' ? 'The task is in' : 'The decision is in'} ${path.split('/').pop()!.replace(/\.md$/, '')}.`;
+      if (was === null) return toast(said);
+      const back = await wayBack(path, was);
+      offer(said, () => back().then(refreshNotifications));
     }).catch(showError),
     targets: (as) => {
       const kind = (n: (typeof notes)[number]) => String(n.props?.type ?? '').toLowerCase();

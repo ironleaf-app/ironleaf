@@ -23,15 +23,27 @@ export function setGlance(tab: string, to: Glance | null): void {
   }, same ? 160 : 0);
 }
 
-/** Lists with nothing in them: there is nothing to show beside one, so the list has the desk to itself. */
+/** Lists with nothing in them: there is nothing to show beside one, so the list has the desk to itself. A search that
+ *  finds nothing (`narrowed`) only clears the look, so the page doesn't jump about under the words being typed. */
 const bare = new Set<string>();
-export function setBare(tab: string, empty: boolean): void {
+export function setBare(tab: string, nothing: boolean, narrowed = false): void {
+  const empty = nothing && !narrowed;
+  if (nothing && narrowed) setGlance(tab, null);
   if (bare.has(tab) === empty) return;
   if (empty) bare.add(tab);
   else bare.delete(tab);
   listeners.forEach((l) => l());
 }
+/** Lists laid out as a board or a plan over time: each has the whole desk while it is, the way a map does. */
+let whole: ReadonlySet<string> = new Set();
+export function setWhole(tab: string, on: boolean): void {
+  if (whole.has(tab) === on) return;
+  whole = new Set(on ? [...whole, tab] : [...whole].filter((x) => x !== tab));
+  listeners.forEach((l) => l());
+}
 const listen = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
 export const useBare = (tab: string): boolean => useSyncExternalStore(listen, () => bare.has(tab));
+
+export const useWhole = (): ReadonlySet<string> => useSyncExternalStore(listen, () => whole);
 
 export const useGlance = (tab: string): Glance | undefined => useSyncExternalStore(listen, () => at.get(tab));

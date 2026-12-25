@@ -2,8 +2,10 @@
 // and the home itself with its rooms, utilities and network.
 
 import { useMemo, useState } from 'react';
-import { currentSeasonalPack, houseRecords, houseSectionViews, HOUSE_EDITABLE, planSeasonalPack, utilityBillMatch, type Home, type Job } from '../../../../../shared/house';
+import { currentSeasonalPack, houseRecords, houseSectionViews, HOUSE_EDITABLE, planSeasonalPack, utilityBillMatch, type Appliance, type Home, type Job } from '../../../../../shared/house';
+import { paidByYear } from '../../../../../shared/pack-sums';
 import { OWNERSHIP } from '../../../../../shared/personal-modules';
+import { addToDay } from '../../../../../shared/personal-records';
 import { isProjectProps } from '../../../../../shared/project-file';
 import { addLink } from '../../../../../shared/relation-links';
 import { projectsInRoom } from '../../../../../shared/room-links';
@@ -15,13 +17,19 @@ import { openModule, usePartOn } from '../../../state/modules';
 import { setProp } from '../../../state/savedViews';
 import { useApp } from '../../../state/store';
 import { useWork } from '../../../state/workModules';
-import { PackSheet, PackStart } from '../../kit/pack';
+import { Bars, type OnLine } from '../../kit/figures';
+import { LIST_KEYS, Numbers, PackSheet, PackStart } from '../../kit/pack';
 import { Btn, None, Part, PickOne } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
-import { addRow, Belongs, day, dueIn, FactList, Kept, keepFiles, Ledger, LineBox, listed, lower, placeIn, Reading, RecordTables, setField, takeOut, useAsTable, useTyped } from './ph';
-import { addMenu, addSeason, houseOptions, isGone, newAppliance, newHome, newJob, openAppliance, openJob, openRoom, roomsOf, warranty, type HouseView } from './house/house';
-import { AppliancePage, ApplianceRows, JobPage, JobRows, RoomPage } from './house/Records';
+import { DayLine } from './dayline';
+import { addMenu, addSeason, comesRound, houseOptions, isGone, newAppliance, newHome, newJob, openAppliance, openJob, roomsOf, warranty, type HouseView } from './house/house';
+import { AppliancePage, JobPage, RoomPage } from './house/Records';
+import { RoomMap } from './house/Rooms';
+import { ApplianceTable, APPLIANCES, JOBS, JobTable } from './house/tables';
+import { useNarrow } from './narrow';
+import { addRow, AS_TABLE, Belongs, day, dueIn, FactList, Kept, Ledger, LineBox, listed, lower, money, placeIn, Reading, RecordTables, setField, takeOut, useTyped, useWay } from './ph';
 
+const LIST = { id: 'list', label: 'List', icon: 'list' } as const;
 /** Parts that share a page now. */
 const AT: Record<string, string> = { maintenance: 'maintenance', appliances: 'appliances', warranties: 'appliances', manuals: 'appliances', house: 'house' };
 
@@ -33,8 +41,10 @@ export function HousePack({ tab }: SheetProps) {
   const parts = [{ id: 'overview', label: 'Due' }, ...(jobsOn ? [{ id: 'maintenance', label: 'Maintenance' }] : []), { id: 'appliances', label: 'Appliances' }, { id: 'house', label: 'The house' }];
   const place = placeIn(tab);
   const part = parts.some((p) => p.id === AT[place.part]) ? AT[place.part] : 'overview';
-  const [asTable, tableTool] = useAsTable(`house-${part}`);
-  const records = useMemo(() => (m && asTable ? houseRecords(m) : []), [m, asTable]);
+  const [way, ways] = useWay(`house-${part}`, part === 'appliances' ? [LIST, { id: 'rooms', label: 'Room by room', icon: 'grid' }, AS_TABLE] : [LIST, AS_TABLE]);
+  const records = useMemo(() => (m && way === 'table' ? houseRecords(m) : []), [m, way]);
+  const narrowJobs = useNarrow(m ? JOBS(m) : [], m?.jobs ?? []);
+  const narrowThings = useNarrow(APPLIANCES(warrantiesOn), m?.appliances ?? []);
   if (!m) return <PackSheet tab={tab} parts={parts} here={part}><Reading error={error} again={reload} /></PackSheet>;
   const a = place.part === 'appliance' && m.appliances.find((x) => x.path === place.key);
   const j = place.part === 'upkeep' && m.jobs.find((x) => x.path === place.key);
@@ -48,7 +58,8 @@ export function HousePack({ tab }: SheetProps) {
       </PackSheet>
     );
   const empty = !m.homes.length && !m.appliances.length && !m.jobs.length;
-  const table = part === 'maintenance' || (part === 'appliances' && m.appliances.length > 0);
+  const many = part === 'maintenance' ? m.jobs.length : part === 'appliances' ? m.appliances.length : 0;
+  const table = way === 'table' && many > 0;
   const menu = (): MenuItem[] => [
     { label: 'When it tells you', icon: 'settings', disabled: !canEdit, run: () => houseOptions(m) },
     { label: 'Show the folder', icon: 'folder', run: () => A.revealInExplorer(m.folder) },
@@ -56,7 +67,17 @@ export function HousePack({ tab }: SheetProps) {
   const main = part === 'maintenance' ? <Btn kind="main" onClick={() => newJob(m)}>Add a job</Btn> : part === 'appliances' ? <Btn kind="main" onClick={() => newAppliance(m)}>Add an appliance</Btn> : <Btn kind="main" aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, addMenu(m, jobsOn))}>Add</Btn>;
   const tables = (section: string) => <RecordTables module="house" part={section} made={houseSectionViews(section)} records={records} editable={HOUSE_EDITABLE} people={m.people} open={(r) => r.path && (r.kind === 'upkeep' ? openJob(r.path) : openAppliance(r.path))} />;
   return (
-    <PackSheet tab={tab} parts={empty ? [] : parts} here={part} menu={menu} tools={table && tableTool} acts={canEdit && !empty && main} lede={!empty && part === 'overview' ? <Say m={m} jobs={jobsOn} warranties={warrantiesOn} /> : undefined}>
+    <PackSheet
+      tab={tab}
+      parts={empty ? [] : parts}
+      here={part}
+      menu={menu}
+      ways={many > 0 && ways}
+      acts={canEdit && !empty && main}
+      lede={empty ? undefined : <Say m={m} jobs={jobsOn} warranties={warrantiesOn} part={part} />}
+      top={!table && (part === 'maintenance' ? narrowJobs.numbers : part === 'appliances' && way === 'list' && narrowThings.numbers)}
+      keys={!empty && !table && way !== 'rooms' && (part === 'overview' || many > 0) && LIST_KEYS}
+    >
       {empty ? (
         <PackStart
           id="house"
@@ -69,86 +90,109 @@ export function HousePack({ tab }: SheetProps) {
             ...(jobsOn ? [{ title: 'Add the usual jobs', line: `${currentSeasonalPack(m.today).name}: ${listed(currentSeasonalPack(m.today).jobs.map((x) => lower(x.what)))}.`, run: () => addSeason(currentSeasonalPack(m.today).id) }] : []),
           ]}
         />
-      ) : asTable && table ? <>{tables(part)}{part === 'appliances' && warrantiesOn && tables('warranties')}</>
-        : part === 'maintenance' ? <Jobs m={m} />
-          : part === 'appliances' ? <Appliances m={m} />
+      ) : table ? <>{tables(part)}{part === 'appliances' && warrantiesOn && tables('warranties')}</>
+        : part === 'maintenance' ? <Jobs m={m} of={narrowJobs.of} all={!narrowJobs.on} />
+          : part === 'appliances' ? <Appliances m={m} of={narrowThings.of} rooms={way === 'rooms'} jobs={jobsOn} />
             : part === 'house' ? <Homes m={m} />
               : <Due m={m} jobs={jobsOn} warranties={warrantiesOn} />}
     </PackSheet>
   );
 }
 
-function Say({ m, jobs, warranties }: { m: HouseView; jobs: boolean; warranties: boolean }) {
+function Say({ m, jobs, warranties, part }: { m: HouseView; jobs: boolean; warranties: boolean; part: string }) {
   const late = jobs ? m.due.filter((j) => j.state === 'Overdue') : [];
   const next = m.jobs.find((j) => j.state === 'Later');
   const ends = warranties ? m.warranties.find((a) => (a.warrantyDays ?? -1) >= 0) : undefined;
+  const broken = m.appliances.filter((a) => a.status === 'Needs repair');
+  const things = m.appliances.filter((a) => !isGone(a));
+  const worth = things.reduce((n, a) => n + (a.price ?? 0), 0);
+  if (part === 'house') return null;
+  if (part === 'appliances')
+    return (
+      <>
+        {broken.length > 0 && <span className="d-late">{listed(broken.map((a) => a.name))} {broken.length === 1 ? 'needs' : 'need'} repair. </span>}
+        {things.length > 0 ? `${plural(things.length, 'appliance')}${worth > 0 ? `, bought for ${money(worth, m.currency, false)}` : ''}.` : 'None are kept yet.'}
+      </>
+    );
   return (
     <>
       {late.length === 1 && <span className="d-late">“{late[0].name}” is {dueIn(late[0].days!)}. </span>}
       {late.length > 1 && <span className="d-late">{late.length} jobs are late, the oldest by {plural(-late[0].days!, 'day')}. </span>}
       {jobs && !late.length && (m.due.length ? `${m.due.length === 1 ? 'One job is' : `${m.due.length} jobs are`} due in the next ${plural(m.jobDays, 'day')}. ` : m.jobs.length ? `Nothing is due${next ? `: next is “${next.name}”, ${dueIn(next.days!)}` : ''}. ` : 'No jobs come round yet. ')}
-      {ends && `${ends.name}: ${lower(warranty(ends, m.today))}.`}
+      {part === 'overview' && ends && `${ends.name}: ${lower(warranty(ends, m.today))}.`}
     </>
   );
 }
 
+type Which = '' | 'late' | 'soon' | 'ends' | 'broken';
 function Due({ m, jobs, warranties }: { m: HouseView; jobs: boolean; warranties: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
+  const [which, setWhich] = useState<Which>('');
   const season = currentSeasonalPack(m.today);
   const plan = planSeasonalPack(season.id, m.today, m.jobs.map((j) => j.name)).jobs;
-  const later = m.jobs.filter((j) => j.state === 'Later').slice(0, 3);
-  const rooms = roomsOf(m);
+  const round = jobs ? m.jobs.filter(comesRound) : [];
+  const late = round.filter((j) => j.state === 'Overdue');
+  const soon = round.filter((j) => j.state === 'Due soon');
+  const next = round.filter((j) => j.state === 'Later').slice(0, Math.max(3, 7 - late.length - soon.length));
+  const ends = warranties ? m.warranties : [];
+  const broken = m.appliances.filter((a) => a.status === 'Needs repair');
+  const has = { late: late.length, soon: soon.length, ends: ends.length, broken: broken.length };
+  const at = which && has[which] ? which : '';
+  const table = at === 'late' ? late : at === 'soon' ? soon : at ? [] : [...late, ...soon, ...next];
+  const year = addToDay(m.today, { years: 1 });
+  const days: OnLine[] = [
+    ...round.filter((j) => j.nextDue && j.nextDue <= year).map((j) => ({ id: `job ${j.path}`, iso: j.nextDue!, name: j.name, is: j.state === 'Overdue' ? ('late' as const) : ('next' as const) })),
+    ...(warranties ? m.appliances.filter((a) => !isGone(a) && a.warranty && a.warranty >= m.today && a.warranty <= year).map((a) => ({ id: `thing ${a.path}`, iso: a.warranty!, name: `${a.name}: warranty`, is: 'end' as const })) : []),
+  ];
+  const [kind, path] = [(id: string) => id.split(' ')[0], (id: string) => id.slice(id.indexOf(' ') + 1)];
   return (
     <>
-      {jobs && m.due.length > 0 && <Part name="Due now" count={m.due.length}><JobRows m={m} jobs={m.due} name="Due now" /></Part>}
-      {jobs && later.length > 0 && <Part name="Next"><JobRows m={m} jobs={later} name="Next" /></Part>}
-      {jobs && !m.due.length && !later.length && <None title="No jobs coming up" act={canEdit && <Btn onClick={() => newJob(m)}>Add a job</Btn>}>Add the ones that come round, like gutters and smoke alarms, and House tells you when each is due.</None>}
-      {warranties && m.warranties.length > 0 && <Part name="Warranties ending" count={m.warranties.length}><ApplianceRows m={m} of={m.warranties} name="Warranties ending" /></Part>}
-      {jobs && canEdit && plan.length > 0 && (
-        <Part name={season.name} acts={<Btn kind="quiet" onClick={() => addSeason(season.id)}>Add {plan.length === 1 ? 'it' : `all ${plan.length}`}</Btn>}>
-          <p className="d-said">The usual jobs you don’t have yet{plan[0].next_due && `, the first due ${day(plan[0].next_due, m.today)}`}: {listed(plan.map((x) => lower(x.name)))}.</p>
-        </Part>
-      )}
-      {rooms.length > 0 && (
-        <Part name="Rooms" count={rooms.filter((r) => r.name).length || undefined}>
-          <p className="ph-rooms">{rooms.map((r) => <button key={r.name} type="button" className="d-link" onClick={(e) => openRoom(r.name, A.whereOf(e))}>{r.name || 'Without a room'} <small>{r.things.length || ''}</small></button>)}</p>
-        </Part>
-      )}
+      <div className="pk-top">
+        <Numbers<Which>
+          name="What needs doing"
+          value={at || undefined}
+          onChange={(id) => setWhich(id === which ? '' : id)}
+          of={[
+            late.length > 0 && { id: 'late', n: late.length, label: late.length === 1 ? 'job late' : 'jobs late', tone: 'late' },
+            soon.length > 0 && { id: 'soon', n: soon.length, label: `due within ${plural(m.jobDays, 'day')}`, tone: 'soon' },
+            ends.length > 0 && { id: 'ends', n: ends.length, label: ends.length === 1 ? 'warranty ending' : 'warranties ending', tone: 'soon' },
+            broken.length > 0 && { id: 'broken', n: broken.length, label: 'to be repaired', tone: 'late' },
+          ]}
+        />
+        {!at && days.length > 1 && <DayLine name="The year ahead" today={m.today} of={days} onOpen={(id) => (kind(id) === 'job' ? openJob(path(id)) : openAppliance(path(id)))} onMove={canEdit ? (id, to) => { if (kind(id) === 'job') void setField('house', 'upkeep', path(id), 'next_due', to); } : undefined} />}
+      </div>
+      <div>
+        {table.length > 0 && <Part name={at === 'late' ? 'Late' : at === 'soon' ? 'Due soon' : 'Jobs coming up'} count={table.length} acts={!at && round.length > table.length && <Btn kind="quiet" onClick={() => openModule('house', 'maintenance')}>All {m.jobs.length}</Btn>}><JobTable m={m} of={table} name="Jobs coming up" /></Part>}
+        {jobs && !round.length && <None title="No jobs coming up" act={canEdit && <Btn onClick={() => newJob(m)}>Add a job</Btn>}>Add the ones that come round, like gutters and smoke alarms, and House tells you when each is due.</None>}
+        {(!at || at === 'broken') && broken.length > 0 && <Part name="To be repaired" count={broken.length}><ApplianceTable m={m} of={broken} /></Part>}
+        {(!at || at === 'ends') && ends.length > 0 && <Part name="Warranties ending" count={ends.length}><ApplianceTable m={m} of={ends} /></Part>}
+        {!at && jobs && canEdit && plan.length > 0 && (
+          <Part name={season.name} acts={<Btn kind="quiet" onClick={() => addSeason(season.id)}>Add {plan.length === 1 ? 'it' : `all ${plan.length}`}</Btn>}>
+            <p className="d-said">The usual jobs you don’t have yet{plan[0].next_due && `, the first due ${day(plan[0].next_due, m.today)}`}: {listed(plan.map((x) => lower(x.name)))}.</p>
+          </Part>
+        )}
+        {!at && roomsOf(m).some((r) => r.name) && <Part name="Rooms" count={roomsOf(m).filter((r) => r.name).length}><RoomMap m={m} jobs={jobs} /></Part>}
+      </div>
     </>
   );
 }
 
-const GROUPS: [Job['state'], string][] = [['Overdue', 'Late'], ['Due soon', 'Due soon'], ['Later', 'Later'], ['No date', 'No day yet'], ['Paused', 'Paused'], ['Done', 'Done for good']];
-function Jobs({ m }: { m: HouseView }) {
+function Jobs({ m, of, all }: { m: HouseView; of: Job[]; all: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
+  const paid = paidByYear([...m.jobs.flatMap((j) => j.done), ...m.appliances.flatMap((a) => a.history)], m.today);
   if (!m.jobs.length) return <None title="No jobs yet" act={canEdit && <Btn onClick={() => newJob(m)}>Add a job</Btn>}>Gutters, smoke alarms, the air conditioner’s filter: add what comes round and you are told when each is due.</None>;
-  return GROUPS.map(([state, name]) => {
-    const jobs = m.jobs.filter((j) => j.state === state);
-    return jobs.length > 0 && <Part key={state} name={name} count={jobs.length}><JobRows m={m} jobs={jobs} name={name} /></Part>;
-  });
+  return (
+    <div>
+      <JobTable m={m} of={of.toSorted((a, b) => Number(!comesRound(a)) - Number(!comesRound(b)))} />
+      {all && paid.length > 1 && <Part name="What it has cost each year"><Bars name="What jobs, services and repairs have cost each year" say={(n) => money(n, m.currency)} short={(n) => money(n, m.currency, false)} of={paid.map((y) => ({ id: y.id, label: y.id, n: y.n, part: y.part, note: y.part ? 'so far' : undefined }))} /></Part>}
+    </div>
+  );
 }
 
-function Appliances({ m }: { m: HouseView }) {
+function Appliances({ m, of, rooms, jobs }: { m: HouseView; of: Appliance[]; rooms: boolean; jobs: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
-  const rooms = roomsOf(m).filter((r) => r.things.length);
-  const gone = m.appliances.filter(isGone);
-  const bare = m.appliances.filter((a) => !isGone(a) && !a.manuals.length);
   if (!m.appliances.length) return <None title="No appliances yet" act={canEdit && <Btn onClick={() => newAppliance(m)}>Add an appliance</Btn>}>Add the fridge, the washing machine and the rest, with their warranties and manuals.</None>;
-  return (
-    <>
-      {rooms.map((r) => (
-        <Part key={r.name} name={<button type="button" className="ph-set" onClick={(e) => openRoom(r.name, A.whereOf(e))}>{r.name || 'Without a room'}</button>} count={r.things.length}>
-          <ApplianceRows m={m} of={r.things} name={r.name || 'Without a room'} />
-        </Part>
-      ))}
-      {gone.length > 0 && <Part name="Replaced or sold" count={gone.length}><ApplianceRows m={m} of={gone} name="Replaced or sold" /></Part>}
-      {canEdit && bare.length > 0 && (
-        <Part name="No manual kept">
-          <p className="ph-rooms">{bare.map((a) => <button key={a.path} type="button" className="d-link" title={`Add a manual for ${a.name}`} onClick={() => void keepFiles('house', a.path, a.name, 'documents')}>{a.name}</button>)}</p>
-        </Part>
-      )}
-    </>
-  );
+  return rooms ? <RoomMap m={m} jobs={jobs} /> : <ApplianceTable m={m} of={of} />;
 }
 
 function Homes({ m }: { m: HouseView }) {
@@ -215,7 +259,7 @@ function HomeBody({ m, h }: { m: HouseView; h: Home }) {
               { key: 'things', name: 'Appliances', n: true, fixed: true },
               { key: 'notes', name: 'Notes' },
             ]}
-            rows={rows(h.rooms, (r) => ({ things: String(m.appliances.filter((a) => r.values.room && a.room.toLowerCase() === r.values.room.toLowerCase()).length || '') }))}
+            rows={rows(h.rooms, (r) => ({ things: String(m.appliances.filter((a) => !isGone(a) && r.values.room && a.room.toLowerCase() === r.values.room.toLowerCase()).length || '') }))}
             {...table('room', 'rooms')}
           />
         )}

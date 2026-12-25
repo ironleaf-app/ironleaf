@@ -14,6 +14,7 @@
 // Pure apart from one small lookup: each side (main, the window) tells this module which ids are open with
 // setTaskIds, so heldBack can answer from a line's words alone. Until it is told, nothing waits.
 
+import { readTaskDue } from './hub';
 import { TASK_LINE, trackFence, type Fence } from './markdown';
 
 /** A task's own id: "🆔 abc-1". */
@@ -175,7 +176,7 @@ export function scanTaskIds(notes: Iterable<{ path: string; content: string }>):
   return out;
 }
 
-/** A task's words, without marks; shown whole (3.1, 10 Dec 2026: labels wrap, never cut with …, t207). */
+/** A task's words, without its marks or its day; shown whole (3.1, 10 Dec 2026: labels wrap, never cut with …, t207). */
 export function shortWords(text: string): string {
   const w = stripDepMarks(text)
     .replace(/\s\^[A-Za-z0-9-]+\s*$/, '')
@@ -184,7 +185,7 @@ export function shortWords(text: string): string {
     .replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, '$2')
     .replace(/\s{2,}/g, ' ')
     .trim();
-  return w;
+  return readTaskDue(w).words || w;
 }
 
 let known: ReadonlyMap<string, TaskIdInfo> | (() => ReadonlyMap<string, TaskIdInfo>) | null = null;

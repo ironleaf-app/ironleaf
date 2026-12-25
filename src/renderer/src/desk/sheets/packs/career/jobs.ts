@@ -17,7 +17,16 @@ export const openJob = (path: string, where?: Where) => openRecord('career', 'ap
 export const setJob = (a: Application, field: string, value: string) => setField('career', 'application', a.path, field, value);
 /** The words for how it ended, and the rest as they are. */
 export const stageName = (s: string) => (s === 'Rejected' ? 'Not successful' : s === 'Declined' ? 'You declined it' : s === 'Withdrawn' ? 'You withdrew' : s);
+/** The steps an application goes through, and how far this one got: `out` when it stopped there. What an ended one's
+ *  note doesn't say is read from what it does: an offer you turned down, or the interviews it had. */
+export const STEPS = ['Saved', 'Applied', 'Interview', 'Offer', 'Accepted'];
+export function stepOf(a: Application): { at: number; out?: boolean } {
+  const at = STEPS.indexOf(a.stage);
+  return at < 0 ? { at: a.stage === 'Declined' ? 3 : a.interviews.length ? 2 : 1, out: true } : { at };
+}
 export const nextTalk = (a: Application) => a.interviews.filter((i) => i.days !== null && i.days >= 0 && i.outcome !== 'Cancelled').sort((x, y) => x.date!.localeCompare(y.date!))[0];
+/** One value of an interview, in its row of the application's note. */
+export const setTalk = (i: Interview, field: string) => (value: string) => setField('career', 'interview', i.application, field, value, { row: i.row, title: i.date ?? i.dateWords });
 /** "Tuesday 29 December at 2:30 pm". */
 export const talkAt = (i: Interview, today: string) => `${i.date ? day(i.date, today) : i.dateWords}${i.time ? ` at ${clockWords(i.time)}` : ''}`;
 /** "Tue 29 Dec, 2:30 pm" at the end of a line, and only its day once it has been. */
@@ -38,6 +47,16 @@ export const stageMenu = (a: Application): MenuItem[] => [
   ...APPLICATION_STAGES.slice(0, 5).map((s) => ({ label: s, checked: s === a.stage, run: () => s !== a.stage && move(a, s) })),
   { separator: true },
   ...APPLICATION_STAGES.slice(5).map((s) => ({ label: stageName(s), checked: s === a.stage, run: () => s !== a.stage && move(a, s) })),
+];
+
+/** What can be done to an application from a list or a board. */
+export const jobMenu = (a: Application, canEdit: boolean): MenuItem[] => [
+  { label: 'Move it to', icon: 'forward', disabled: !canEdit, submenu: stageMenu(a) },
+  { label: 'Say what is next', icon: 'flag', disabled: !canEdit, run: () => nextStep(a) },
+  ...(a.url ? [{ label: 'Open the job ad', icon: 'outgoing' as const, run: () => openAd(a.url) }] : []),
+  { separator: true },
+  { label: 'Open its note', icon: 'notes', run: () => A.openPath(a.path, { where: 'tab' }) },
+  { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(a.path) },
 ];
 
 /** The next step is done: it goes into what has happened, and the application waits for a new one. */

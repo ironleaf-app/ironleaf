@@ -146,6 +146,9 @@ test('a line cut from the middle of a page reads as words', async () => {
   assert.equal(sayWords('Grinder dial-in log|log]] is kept by the bar'), 'log is kept by the bar');
   assert.equal(sayWords('blend | 198 C | 8:35 | 11:10 | Locked at the tasting |'), 'blend, 198 C, 8:35, 11:10, Locked at the tasting');
   assert.equal(sayWords('Lot | Share | --- | --- | Guji | 60%'), 'Lot, Share, Guji, 60%');
+  assert.equal(sayWords('Agree the first workstream — by {{date+1w:D MMM YYYY}}'), 'Agree the first workstream', 'what a template fills in later is not said');
+  assert.equal(sayWords('Doors open, {{date+2w:D MM…'), 'Doors open,');
+  assert.equal(sayWords('# {{title}} — {{date}}'), '', 'and nothing is said when that was all of it');
   assert.equal(sayWords('One bar | alone is left as it is'), 'One bar | alone is left as it is');
   assert.equal(sayWords('Quiet heater. | Date | Cost | | --- | -…'), 'Quiet heater. Date, Cost…', 'cut in the middle of a table’s rule');
 });
@@ -160,4 +163,9 @@ test('a line of a note is shown with its days said and its dated notes called by
   // Every mark a tick box can hold, not only the empty and the ticked one.
   assert.equal(plainLine('- [/] Price the power points'), 'Price the power points');
   assert.equal(sayWords('Jobs - [-] Order tiles - [>] Book the van'), 'Jobs, Order tiles, Book the van');
+});
+test('a day goes to the next line whole', async () => {
+  const { wholeDays } = await load('src/renderer/src/desk/words.ts');
+  assert.equal(wholeDays('Store, order printer, Mon 7 Dec 2026'), 'Store, order printer, Mon\u00a07\u00a0Dec\u00a02026');
+  assert.equal(wholeDays('from 18 Nov, 3 bags'), 'from 18\u00a0Nov, 3 bags');
 });

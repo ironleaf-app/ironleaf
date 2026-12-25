@@ -231,6 +231,86 @@ test('search finds picture words with their lines', async () => {
   q.stop();
 });
 
+// 7.2: a PDF with words of its own was only ever found by its name, and the assistant was told its words were still coming.
+test('a PDF’s own words are kept, found on their page, and never sent to the recogniser', async () => {
+  const abs = put('Suppliers/price list.pdf', Buffer.from('%PDF-1.4 fake', 'utf8'));
+  const st = statSync(abs);
+  const file = { rel: 'Suppliers/price list.pdf', abs, mtime: st.mtimeMs, size: st.size, kind: 'pdf' };
+  const words = ['Price list\nWholesale prices, September', 'Terms\nThirty days'];
+  const { store, engine, q } = queueFor({ pdfPages: pdfPages({ [file.rel]: { pages: 2, empty: [false, false], words } }) });
+  q.scan([file]);
+  await q.idle();
+  assert.equal(engine.calls.length, 0);
+  const [hit, ...rest] = M.searchOcr(store.all(), 'wholesale', {});
+  assert.equal(rest.length, 0);
+  assert.deepEqual([hit.path, hit.kind, hit.page, hit.own], [file.rel, 'pdf', 1, true]);
+  assert.deepEqual(hit.snippets[0], { line: 1, text: 'Wholesale prices, September', ranges: [[0, 9]], page: 1 });
+  assert.equal(M.mediaFoundWords(hit.kind, hit.page, hit.own), 'Found on page 1');
+  assert.equal(M.searchOcr(store.all(), '"thirty days"', {})[0].page, 2);
+  assert.equal(M.ocrFileText(store.get(file.rel)), '[page 1]\nPrice list\nWholesale prices, September\n[page 2]\nTerms\nThirty days');
+  assert.equal(M.ocrPageState(store.get(file.rel), 1).state, 'clear', 'the reader still shows the page’s own words');
+  assert.equal(M.searchOcr(store.all(), 'wholesale', { isExcluded: () => true }).length, 0, 'left out of search is left out here too');
+  assert.deepEqual([q.status().withWords, q.status().files], [1, 1], 'counted as read');
+  q.stop();
+});
+
+test('a PDF that is part scan is found by both, and what was already recognised is not read again', async () => {
+  const abs = put('Letters/part.pdf', Buffer.from('%PDF-1.4 fake', 'utf8'));
+  const st = statSync(abs);
+  const file = { rel: 'Letters/part.pdf', abs, mtime: st.mtimeMs, size: st.size, kind: 'pdf' };
+  const lines = { [file.rel]: [{ page: 2, width: 800, height: 1100, lines: [px('Yours sincerely', 100, 900, 300, 40)] }] };
+  const pages = { [file.rel]: { pages: 3, empty: [false, true, false], words: ['About the shed', '', 'Enclosed'] } };
+  const { store, engine, q } = queueFor({ fake: { lines }, pdfPages: pdfPages(pages) });
+  // Read by an earlier Ironleaf: its scanned page is kept, its own words are not.
+  store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'words', pages: { 2: [{ text: 'Yours sincerely', box: [0, 0, 1, 1], words: [] }] }, scanned: [2] });
+  q.scan([file]);
+  await q.idle();
+  assert.equal(engine.calls.length, 0, 'the page already recognised stays');
+  assert.deepEqual(M.searchOcr(store.all(), 'sincerely', {}).map((h) => [h.page, !!h.own]), [[2, false]]);
+  assert.deepEqual(M.searchOcr(store.all(), 'shed', {}).map((h) => [h.page, !!h.own]), [[1, true]]);
+  assert.match(M.ocrFileText(store.get(file.rel)), /page 1\]\nAbout the shed\n\[page 2\]\nYours sincerely\n\[page 3\]\nEnclosed/, 'read whole, in order');
+  // A second look finds nothing to do, and one read from nothing keeps both kinds.
+  let looks = 0;
+  const again = queueFor({ fake: { lines }, pdfPages: async (a) => (looks++, pdfPages(pages)(a)) });
+  again.q.scan([file]);
+  await again.q.idle();
+  again.q.scan([file]);
+  await again.q.idle();
+  assert.equal(looks, 1);
+  assert.deepEqual(again.engine.calls, [['pdf', abs, 2]]);
+  assert.deepEqual(Object.keys(again.store.get(file.rel).own), ['1', '3']);
+  q.stop();
+  again.q.stop();
+});
+
+test('what is kept of PDFs’ own words stays within its limit, and a long line is shown around the word', async () => {
+  const { store, q } = queueFor({ pdfPages: async () => ({ pages: 2, empty: [false, false], words: [`${'a '.repeat(150)}needle ${'b '.repeat(150)}`, 'c'.repeat(M.OCR_LIMITS.fileChars)] }) });
+  const abs = put('Manuals/long.pdf', Buffer.from('%PDF-1.4 fake', 'utf8'));
+  const st = statSync(abs);
+  q.scan([{ rel: 'Manuals/long.pdf', abs, mtime: st.mtimeMs, size: st.size, kind: 'pdf' }]);
+  await q.idle();
+  assert.equal(store.ownChars(''), M.OCR_LIMITS.fileChars);
+  assert.equal(store.ownChars('manuals/LONG.pdf'), 0, 'read again, a PDF doesn’t count against itself');
+  const [{ text, ranges }] = M.searchOcr(store.all(), 'needle', {})[0].snippets;
+  assert.ok(text.length < 300, `${text.length} letters`);
+  assert.equal(text.slice(...ranges[0]), 'needle');
+  q.stop();
+});
+
+test('twenty million letters of PDFs are gone through while someone types', () => {
+  const page = `${'Terms, freight and minimum orders for the coming year.\n'.repeat(180)}`;
+  const entries = Array.from({ length: 400 }, (_, i) => ({ rel: `Suppliers/${i}.pdf`, mtime: i, size: 1, state: 'clear', own: { 1: page, 2: page, 3: page, 4: page, 5: i === 200 ? `${page}Roasted almonds` : page } }));
+  const times = ['almonds', 'zzz', 'freight'].map((q) => {
+    const at = performance.now();
+    const n = M.searchOcr(entries, q, {}).length;
+    return [q, n, performance.now() - at];
+  });
+  assert.deepEqual(times.slice(0, 2).map(([, n]) => n), [1, 0]);
+  assert.ok(times[0][2] < 400 && times[1][2] < 400, JSON.stringify(times));
+  assert.equal(times[2][1], 30);
+  if (process.env.SAY) console.log(JSON.stringify(times));
+});
+
 // A scanned PDF's recognised words are found exactly as a picture's (9.0 w123ocr round 2: the reviewer's run found the
 // picture's words but no search results at all for the scan, so the scan's search path gets its own test).
 test('search finds scan words with their pages, like a picture’s', async () => {

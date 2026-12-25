@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { matchesQuery, snippetOf, type Snippet } from '../../../shared/note-context';
 import { likeWords, mergeLinked, reasonWords, type LinkedReason, type LinkedRow } from '../../../shared/linked-list';
-import { keyWords } from '../../../shared/note-page';
+import { namedAs } from '../../../shared/note-side';
 import { saysParent } from '../../../shared/page-tree';
 import { isPrivatePath } from '../../../shared/private';
 import { plural } from '../../../shared/words';
@@ -133,8 +133,9 @@ export function NoteFoot({ path, onOpen }: { path: string; onOpen(path: string, 
     });
   /** Named among a note's facts ("owner: …"): what this is there, not the line as it is written. */
   const factOf = (r: LinkedRow, prop: string): string => {
-    const key = Object.keys(byPath.get(r.path)?.props ?? {}).find((k) => k.toLowerCase() === prop.toLowerCase()) ?? prop;
-    return /s$|^people$/i.test(key) ? `In its ${keyWords(key).toLowerCase()}` : `Its ${keyWords(key).toLowerCase()}`;
+    const props = byPath.get(r.path)?.props ?? {};
+    const key = Object.keys(props).find((k) => k.toLowerCase() === prop.toLowerCase()) ?? prop;
+    return namedAs(key, props[key]);
   };
 
   const linkedItem = (r: LinkedRow, reason: LinkedReason) => {

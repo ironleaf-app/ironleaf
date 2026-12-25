@@ -1,17 +1,24 @@
 // The people of a team: who is here, what each has on, and beside the list whoever is chosen.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TeamsMemberView } from '../../../../../main/teams/view';
 import { ROLE_INFO, buildPeopleRows, relativeWhen, type TeamTableRow } from '../../../../../shared/biz-team-helpers';
+import { isoDay } from '../../../../../shared/days';
 import { joinNames, plural } from '../../../../../shared/words';
 import { confirm } from '../../../components/Dialogs';
 import type { MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
-import { Btn, Find, None, Part, Pick, Row, Rows } from '../../kit/parts';
+import { openPersonPage } from '../../../state/openRef';
+import { useApp } from '../../../state/store';
+import { Bricks } from '../../kit/figures';
+import { Btn, Find, None, type Order, Part, Pick, Row, Rows } from '../../kit/parts';
+import { firstName, useCard } from '../people/data';
+import { knownOf } from '../people/known';
+import { Meets } from '../people/Near';
 import { Face } from './Face';
 import { copy, seenAt, type Room } from './room';
 import type { OpenSlip } from './Slips';
-import { TaskRow } from './Week';
+import { TeamTasks } from './Tasks';
 
 const ROLES = ['admin', 'member', 'viewer'] as const;
 
@@ -38,6 +45,8 @@ export const personMenu = (room: Room, row: TeamTableRow, slip: OpenSlip): MenuI
   return items;
 };
 
+export const menuFor = (room: Room, m: TeamsMemberView, slip: OpenSlip): MenuItem[] => ((row) => (row ? personMenu(room, row, slip) : []))(buildPeopleRows(room.view).find((r) => r.accountId === m.accountId));
+
 /** Where someone is: here, in a meeting, away, or when they last were. */
 export function whereabouts(room: Room, m: Pick<TeamsMemberView, 'accountId' | 'name' | 'waiting'>): string {
   const p = room.present.find((x) => x.accountId === m.accountId);
@@ -49,9 +58,25 @@ export function whereabouts(room: Room, m: Pick<TeamsMemberView, 'accountId' | '
   return last ? relativeWhen(last) : '';
 }
 
+/** What your own notes know of them: how often you meet, with the way to their page. */
+function Between({ path }: { path: string }) {
+  const notes = useApp((s) => s.byPath);
+  const today = isoDay(new Date());
+  const card = useCard(path).data?.card;
+  const k = useMemo(() => (card ? knownOf(card, today, notes) : null), [card, today, notes]);
+  if (!k) return null;
+  const met = k.rhythm.days.length > 0 || !!k.c.nextMeeting || !!k.quiet;
+  return (
+    <Part name="How often you meet" acts={<Btn kind="quiet" onClick={(e) => openPersonPage(k.c.id, A.whereOf(e))}>Everything about {firstName(k.c)}</Btn>}>
+      {met ? <Meets k={k} today={today} /> : <p className="d-said">No meeting with {firstName(k.c)} in your notes yet.</p>}
+    </Part>
+  );
+}
+
 function Person({ room, row, picked, slip }: { room: Room; row: TeamTableRow; picked: boolean; slip: OpenSlip }) {
   const { view } = room;
   const el = useRef<HTMLElement>(null);
+  const [order, setOrder] = useState<Order>({ by: 'when' });
   // On a narrow sheet they are under the list: go to them, or pressing a name would seem to do nothing.
   useEffect(() => {
     if (!picked || !el.current || el.current.getBoundingClientRect().top < innerHeight * 0.6) return;
@@ -63,6 +88,7 @@ function Person({ room, row, picked, slip }: { room: Room; row: TeamTableRow; pi
   const wrote = room.changes.filter((c) => !c.deleted && c.who.trim() === row.name).slice(0, 6);
   const computers = room.computers.filter((c) => c.accountId === id);
   const spaces = view.vaults.map((v) => v.name ?? 'a locked space');
+  const page = row.me ? undefined : room.notes.find((n) => n.props?.type === 'person' && n.title.toLocaleLowerCase('en-AU') === row.name.toLocaleLowerCase('en-AU'));
   return (
     <aside ref={el} className="tm-person" tabIndex={-1} aria-label={row.name}>
       <header>
@@ -77,8 +103,9 @@ function Person({ room, row, picked, slip }: { room: Room; row: TeamTableRow; pi
         {` ${ROLE_INFO[row.role].summary.toLowerCase()}${spaces.length ? `. Can open ${joinNames(spaces)}` : ''}.`}
       </p>
       <Part name="Has to do" count={has.length || undefined} acts={view.vaults.some((v) => v.here && v.folder) && <Btn kind="quiet" onClick={() => slip({ id: 'task', to: id })}>{row.me ? 'Add a task' : 'Give a task'}</Btn>}>
-        {has.length ? <Rows name={`What ${row.name} has to do`}>{has.map((t) => <TaskRow key={t.task.key} item={t} room={room} where />)}</Rows> : <p className="d-said">Nothing open.</p>}
+        {has.length ? <TeamTasks room={room} items={has} by="day" whose={id} order={order} onOrder={setOrder} narrowed /> : <p className="d-said">Nothing open.</p>}
       </Part>
+      {page && <Between path={page.path} />}
       {wrote.length > 0 && (
         <Part name="Wrote lately">
           <Rows name="Wrote lately">{wrote.map((c) => <Row key={c.seq} name={room.notes.find((n) => n.path === c.path)?.title ?? c.path.split('/').pop()!.replace(/\.md$/, '')} aside={relativeWhen(c.at)} onOpen={(e) => A.openPath(c.path, { where: A.whereOf(e) })} />)}</Rows>
@@ -114,7 +141,7 @@ export function People({ room, chosen, onChoose, slip }: { room: Room; chosen: s
                   key={r.key}
                   lead={<Face who={r} among={view.members} here={here.has(r.accountId!)} />}
                   name={r.me ? `${r.name} (you)` : r.name}
-                  facts={<><span>{ROLE_INFO[r.role].label}</span><span>{has.length ? plural(has.length, 'open task') : 'Nothing on'}</span>{late > 0 && <span className="d-late">{late} late</span>}</>}
+                  facts={<><span>{ROLE_INFO[r.role].label}</span>{has.length > 0 && <Bricks late={late} open={has.length - late} most={12} />}<span>{has.length ? plural(has.length, 'open task') : 'Nothing on'}</span>{late > 0 && <span className="d-late">{late} late</span>}</>}
                   aside={whereabouts(room, { accountId: r.accountId!, name: r.name, waiting: r.waiting })}
                   on={r === person}
                   onOpen={() => onChoose(r.accountId!)}

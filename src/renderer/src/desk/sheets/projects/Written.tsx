@@ -12,7 +12,9 @@ import * as A from '../../../state/actions';
 import { openPersonByName } from '../../../state/openRef';
 import type { MeetingsView } from '../../../views/modules/work/MeetingsPage';
 import { openMeetingPassage } from '../../../views/meeting/openMeetingPassage';
+import { Shape } from '../../kit/figures';
 import { Btn, Part, Tool } from '../../kit/parts';
+import { decidedHere } from './decided';
 import { AddLine, dayMenu, Entry, Fold, plain, Some } from './edit';
 import { away, dayWords } from './say';
 import type { ProjectApi } from './useProject';
@@ -103,9 +105,9 @@ export function Dates({ api, path, adding, onAdding, children }: PartProps & { c
 export function Decisions({ api, path, adding, onAdding, meetings }: PartProps & { meetings: MeetingsView['meetings'] }) {
   const { view, today, canEdit } = api;
   const line = useLines(api, 'decisions');
-  const own = view!.project.decisions.map((d, index) => ({ ...d, index, day: readDay(d.date, today) ?? -Infinity }));
-  const met = meetings.flatMap((m) => m.decisions.map((d) => ({ d, m, day: readDay(m.date, today) ?? -Infinity })));
-  const all = [...own.map((d) => ({ day: d.day, own: d, met: null })), ...met.map((x) => ({ day: x.day, own: null, met: x }))].sort((a, b) => b.day - a.day);
+  const all = decidedHere(view!.project.decisions, meetings)
+    .map((x) => ({ ...x, day: readDay(x.own ? x.own.date : x.met.m.date, today) ?? -Infinity }))
+    .toSorted((a, b) => b.day - a.day);
   return (
     <Part name="Decisions" acts={<Plus api={api} name="Write down a decision" on={() => onAdding(true)} />}>
       {adding && <AddLine open say="What was decided" onShut={() => onAdding(false)} onAdd={(what) => line.add({ what, date: lineOf(new Date()) })} />}
@@ -137,6 +139,7 @@ export function Decisions({ api, path, adding, onAdding, meetings }: PartProps &
 }
 
 const LEVELS = ['High', 'Medium', 'Low'];
+const SHOWN = ['bad', 'warn', 'none'] as const;
 export function Risks({ api, path, adding, onAdding }: PartProps) {
   const { view, today, canEdit } = api;
   const p = view!.project;
@@ -155,9 +158,10 @@ export function Risks({ api, path, adding, onAdding }: PartProps) {
       from={path}
       words={r.words}
       done={r.closed}
+      lead={<Shape of={r.closed ? 'done' : SHOWN[riskLevelRank(r.level)] ?? 'none'} />}
       onWords={canEdit ? (what) => line.change(r.index, { what: r.tail ? `${what} (${r.tail})` : what }) : undefined}
       facts={<>
-        {r.closed ? <span>{r.closedOn ? `Dealt with ${dayWords(r.closedOn, today, false)}` : 'Dealt with'}</span> : r.level && <span className="d-state" data-tone={['bad', 'warn', 'none'][riskLevelRank(r.level)] ?? 'none'}>{cap(r.level.toLowerCase())}</span>}
+        {r.closed ? <span>{r.closedOn ? `Dealt with ${dayWords(r.closedOn, today, false)}` : 'Dealt with'}</span> : r.level && <span className={riskLevelRank(r.level) === 0 ? 'd-late' : undefined}>{cap(r.level.toLowerCase())}</span>}
         {r.owner ? <button type="button" className="d-who" onClick={(e) => (e.stopPropagation(), openPersonByName(plain(r.owner!), A.whereOf(e)))}>{plain(r.owner)}</button> : !r.closed && <span>Nobody is watching it</span>}
       </>}
       menu={canEdit ? () => [
@@ -177,11 +181,11 @@ export function Risks({ api, path, adding, onAdding }: PartProps) {
     />
   );
   return (
-    <Part name="Risks" acts={<Plus api={api} name="Add a risk" on={() => onAdding(true)} />}>
-      {open.length > 0 && <Some of={open} name="Risks" className="pj-words">{row}</Some>}
+    <Part name="Risks" count={LEVELS.flatMap((l, i) => { const n = open.filter((r) => riskLevelRank(r.level) === i).length; return n ? [`${n} ${l.toLowerCase()}`] : []; }).join(', ') || undefined} acts={<Plus api={api} name="Add a risk" on={() => onAdding(true)} />}>
+      {open.length > 0 && <Some of={open} name="Risks" className="pj-words pj-shaped">{row}</Some>}
       {adding && <AddLine open say="What could go wrong" onShut={() => onAdding(false)} onAdd={(what) => line.add({ what })} />}
       {!open.length && !adding && <p className="d-said">None open.</p>}
-      {shut.length > 0 && <Fold name="Dealt with" n={shut.length}><Some of={shut} name="Risks dealt with" className="pj-words">{row}</Some></Fold>}
+      {shut.length > 0 && <Fold name="Dealt with" n={shut.length}><Some of={shut} name="Risks dealt with" className="pj-words pj-shaped">{row}</Some></Fold>}
     </Part>
   );
 }

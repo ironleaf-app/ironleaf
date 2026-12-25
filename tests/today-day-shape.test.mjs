@@ -45,9 +45,9 @@ test('one rule counts late, today and this week, shared by Today, Tasks and the 
     { words: 'No date yet', due: null, done: false },
   ];
   const contents = read('src/renderer/src/desk/Contents.tsx');
-  const shared = read('src/shared/today.ts');
-  const badge = shared.split('export function sidebarTodayCount')[1]?.split('export function ')[0] ?? '';
-  assert.ok(contents.includes('sidebarTodayCount(') && badge.includes('dayShapeCounts('), 'the contents read the one rule');
+  // 25 Dec 2026: the list on the left said 7 above Today's 3 late and 3 for today, because the old count took a late
+  // project for a task. It reads the one list of tasks now, by the same parts Tasks counts.
+  assert.ok(contents.includes('useJobs()') && contents.includes('partOf(datedOf(j), today)') && !contents.includes('sidebarTodayCount'), 'the contents count the one list of tasks');
 });
 
 // ── The sentence reads the same counts the list shows (t76) ────────────────────

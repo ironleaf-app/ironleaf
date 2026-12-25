@@ -89,7 +89,9 @@ test('round 2: the prep answer cites its sources, and a daily heading that repea
 });
 
 test('round 3: the daily page title, every date form that repeats it, and prep from linked notes', () => {
-  assert.equal(N.dailyPageTitle('2026-10-30'), 'Friday 30 October');
+  const now = new Date(2026, 11, 10);
+  assert.equal(N.dailyPageTitle('2026-10-30', now), 'Friday 30 October');
+  assert.equal(N.dailyPageTitle('2025-12-10', now), 'Wednesday 10 December 2025', 'another year is said');
   assert.equal(N.dailyPageTitle('2026-02-30'), '');
   assert.equal(N.dailyPageTitle('Weekly review'), '');
   assert.ok(N.hidesFirstLine('# Friday 30 October\n\n## Plan', '2026-10-30'));
@@ -124,6 +126,10 @@ test('round 4: on any note the first heading that only repeats the page title is
   assert.doesNotMatch(shown, /Cool-room service log/, 'reading and peek copies leave it out');
   assert.match(shown, /September visit/);
   assert.equal(N.stripRepeatHeading('# Friday 30 October\n\nBody', '2026-10-30'), 'Body', 'daily words strip the same way');
+  for (const day of ['# Thursday 30 October', '# Thursday 30 October 2025', '# Thu 30 Oct 2025', '# 2025-10-30']) {
+    assert.equal(N.stripRepeatHeading(`${day}\n\nBody`, '2025-10-30'), 'Body', `a day of another year: ${day}`);
+  }
+  assert.equal(N.stripRepeatHeading('---\ntype: x\n---\n# Friday 30 October\n\nBody', '2026-10-30', true), '---\ntype: x\n---\n\n\nBody', 'the lines keep their numbers');
   const live = read('src/renderer/src/editor/live-preview.ts');
   assert.ok(!live.includes('/(^|\\/)daily\\/i.test(ctx.path)'), 'live preview hides it on every note, not only daily ones');
   // 3.1 (9 Dec 2026): the line is found in editor/repeatTitle.ts (split out so it can be tested on its own).

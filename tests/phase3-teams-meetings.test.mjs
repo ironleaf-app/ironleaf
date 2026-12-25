@@ -397,13 +397,23 @@ test('Pillar 2: NotificationCenter aggregates tasks, ATO deadlines, comment @men
 
   // Mark one item read and verify persistence across a fresh NotificationCenter instance
   const firstId = initial.items[0].id;
-  const afterOne = await center.markRead(firstId);
+  const afterOne = await center.markRead([firstId]);
   assert.equal(afterOne.unread, initial.unread - 1);
 
   const reloaded = makeCenter();
   const afterReload = await reloaded.list();
   assert.equal(afterReload.unread, initial.unread - 1);
   assert.equal(afterReload.items.find((i) => i.id === firstId)?.read, true);
+
+  // Some of them cleared, and put back as they were: the read one read, the others new
+  const [, second, third] = afterReload.items;
+  const without = await reloaded.clear([firstId, second.id, third.id]);
+  assert.equal(without.items.length, initial.items.length - 3);
+  assert.ok(![firstId, second.id, third.id].some((id) => without.items.some((i) => i.id === id)));
+  assert.equal((await makeCenter().list()).items.length, initial.items.length - 3, 'cleared for good');
+  const back = await reloaded.back([firstId, second.id, third.id], [second.id, third.id]);
+  assert.deepEqual(back.items.map((i) => [i.id, i.read]), afterReload.items.map((i) => [i.id, i.read]));
+  assert.deepEqual(await reloaded.clear([]), back, 'none asked for, none cleared');
 
   // Clear all and verify cleared items stay dismissed across reload
   const cleared = await reloaded.clear();
@@ -414,7 +424,12 @@ test('Pillar 2: NotificationCenter aggregates tasks, ATO deadlines, comment @men
   // IPC registration
   const ipc = new Map();
   M.registerNotificationsIpc((ch, fn) => ipc.set(ch, fn), reloaded);
-  assert.ok(ipc.has('notifications:list') && ipc.has('notifications:read') && ipc.has('notifications:clear'));
+  assert.ok(ipc.has('notifications:list') && ipc.has('notifications:read') && ipc.has('notifications:clear') && ipc.has('notifications:back'));
+  const again = await ipc.get('notifications:back')([firstId, second.id], [second.id]);
+  assert.deepEqual(again.items.map((i) => [i.id, i.read]).sort(), [[firstId, true], [second.id, false]].sort());
+  assert.equal((await ipc.get('notifications:clear')([])).items.length, 2);
+  assert.equal((await ipc.get('notifications:clear')(` ${firstId} `)).items.length, 1);
+  assert.equal((await ipc.get('notifications:clear')()).items.length, 0);
 });
 
 // ── Pillar 3: Universal Yjs Live Co-Editing for .canvas Whiteboards & .view.json Boards ──────────────────────────────

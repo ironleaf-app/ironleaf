@@ -9,6 +9,7 @@ import { meetingTaskLine } from '../../shared/tasks';
 
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { clockWords } from '../../shared/clock';
 import { isIsoDay } from '../../shared/hub';
 import { meetingDelivery } from './meeting-follow-up';
 import { projectsFor, sameJob, sameWhat } from '../../shared/meetings';
@@ -550,7 +551,8 @@ export function makeMeetings(w: WorkModules): WorkPart {
     for (const x of m.upcoming.filter((u) => u.date === today || u.date === tomorrow).slice(0, 8)) {
       const p = await prep(x.path).catch(() => null);
       if (!p || !p.count) continue;
-      out.push({ key: `meet:${x.path}:${x.date}`, kind: 'meetings', title: `Prep for ${x.title} (${x.date === today ? 'today' : 'tomorrow'}${x.time ? ` ${x.time}` : ''})`, body: `${p.count} open ${p.count === 1 ? 'item' : 'items'} with the people coming`, path: x.path });
+      const when = `${x.date === today ? 'today' : 'tomorrow'}${x.time ? ` at ${clockWords(x.time).replace(':00 ', ' ')}` : ''}`;
+      out.push({ key: `meet:${x.path}:${x.date}`, kind: 'meetings', title: `Prep for ${x.title.replace(/^\d{4}-\d{2}-\d{2}\s+/, '')}, ${when}`, body: `${p.count} open ${p.count === 1 ? 'item' : 'items'} with the people coming`, path: x.path, day: x.date });
     }
     return out;
   }

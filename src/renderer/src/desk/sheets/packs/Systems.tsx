@@ -8,17 +8,22 @@ import * as A from '../../../state/actions';
 import { usePartOn } from '../../../state/modules';
 import { useApp } from '../../../state/store';
 import { useWork } from '../../../state/workModules';
-import { PackSheet, PackStart } from '../../kit/pack';
+import { LIST_KEYS, PackSheet, PackStart } from '../../kit/pack';
 import { Btn, None, Part, Wait } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
+import { DayLine } from './dayline';
 import { cap } from '../today/Line';
 import { many } from '../today/say';
+import { useNarrow } from './narrow';
 import { Tidy } from './pw/Lists';
 import { Gone, place } from './pw/parts';
 import { Records, Ways } from './pw/Records';
 import { call, healthForm, newMachine, newRunbook, newService, openAt, type SystemsView } from './systems/act';
+import { MachineMap } from './systems/Map';
+import { Needs } from './systems/Needs';
 import { MachinePage, RunbookPage, ServicePage } from './systems/pages';
-import { Found, machineSaid, MachineTable, remove, RunbookTable, ServiceNames, ServiceTable } from './systems/tables';
+import { Found, MACHINES, machineSaid, MachineTable, remove, RUNBOOKS, RunbookTable, ServiceNames, SERVICES, ServiceTable } from './systems/tables';
+import { SEEN, SeenTable, Watched } from './systems/Watch';
 
 export function SystemsPack({ tab }: SheetProps) {
   const { data: m, error, refreshing } = useWork<SystemsView>('systems');
@@ -26,6 +31,10 @@ export function SystemsPack({ tab }: SheetProps) {
   const runbooks = usePartOn('systems', 'runbooks');
   const monitoring = usePartOn('systems', 'monitoring');
   const records = useMemo(() => (m ? systemRecords(m) : []), [m]);
+  const narrowMachines = useNarrow(m ? MACHINES(m) : [], m?.machines ?? []);
+  const narrowServices = useNarrow(SERVICES, m?.services ?? []);
+  const narrowRunbooks = useNarrow(m ? RUNBOOKS(m) : [], m?.runbooks ?? []);
+  const narrowSeen = useNarrow(SEEN, m?.health ?? []);
   const at = place(tab);
   const parts = [{ id: 'overview', label: 'Machines', count: m?.machines.length || undefined }, { id: 'services', label: 'Services', count: m?.services.length || undefined }, runbooks && { id: 'runbooks', label: 'Runbooks', count: m?.runbooks.length || undefined }, monitoring && { id: 'health', label: 'Monitoring', count: m?.health.length || undefined }].filter((x) => !!x);
   const here = parts.some((p) => p.id === at.part) ? at.part : 'overview';
@@ -76,25 +85,49 @@ export function SystemsPack({ tab }: SheetProps) {
   const [name, add] = here === 'health' ? ['Note what you saw', note] : here === 'services' ? ['New service', () => newService(m)] : here === 'runbooks' ? ['New runbook', () => newRunbook(m)] : ['New machine', newMachine];
   const loose = m.services.filter((s) => !s.machinePath);
   const due = runbooks ? m.runbooksDue : [];
+  const machines = narrowMachines.of.toSorted((a, b) => Number(a.status === 'Retired') - Number(b.status === 'Retired'));
+  const dated = narrowRunbooks.of.filter((r) => r.nextDue);
   return (
-    <PackSheet tab={tab} here={here} parts={parts} menu={menu} lede={<Says m={m} runbooks={runbooks} here={here} />} acts={canEdit && <Btn kind="main" onClick={add}>{name}</Btn>}>
+    <PackSheet
+      tab={tab}
+      here={here}
+      parts={parts}
+      menu={menu}
+      lede={<Says m={m} runbooks={runbooks} here={here} />}
+      acts={canEdit && <Btn kind="main" onClick={add}>{name}</Btn>}
+      keys={LIST_KEYS}
+      top={
+        here === 'overview' ? narrowMachines.numbers : here === 'services' ? narrowServices.numbers : here === 'health' ? narrowSeen.numbers : (
+          <>
+            {narrowRunbooks.numbers}
+            {dated.length > 1 && <DayLine name="When each is due" today={m.today} of={dated.map((r) => ({ id: r.path, iso: r.nextDue!, name: r.name, is: r.days! < 0 ? 'late' : 'next' }))} onOpen={(path) => openAt('runbook', path)} />}
+          </>
+        )
+      }
+    >
       {here === 'overview' ? (
-        <>
-          <Ways name="Machines" count={m.machines.length} start={at.part === 'machines' ? 0 : -1} made={made} full={full}>
-            {m.machines.length ? <MachineTable of={m.machines.toSorted((a, b) => Number(a.status === 'Retired') - Number(b.status === 'Retired'))} m={m} /> : <p className="d-said">No machines yet.</p>}
-            {loose.length > 0 && <p className="d-said pw-after">Not on a machine: <ServiceNames of={loose} />.</p>}
+        <div>
+          <Ways name="Machines" count={m.machines.length} start={at.part === 'machines' ? 0 : undefined} made={made} full={full} drawn={{ label: 'Map', icon: 'grid', show: <MachineMap of={machines} m={m} /> }}>
+            {m.machines.length ? <MachineTable of={machines} m={m} /> : <p className="d-said">No machines yet.</p>}
+            {loose.length > 0 && <p className="d-said pw-after pk-line">Not on a machine <ServiceNames of={loose} /></p>}
           </Ways>
+          <div className="d-spread ps-two">
+            <Needs m={m} />
+            {due.length > 0 && <Part name="Runbooks due" count={due.length}><RunbookTable of={due} m={m} /></Part>}
+          </div>
           <Found m={m} />
-          {due.length > 0 && <Part name="Runbooks due" count={due.length}><RunbookTable of={due} m={m} /></Part>}
           {!!m.tablesClash?.length && <Part name="A list is waiting">{m.tablesClash.map((rel) => <p key={rel} className="d-said">“{rel.split('/').pop()!.replace(/\.md$/, '')}” is already a note you wrote. Rename that note, and the list can move in.</p>)}</Part>}
           <Tidy move={m.move} by="your checks made" into="three lists you can read" job={(name) => call(`move-${name.toLowerCase()}`)} />
-        </>
+        </div>
       ) : here === 'services' ? (
-        <Ways name="Services" count={m.services.length} made={made} full={full}>{m.services.length ? <ServiceTable of={m.services} m={m} /> : <p className="d-said">No services yet. A machine that has been checked lists what runs on it.</p>}</Ways>
+        <Ways name="Services" count={narrowServices.of.length} made={made} full={full}>{m.services.length ? <ServiceTable of={narrowServices.of} m={m} /> : <p className="d-said">No services yet. A machine that has been checked lists what runs on it.</p>}</Ways>
       ) : here === 'runbooks' ? (
-        <Part name="Runbooks" count={m.runbooks.length || undefined}>{m.runbooks.length ? <RunbookTable of={m.runbooks.toSorted((a, b) => (a.nextDue ?? '9999').localeCompare(b.nextDue ?? '9999'))} m={m} /> : <p className="d-said">No runbooks yet. The steps for an update, a restore or a restart go here.</p>}</Part>
+        <Part name="Runbooks" count={narrowRunbooks.of.length || undefined}>{m.runbooks.length ? <RunbookTable of={narrowRunbooks.of.toSorted((a, b) => (a.nextDue ?? '9999').localeCompare(b.nextDue ?? '9999'))} m={m} /> : <p className="d-said">No runbooks yet. The steps for an update, a restore or a restart go here.</p>}</Part>
       ) : (
-        full(0)
+        <div>
+          <Watched m={m} />
+          <Ways name="What was seen" count={narrowSeen.of.length || undefined} made={made} full={full}>{m.health.length ? <SeenTable of={narrowSeen.of} m={m} /> : <p className="d-said">Nothing has been checked yet. What you see when you look at a machine goes here.</p>}</Ways>
+        </div>
       )}
     </PackSheet>
   );

@@ -51,6 +51,17 @@ test('highlights, strike-through, code and link brackets go; headings and quotes
   assert.equal(S.plainLine('1. [ ] a numbered task', []).text, 'a numbered task');
 });
 
+test('a tick box’s own marks go, the day it is for is said, and the words found stay marked', () => {
+  const line = '- [ ] Send the launch email to the wholesale list — Noor Haddad ⛔ label1, huila1 🔺 — due 2026-12-17';
+  const r = S.plainLine(line, [[line.indexOf('wholesale'), line.indexOf('wholesale') + 9], [line.indexOf('2026'), line.indexOf('2026') + 4]]);
+  assert.equal(r.text, 'Send the launch email to the wholesale list — Noor Haddad — due 2026-12-17');
+  assert.deepEqual(r.ranges.map(([x, y]) => r.text.slice(x, y)), ['wholesale', '2026']);
+  assert.equal(S.plainLine('- [x] Write up the roast log 🆔 log1 ✅ 2026-09-28', []).text, 'Write up the roast log');
+  assert.equal(S.plainLine('- [ ] Ring the bank ⏫ 📅 2026-12-10 11:00', []).text, 'Ring the bank — due 2026-12-10 11:00');
+  assert.equal(S.plainLine('- [ ] Pay the levy ⏰ 2026-12-10 09:00', []).text, 'Pay the levy — remind me 2026-12-10 09:00');
+  assert.equal(S.plainLine('the ✅ sheet and the 📅 page', []).text, 'the ✅ sheet and the 📅 page', 'a sign in running words is not a mark');
+});
+
 test('underscores in names and a star between spaces stay', () => {
   assert.equal(S.plainLine('Studio_Upgrade_Status.csv is 4 * 3 rows', []).text, 'Studio_Upgrade_Status.csv is 4 * 3 rows');
 });

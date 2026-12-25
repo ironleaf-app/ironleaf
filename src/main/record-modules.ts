@@ -43,6 +43,7 @@ import { setNoteProp } from '../shared/views';
 import { DOCS_FOLDER } from '../shared/doc-file';
 import { parseCsv } from '../shared/csv';
 import type { InboxItem } from '../shared/inbox';
+import type { PackNotice } from '../shared/notices';
 import type { VaultIndex } from './indexer';
 import { gateIndex, levelRefusal, type Gate } from './agent-gate';
 import { readTypesFile } from './note-types';
@@ -62,7 +63,7 @@ export interface RecordModulesDeps {
   /** The app's own move (every link to it kept). */
   movePath(from: string, to: string): Promise<{ path: string }>;
   /** A notice in the bell (and a Windows notification), said once for its key (Reminders.post). */
-  post(items: { key: string; kind: string; title: string; body: string; path: string }[]): number;
+  post(items: PackNotice[]): number;
   requireCreate(): Promise<void>;
   log?(message: string): void;
   now?(): Date;
@@ -632,6 +633,10 @@ export class RecordModules {
       const d = value === '' || value === null ? null : readIsoDay(value);
       if (value !== '' && value !== null && !d) throw new Error('Give a day.');
       next = setNoteProp(text, key, d);
+    } else if (key === 'remind') {
+      const n = value === '' || value === null ? null : Number(value);
+      if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= 730)) throw new Error('Give a number of days, up to 730.');
+      next = setNoteProp(text, key, n);
     } else if (key === 'autopay') next = setNoteProp(text, key, value === true || /^(yes|true)$/i.test(String(value)) ? 'Yes' : 'No');
     else if (key === 'account' || key === 'project' || key === 'supplier') next = setNoteProp(text, key, String(value ?? '').trim() ? `[[${String(value).trim().replace(/^\[\[|\]\]$/g, '').slice(0, 120)}]]` : null);
     else next = setNoteProp(text, key, String(value ?? '').trim().slice(0, 120) || null);
@@ -945,7 +950,7 @@ export class RecordModules {
   async check(): Promise<number> {
     const on = this.on();
     if (!on.length) return 0;
-    const items: { key: string; kind: string; title: string; body: string; path: string }[] = [];
+    const items: PackNotice[] = [];
     if (on.includes('finance') && this.part('finance', 'bills')) {
       const m = await this.finance();
       for (const b of m.bills) {
@@ -955,10 +960,10 @@ export class RecordModules {
         if (ahead || b.overdue) {
           // The same words the morning brief uses (10.0 v2money), except an autopay debit that may not have gone
           // through, which keeps its own title: it needs checking, not just paying.
-          if (lateAuto) items.push({ key: `bill:${b.path}:${b.next}:late`, kind: 'finance', title: `${b.name} may not have gone through`, body: `${b.amount !== null ? moneyWords(b.amount, m.currency) : 'No amount written'} · ${dueWords(b.next, m.today)} · autopay, not confirmed`, path: b.path });
+          if (lateAuto) items.push({ key: `bill:${b.path}:${b.next}:late`, kind: 'finance', title: `${b.name} may not have gone through`, body: `${b.amount !== null ? moneyWords(b.amount, m.currency) : 'No amount written'} · ${dueWords(b.next, m.today)} · autopay, not confirmed`, path: b.path, day: b.next });
           else {
             const said = billDueWords(b, m.currency, m.today);
-            items.push({ key: `bill:${b.path}:${b.next}${b.overdue ? ':late' : ''}`, kind: 'finance', title: said.title, body: said.detail, path: b.path });
+            items.push({ key: `bill:${b.path}:${b.next}${b.overdue ? ':late' : ''}`, kind: 'finance', title: said.title, body: said.detail, path: b.path, day: b.next });
           }
         }
         if (b.change?.recent) {
@@ -983,7 +988,7 @@ export class RecordModules {
     }
     if (on.includes('documents')) {
       const m = await this.documents();
-      for (const doc of m.expiring) items.push({ key: `doc:${doc.path}:${doc.expires}:${doc.status}`, kind: 'documents', title: doc.status === 'Expired' ? `${doc.name} has expired` : `${doc.name} expires ${doc.days === 0 ? 'today' : `in ${doc.days} days`}`, body: `${doc.kind}${doc.holder ? ` · ${doc.holder}` : ''} · ${doc.expires ? dueWords(doc.expires, m.today) : ''}`, path: doc.path });
+      for (const doc of m.expiring) items.push({ key: `doc:${doc.path}:${doc.expires}:${doc.status}`, kind: 'documents', title: doc.status === 'Expired' ? `${doc.name} has expired` : `${doc.name} expires ${doc.days === 0 ? 'today' : `in ${doc.days} days`}`, body: `${doc.kind}${doc.holder ? ` · ${doc.holder}` : ''} · ${doc.expires ? dueWords(doc.expires, m.today) : ''}`, path: doc.path, day: doc.expires });
     }
     return items.length ? this.d.post(items) : 0;
   }

@@ -50,5 +50,5 @@ test('a meeting still has its table of who does what by when', () => {
 test('formatted text shows no marks either', () => {
   const html = shareHtml('Opening', LIST, { url: () => '', resolve: (t) => t });
   assert.doesNotMatch(html, MARKS);
-  assert.match(html, /<li>☐ Ring the roaster, under way, Fri 18 Dec, 9 am<\/li>/);
+  assert.match(html, /<li>☐ Ring the roaster, under way, Fri 18 Dec( 2026)?, 9 am<\/li>/, 'with its year once that has gone');
 });

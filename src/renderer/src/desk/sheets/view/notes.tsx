@@ -23,6 +23,14 @@ import type { Notes } from './useNotes';
 import { saidTitle } from '../../work/notes';
 import { dayOf, isStatusField, nameOf, said, standing, unlink, worked } from './values';
 
+/** The order the kind they all are gives a choice: for a board whose columns nobody has put in order. */
+export function orderOfKind(rows: readonly ViewRow[], key: string): string[] {
+  const types = getNoteTypes();
+  const kinds = new Set(rows.map((r) => typeOfNote(r, types, prefs().templatesFolder)));
+  const type = kinds.size === 1 ? types.find((t) => kinds.has(t.id)) : undefined;
+  return type?.fields.find((f) => f.key.toLowerCase() === key.toLowerCase())?.options ?? [];
+}
+
 export type Write = Notes['write'];
 export type Named = { path: string; title: string };
 export function useNamed(): Named[] {

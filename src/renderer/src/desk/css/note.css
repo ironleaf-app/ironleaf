@@ -127,8 +127,6 @@
 .n-client > [role='alert'] { margin-bottom: var(--s-3); color: var(--red); }
 .n-client-two { margin-top: var(--s-5); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: 0 var(--s-6); }
 .n-client-note { margin-top: var(--s-3); font-size: var(--f-2); }
-.n-client-ask { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
-.n-client-ask > .d-box { flex: 1; }
 
 /* What is said about it, in the margin; over the page when there is no margin. */
 .n-comments { flex: none; width: clamp(272px, 32cqi, 350px); overflow: auto; overscroll-behavior: contain; padding: clamp(14px, 3.4cqi, 40px) var(--s-4) var(--s-6) var(--s-4); border-inline-start: 1px solid var(--rule); }
@@ -204,8 +202,12 @@ button.n-about:not(:disabled):hover { color: var(--ink); }
 
 /* The fore-edge. */
 .n-edge { position: absolute; z-index: 4; right: 12px; top: 50%; translate: 0 -50%; display: grid; justify-items: end; }
-.n-edge-marks { display: grid; gap: 7px; justify-items: end; padding: 12px 6px; }
-.n-edge-marks > i { display: block; width: 17px; height: 2px; background: var(--rule); transition: background-color var(--fast), width var(--fast); }
+/* A rule as long as the words, filled as far as the page has gone; each heading's mark stands where it falls. */
+.n-edge-marks { position: relative; display: block; width: 28px; height: clamp(120px, 24vh, 240px); border-inline: solid transparent; border-inline-width: 0 6px; }
+.n-edge-marks:not([data-all])::before, .n-edge-marks:not([data-all])::after { content: ''; position: absolute; inset: 0 0 0 auto; width: 2px; background: var(--rule); }
+.n-edge-marks:not([data-all])::after { background: var(--leaf); transform-origin: top; scale: 1 var(--down, 0); }
+.n-edge-marks > i { position: absolute; right: 5px; top: calc(var(--at) * 100%); display: block; width: 17px; height: 2px; background: var(--rule); transition: background-color var(--fast), width var(--fast); }
+.n-edge-left { margin: var(--s-2) 6px 0 0; text-align: end; font: 400 var(--f-0)/1.35 var(--fact); color: var(--ink-3); }
 .n-edge-marks > i[data-deep='1'] { width: 11px; }
 .n-edge-marks > i[data-deep='2'] { width: 6px; }
 .n-edge-marks > i[data-on] { background: var(--leaf); }
@@ -221,6 +223,7 @@ button.n-about:not(:disabled):hover { color: var(--ink); }
 .n-edge-list > button:hover { background: var(--wash); }
 .n-edge-list > button[aria-current] { color: var(--leaf); }
 .n-edge-list > small { display: block; padding: 8px 9px 3px; font: 400 var(--f-0)/1.5 var(--fact); color: var(--ink-3); }
+@container page (width < 720px) { .n-edge-left { display: none; } }
 @container page (width < 520px) { .n-edge:not(:focus-within, [data-open]) { display: none; } }
 
 /* Going back through it. */

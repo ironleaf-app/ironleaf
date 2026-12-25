@@ -20,12 +20,37 @@
 /* ── The row above a view ── */
 .rc-bar { gap: var(--s-1) var(--s-5); margin-bottom: var(--s-3); min-height: 36px; }
 .rc-bar > .d-pick { max-width: 34ch; text-align: start; }
-/* On half a page the words for what is on go under the rest. */
-@container sheet (width < 900px) {
+.rc-bar > .g-ways { margin-inline-start: auto; }
+/* On half a page, or with many ways to lay them out, the words for what is on go under the rest. */
+.rc-bar[data-many]::after { content: ''; order: 1; flex-basis: 100%; }
+.rc-bar[data-many] > .d-pick { order: 2; }
+@container sheet (width < 1000px) {
   .rc-bar > .d-find { max-width: none; }
   .rc-bar:not([data-picked])::after { content: ''; order: 1; flex-basis: 100%; }
   .rc-bar > .d-pick { order: 2; }
+  .rc-bar[data-many] > .g-ways > button { padding-inline: var(--s-2); }
+  .rc-bar[data-many] > .g-ways > button > svg { display: none; }
 }
+
+/* ── What they have in common, above it ── */
+.rc-band { display: grid; gap: var(--s-5); margin-bottom: var(--s-5); padding: var(--s-4) 0 var(--s-3); border-block-end: 1px solid var(--rule); }
+.g-tally + .rc-band { padding-top: 0; }
+.rc-band h2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s-3); min-height: 30px; margin-bottom: var(--s-1); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.rc-band h2 > .d-link { padding-block: var(--s-1); }
+.rc-band .g-lines + h2 { margin-top: var(--s-4); }
+.rc-band h2 > .d-pick { margin-inline: 0; padding-inline: 0; font: inherit; color: var(--ink-2); }
+.rc-band-top { display: grid; gap: var(--s-5) var(--s-6); }
+@container sheet (width >= 780px) { .rc-band-top { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); } }
+/* One count by itself is not drawn out over the whole sheet. */
+.rc-band-top > :only-child { max-width: 820px; }
+.rc-band .g-lines { grid-auto-rows: minmax(38px, auto); }
+.rc-far { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(90px, 1fr) auto; column-gap: var(--s-3); }
+.rc-far > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 44px; border-top: 1px solid var(--rule-2); }
+.rc-far > li:first-child { border-top: 0; }
+.rc-far > li > button { padding-block: var(--s-2); font: 500 var(--f-3)/1.35 var(--head); text-align: start; overflow-wrap: anywhere; }
+.rc-far > li > button:hover { color: var(--leaf); }
+.rc-far > li > span:last-child { font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); text-align: end; font-variant-numeric: tabular-nums; }
+
 .rc-pop { position: fixed; inset: auto; position-area: block-end span-inline-start; position-try-fallbacks: span-inline-end block-end, block-start span-inline-start; margin: 6px 0; width: min(620px, calc(100vw - 32px)); padding: var(--s-4) var(--s-4) var(--s-3); border: 0; border-radius: var(--r-l); background: var(--sheet); color: var(--ink); box-shadow: var(--lift-2); overflow: visible; }
 .rc-pop-say { margin-bottom: var(--s-3); font: 550 var(--f-3)/1.4 var(--head); }
 .rc-test { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr) 34px; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
@@ -47,8 +72,8 @@
 /* The first column's rule starts where its words do: ticks hang in the margin. */
 .rc-grid :is(th, td)[data-col='0'] { background-position: var(--hang) var(--rule-at), 0 0; background-size: calc(100% - var(--hang)) 1px, auto; }
 .rc-grid :is(tbody, tfoot) :is([data-n], [data-kind='date'], [data-kind='bool']) { font: 400 var(--f-2)/1.6 var(--fact); }
-.rc-grid thead th { position: sticky; top: 0; z-index: 3; padding-block: 8px 9px; font: 400 var(--f-1)/1.45 var(--fact); color: var(--ink-2); vertical-align: bottom; --line: var(--ink-3); --rule-at: 100%; --ground: var(--sheet); }
-.rc-grid thead th::before { content: ''; position: absolute; inset: 0 0 auto; border-top: 1.5px solid var(--ink); }
+.rc-grid thead th { position: sticky; top: 0; z-index: 3; padding-block: 8px 9px; font: 400 var(--f-1)/1.45 var(--fact); color: var(--ink-2); vertical-align: bottom; --line: transparent; --ground: var(--sheet); }
+.rc-grid thead th::before { content: ''; position: absolute; inset: 0; border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--ink-3); pointer-events: none; }
 .rc-grid thead th[data-col='0']::before { left: var(--hang); }
 .rc-grid tfoot td { position: sticky; bottom: 0; z-index: 2; padding-block: 9px 10px; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-2); font-variant-numeric: tabular-nums; --line: transparent; --ground: var(--sheet); }
 .rc-grid tfoot td::before { content: ''; position: absolute; inset: 0 0 auto; border-top: 1.5px solid var(--ink); }
@@ -358,28 +383,42 @@
 
 .rc-figure { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-1) var(--s-4); align-items: center; width: 100%; text-align: start; border-radius: var(--r-s); }
 .rc-figure > b { font: 650 var(--f-6)/1.18 var(--head); letter-spacing: -.022em; overflow-wrap: anywhere; }
+.rc-figure > b > small { font: 500 var(--f-4)/1.2 var(--head); letter-spacing: -.01em; color: var(--ink-3); }
 .rc-figure:is(button):hover > b { color: var(--leaf); }
 .rc-figure > strong { grid-column: 1 / -1; font: 400 var(--f-2)/1.45 var(--fact); color: var(--ink-2); text-wrap: balance; }
-.rc-figure > :is(span, .d-meter) { grid-column: 1 / -1; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.rc-figure > :is(span, .g-run) { grid-column: 1 / -1; }
+.rc-figure > span:not(.g-run) { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
 .rc-figure > [data-tone='late'] { color: var(--red); }
-.rc-spark { width: 96px; height: 26px; overflow: visible; fill: none; stroke: var(--ink-4); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.rc-spark > circle { fill: var(--leaf); stroke: var(--sheet); }
-@container piece (width < 210px) { .rc-spark { display: none; } }
+/* A goal: how far as a ring, and beside it what that is. */
+.rc-figure[data-ring] { gap: 0 var(--s-4); }
+.rc-figure[data-ring] > .g-ring { grid-row: 1 / span 3; }
+.rc-figure[data-ring] > b { align-self: end; }
+.rc-figure[data-ring] > :not(.g-ring) { grid-column: 2; }
+@container piece (width < 210px) {
+  .rc-figure > .g-weeks { display: none; }
+  .rc-figure[data-ring] { grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
+  .rc-figure[data-ring] > :is(.g-ring, :not(.g-ring)) { grid-area: auto; }
+}
+/* Who has what, where there is no room for the words beside the bricks: under the name. */
+@container piece (width < 600px) {
+  .rc-piece > .g-load > * { grid-template-columns: 30px minmax(0, 1fr) minmax(60px, 38%); row-gap: 0; }
+  .rc-piece > .g-load .g-who { grid-row: 1 / span 2; }
+  .rc-piece > .g-load > * > span:last-child { grid-column: 2 / -1; text-align: start; }
+}
+@container piece (width < 420px) { .rc-piece > .g-days > [data-heap] ~ [data-heap] { display: none; } }
 
 .rc-bars > li + li { border-top: 1px solid var(--rule-2); }
-.rc-bars button { display: grid; grid-template-columns: minmax(96px, 2fr) minmax(0, 3fr) auto; gap: var(--s-4); align-items: center; width: 100%; padding-block: 9px; font: 450 var(--f-3)/1.4 var(--prose); text-align: start; border-radius: var(--r-s); }
-.rc-bars button > span:first-child { overflow-wrap: anywhere; }
-.rc-bars button:hover > span:first-child { color: var(--leaf); }
-.rc-bars .d-meter { grid-column: 2 / -1; }
-.rc-bars .d-meter > i { max-width: none; }
-.rc-load { display: flex; gap: 2px; height: 9px; }
-.rc-load > i { flex: 0 1 0; min-width: 0; }
-.rc-load > i[data-load] { min-width: 3px; border-radius: 1px; }
-[data-load='late'] { background: var(--red); }
-[data-load='thisWeek'] { background: var(--ink); }
-[data-load='later'] { background: var(--ink-4); }
-.rc-load-say { min-width: 5.5em; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); text-align: end; font-variant-numeric: tabular-nums; }
-.rc-load-say > em { font-style: normal; color: var(--red); }
+.rc-bars button { display: grid; grid-template-columns: minmax(96px, 2fr) minmax(0, 3fr) 5.5em; gap: var(--s-4); align-items: center; width: 100%; min-height: var(--row); padding-block: var(--s-1); text-align: start; border-radius: var(--r-s); }
+.rc-rings { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: var(--s-4) var(--s-3); }
+.rc-rings button { display: grid; justify-items: start; gap: var(--s-0); width: 100%; text-align: start; border-radius: var(--r-s); }
+.rc-rings .g-ring { margin-bottom: var(--s-1); }
+:is(.rc-bars, .rc-rings) b { font: 500 var(--f-3)/1.35 var(--head); overflow-wrap: anywhere; }
+:is(.rc-bars, .rc-rings) button > span:last-child { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rc-bars button > span:last-child { text-align: end; }
+:is(.rc-bars, .rc-rings) button:hover b { color: var(--leaf); }
+/* Lines and people start where the piece's name does. */
+.rc-piece > :is(.g-lines, .g-load) { margin-inline: calc(-1 * var(--s-2)); }
+.rc-piece > :is(.g-days, .rc-band-line) { margin-bottom: var(--s-3); }
 
 .rc-md { font-size: var(--f-3); }
 .rc-clip { overflow: hidden; }
@@ -420,6 +459,16 @@
 .rc-older { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--s-5) clamp(28px, 3cqi, 60px); }
 .rc-older > article > h3 { margin-bottom: var(--s-2); font: 600 var(--f-3)/1.4 var(--head); }
 
+/* The dashboards there are, and the ones to start from: each the top of its own page as it stands now, small. */
+.rc-dashes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-6) var(--s-5); margin: 0; padding: var(--s-4) 0 0; list-style: none; }
+@container sheet (width >= 1100px) { .rc-dashes { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); } .rc-dashes .rc-small { zoom: .4; } }
+.rc-dashes .lb-front { aspect-ratio: 5 / 3; }
+.rc-dashes .lb-front > .d-said { padding: var(--s-4); }
+.rc-dashes .lb-card > p { font: 400 var(--f-3)/1.45 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+.rc-dashes .lb-card > .d-tool { position: absolute; z-index: 1; top: var(--s-2); right: var(--s-2); background: var(--sheet); opacity: 0; }
+.rc-dashes .lb-card:is(:hover, :focus-within) > .d-tool, .rc-dashes .lb-card > .d-tool.menu-open { opacity: 1; }
+.rc-small { zoom: .35; container: sheet / inline-size; height: 100%; padding: var(--s-6) var(--s-6) 0; overflow: hidden; mask: linear-gradient(var(--ink) 78%, transparent); }
+
 /* Alone on a big screen. */
 .rc-show { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: var(--s-5) clamp(28px, 4vw, 96px) var(--s-6); border: 0; overflow: auto; background: var(--sheet); color: var(--ink); container: sheet / inline-size; }
 .rc-show:focus { outline: none; }
@@ -454,10 +503,14 @@
 
 /* On paper (paper.css): set as wide as the report needs, in ink on nothing, with nothing to press. */
 .rc-paper { container: sheet / inline-size; display: block; width: 1028px; --sheet: transparent; }
-@media print { .rc-paper { width: auto; zoom: .66; overflow: clip; } }
+@media print {
+  .rc-paper { width: auto; zoom: .66; overflow: clip; }
+  /* From the dark desk too the page behind it is white. */
+  :root:has(> body > .rc-paper) { color-scheme: light; }
+}
 .rc-paper > h1 { font: 650 var(--f-7)/1.1 var(--head); letter-spacing: -.028em; }
 .rc-paper > p { margin: var(--s-2) 0 var(--s-5); font: 400 var(--f-4)/1.5 var(--prose); color: var(--ink-2); }
-.rc-paper :is(.rc-narrow, .rc-grip, .rc-corner, .d-row-acts, .rc-piece:has(.rc-press, .rc-jot), .rc-time > .d-bar, .rc-month > .d-bar > .d-gap ~ *) { display: none; }
+.rc-paper :is(.rc-narrow, .g-keys, .rc-grip, .rc-corner, .d-row-acts, .rc-piece:has(.rc-press, .rc-jot), .rc-time > .d-bar, .rc-month > .d-bar > .d-gap ~ *) { display: none; }
 .rc-paper * { scrollbar-width: none; }
 .rc-paper .rc-piece { break-inside: avoid; }
 .rc-paper .rc-plot { height: auto; overflow: visible; }

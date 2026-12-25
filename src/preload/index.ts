@@ -78,6 +78,7 @@ import type { NotebookChatSummary, NotebookChatThread } from '../shared/notebook
 import type { Highlight } from '../shared/resurface';
 /* wave C */
 import type { DayStory, PastDay } from '../shared/day-story';
+import type { PastWork } from '../shared/pace';
 import type { KeepInTouchView } from '../shared/keep-in-touch';
 import type { PopoutPlace } from '../shared/popout';
 /* end wave C */
@@ -592,9 +593,11 @@ const api = {
     follow: (url: string) => invoke<{ title: string; added: number }>('reading:follow', url),
     unfollow: (url: string) => invoke<boolean>('reading:unfollow', url),
     refresh: () => invoke<number>('reading:refresh'),
-    mark: (id: string, patch: { read?: boolean; starred?: boolean }) => invoke<ReadingItem>('reading:mark', id, patch),
-    markAllRead: (feed?: string) => invoke<boolean>('reading:mark-all-read', feed ?? ''),
+    mark: (id: string, patch: { read?: boolean; starred?: boolean; far?: number }) => invoke<ReadingItem>('reading:mark', id, patch),
+    markAllRead: (feed?: string) => invoke<string[]>('reading:mark-all-read', feed ?? ''),
+    markUnread: (ids: string[]) => invoke<boolean>('reading:mark-unread', ids),
     remove: (id: string) => invoke<boolean>('reading:remove', id),
+    putBack: (id: string) => invoke<boolean>('reading:put-back', id),
     article: (id: string) => invoke<ReadingArticle>('reading:article', id),
     keep: (id: string) => invoke<string>('reading:keep', id),
     highlight: (id: string, text: string) => invoke<{ path: string; inLine: boolean }>('reading:highlight', id, text),
@@ -835,8 +838,10 @@ const api = {
   /** Unified standalone & cloud Notification Center (src/main/notifications.ts). */
   notifications: {
     list: () => invoke<UnifiedNotificationsView>('notifications:list'),
-    read: (id?: string) => invoke<UnifiedNotificationsView>('notifications:read', id),
-    clear: (id?: string) => invoke<UnifiedNotificationsView>('notifications:clear', id),
+    read: (ids?: string | string[]) => invoke<UnifiedNotificationsView>('notifications:read', ids),
+    clear: (ids?: string | string[]) => invoke<UnifiedNotificationsView>('notifications:clear', ids),
+    /** Those cleared by their ids are on the list again; the ones in `fresh` are new again too. */
+    back: (ids: string[], fresh: string[]) => invoke<UnifiedNotificationsView>('notifications:back', ids, fresh),
     onChanged: (cb: (view: UnifiedNotificationsView) => void) => subscribe<UnifiedNotificationsView>('notifications:changed', cb),
   },
   /** The meeting recorder (src/main/meeting-recorder.ts): what this PC can do, the window allowed to record, a piece of the
@@ -980,6 +985,8 @@ const api = {
     edit: (path: string, line: number, text: string, rest: string) => invoke<{ words: string; line: string }>('tasks:edit', path, line, text, rest),
     /** The Board (3.1): a task's box set to doing ("/"), to do (" ") or done ("x"). */
     mark: (path: string, line: number, text: string, mark: ' ' | '/' | 'x') => invoke<{ words: string; line: string }>('tasks:mark', path, line, text, mark),
+    /** 7.2: a part of a task (an indented task under it), after the parts it has. */
+    addPart: (path: string, line: number, text: string, words: string) => invoke<string>('tasks:part', path, line, text, words),
   },
   /** Shared spaces (10.0 item 26, src/main/shared-spaces.ts): the household's spaces and one space's home. */
   sharedSpaces: {
@@ -1018,6 +1025,7 @@ const api = {
     prepare: () => invoke<TidyProposal | null>('tidy:prepare'),
     apply: (id: string) => invoke<{ words: string; line: TidyLine }>('tidy:apply', id),
     skip: (id: string) => invoke<TidyLine>('tidy:skip', id),
+    again: (id: string) => invoke<TidyLine>('tidy:again', id),
     applyAll: () => invoke<{ applied: number; failed: number; words: string }>('tidy:apply-all'),
     undo: (id: string) => invoke<{ words: string; line: TidyLine }>('tidy:undo', id),
   },
@@ -1121,7 +1129,7 @@ PC). */
   },
   /** Words in pictures and scans (src/main/ocr.ts): what Windows' recogniser read among the notes. */
   ocr: {
-    /** Pictures and scans matching a search, with the lines where the words are. */
+    /** Pictures and PDFs matching a search, with the lines where the words are. */
     search: (query: string, options?: { limit?: number }) => invoke<OcrHit[]>('ocr:search', query, options ?? {}),
     status: () => invoke<OcrStatus>('ocr:status'),
     /** A picture's recognised lines, with where each sits (for marking the found words). */
@@ -1202,7 +1210,7 @@ PC). */
   // /native-desktop/neuralvault/recently-deleted).
   bin: {
     available: () => invoke<boolean>('bin:available'),
-    call: (input: { action: 'list' | 'restore' | 'purge' | 'empty'; id?: string; type?: string; sessionId?: string }) => invoke<unknown>('bin:call', input),
+    call: (input: { action: 'list' | 'read' | 'restore' | 'purge' | 'empty'; id?: string; type?: string; sessionId?: string }) => invoke<unknown>('bin:call', input),
   },
 
   /** The tray icon and starting at login (src/main/tray.ts): Settings, General, Tray and start-up. */
@@ -1255,6 +1263,8 @@ PC). */
   dayStory: {
     get: (iso: string) => invoke<DayStory>('dayStory:get', iso),
     past: (iso: string) => invoke<PastDay[]>('dayStory:past', iso),
+    /** What was finished in the last so many days, and how much was written (src/shared/pace.ts). */
+    finished: (days = 182) => invoke<PastWork>('dayStory:finished', days),
   },
   /** Keep in touch and contacts (src/main/contacts.ts): who is due a contact, birthdays near, a person's cadence,
    *  in touch today, and contacts in and out as vCard. */

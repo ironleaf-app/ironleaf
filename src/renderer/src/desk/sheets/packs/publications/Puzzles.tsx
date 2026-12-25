@@ -2,18 +2,22 @@
 // answers and clues, a sudoku at a difficulty, a word search from your words, a daily word from a few marked guesses.
 
 import { useState } from 'react';
-import type { EditionView } from '../../../../../../main/publications';
-import { kindInfo, shortDate } from '../../../../../../shared/publications';
+import type { EditionView, ItemView } from '../../../../../../main/publications';
+import { kindInfo } from '../../../../../../shared/publications';
 import { answersText, readSolveTime, solveTimeWords, type Puzzle } from '../../../../../../shared/puzzles';
 import { plural } from '../../../../../../shared/words';
 import * as A from '../../../../state/actions';
 import { showError, useApp } from '../../../../state/store';
 import { openRecordForm, valueWords } from '../../../../views/modules/RecordForm';
+import { Trail } from '../../../kit/figures';
 import { Btn, Field, None, Part, PickOne, Row, Rows, Slip, Tick } from '../../../kit/parts';
-import { startHere } from '../ph';
+import { cap } from '../../today/Line';
+import { Ledger } from '../ledger';
+import { type Kind, useNarrow } from '../narrow';
+import { shortDay, startHere } from '../ph';
 import { act, keepPiece, todayIso, type Cur } from './pub';
 
-type Kind = Puzzle['kind'];
+type PuzzleKind = Puzzle['kind'];
 
 /** A puzzle's squares. `filled`: with its answers in. */
 function Squares({ p, filled }: { p: Puzzle; filled: boolean }) {
@@ -67,7 +71,7 @@ function PuzzleView({ p, filled }: { p: Puzzle; filled: boolean }) {
   );
 }
 
-const KINDS: { id: Kind; label: string; line: string }[] = [
+const KINDS: { id: PuzzleKind; label: string; line: string }[] = [
   { id: 'crossword', label: 'Crossword', line: 'From your answers and clues, joined where they share a letter.' },
   { id: 'sudoku', label: 'Sudoku', line: 'Always exactly one answer, checked by solving it.' },
   { id: 'wordsearch', label: 'Word search', line: 'Your words, hidden in a square of letters.' },
@@ -77,7 +81,7 @@ const KINDS: { id: Kind; label: string; line: string }[] = [
 /** `into`: the edition being worked on, which a kept puzzle can go straight into. */
 export function PuzzleMaker({ cur, section, into, onClose }: { cur: Cur; section?: string; into?: EditionView; onClose(): void }) {
   const canEdit = useApp((s) => s.canEdit);
-  const [kind, setKind] = useState<Kind>('crossword');
+  const [kind, setKind] = useState<PuzzleKind>('crossword');
   const [v, setV] = useState({ title: '', section: section ?? cur.pub.sections.find((s) => /puzzle|fun|game/i.test(s.name))?.name ?? cur.pub.sections.at(-1)?.name ?? '', clues: '', words: '', answer: '', difficulty: 'medium', ways: 'easy' });
   const [made, setMade] = useState<{ puzzle: Puzzle; problems: string[]; words: string } | null>(null);
   const [answers, setAnswers] = useState(false);
@@ -157,55 +161,87 @@ function recordTime(cur: Cur, path?: string): void {
   });
 }
 
+const KEPT: Kind<ItemView>[] = [
+  { id: 'solved', label: 'solved', is: (p) => p.solves > 0 },
+  { id: 'open', label: 'not solved yet', is: (p) => !p.solves },
+  { id: 'free', label: 'not in an edition yet', is: (p) => !p.editions.length },
+];
+
 export function Puzzles({ cur }: { cur: Cur }) {
   const canEdit = useApp((s) => s.canEdit);
   const kept = cur.items.filter((i) => kindInfo(i.kind)?.puzzle);
-  const { best, people, recent } = cur.board;
+  const { numbers, of, on } = useNarrow(KEPT, kept, 'The puzzles');
+  const { people, recent } = cur.board;
+  const today = todayIso();
   if (!kept.length)
     return <None title="No puzzles yet">A crossword from your own words and clues, a sudoku, a word search or a daily word. Its answers print in the next edition by themselves.</None>;
   return (
-    <div className="d-spread ph-beside" data-lead>
-      <Part name="Kept" count={kept.length}>
-        <Rows name="Puzzles kept">
-          {kept.map((p) => (
-            <Row
-              key={p.path}
-              name={p.headline}
-              facts={<><span>{p.puzzle ?? p.kindName}</span><span>{p.editions[0] ? `In ${p.editions[0]}` : 'Not in an edition yet'}</span>{p.solves > 0 && <span>{plural(p.solves, 'solve')}</span>}</>}
-              aside={p.date ? shortDate(p.date) : undefined}
-              onOpen={(e) => A.openPath(p.path, { where: A.whereOf(e) })}
-              menu={() => [
-                { label: 'Open it', icon: 'notes', run: () => A.openPath(p.path, { where: 'tab' }) },
-                { label: 'Record a solve time', icon: 'clock', disabled: !canEdit, run: () => recordTime(cur, p.path) },
-                { separator: true },
-                { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(p.path) },
-              ]}
-            />
-          ))}
-        </Rows>
-      </Part>
-      <Part name="Solve times" acts={canEdit && <Btn kind="quiet" onClick={() => recordTime(cur)}>Record one</Btn>}>
-        {!people.length && <p className="d-said">No times yet. Record one and the quickest for each kind of puzzle shows here.</p>}
-        {people.length > 0 && (
-          <div className="d-table-box">
-            <table className="d-table" aria-label="Solve times">
-              <thead><tr><th scope="col">Who</th><th scope="col" data-n>Solved</th>{best.map((b) => <th key={b.kind} scope="col" data-n>{kindInfo(b.kind)?.name}</th>)}</tr></thead>
-              <tbody>
-                {people.map((p) => (
-                  <tr key={p.who}>
-                    <td>{p.who}</td>
-                    <td data-n>{p.solves}</td>
-                    {best.map((b) => <td key={b.kind} data-n>{p.byKind[b.kind] ? <span title={b.who === p.who ? 'The quickest' : undefined}>{b.who === p.who ? <b>{solveTimeWords(p.byKind[b.kind]!.best)}</b> : solveTimeWords(p.byKind[b.kind]!.best)}</span> : ''}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <Rows name="Lately">
-          {recent.map((r, i) => <Row key={i} name={r.headline} facts={<><span>{r.who}</span><span>{solveTimeWords(r.seconds)}</span></>} aside={r.day ? shortDate(r.day) : undefined} onOpen={(e) => A.openPath(r.item, { where: A.whereOf(e) })} />)}
-        </Rows>
-      </Part>
+    <div>
+      <div className="pk-top">{numbers}</div>
+      <div className="d-spread ps-two" data-lead>
+        <Part name={on ? cap(KEPT.find((k) => k.id === on)!.label) : 'Kept'} count={of.length}>
+          <Ledger
+            name="Puzzles kept"
+            first="Puzzle"
+            of={of}
+            id={(p) => p.path}
+            title={(p) => p.headline}
+            say={(p) => [p.kindName, p.puzzle]}
+            open={(p, e) => A.openPath(p.path, { where: A.whereOf(e) })}
+            menu={(p) => [
+              { label: 'Open it', icon: 'notes', run: () => A.openPath(p.path, { where: 'tab' }) },
+              { label: 'Record a solve time', icon: 'clock', disabled: !canEdit, run: () => recordTime(cur, p.path) },
+              { separator: true },
+              { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(p.path) },
+            ]}
+            cols={[
+              { name: 'Where it ran', w: 'minmax(80px, .7fr)', by: (p) => p.editions[0] ?? null, cell: (p) => p.editions[0] ?? 'Not run yet' },
+              { name: 'Quickest', w: 'minmax(120px, 1fr)', by: (p) => p.quickest?.seconds, cell: (p) => (p.quickest ? <span className="d-facts"><span>{solveTimeWords(p.quickest.seconds)}</span><span>{p.quickest.who}</span></span> : canEdit && <button type="button" className="d-link" aria-label={`Record a time for ${p.headline}`} onClick={() => recordTime(cur, p.path)}>Record a time</button>) },
+              { name: 'Day', n: true, from: 'm', w: 'minmax(84px, max-content)', by: (p) => p.date, cell: (p) => shortDay(p.date, today) },
+            ]}
+          />
+        </Part>
+        <div>
+          <Part name="Solve times" acts={canEdit && <Btn kind="quiet" onClick={() => recordTime(cur)}>Record one</Btn>}>
+            {people.length ? <Times cur={cur} /> : <p className="d-said">No times yet. Record one and the quickest for each kind of puzzle shows here.</p>}
+          </Part>
+          {recent.length > 0 && (
+            <Part name="Lately">
+              <Rows name="Lately">
+                {recent.slice(0, LATELY).map((r, i) => <Row key={i} name={r.headline} facts={<><span>{r.who}</span><span>{solveTimeWords(r.seconds)}</span></>} aside={shortDay(r.day, today) || undefined} onOpen={(e) => A.openPath(r.item, { where: A.whereOf(e) })} />)}
+              </Rows>
+            </Part>
+          )}
+        </div>
+      </div>
     </div>
+  );
+}
+const LATELY = 6;
+
+/** Each person's quickest at each kind of puzzle, over how their times have gone. */
+function Times({ cur }: { cur: Cur }) {
+  const { best, people } = cur.board;
+  return (
+    <ul className="pb-people">
+      {people.map((p) => (
+        <li key={p.who}>
+          <h3>{p.who}<small>{plural(p.solves, 'solve')}</small></h3>
+          <div>
+            {best.map((b) => {
+              const at = p.byKind[b.kind];
+              const time = at && solveTimeWords(at.best);
+              return (
+                <span key={b.kind}>
+                  <small>{kindInfo(b.kind)?.name}</small>
+                  <span title={b.who === p.who ? 'The quickest of all' : at && 'Their quickest'}>{b.who === p.who ? <b>{time}</b> : (time ?? 'Not yet')}</span>
+                  {at && <Trail width={84} height={24} name={`${p.who}, one after the other: ${at.times.map(solveTimeWords).join(', ')}`} of={at.times.slice(-10)} />}
+                </span>
+              );
+            })}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

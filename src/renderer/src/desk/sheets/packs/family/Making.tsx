@@ -1,14 +1,18 @@
 // Things being made for the family, a poster or a photo book: what each is for, and every version of it.
 
+import { useState } from 'react';
+import { todayIso } from '../../../../../../shared/health';
 import { CREATIVE_KINDS, CREATIVE_STATUSES } from '../../../../../../shared/life-records';
 import { BRIEF_KEYS, type Creative } from '../../../../../../shared/memories';
+import { plural } from '../../../../../../shared/words';
 import * as A from '../../../../state/actions';
 import { useApp } from '../../../../state/store';
 import { workCall, workDid } from '../../../../state/workModules';
-import { Facts } from '../../../kit/pack';
+import { Steps } from '../../../kit/figures';
+import { Facts, LIST_KEYS, Numbers } from '../../../kit/pack';
 import { Btn, None, Part, Row, Rows, Wait } from '../../../kit/parts';
-import { cap } from '../../today/Line';
-import { many } from '../../today/say';
+import { Drawn, Ledger } from '../ledger';
+import { shortDay } from '../ph';
 import { dayLong, whenSaid } from '../self/days';
 import { Put, PutOne } from '../self/Put';
 import { inTurn } from '../self/turns';
@@ -21,32 +25,51 @@ const call = (name: string, ...args: unknown[]) => void inTurn(() => workDid(wor
 const finished = (c: Creative) => c.status === 'Done' || c.status === 'Shared';
 const ASKS = { purpose: 'What it is for', audience: 'Who will see it', tone: 'How it should feel', must: 'What it must have' };
 
-const CreativeRow = ({ c }: { c: Creative }) => {
+const setStatus = (c: Creative, value: string) => call('set-field', { kind: 'creative', path: c.path, field: 'status', value });
+const HowFar = ({ c }: { c: Creative }) => {
   const canEdit = useApp((s) => s.canEdit);
-  const late = !finished(c) && c.dueDays !== null && c.dueDays < 0;
-  return (
-    <Row
-      name={c.name}
-      say={c.brief.purpose || undefined}
-      facts={[c.kind, c.occasion, c.status, c.versions.length > 0 && `${c.versions.length} ${c.versions.length === 1 ? 'version' : 'versions'}`].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>)}
-      aside={c.due && !finished(c) ? cap(whenSaid(c.due)) : undefined}
-      late={late}
-      onOpen={() => openCreative(c.path)}
-      menu={() => [...CREATIVE_STATUSES.map((s) => ({ label: s, checked: s === c.status, disabled: !canEdit, run: () => call('set-field', { kind: 'creative', path: c.path, field: 'status', value: s }) })), { separator: true as const }, { label: 'Delete', icon: 'trash' as const, danger: true, disabled: !canEdit, run: () => void A.trashPath(c.path) }]}
-    />
-  );
+  return <><Drawn><Steps name={`How far ${c.name} is`} of={CREATIVE_STATUSES} at={CREATIVE_STATUSES.findIndex((s) => s === c.status)} onPick={canEdit ? (i) => setStatus(c, CREATIVE_STATUSES[i]) : undefined} /></Drawn><span>{c.status}</span></>;
 };
 
 export function MakingPage({ tab, state, mem }: FamilyProps) {
   const canEdit = useApp((s) => s.canEdit);
+  const [which, setWhich] = useState('');
   if (!mem) return <FamilySheet tab={tab} state={state} here="creative"><Wait name="Reading what is being made" /></FamilySheet>;
+  const today = todayIso();
   const open = mem.creative.filter((c) => !finished(c)).sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9'));
   const done = mem.creative.filter(finished);
+  const late = open.filter((c) => c.dueDays !== null && c.dueDays < 0);
+  const shown = which === 'late' ? late : [...open, ...done].filter((c) => !which || c.status === which);
   return (
-    <FamilySheet tab={tab} state={state} here="creative" lede={open.length ? `${cap(many(open.length))} ${open.length === 1 ? 'thing' : 'things'} under way.${open[0].due ? ` ${open[0].name} is needed ${whenSaid(open[0].due)}.` : ''}` : 'Posters, cards, photo books and videos, from the first idea to every version.'} acts={<Btn kind="main" disabled={!canEdit} onClick={() => creativeForm(mem)}>Start something</Btn>}>
-      {open.length > 0 && <Part name="Under way" count={open.length}><Rows name="Under way">{open.map((c) => <CreativeRow key={c.path} c={c} />)}</Rows></Part>}
-      {done.length > 0 && <Part name="Done" count={done.length}><Rows name="Done">{done.map((c) => <CreativeRow key={c.path} c={c} />)}</Rows></Part>}
-      {!mem.creative.length && <None title="Nothing being made">Say what it is for and who will see it, then keep each version here.</None>}
+    <FamilySheet tab={tab} state={state} here="creative" keys={mem.creative.length > 0 && LIST_KEYS} lede={open[0]?.due ? `${open[0].name} is needed ${whenSaid(open[0].due)}.` : open.length ? 'None of them has a day it is needed.' : 'Posters, cards, photo books and videos, from the first idea to every version.'} acts={<Btn kind="main" disabled={!canEdit} onClick={() => creativeForm(mem)}>Start something</Btn>}>
+      <Numbers
+        name="What is being made"
+        value={which || undefined}
+        onChange={(id) => setWhich(id === which ? '' : id)}
+        of={[late.length > 0 && { id: 'late', n: late.length, label: 'late', tone: 'late' }, ...CREATIVE_STATUSES.map((s) => { const n = mem.creative.filter((c) => c.status === s).length; return n > 0 && { id: s as string, n, label: { Idea: n === 1 ? 'an idea' : 'ideas', Making: 'being made', Done: 'done', Shared: 'shared' }[s] }; })]}
+      />
+      {mem.creative.length > 0 ? (
+        <Ledger
+          name="Being made"
+          first="What"
+          of={shown}
+          id={(c) => c.path}
+          title={(c) => c.name}
+          say={(c) => c.brief.purpose}
+          near={(c) => c.path}
+          done={finished}
+          late={(c) => late.includes(c)}
+          open={(c) => openCreative(c.path)}
+          cols={[
+            { name: 'Kind', from: 'l', w: 'max-content', by: (c) => c.kind, cell: (c) => c.kind },
+            { name: 'For', from: 'l', by: (c) => c.occasion, cell: (c) => c.occasion },
+            { name: 'How far', w: 'max-content', by: (c) => CREATIVE_STATUSES.findIndex((s) => s === c.status), cell: (c) => <HowFar c={c} /> },
+            { name: 'Versions', n: true, from: 'm', under: (c) => plural(c.versions.length, 'version'), by: (c) => c.versions.length || null, cell: (c) => c.versions.length || '' },
+            { name: 'Needed by', n: true, by: (c) => c.due, cell: (c) => c.due && shortDay(c.due, today) },
+          ]}
+          menu={(c) => [...CREATIVE_STATUSES.map((s) => ({ label: s, checked: s === c.status, disabled: !canEdit, run: () => setStatus(c, s) })), { separator: true as const }, { label: 'Delete', icon: 'trash' as const, danger: true, disabled: !canEdit, run: () => void A.trashPath(c.path) }]}
+        />
+      ) : <None title="Nothing being made">Say what it is for and who will see it, then keep each version here.</None>}
     </FamilySheet>
   );
 }
@@ -71,7 +94,7 @@ export function CreativePage({ tab, state, mem, path }: FamilyProps & { path: st
     >
       <Facts
         of={[
-          ['It is', <PutOne name="It is" value={c.status} of={CREATIVE_STATUSES} onSave={set('status')} />],
+          ['How far', <span className="pk-line"><HowFar c={c} /></span>],
           ['Kind', <PutOne name="Kind" value={c.kind} of={CREATIVE_KINDS} onSave={set('creative_kind')} />],
           ['Occasion', <Put name="Occasion" value={c.occasion} onSave={set('occasion')} />],
           ['For', <Put name="For" value={c.people.join(', ')} onSave={set('people')} />],

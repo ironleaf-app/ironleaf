@@ -2,6 +2,7 @@
 
 import type { DesignKind } from '../../../shared/design-doc';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { isStickyPopout } from '../../../shared/popout';
 import { CommunityStarToast } from '../components/CommunityStarToast';
 import { DialogHost } from '../components/Dialogs';
@@ -36,12 +37,13 @@ import { Band } from './Band';
 import { useBoot, useKeys, useLook, useOutside } from './boot';
 import { Contents } from './Contents';
 import { EachGuard } from './Guard';
-import { Leaf } from './kit/parts';
+import { Leaf, useSlipOnTop } from './kit/parts';
 import { Line } from './Line';
 import { focusLine } from './lineFocus';
 import { sheetName } from './names';
 import { Welcome } from './sheets/first/Welcome';
 import { Alone } from './sheets/stickies/Sticky';
+import { useStands } from './stand';
 import { Sheets } from './Sheets';
 
 const late = <P extends object>(load: () => Promise<Record<string, unknown>>, name: string) => lazy(() => load().then((m) => ({ default: m[name] as React.ComponentType<P> })));
@@ -107,14 +109,16 @@ function Overs() {
 
 function Toast() {
   const t = useApp((s) => s.toast);
+  const slip = useSlipOnTop();
   if (!t) return null;
-  return (
+  const said = (
     <div className="d-toast" role="status" data-leaving={t.leaving || undefined} onPointerEnter={() => holdToast(true)} onPointerLeave={() => holdToast(false)}>
       <span>{t.words}</span>
       {t.action && <button type="button" onClick={() => { t.action!.run(); closeToast(); }}>{t.action.label}</button>}
       <button type="button" aria-label="Put this away" onClick={closeToast}>✕</button>
     </div>
   );
+  return slip ? createPortal(said, slip) : said;
 }
 
 /** Nothing shows while all is well: only a save that failed, two copies, "Saved" after Ctrl+S, or Vim's mode. */
@@ -136,11 +140,17 @@ export function Desk() {
   const recent = useApp((s) => s.settings?.recentVaults) ?? [];
   const contents = useContents();
   const front = W.activeTab(useWorkspace());
+  const stands = useStands();
   const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    const show = () => setAsked(true);
+    window.addEventListener('nv-notices', show);
+    return () => window.removeEventListener('nv-notices', show);
+  }, []);
 
   // The window is named for the sheet in front; what belonged to the last one (a preview, an open list) goes with it.
   const place = `${front.id}\n${front.type}\n${front.path ?? ''}`;
-  const name = vault ? sheetName(front) : '';
+  const name = vault ? sheetName(stands(front)) : '';
   useEffect(() => {
     document.title = name ? `${name} · Ironleaf` : 'Ironleaf';
     if (POPOUT && !isStickyPopout(POPOUT) && front.type !== 'empty') void window.nv.popout.report({ type: front.type, ...(front.path ? { path: front.path } : {}) }, name).catch(() => undefined);

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { isoOf } from '../../../../../shared/hub';
+import { whoAndWait } from '../../../../../shared/task-days';
 import { gatherTasks } from '../../../../../shared/tasks';
 import { taskInfos, visibleWho } from '../../../components/plan/plan';
 import { planInfo } from '../../work/plan';
@@ -23,7 +24,7 @@ export function useRestingJobs(path: string, resting: boolean): Job[] | null {
       const today = isoOf(Date.now());
       const list = gatherTasks([{ path, title: A.titleOf(path), content, mtime: meta?.mtime ?? 0, tags: meta?.tags ?? [], props: meta?.props ?? {} }], { resolve: () => null, projectOf: () => path, projectName: A.titleOf, isPerson: () => false });
       const infos = taskInfos(list, me, today);
-      if (live) setJobs(list.map((t, i) => ({ t, info: { ...planInfo(t, infos[i], today), offset: null, group: 'none' }, who: visibleWho(infos[i].owner, me) })));
+      if (live) setJobs(list.map((t, i) => ({ t, info: { ...planInfo(t, infos[i], today), offset: null, group: 'none' }, who: visibleWho(whoAndWait(infos[i].owner).who, me), waitsFor: whoAndWait(infos[i].owner).waitsFor })));
     };
     read().catch((e) => live && (showError(e), setJobs([])));
     return () => void (live = false);

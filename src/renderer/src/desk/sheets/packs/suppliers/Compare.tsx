@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { dueWords } from '../../../../../../shared/finance';
 import { compareQuotes, type Quote } from '../../../../../../shared/work-vendors';
 import { useApp } from '../../../../state/store';
+import { Lines, State } from '../../../kit/figures';
 import { Btn, Part, Pick } from '../../../kit/parts';
 import { cash } from '../pw/parts';
 import { acceptQuote, openOne, type View } from './act';
@@ -40,18 +41,20 @@ export function Compare({ m }: { m: View }) {
       {shown.length < 2 ? (
         <p className="d-said">Choose two or more quotes to see them side by side.</p>
       ) : (
-        <div className="d-table-box">
+        <>
+          <Lines name="What each comes to" of={c.quotes.filter((q) => q.amount !== null).map((q) => ({ id: q.path, name: q.vendor || q.name, n: q.amount!, say: `${cash(q.amount, q.currency)}${c.cheapest === q.path ? ', the lowest' : c.over[q.path] ? `, ${cash(c.over[q.path], q.currency)} more` : ''}`, tone: c.cheapest === q.path ? 'ok' as const : undefined }))} onPick={(path) => openOne('quote', path)} />
+          <div className="d-table-box">
           <table className="d-table pw-ledger pw-compare" aria-label="Quotes side by side">
             <thead><tr><th />{c.quotes.map((q) => <th key={q.path}><button type="button" className="pw-open" onClick={() => openOne('quote', q.path)}>{q.vendor || q.name}</button></th>)}</tr></thead>
             <tbody>
-              {row('Amount', (q) => <>{cash(q.amount, q.currency)}{c.cheapest === q.path ? <small>Lowest</small> : c.over[q.path] ? <small>{cash(c.over[q.path], q.currency)} more</small> : null}</>)}
               {row('Good until', (q) => q.validUntil && dueWords(q.validUntil, m.today))}
-              {row('Where it stands', (q) => <span className="d-state" data-tone={quoteTone(q)}>{q.state}</span>)}
+              {row('Where it stands', (q) => <State of={quoteTone(q) ?? 'none'}>{q.state}</State>)}
               {c.rows.map((r) => row(r.item, (q, i) => { const x = r.cells[i]; return x ? <>{cash(x.total, q.currency)}{x.qty !== null && x.unit !== null && <small>{x.qty} at {cash(x.unit, q.currency)}</small>}</> : <span className="d-said">Not listed</span>; }))}
               {row('', (q) => q.state !== 'Accepted' && <Btn disabled={!canEdit} onClick={() => void acceptQuote(q)}>Accept this one</Btn>)}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </Part>
   );

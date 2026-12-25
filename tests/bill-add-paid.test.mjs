@@ -398,3 +398,17 @@ test('credit card end to end: added with every field in one call, then paid on 2
   assert.match(written.get('Me/Finance/Spending/2026-11.md'), /\| 2026-11-02 \| Harbour Credit Card \| Transfers \| 150\.00 \|/, 'a card repayment leaves a Transfers trace');
   assert.deepEqual([...written.keys()].sort(), ['.neuralvault/areas.json', rel, 'Me/Finance/Spending/2026-11.md'], 'nothing else made');
 });
+
+test('a paper’s own reminder is changed where it shows: whole days up to 730, or nothing for its kind’s usual', async () => {
+  const rel = 'Me/Documents and ID/Shop licence.md';
+  const { written, writes, rm } = moneyVault({ ...AREAS, [rel]: '---\ntype: id-document\nkind: Certificate\nexpires: 2027-01-20\n---\n# Shop licence\n' });
+  const days = async () => (await rm.documents()).documents[0].remind;
+  const usual = await days();
+  await rm.setField('document', rel, 'remind', '90');
+  assert.match(written.get(rel), /^remind: 90$/m);
+  assert.equal(await days(), 90);
+  for (const wrong of ['soon', '-1', '731', '4.5']) await assert.rejects(() => rm.setField('document', rel, 'remind', wrong), /number of days, up to 730/);
+  assert.equal(writes.length, 1, 'a refusal writes nothing');
+  await rm.setField('document', rel, 'remind', '');
+  assert.equal(await days(), usual);
+});

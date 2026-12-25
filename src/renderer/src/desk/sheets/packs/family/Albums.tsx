@@ -30,7 +30,7 @@ export const span = (a: Pick<Album, 'date' | 'end'>) => (!a.date ? '' : !a.end |
 const counted = (a: Album) => [a.photos.length - a.videos > 0 && `${a.photos.length - a.videos} ${a.photos.length - a.videos === 1 ? 'photo' : 'photos'}`, a.videos > 0 && `${a.videos} ${a.videos === 1 ? 'video' : 'videos'}`].filter(Boolean).join(', ') || 'Empty';
 
 /** Pictures side by side: the arrow keys go along a line and from line to line. */
-export function Prints({ small, children }: { small?: boolean; children: ReactNode }) {
+export function Prints({ size, children }: { size?: 'small' | 'big'; children: ReactNode }) {
   const walk = (e: KeyboardEvent<HTMLElement>) => {
     const all = [...e.currentTarget.querySelectorAll<HTMLElement>('.ps-print > button:first-child')];
     const across = all.filter((b) => b.offsetTop === all[0].offsetTop).length;
@@ -40,7 +40,7 @@ export function Prints({ small, children }: { small?: boolean; children: ReactNo
     e.preventDefault();
     to.focus();
   };
-  return <ul className="ps-prints" data-small={small || undefined} onKeyDown={walk}>{children}</ul>;
+  return <ul className="ps-prints" data-size={size} onKeyDown={walk}>{children}</ul>;
 }
 
 /** A picture on the sheet, with its words under it. */
@@ -57,7 +57,7 @@ export function Print({ rel, video, name, children, onOpen, menu }: { rel: strin
 }
 
 export const AlbumPrints = ({ of, said }: { of: Album[]; said?(a: Album): string }) => (
-  <Prints>
+  <Prints size="big">
     {of.map((a) => (
       <Print key={a.path} rel={a.cover} name={a.name} onOpen={() => openAlbum(a.path)}>
         <b>{a.name}</b>
@@ -122,7 +122,7 @@ export function AlbumsPage({ tab, state, mem }: FamilyProps) {
       {shown.length > 0 ? <AlbumPrints of={shown} /> : <None title={words || kind ? 'None like that' : 'No albums yet'}>{words || kind ? 'Try fewer words, or every kind.' : 'Make one, then add its photos. They are copied beside it.'}</None>}
       {byPerson && mem.people.length > 0 && (
         <Part name="Who is in them" count={mem.people.length}>
-          <Prints small>
+          <Prints size="small">
             {mem.people.map((p) => (
               <Print key={p.name} rel={p.photos.find((x) => !x.video)?.rel ?? null} name={`photos of ${p.name}`} onOpen={() => openPhotosOf(p.name)}>
                 <b>{p.name}</b>

@@ -81,6 +81,12 @@ test('done-day marks: only ticked lines with that day', () => {
   assert.deepEqual(D.doneOnDay(text, '2026-12-09'), [{ words: 'Fix the gate', line: 0 }]);
 });
 
+test('done-day marks since a day: ticked lines only, each with its own day', () => {
+  const text = '- [x] Fix the gate ✅ 2026-12-09\n- [ ] Not done ✅ 2026-12-09\n- [x] Order the paint 📅 2026-12-03 ✅ 2026-12-02\n- [x] Long ago ✅ 2026-01-02\n- [x] No day\n';
+  assert.deepEqual(D.doneSince(text, '2026-12-01'), [{ iso: '2026-12-09', words: 'Fix the gate' }, { iso: '2026-12-02', words: 'Order the paint' }]);
+  assert.deepEqual(D.doneSince('- [x] Nothing marked\n', '2026-12-01'), []);
+});
+
 test('On this day: a month and one, two and three years back; short months land on their last day', () => {
   assert.deepEqual(D.pastDays('2026-12-09').map((d) => d.iso), ['2026-11-09', '2025-12-09', '2024-12-09', '2023-12-09']);
   assert.deepEqual(D.pastDays('2026-03-31').map((d) => d.iso), ['2026-02-28', '2025-03-31', '2024-03-31', '2023-03-31']);
@@ -116,6 +122,11 @@ test('the service: a tick saved into a note shows in that day’s story; On this
   assert.equal(past.length, 1);
   assert.equal(past[0].label, 'A month ago');
   assert.equal(past[0].daily.line, 'Walked the coast track.');
+  // 7.2: what was finished lately, with the day the app saw it ticked, for the figures that draw how work is going.
+  const lately = await handles['dayStory:finished'](30);
+  assert.deepEqual(lately.finished.map((f) => [f.iso, f.path, f.words]), [['2026-12-09', 'Plan.md', 'Book flights']]);
+  assert.equal(lately.since, '2026-12-09', 'nothing is known of before the first day written down');
+  assert.equal(lately.wrote['2026-12-09'], 1);
   await service.save();
   const kept = JSON.parse(readFileSync(path.join(vault, D.DAY_STORY_FILE), 'utf8'));
   assert.equal(kept.days['2026-12-09'].ticked[0].words, 'Book flights');

@@ -18,6 +18,8 @@ import { chatLibrary } from '../state/chat';
 import { alsoKeys, available, commandContext, COMMANDS, hotkeyOf, runCommand } from '../state/commands';
 import { resetComments } from '../state/comments';
 import { docs } from '../state/docs';
+import { POPOUT } from '../lib/popout';
+import { openStartPage } from '../state/dashState';
 import { getWorkspace, loadWorkspace, saveWorkspaceNow, setWorkspace } from '../state/layout';
 import { looseSaves } from '../state/looseSaves';
 import { openModal, requestSearch } from '../state/modals';
@@ -28,6 +30,7 @@ import { installRuleAppend } from '../state/ruleAppend';
 import { getState, loadFiles, loadNotes, loadNotesFast, loadSettings, setState, showError, toast, useApp, usePrefs } from '../state/store';
 import { startSuggestions } from '../state/suggestions';
 import * as W from '../state/workspace';
+import { onePress } from './press';
 import { showWhole } from './whole';
 
 const api = window.nv;
@@ -82,6 +85,7 @@ export function useBoot(): Boot {
       void api.vaultLock.status().then((view) => view && setLock(view)).catch(() => {});
       const known = new Set(getState().files.map((f) => f.rel));
       setWorkspace((w) => W.removed(w, (p) => known.has(p) || docs.holds(p)));
+      if (!same && !POPOUT) await openStartPage();
     } finally {
       pendingNav.end();
     }
@@ -89,6 +93,7 @@ export function useBoot(): Boot {
   const deferNav = useCallback((run: () => void) => pendingNav.defer(run), []);
 
   useEffect(() => showWhole(), []);
+  useEffect(() => onePress(), []);
 
   useEffect(() => {
     startSuggestions();

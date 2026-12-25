@@ -3,6 +3,7 @@
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { readDay } from '../../../../../shared/days';
 import { addDays, dueDayWords, isoOf, weekOf } from '../../../../../shared/hub';
+import { unmarked } from '../../../../../shared/step-marks';
 import { prompt } from '../../../components/Dialogs';
 import type { MenuItem } from '../../../components/Menu';
 import { renderInline, renderMarkdown, wikilinkFromClick } from '../../../lib/markdownRender';
@@ -10,8 +11,8 @@ import * as A from '../../../state/actions';
 import { toast } from '../../../state/store';
 import { Btn, Row, Rows, Tool } from '../../kit/parts';
 
-/** Words without their marks, for a name or a label. */
-export const plain = (s: string) => s.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
+/** Words without their marks, a tick box's own among them, for a name or a label. */
+export const plain = (s: string) => unmarked(s).replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
 
 /** Words as they read: links open, bold is bold. `block` keeps paragraphs and lists. */
 export function Said({ text, from, block }: { text: string; from: string; block?: boolean }) {
@@ -26,7 +27,7 @@ export function Said({ text, from, block }: { text: string; from: string; block?
         e.stopPropagation();
         void A.openLink(target, from, A.whereOf(e));
       }}
-      dangerouslySetInnerHTML={{ __html: (block ? renderMarkdown : renderInline)(text, { from }) }}
+      dangerouslySetInnerHTML={{ __html: block ? renderMarkdown(text, { from }) : renderInline(unmarked(text), { from }) }}
     />
   );
 }
@@ -86,6 +87,7 @@ export function Entry({ words, shown = words, from, name, onWords, onOpen, menu,
   late?: boolean;
   done?: boolean;
   tick?: ReactNode;
+  lead?: ReactNode;
   acts?: ReactNode;
 }) {
   const [writing, setWriting] = useState(false);
@@ -122,7 +124,8 @@ export const Fold = ({ name, n, children }: { name: string; n: number; children:
   </details>
 );
 
-/** The empty line at the foot of a list: write on it, Enter adds it, and it is ready for the next one. */
+/** The empty line at the foot of a list: write on it, Enter adds it, and it is ready for the next one. Words that
+ *  couldn't be saved (`onAdd` says false) come back, if nothing has been begun since. */
 export function AddLine({ say, onAdd, open = false, onShut }: { say: string; onAdd(words: string): unknown; open?: boolean; onShut?(): void }) {
   const [words, setWords] = useState('');
   const dropped = useRef(false);
@@ -130,7 +133,7 @@ export function AddLine({ say, onAdd, open = false, onShut }: { say: string; onA
     const next = words.replace(/\s+/g, ' ').trim();
     if (!next) return;
     setWords('');
-    void onAdd(next);
+    void Promise.resolve(onAdd(next)).then((ok) => ok === false && setWords((now) => now || next));
   };
   return (
     <input

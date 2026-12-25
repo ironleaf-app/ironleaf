@@ -98,8 +98,10 @@ export function friendlyRelativeDate(iso: string | null | undefined, now: Date =
 /** Format a numeric figure cleanly for Australian English ("1,250", "42.5"). */
 export function formatFigure(value: number, opts?: { prefix?: string; unit?: string }): string {
   const rounded = Math.round(value * 100) / 100;
-  const formatted = new Intl.NumberFormat('en-AU', { maximumFractionDigits: rounded % 1 === 0 ? 0 : 2 }).format(rounded);
-  const withPrefix = opts?.prefix ? `${opts.prefix}${formatted}` : formatted;
+  const whole = rounded % 1 === 0;
+  // Money is said to the cent or to the dollar, never as $21.5.
+  const formatted = new Intl.NumberFormat('en-AU', { minimumFractionDigits: !whole && opts?.prefix ? 2 : 0, maximumFractionDigits: whole ? 0 : 2 }).format(Math.abs(rounded));
+  const withPrefix = `${rounded < 0 ? '−' : ''}${opts?.prefix ?? ''}${formatted}`;
   return opts?.unit ? `${withPrefix} ${opts.unit}` : withPrefix;
 }
 

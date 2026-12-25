@@ -27,6 +27,11 @@ export const fullShort = (iso: unknown): string => {
   const p = parts(iso);
   return p ? `${WEEKDAYS[weekday(p)]} ${p.d} ${SHORT_MONTHS[p.m - 1]}` : '';
 };
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "December" for a month ("2026-12") or any day in it. */
+export const monthName = (ym: string): string => MONTHS[Number(ym.slice(5, 7)) - 1] ?? '';
+/** "Dec" */
+export const shortMonth = (ym: string): string => SHORT_MONTHS[Number(ym.slice(5, 7)) - 1] ?? '';
 /** An ISO day n days before today. Nothing when today cannot be read. */
 export function daysAgo(today: string, n: number): string {
   const p = parts(today);
@@ -35,11 +40,23 @@ export function daysAgo(today: string, n: number): string {
   d.setDate(d.getDate() - n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-/** "Today", "Yesterday", or "Tue 3 Nov" for a past day. */
+/** "Today", "Yesterday", or "Tue 3 Nov" for a past day, with its year when that is another one. */
 export function checkedWords(iso: unknown, today: string): string {
   if (typeof iso !== 'string' || !iso) return 'Never checked';
   if (iso.slice(0, 10) === today) return 'Today';
   if (iso.slice(0, 10) === daysAgo(today, 1)) return 'Yesterday';
   const words = fullShort(iso);
-  return words || 'Never checked';
+  return words ? `${words}${iso.slice(0, 4) === today.slice(0, 4) ? '' : ` ${iso.slice(0, 4)}`}` : 'Never checked';
+}
+
+/** How far off a day is, as far as it matters: "in 12 days", "5 days ago", "in 7 months", "3 years ago". */
+export function farOff(days: number): string {
+  if (!Number.isFinite(days)) return '';
+  if (days === 0) return 'today';
+  if (Math.abs(days) === 1) return days > 0 ? 'tomorrow' : 'yesterday';
+  const n = Math.abs(days);
+  const months = Math.round(n / 30.44);
+  const [many, one] = n <= 60 ? [n, 'day'] : months < 24 ? [months, 'month'] : [Math.floor(months / 12), 'year'];
+  const words = `${many} ${one}${many === 1 ? '' : 's'}`;
+  return days > 0 ? `in ${words}` : `${words} ago`;
 }

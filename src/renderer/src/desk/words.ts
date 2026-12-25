@@ -1,14 +1,18 @@
 // A note's own words as they are read, not as they are typed: for the lines shown beside a name.
 
+import { unmarked } from '../../../shared/step-marks';
+
 /** A day written in a note, said: "13 Mar 2027". */
 export const dayWords = (iso: string): string => {
   const d = new Date(`${iso}T12:00:00`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 };
 
-/** Links by their words, a table's row by its cells, and none of the marks. */
+/** Links by their words, a table's row by its cells, and none of the marks or the tags of a web page. */
 export const plainLine = (s: string): string =>
-  (/^\s*\|/.test(s) ? s.split('|').map((c) => c.trim()).filter(Boolean).join(', ') : s)
+  unmarked(/^\s*\|/.test(s) ? s.split('|').map((c) => c.trim()).filter(Boolean).join(', ') : s)
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?[a-z][a-z0-9]*(?:\s[^<>]*)?>/gi, '')
     .replace(/!\[\[[^\]|]+\.\w{2,7}(?:[|#][^\]]*)?\]\]/g, '')
     .replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, (_, name: string) => name.replace(/^.*\/(?=[^/])/, ''))
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -38,8 +42,14 @@ const mended = (s: string): string => {
 
 /** The start of a page run together as one line: its own name, headings' marks and bullets left out. */
 export const sayWords = (s: string, name = ''): string => {
-  const words = mended(s).replace(/<\/?(?:b|mark)>/g, '').replace(/(^|\s)#{1,6}\s+/g, '$1').replace(/\s+[-*+]\s+(?:\[[^\]]\]\s+)?(?=\S)/gi, ', ').replace(/([.:;,!?…]),\s/g, '$1 ').replace(/(?:[\s,|:]*-+)+[\s,|:]*…$/, '…').trim();
-  return plainLine(name && words.toLocaleLowerCase('en-AU').startsWith(name.toLocaleLowerCase('en-AU')) ? words.slice(name.length).replace(/^[\s.,:;–-]+/, '') : words);
+  // What a template fills in later is left out, with the word that leads to it.
+  const words = mended(s.replace(/(?:\s*[—–-])?(?:\s*\b(?:by|due|on))?\s*\{\{[^}]*(?:\}\}|…?$)/g, '')).replace(/<\/?(?:b|mark)>/g, '').replace(/(^|\s)#{1,6}\s+/g, '$1').replace(/\s+[-*+]\s+(?:\[[^\]]\]\s+)?(?=\S)/gi, ', ').replace(/([.:;,!?…]),\s/g, '$1 ').replace(/(?:[\s,|:]*-+)+[\s,|:]*…$/, '…').trim();
+  const said = plainLine(name && words.toLocaleLowerCase('en-AU').startsWith(name.toLocaleLowerCase('en-AU')) ? words.slice(name.length).replace(/^[\s.,:;–-]+/, '') : words);
+  return /[\p{L}\p{N}]/u.test(said) ? said : '';
 };
 
 export const sentence = (s: string): string => s.charAt(0).toLocaleUpperCase('en-AU') + s.slice(1);
+
+const A_DAY = /\b(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: \d{4}\b)?/g;
+/** A day in the middle of a line, "Mon 7 Dec", goes to the next line whole. */
+export const wholeDays = (s: string): string => s.replace(A_DAY, (d) => d.replaceAll(' ', '\u00a0'));

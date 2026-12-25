@@ -16,7 +16,7 @@ let K;
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
-  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/shared/keep-in-touch.ts'))};\nexport * from ${JSON.stringify(path.join(root, 'src/shared/vcard.ts'))};\n`);
+  writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/shared/keep-in-touch.ts'))};\nexport * from ${JSON.stringify(path.join(root, 'src/shared/vcard.ts'))};\nexport { longWords } from ${JSON.stringify(path.join(root, 'src/shared/contact-beat.ts'))};\n`);
   await build({ input: entry, platform: 'node', output: { file: path.join(work, 'kit.mjs'), format: 'esm' }, logLevel: 'silent' });
   K = await import(pathToFileURL(path.join(work, 'kit.mjs')).href);
 });
@@ -35,9 +35,9 @@ test('cadences read as people write them', () => {
   assert.equal(K.cadenceOf({ 'Keep in touch': 'every 2 weeks' }), 14);
   assert.equal(K.cadenceWords(42), 'every 6 weeks');
   assert.equal(K.cadenceWords(61), 'every 2 months');
-  assert.equal(K.gapWords(49), '7 weeks');
-  assert.equal(K.gapWords(5), '5 days');
-  assert.equal(K.gapWords(120), '4 months');
+  assert.equal(K.longWords(49), '7 weeks');
+  assert.equal(K.longWords(5), '5 days');
+  assert.equal(K.longWords(120), '4 months');
 });
 
 test('who is due a contact, and the line Today says', () => {

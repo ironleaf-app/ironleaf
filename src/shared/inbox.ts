@@ -9,7 +9,7 @@
 //
 // Pure: no files, no Node. The main side (src/main/life.ts) reads and writes; the window draws (desk/sheets/Inbox.tsx).
 
-import { STOP_WORDS, matchText, suggestProjects, type CaptureProject } from './capture';
+import { STOP_WORDS, matchText, suggestProjects, type CaptureProject, saidAsName } from './capture';
 
 export const INBOX_NOTE = 'Inbox.md';
 export const INBOX_FOLDER = 'Inbox';
@@ -95,8 +95,8 @@ export function plainWords(text: string): string {
 }
 
 /** The items of the Inbox note: each list item (with the lines indented under it) or paragraph outside a heading for
- *  what was dealt with, in order. */
-export function inboxLines(content: string, path = INBOX_NOTE): InboxItem[] {
+ *  what was dealt with, in order. `dealt` reads those headings instead. */
+export function inboxLines(content: string, path = INBOX_NOTE, dealt = false): InboxItem[] {
   const lines = content.split(/\r?\n/);
   let i = 0;
   if (lines[0]?.trim() === '---') {
@@ -104,14 +104,14 @@ export function inboxLines(content: string, path = INBOX_NOTE): InboxItem[] {
     i = end > 0 ? end + 1 : 0;
   }
   const out: InboxItem[] = [];
-  let skip = false;
+  let skip = dealt;
   let fence = false;
   while (i < lines.length) {
     const l = lines[i];
     if (/^\s*(```|~~~)/.test(l)) fence = !fence;
     const h = !fence && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(l);
     if (h) {
-      skip = h[1].length >= 2 && DONE_HEADINGS.test(h[2].trim());
+      skip = (h[1].length >= 2 && DONE_HEADINGS.test(h[2].trim())) !== dealt;
       i++;
       continue;
     }
@@ -163,10 +163,11 @@ export function inboxLines(content: string, path = INBOX_NOTE): InboxItem[] {
 
 /** The note's text without an item's lines (found again by its words when the note changed since it was read). Null
  *  when the item isn't there any more. */
-export function withoutItem(content: string, item: Pick<InboxItem, 'id' | 'text' | 'from' | 'to'>): string | null {
+export function withoutItem(content: string, item: Pick<InboxItem, 'id' | 'text' | 'from' | 'to'>, dealt = false): string | null {
   const lines = content.split(/\r?\n/);
   const eol = content.includes('\r\n') ? '\r\n' : '\n';
-  const now = inboxLines(content).find((x) => x.id === item.id) ?? inboxLines(content).find((x) => x.text === item.text);
+  const all = inboxLines(content, INBOX_NOTE, dealt);
+  const now = all.find((x) => x.id === item.id) ?? all.find((x) => x.text === item.text);
   if (!now || now.from === undefined || now.to === undefined) return null;
   lines.splice(now.from, now.to - now.from + 1);
   // No run of blank lines left where it was.
@@ -224,6 +225,17 @@ const MONTHDAY = new Set(
   'january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun'.split(' '),
 );
 
+/** Words a name can hold without their saying what it is about ("A second key for the store", "Small batch"). */
+const ORDINARY = new Set(
+  'first second third last next one two three four five six seven eight nine ten eleven twelve all more some any every other how what why when where who which not about small large little big good better best great long short high low quick whole old early late same own full open make made take keep look need want back front left right today tomorrow yesterday week month year day morning someone somebody anyone anybody everyone everybody nobody something anything everything nothing somewhere anywhere thing things people person place time worth really maybe'.split(' '),
+);
+
+/** Whether a word says what something is about: not an everyday one, a day or month, or a number. */
+export const saysWhat = (w: string): boolean => !STOP_WORDS.has(w) && !MONTHDAY.has(w) && !ORDINARY.has(w) && !/^\d+$/.test(w);
+
+/** A day's, a week's or a month's own note ("2026-12", "2026-W50"): nowhere to keep a thing. */
+export const isDatedName = (title: string): boolean => /^\d{4}-(W?\d{2})(-\d{2})?$/.test(title);
+
 /** A generated-looking note title ("Me note 715", "Home note 2542"): never a new arrival's home on similarity
  *  alone (t249 — a person files there through File… when they mean it). Only the meaning backfill reads this;
  *  a capture naming or linking the note still files there. */
@@ -233,7 +245,7 @@ export const isFillerNoteTitle = (title: string): boolean => /\bnotes? \d+/i.tes
  *  and day names and bare numbers left out. A meeting needs one of these (or a link) before the meaning index
  *  may offer it — similarity alone filed a bank task into an awning meeting. */
 export function sharedTitleWords(words: string, title: string): string[] {
-  const some = (s: string) => new Set(matchText(s).trim().split(' ').filter((w) => w.length >= 4 && !STOP_WORDS.has(w) && !MONTHDAY.has(w) && !/^\d+$/.test(w)));
+  const some = (s: string) => new Set(matchText(s).trim().split(' ').filter((w) => w.length >= 4 && saysWhat(w)));
   const said = some(words);
   return [...some(title)].filter((w) => said.has(w));
 }
@@ -320,20 +332,29 @@ export function suggestFiling(item: Pick<InboxItem, 'words' | 'text' | 'links' |
     if (named) add({ target: { kind: 'person', path: p.path, name: p.name }, why: `Names ${named}` });
   }
   // A note it names (its whole name, or the first words of it: "Galaxy Tab" for "Galaxy Tab S12 Ultra", "Car" for a
-  // one-word note; everyday words and month and day names never point anywhere on their own).
+  // one-word note; everyday words and month and day names never point anywhere on their own). Part of a name needs two
+  // words that tell, as a project does: "box" is no Box trailer, unless it is said as a name.
+  const tells = (w: string) => !STOP_WORDS.has(w) && !MONTHDAY.has(w) && !ORDINARY.has(w);
+  const byName: { n: NonNullable<SuggestContext['notes']>[number]; why: string; said: number }[] = [];
   for (const n of ctx.notes ?? []) {
+    if (isDatedName(n.title)) continue;
     const words = matchText(n.title).trim().split(' ').filter(Boolean);
     let named = '';
     for (let k = words.length; k >= 1; k--) {
       const part = words.slice(0, k).join(' ');
-      if (part.length < 3 || !part.split(' ').some((w) => !STOP_WORDS.has(w) && !MONTHDAY.has(w))) continue;
+      // A year in a date is not the start of a note's name.
+      const own = part.split(' ').filter((w) => tells(w) && (k === words.length || !/^\d+$/.test(w)));
+      if (part.length < 3 || !own.length) continue;
+      if (k < words.length && own.length < 2 && !saidAsName(item.words, own[0])) continue;
       if (hay.includes(` ${part} `)) {
         named = part;
         break;
       }
     }
-    if (named) add({ target: { kind: 'note', path: n.path, name: n.title }, why: `Names ${n.title}` });
+    if (named) byName.push({ n, why: named === words.join(' ') ? `Names ${n.title}` : `Says “${named}”`, said: named.split(' ').filter(tells).length });
   }
+  // The more of its name is said, the likelier it is.
+  for (const { n, why } of byName.sort((a, b) => b.said - a.said)) add({ target: { kind: 'note', path: n.path, name: n.title }, why });
   // The area of what it names.
   const first = out[0];
   const area = first?.target.kind === 'project' ? ctx.projects.find((x) => x.path === first.target.path)?.area : first?.target.kind === 'person' ? ctx.people.find((x) => x.path === first.target.path)?.area : first?.target.kind === 'note' ? ctx.notes?.find((x) => x.path === first.target.path)?.area : undefined;

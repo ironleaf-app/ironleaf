@@ -1,5 +1,5 @@
 // Everything that says the words, from every place words are kept: notes and the lists in them, documents in a project's
-// folder, pictures and scans, boards, comments, people, and what the app itself can do. One question, one answer, in parts.
+// folder, pictures and PDFs, boards, comments, people, and what the app itself can do. One question, one answer, in parts.
 
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { wanted } from '../../../../../shared/areas';
@@ -78,6 +78,7 @@ const noteLine = (s: SearchHit['snippets'][number], name: string, words: string[
 };
 const folderWords = (path: string): string => path.split('/').slice(0, -1).join(' / ');
 const times = (n: number): string[] => (n > 1 ? [`${n} times`] : []);
+const onDisk = (folder: string, rel: string): string => `${folder}/${rel}`.replace(/[\\/]+/g, '/').toLowerCase();
 
 /** A path to compare a document's versions by. */
 const chainKey = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\.md$/i, '').toLowerCase();
@@ -247,6 +248,10 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
     const exact = does.some((c) => c.name.toLowerCase() === q.toLowerCase());
     const actions: FoundPart = { id: 'does', name: 'Something to do', list: does.map((c) => ({ key: c.id, name: c.name, lines: [], facts: [], hint: hotkeyOf(c), open: () => runCommand(c.id) })) };
 
+    // A project's folder can be one of the notes' own: a PDF in it is listed once, with its project.
+    const root = getState().vault?.path ?? '';
+    const inProjects = new Set(files.map((h) => onDisk(h.folder, h.rel)));
+
     const all: FoundPart[] = [
       ...(exact ? [actions] : []),
       { id: 'people', name: 'People and organisations', list: people.map(fromThing) },
@@ -272,12 +277,12 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
       },
       {
         id: 'pictures',
-        name: 'Pictures and scans',
-        list: !every ? [] : pictures.hits.map((h) => ({
+        name: 'Pictures and PDFs',
+        list: !every ? [] : pictures.hits.filter((h) => !inProjects.has(onDisk(root, h.path))).map((h) => ({
           key: `${h.path}|${h.page ?? 0}`,
           name: h.title,
           lines: h.snippets.slice(0, 3).map((s) => cut(s.text, s.ranges)),
-          facts: [h.kind === 'pdf' ? (h.page ? `Page ${h.page} of the scan` : 'Scan') : 'Picture', folderWords(h.path), ...times(h.matches)].filter(Boolean),
+          facts: [h.kind === 'pdf' ? (h.page ? `Page ${h.page}${h.own ? '' : ' of the scan'}` : 'Scan') : 'Picture', folderWords(h.path), ...times(h.matches)].filter(Boolean),
           at: h.mtime,
           title: h.path,
           open: () => openOcrHit(h, q),

@@ -1,29 +1,36 @@
-// What the money and work packs' pages are made of, over the kit: a value changed where it stands, a ruled table whose
-// lines open, and the words for a day.
+// What the money and work packs' pages are made of, over the kit: a value changed where it stands, and the words for
+// a day.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { daysFrom, dueWords, moneyWords } from '../../../../../../shared/finance';
 import { checkedWords } from '../../../../../../shared/pack-dates';
 import { openMenu, type MenuItem } from '../../../../components/Menu';
 import { isEnterKey } from '../../../../lib/enterKey';
-import * as A from '../../../../state/actions';
 import { moduleOfTab, partOfTab } from '../../../../state/module-tabs';
 import { moduleChanged, openModule } from '../../../../state/modules';
 import { showError, toast, useApp } from '../../../../state/store';
 import type { TabState } from '../../../../state/workspace';
+import { openRecordForm, valueWords } from '../../../../views/modules/RecordForm';
+import { type Stands, State as Shown } from '../../../kit/figures';
 import { PackSheet } from '../../../kit/pack';
-import { Btn, Part, Row, Rows, Tick, Tool, Wait } from '../../../kit/parts';
+import { Btn, Tick, Tool, Wait } from '../../../kit/parts';
+import { useFlat } from '../ledger';
 
-/** An amount: whole dollars without cents ("$6,800"), otherwise to the cent ("$312.50"). */
+export { type Col, Ledger } from '../ledger';
+
+/** An amount: whole dollars without cents ("$6,800"), otherwise to the cent ("$312.50"), below nothing with a real minus. */
 export function cash(n: number | null | undefined, currency = 'AUD'): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '';
   const of = Math.round(n * 100) / 100;
   try {
-    return new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: Number.isInteger(of) ? 0 : 2 }).format(of);
+    return new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: Number.isInteger(of) ? 0 : 2 }).format(of).replace(/^-/, '−');
   } catch {
     return moneyWords(of, currency);
   }
 }
+
+/** An amount in a figure or a headline: no cents. */
+export const dollars = (n: number, currency = 'AUD') => cash(Math.round(n), currency);
 
 /** "Thursday 24 December", with its year when that is another one. */
 export function day(iso: string, today: string): string {
@@ -48,7 +55,7 @@ export const When = ({ iso, today }: { iso: string | null | undefined; today: st
 };
 
 /** How a thing is, in a word with its mark. */
-export const State = ({ tone, words }: { tone?: 'ok' | 'warn' | 'bad'; words: string }) => <span className="d-state" data-tone={tone}>{words}</span>;
+export const State = ({ tone, words }: { tone?: Stands; words: string }) => <Shown of={tone ?? 'none'}>{words.charAt(0).toLocaleUpperCase('en-AU') + words.slice(1)}</Shown>;
 
 /** Which part of a pack a tab is at, or which of its records: "bills", or `bill:<key>`. */
 export function place(tab: TabState): { part: string; kind?: string; key: string } {
@@ -60,6 +67,11 @@ export function place(tab: TabState): { part: string; kind?: string; key: string
   } catch {
     return { part: m[1], kind: m[1], key: m[2] };
   }
+}
+
+/** A day asked for, where it is pressed on a line of them. */
+export function askDay({ title, value, save }: { title: string; value: string; save(iso: string): Promise<unknown> }): void {
+  openRecordForm({ title, icon: 'calendar', ok: 'Keep it', fields: [{ key: 'day', label: 'Day', kind: 'date', required: true, value }], submit: async (v) => void (await save(valueWords(v, 'day'))) });
 }
 
 /** A change written: what it said shown, every page that shows it read again. False when it could not be. */
@@ -97,7 +109,8 @@ export function Mark({ on, at = '', name, disabled, job }: { on: boolean; at?: s
 /** A value changed where it stands: pressed, it becomes its own box, or offers the others (`of`). Enter or leaving the
  *  box keeps it, Escape puts it back. `none`: what stands there while it is empty. */
 export function Change({ name, value, shown, kind = 'text', of, own, none = 'Add', save }: { name: string; value: string; shown?: ReactNode; kind?: 'text' | 'number' | 'date'; of?: readonly string[]; own?: boolean; none?: string; save(next: string): Promise<boolean> }) {
-  const canEdit = useApp((s) => s.canEdit);
+  const flat = useFlat();
+  const canEdit = useApp((s) => s.canEdit) && !flat;
   const [text, setText] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const busy = useRef(false);
@@ -158,7 +171,7 @@ export function Change({ name, value, shown, kind = 'text', of, own, none = 'Add
 
 /** A value that leads somewhere (a project, a person, a supplier), with the way to change it beside it. */
 export function Leads({ to, ...it }: Parameters<typeof Change>[0] & { to?(e: MouseEvent): void }) {
-  if (!to || !it.value) return <Change {...it} />;
+  if (useFlat() || !to || !it.value) return <Change {...it} />;
   return (
     <span className="pw-with">
       <button type="button" className="d-link" onClick={to}>{it.shown ?? it.value}</button>
@@ -179,6 +192,12 @@ export function Long({ name, value, none, save }: { name: string; value: string;
 export function Lines({ of, one, job, ticks }: { of: readonly string[]; one: string; job(change: { at: number; words: string } | { add: string } | { remove: number }): Promise<boolean>; ticks?: { done: ReadonlySet<number>; tick(at: number, on: boolean): void } }) {
   const canEdit = useApp((s) => s.canEdit) && !ticks;
   const [next, setNext] = useState('');
+  const add = () => {
+    const words = next.trim();
+    if (!words) return;
+    setNext('');
+    void job({ add: words }).then((kept) => kept || setNext((now) => now || words));
+  };
   return (
     <ol className="pw-lines">
       {of.map((words, i) => (
@@ -188,7 +207,7 @@ export function Lines({ of, one, job, ticks }: { of: readonly string[]; one: str
           {canEdit && <Tool icon="close" name={`Take out the ${one} at ${i + 1}`} onClick={() => void job({ remove: i })} />}
         </li>
       ))}
-      {canEdit && <li><span className="d-count">{of.length + 1}</span><input className="d-inplace" placeholder={`Add a ${one}`} aria-label={`Add a ${one}`} value={next} onChange={(e) => setNext(e.target.value)} onKeyDown={(e) => isEnterKey(e) && next.trim() && void job({ add: next.trim() }).then((kept) => kept && setNext(''))} /></li>}
+      {canEdit && <li><span className="d-count">{of.length + 1}</span><input className="d-inplace" placeholder={`Add a ${one}`} aria-label={`Add a ${one}`} value={next} onChange={(e) => setNext(e.target.value)} onKeyDown={(e) => isEnterKey(e) && add()} /></li>}
     </ol>
   );
 }
@@ -199,85 +218,6 @@ export function Gone({ tab, opening, all, from = 'overview' }: { tab: TabState; 
     <PackSheet tab={tab} record={{ title: opening ? 'Opening' : 'Not here any more', from }} lede={!opening && 'It may have been renamed, or moved to Recently deleted.'}>
       {opening ? <Wait /> : <Btn onClick={() => openModule(moduleOfTab(tab)!, from)}>{all}</Btn>}
     </PackSheet>
-  );
-}
-
-/** The files kept with a record. */
-export function Files({ of, keep, none }: { of: readonly string[]; keep(): void; none: string }) {
-  const canEdit = useApp((s) => s.canEdit);
-  return (
-    <Part name="Files" count={of.length || undefined} acts={canEdit && <Btn kind="quiet" onClick={keep}>Keep a file with it</Btn>}>
-      {of.length ? <Rows name="Files">{of.map((f) => <Row key={f} name={f.split('/').pop()!} say={/\b(old|expired|previous|superseded|archived?)\b/i.test(f) && 'Kept for reference'} onOpen={(e) => A.openPath(f, { where: A.whereOf(e) })} />)}</Rows> : <p className="d-said">{none}</p>}
-    </Part>
-  );
-}
-
-export interface Col<T> {
-  name: string;
-  /** A number: it stands at the right edge. */
-  n?: boolean;
-  /** Left out on a narrow sheet. */
-  wide?: boolean;
-  /** What it comes to, in the table's last line. */
-  sum?: ReactNode;
-  cell(x: T): ReactNode;
-}
-
-/** A ruled table whose lines open. Up and Down walk from line to line; a right click, or the last cell, gives what can
- *  be done to one. `say`: a second line under the name. `foot`: the last line, by itself or beside each column's `sum`. */
-export function Ledger<T>({ name, first, of, id, title, say, tick, done, open, menu, cols, foot, cap = 60 }: { name: string; first: string; of: readonly T[]; id(x: T): string; title(x: T): ReactNode; say?(x: T): ReactNode; tick?(x: T): ReactNode; done?(x: T): boolean; open?(x: T, e: MouseEvent): void; menu?(x: T): MenuItem[]; cols: Col<T>[]; foot?: ReactNode; cap?: number }) {
-  const [all, setAll] = useState(false);
-  const walk = (e: KeyboardEvent<HTMLTableElement>) => {
-    const step = ({ ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity } as Record<string, number>)[e.key];
-    if (!step || (e.target as HTMLElement).closest('input, textarea, select')) return;
-    const lines = [...e.currentTarget.querySelectorAll<HTMLElement>('.pw-open')];
-    const at = lines.findIndex((x) => x.closest('tr')?.contains(document.activeElement));
-    const next = lines[Math.max(0, Math.min(lines.length - 1, at + step))];
-    if (!next) return;
-    e.preventDefault();
-    next.focus();
-    next.scrollIntoView({ block: 'nearest' });
-  };
-  return (
-    <>
-      <div className="d-table-box">
-        <table className="d-table pw-ledger" aria-label={name} onKeyDown={walk}>
-          <thead>
-            <tr>
-              <th>{first}</th>
-              {cols.map((c) => <th key={c.name} data-n={c.n || undefined} data-wide={c.wide || undefined}>{c.name}</th>)}
-              {menu && <th aria-label="More" className="pw-more" />}
-            </tr>
-          </thead>
-          <tbody>
-            {(all ? of : of.slice(0, cap)).map((x) => (
-              <tr
-                key={id(x)}
-                data-done={done?.(x) || undefined}
-                onContextMenu={menu && ((e) => {
-                  e.preventDefault();
-                  openMenu(e, menu(x));
-                })}
-              >
-                <td>
-                  <div className="pw-line">
-                    {tick?.(x)}
-                    <div>
-                      {open ? <button type="button" className="pw-open" onClick={(e) => open(x, e)} onAuxClick={(e) => e.button === 1 && open(x, e)}>{title(x)}</button> : <span className="pw-open">{title(x)}</span>}
-                      {say && <small>{say(x)}</small>}
-                    </div>
-                  </div>
-                </td>
-                {cols.map((c) => <td key={c.name} data-n={c.n || undefined} data-wide={c.wide || undefined}>{c.cell(x)}</td>)}
-                {menu && <td className="pw-more"><Tool icon="more" name="More" onClick={(e) => openMenu(e.currentTarget, menu(x))} /></td>}
-              </tr>
-            ))}
-          </tbody>
-          {foot && <tfoot><tr data-wide={(cols.some((c) => c.sum) && cols.every((c) => !c.sum || c.wide)) || undefined}>{cols.some((c) => c.sum) ? <><td>{foot}</td>{cols.map((c) => <td key={c.name} data-n={c.n || undefined} data-wide={c.wide || undefined}>{c.sum}</td>)}{menu && <td className="pw-more" />}</> : <td colSpan={cols.length + (menu ? 2 : 1)}>{foot}</td>}</tr></tfoot>}
-        </table>
-      </div>
-      {!all && of.length > cap && <Btn kind="quiet" className="d-rows-more" onClick={() => setAll(true)}>All {of.length}</Btn>}
-    </>
   );
 }
 

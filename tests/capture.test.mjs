@@ -55,6 +55,11 @@ test('a weekday with a time keeps its day: the time stays in the words', () => {
   assert.equal(due('Call Sam Friday at 3pm').iso, '2026-10-16');
   assert.equal(due('Call Sam Friday 3:30 pm').iso, '2026-10-16');
   assert.equal(due('Call Sam Friday 3 stooges'), null, 'a bare number is not a time');
+  // A short name last says a day too, but for the three that are words.
+  assert.equal(due('Call Sam fri').iso, due('Call Sam Friday').iso);
+  assert.equal(due('Ring the bank Tues').rest, 'Ring the bank');
+  assert.equal(due('See where Priya sat'), null);
+  assert.equal(due('Mon ami, call Sam'), null, 'and only last');
 });
 
 test('today, tomorrow, the end of the week or month, next week, in N days', () => {

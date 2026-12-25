@@ -54,7 +54,11 @@ export async function person(h) {
     const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => on(e) && (!re || re.test((e.getAttribute('aria-label') || '') + ' ' + (e.title || '') + ' ' + (e.innerText || e.value || '').trim()) || re?.test((e.innerText || e.value || '').trim())));
     if (!el) return null;
     el.scrollIntoView({ block: 'nearest' });
-    const r = el.getBoundingClientRect();
+    const at = () => el.getBoundingClientRect();
+    // Under something else, a message at the foot of the window say: a person would scroll it clear of that.
+    const over = document.elementFromPoint(at().left + at().width / 2, at().top + at().height / 2);
+    if (over && !el.contains(over) && !over.contains(el)) el.scrollIntoView({ block: 'center' });
+    const r = at();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   })()`);
   const hover = async (sel, words) => {
@@ -62,8 +66,12 @@ export async function person(h) {
     if (at) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     return !!at;
   };
+  let last = null;
   const point = async (at, button = 'left', clicks = 1) => {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+    // A press at the same place, meant as one of its own, comes later than the second one of a double click.
+    if (last && Math.hypot(at.x - last.x, at.y - last.y) < 9) await wait(Math.max(0, 520 - (Date.now() - last.when)));
+    last = { x: at.x, y: at.y, when: Date.now() };
     for (let n = 1; n <= clicks; n++) {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button, clickCount: n });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button, clickCount: n });

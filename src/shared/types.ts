@@ -629,6 +629,10 @@ export interface ProjectCard {
   /** Claimed but unworked: no next step, date, live status, or health, and an empty owned folder (5 Nov 2026,
    *  u3 moving-in — offered back as "Project files to check", never unmade on its own). */
   thin?: boolean;
+  /** When it began, as written, the people named on it, and its key dates (7.2: drawn on its row and its card). */
+  started?: string;
+  people?: string[];
+  dates?: { what: string; when: string; done: boolean }[];
 }
 
 /** A folder that reads like a project but claims nothing: offered once on the Projects home, never made on its own. */

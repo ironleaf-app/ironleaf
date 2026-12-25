@@ -553,7 +553,7 @@ export class RulesService {
 
   /** A button's task: added to the note named, else to today's note. */
   async addTask(words: string, to: string | null): Promise<string> {
-    const w = words.replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
+    const w = words.replace(/[\r\n]+/g, ' ').trim().slice(0, 2000);
     if (!w) throw new Error('The button has no task words.');
     const target = to ? this.resolve(to) : await this.host.openDaily();
     const line = /^-\s+\[[^\]]\]\s+/.test(w) ? w : `- [ ] ${w}`;

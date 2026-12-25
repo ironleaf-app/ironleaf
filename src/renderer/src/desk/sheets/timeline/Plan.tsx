@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { longDay } from '../../../../../shared/hub';
 import { isoDay, PX_PER_DAY, span, ticks, ZOOMS, type TimelineProject, type Zoom } from '../../../../../shared/timeline';
 import { openMenu, type MenuItem } from '../../../components/Menu';
+import { Run } from '../../kit/figures';
 import { away } from '../projects/say';
 
 export interface PlanMark {
@@ -21,10 +22,12 @@ export interface PlanMark {
   due?: boolean;
   movable?: boolean;
 }
-export interface PlanRow { key: string; name: string; say?: ReactNode; tone?: 'late' | 'soon'; done?: boolean; from?: number; to?: number; marks: PlanMark[] }
-export interface PlanPart { key: string; name?: string; rows: PlanRow[] }
+export interface PlanRow { key: string; name: string; say?: ReactNode; tone?: 'late' | 'soon'; done?: boolean; from?: number; to?: number; /** How much of it is done, 0 to 1; null when nothing says. */ part?: number | null; marks: PlanMark[] }
+export interface PlanPart { key: string; name?: string; /** Beside its name: how far along it is, 0 to 1, and whatever else is known of it. */ part?: number | null; say?: ReactNode; rows: PlanRow[] }
 
 const LANE = 19;
+/** Where a date's words begin, from the left of its mark, which is 25 wide. */
+const wordsFrom = 10;
 const wide = (words: string) => words.length * 6.9 + 20;
 
 /** Where a row's words go: each under its mark, on the first line with room; what has no room is said at the foot. */
@@ -40,6 +43,17 @@ function lanes(marks: PlanMark[], x: (day: number) => number): Map<string, numbe
     at.set(m.id, lane);
   }
   return at;
+}
+
+/** What is drawn in a run: how much is done, what should be by today and isn't, and how far past its last day it is. */
+function fills(r: PlanRow, lo: number, hi: number, today: number): { is: 'done' | 'gap' | 'over'; at: number; long: number }[] {
+  const part = r.done ? 1 : (r.part ?? 0);
+  const gone = Math.max(0, Math.min(1, (today - lo) / (hi - lo)));
+  return [
+    ...(part > 0 ? [{ is: 'done' as const, at: 0, long: part }] : []),
+    ...(!r.done && r.part != null && gone > part ? [{ is: 'gap' as const, at: part, long: gone - part }] : []),
+    ...(!r.done && today > hi ? [{ is: 'over' as const, at: 1, long: (today - hi) / (hi - lo) }] : []),
+  ];
 }
 
 export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu, name, hint, fill }: {
@@ -99,7 +113,7 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const seen = new IntersectionObserver((all) => all.forEach((e) => e.target.toggleAttribute('data-gone', !e.isIntersecting && e.boundingClientRect.left < (e.rootBounds?.left ?? 0))), { root: el, rootMargin: `0px 0px 0px -${names()}px` });
+    const seen = new IntersectionObserver((all) => all.forEach((e) => e.target.toggleAttribute('data-gone', (e.rootBounds?.left ?? 0) > e.boundingClientRect.left + wordsFrom)), { root: el, rootMargin: `0px 0px 0px -${names()}px`, threshold: [0, 1 - wordsFrom / 25, 1] });
     el.querySelectorAll('.pj-plan-mark').forEach((m) => seen.observe(m));
     return () => seen.disconnect();
   }, [parts, zoom, from]);
@@ -216,7 +230,9 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
         </button>
         <div className="pj-plan-line" data-beside={beside || undefined} style={{ width, minHeight: beside ? undefined : 34 + deep * LANE }}>
           {lo !== undefined && hi !== undefined && (
-            <span className="pj-plan-run" data-pull={!!onShift && r.from !== undefined && r.to !== undefined} style={{ left: x(lo), width: Math.max(2, (hi - lo) * ppd) }} {...(onShift && r.from !== undefined && r.to !== undefined ? pull(r.key) : {})} />
+            <span className="pj-plan-run" data-pull={!!onShift && r.from !== undefined && r.to !== undefined} style={{ left: x(lo), width: Math.max(2, (hi - lo) * ppd) }} {...(onShift && r.from !== undefined && r.to !== undefined ? pull(r.key) : {})}>
+              {hi > lo && fills(r, lo, hi, today).map((f) => <i key={f.is} data-is={f.is} style={{ left: `${f.at * 100}%`, width: `${f.long * 100}%` }} />)}
+            </span>
           )}
           {r.marks.map((m) => {
             const lane = at.get(m.id);
@@ -267,9 +283,9 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
             {scale.minor.map((t) => <i key={t.day} style={{ left: (t.day - from) * ppd }} />)}
             <i data-today style={{ left: x(today) }} />
           </div>
-          {parts.filter((p) => p.rows.length).map((p) => (
+          {parts.filter((p) => p.rows.length || p.part != null).map((p) => (
             <section key={p.key} aria-label={p.name}>
-              {p.name && <h3 className="pj-plan-part"><span>{p.name}</span></h3>}
+              {p.name && <h3 className="pj-plan-part"><span>{p.name}{p.part != null && <Run part={p.part} tone="ok" name={`How far ${p.name} is`} />}{p.say && <small>{p.say}</small>}</span></h3>}
               <ul>{p.rows.map(row)}</ul>
             </section>
           ))}

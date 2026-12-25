@@ -111,10 +111,10 @@ export function parseDue(text: string, today: Date = new Date()): DueDate | null
     const which = (m[2] ?? '').toLowerCase().replace(/\s+/g, ' ');
     const day = dayIndex(m[3]);
     if (day < 0) return null;
-    // "Sat" or "Wed" alone are words too ("I sat with Priya"): a weekday without "by", "on", "this" or "next" counts
-    // only written in full and last ("Call Sam Friday"). A time after it ("Call Sam Friday 3pm") doesn't stop it
+    // "Sat", "Sun" or "Wed" alone are words too ("I sat with Priya"): a weekday without "by", "on", "this" or "next"
+    // counts only last ("Call Sam Friday", "Call Sam fri"), and those three only in full. A time after it ("Call Sam Friday 3pm") doesn't stop it
     // being last: the day counts and the time stays in the words. A bare number ("Friday 3 stooges") is not a time.
-    if (!m[1] && !which && (m[3].length < 6 || words.slice(m.index + m[0].length).replace(TIME_AFTER, '').replace(/[\s.!?,;:)]+/g, '') !== '')) return null;
+    if (!m[1] && !which && (/^(sat|sun|wed)$/i.test(m[3]) || words.slice(m.index + m[0].length).replace(TIME_AFTER, '').replace(/[\s.!?,;:)]+/g, '') !== '')) return null;
     if (which === 'next') return addDays(mondayOf(addDays(base, 7)), (day + 6) % 7);
     const ahead = (day - base.getDay() + 7) % 7;
     if (which === 'this') return addDays(base, ahead);
@@ -256,6 +256,10 @@ export function suggestProjects(input: { text: string; nameWords?: string; windo
   for (const p of projects) for (const t of new Set([...tokens(p.name), ...tokens(bareFolder(p.folderName ?? ''))])) shared.set(t, (shared.get(t) ?? 0) + 1);
   const firstNames = new Map<string, number>();
   for (const p of projects) for (const who of new Set(p.people.map((x) => matchText(x).trim().split(' ')[0]).filter((x) => x && x.length >= 3))) firstNames.set(who, (firstNames.get(who) ?? 0) + 1);
+  // Someone on several open projects says little about which one is meant.
+  const closed = (p: CaptureProject) => /^(done|closed|complete(d)?|cancelled)$/i.test(p.status ?? '');
+  const fullNames = new Map<string, number>();
+  for (const p of projects) if (!closed(p)) for (const who of new Set(p.people.map((x) => matchText(x).trim()))) fullNames.set(who, (fullNames.get(who) ?? 0) + 1);
   const recentRank = new Map((input.recent ?? []).map((p, i) => [p, i]));
   const out: ProjectSuggestion[] = [];
   for (const p of projects) {
@@ -298,8 +302,9 @@ export function suggestProjects(input: { text: string; nameWords?: string; windo
     for (const person of p.people) {
       const full = matchText(person).trim();
       if (full.includes(' ') && hay.includes(` ${full} `)) {
-        words += 45;
-        say(45, `Mentions ${person.trim()}`);
+        const points = Math.round(45 / (fullNames.get(full) || 1));
+        words += points;
+        say(points, `Mentions ${person.trim()}`);
         continue;
       }
       const first = full.split(' ')[0];
@@ -335,7 +340,7 @@ export function suggestProjects(input: { text: string; nameWords?: string; windo
     let recent = age < 86400000 ? 8 : age < 3 * 86400000 ? 5 : age < 7 * 86400000 ? 3 : 0;
     const rank = recentRank.get(p.path);
     if (rank !== undefined) recent += Math.max(0, 6 - rank * 2);
-    const done = /^(done|closed|complete(d)?|cancelled)$/i.test(p.status ?? '') ? -15 : 0;
+    const done = closed(p) ? -15 : 0;
     const score = words + window + recent + done;
     const best = why.sort((a, b) => b[0] - a[0])[0]?.[1];
     const evidence: ProjectSuggestion['evidence'] = words > 0 ? 'words' : window > 0 ? 'window' : 'recent';

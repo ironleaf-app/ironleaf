@@ -2,15 +2,19 @@
 // facts are kept.
 
 import { useEffect, useState } from 'react';
+import { readProps } from '../../../../../shared/frontmatter';
 import { stripDueMarks } from '../../../../../shared/hub';
 import type { KeepInTouchView } from '../../../../../shared/keep-in-touch';
 import type { CardSuggestion, PersonAction, PersonCard, SamePerson } from '../../../../../shared/people';
 import { recordFactEdit, recordFactText } from '../../../../../shared/record-edits';
+import { setNoteProp } from '../../../../../shared/views';
 import { confirm } from '../../../components/Dialogs';
 import { errorMessage } from '../../../lib/errors';
 import { saveNoteFact } from '../../../lib/noteFacts';
+import { docs } from '../../../state/docs';
 import { useLifeTick } from '../../../state/life';
 import { showError, toast, useApp } from '../../../state/store';
+import { offer } from '../../work/jobs';
 
 /** Something asked of the notes, and again a moment after they change. */
 function useAsk<T>(ask: () => Promise<T>, key: string): { data: T | null; failed: string; again(): void } {
@@ -42,9 +46,12 @@ export const usePeople = () =>
     const [cards, unmade, same, touch] = await Promise.all([window.nv.life.people.cards(), window.nv.life.people.suggestions(), window.nv.life.people.same(), window.nv.contacts.keepInTouch().catch(() => null)]);
     return { cards, unmade, same, touch };
   }, 'all');
+/** The cards of a few people: those at an organisation, on its page. */
+export const useThere = (ids: readonly string[]) => useAsk<PersonCard[]>(async () => (ids.length ? (await window.nv.life.people.cards()).filter((c) => ids.includes(c.id)) : []), ids.join(' '));
 export const useCard = (id: string) => useAsk<{ card: PersonCard | null }>(async () => ({ card: await window.nv.life.people.card(id) }), id);
 
-export const doing = (a: PersonAction): string => stripDueMarks(a.title).replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1').replace(/\s*\((?:asked|decided) by [^)]*\)\s*$/i, '').replace(/[.\s]+$/, '');
+/** The words of a promise or a decision without its marks, and without whose it is. */
+export const doing = (a: Pick<PersonAction, 'title'>): string => stripDueMarks(a.title).replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1').replace(/\s*\((?:asked|decided) by [^)]*\)\s*$/i, '').replace(/\s+@\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*)*$/u, '').replace(/[.\s]+$/, '');
 /** Their role says where they work already ("Builder, Bradley and Co"). */
 export const namesOrg = (c: PersonCard): boolean => !!c.orgName && !!c.role?.toLowerCase().includes(c.orgName.toLowerCase());
 export const firstName = (c: Pick<PersonCard, 'name' | 'type'>): string => (c.type === 'org' ? c.name : c.name.split(/\s+/)[0]);
@@ -61,7 +68,7 @@ export async function saveRole(c: PersonCard, role: string): Promise<boolean> {
     const change = recordFactText(project, record, 'role', file) === null ? null : recordFactEdit(project, record, 'role', role, file);
     if (!change) return toast('That is not changeable here any more.'), false;
     const r = await window.nv.projects.edit(file, change, version);
-    toast(r.words, { label: 'Undo', run: () => void window.nv.projects.undo(file).then((u) => toast(u.words), showError) });
+    offer(r.words, () => window.nv.projects.undo(file));
     return true;
   } catch (err) {
     showError(err);
@@ -69,7 +76,18 @@ export async function saveRole(c: PersonCard, role: string): Promise<boolean> {
   }
 }
 
-export const spokeToday = (path: string, first: string): void => void window.nv.contacts.touched(path).then(() => toast(`Noted: you were in touch with ${first} today.`), showError);
+/** Notes that you were in touch today; the day it said before is a press away. */
+export async function spokeToday(path: string, first: string): Promise<void> {
+  try {
+    const was = Object.entries(readProps(await docs.readThrough(path))).find(([k]) => /^last[ _-]?contact$/i.test(k))?.[1];
+    const day = await window.nv.contacts.touched(path);
+    const said = `Noted: you were in touch with ${first} today.`;
+    if (was === day) toast(said);
+    else offer(said, async () => docs.writeThrough(path, setNoteProp(await docs.readThrough(path), 'last contact', was ? String(was) : null), 'spoke-undo'));
+  } catch (err) {
+    showError(err);
+  }
+}
 
 export async function bringContactsIn(): Promise<void> {
   const text = await window.nv.contacts.pickVcf();

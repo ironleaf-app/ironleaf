@@ -42,6 +42,8 @@ export interface UnifiedNotification {
   reminder?: string;
   due?: number;
   kind?: string;
+  /** How far off the day it is about is, or how long gone, as of today: "In 66 days", "12 days late". */
+  when?: string;
 }
 
 export interface NotificationGroup {
@@ -109,6 +111,9 @@ const LATE_DAYS = 3;
 
 const URGENCY_ORDER: readonly NotificationUrgency[] = ['urgent', 'today', 'soon', 'updates'];
 
+/** A task's notice is found by the task and its day: given another day, it is news again. */
+export const taskNoticeId = (t: Pick<VaultTask, 'key' | 'due'>): string => `task:${t.key}:${t.due}`;
+
 function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(y, m - 1, d + days);
@@ -126,6 +131,20 @@ function cleanSnippet(raw: string, max = 160): string {
     .trim()
     .slice(0, max);
 }
+
+const HOW_FAR = /,? (?:today|tomorrow|yesterday|in \d+ days|\d+ days ago)( at [^,(]+)?(?: \([^)]*\))?$/;
+const IS_LATE = / is late$/;
+/** A notice about a day, as it reads today: what it is about, without how far off the day was when it was said, and how far
+ *  off it is now. Kept for a week, "in 7 days" is wrong by the next morning. */
+export function asOfToday(title: string, day: string, todayIso: string): { title: string; when: string } {
+  const far = Math.round((dayEpoch(day) - dayEpoch(todayIso)) / 86_400_000);
+  if (IS_LATE.test(title) && far < 0) return { title: title.replace(IS_LATE, ''), when: far === -1 ? 'Yesterday' : `${-far} days late` };
+  const when = far === 0 ? 'Today' : far === 1 ? 'Tomorrow' : far === -1 ? 'Yesterday' : far > 0 ? `In ${far} days` : `${-far} days ago`;
+  const said = HOW_FAR.exec(title);
+  return { title: said ? title.slice(0, said.index) : title, when: when + (said?.[1] ?? '') };
+}
+
+const WAITS = new Set(['approval', 'automation-approval', 'question']);
 
 /** Aggregates all standalone & cloud notification sources into a deduplicated, urgency-grouped view. */
 export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNotificationsView {
@@ -146,6 +165,11 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
 
   const collected: UnifiedNotification[] = [];
   const seen = new Set<string>();
+  const days = new Map(existingNotices.flatMap((n) => (n.day ? [[n.id, dayEpoch(n.day)]] : [])));
+  const about = (n: UnifiedNotification) => days.get(n.id) ?? n.at;
+  const wrong = new Set(existingNotices.filter((n) => n.wrong || n.kind === 'failed').map((n) => n.id));
+  // What waits for an answer, what went wrong, the day's own tasks and reminders, then the rest.
+  const turn = (n: UnifiedNotification) => (WAITS.has(n.kind ?? '') ? 0 : wrong.has(n.id) ? 1 : n.ref?.kind === 'task' || n.reminder ? 2 : 3);
   const push = (item: Omit<UnifiedNotification, 'read'> & { read?: boolean }) => {
     if (!item.id || seen.has(item.id) || dismissedIds.has(item.id)) return;
     seen.add(item.id);
@@ -172,21 +196,24 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
       kind: 'late-tasks',
     });
   }
+  // A reminder says itself when its time comes, and once is enough on its day.
+  const saidToday = new Set(existingNotices.filter((n) => n.reminder).map((n) => `${n.note}:${n.line}`));
   for (const task of tasks) {
     if (task.done || !task.due) continue;
     if (task.due > todayIso || task.due < since) continue;
     const overdue = task.due < todayIso;
+    if (!overdue && task.reminder && saidToday.has(`${task.path}:${task.line}`)) continue;
     const label = cleanSnippet(doneWords(task.words) || task.words, 120);
     if (!label) continue;
     const dueInfo = dayDue(task.due, todayIso);
     push({
-      id: `task:${task.key}:${task.due}`,
+      id: taskNoticeId(task),
       category: overdue ? 'overdue-task' : 'due-today-task',
       urgency: overdue ? 'urgent' : 'today',
       title: label,
       body: `${task.title} · ${dueInfo.words}`,
       at: dayEpoch(task.due),
-      badge: overdue ? 'Overdue' : 'Today',
+      badge: overdue ? 'Late' : 'Today',
       note: task.path,
       line: task.line,
       ref: {
@@ -203,7 +230,7 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
   for (const client of clients) {
     const deadlines = clientDeadlines(client, todayIso);
     for (const dl of deadlines) {
-      if (dl.date > cutoffIso) continue;
+      if (dl.done || dl.date > cutoffIso) continue;
       const overdue = dl.date < todayIso;
       const isToday = dl.date === todayIso;
       const dueInfo = dayDue(dl.date, todayIso);
@@ -215,7 +242,7 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
         title: `${client.name}: ${what}`,
         body: dueInfo.words,
         at: dayEpoch(dl.date),
-        badge: overdue ? 'Overdue' : isToday ? 'Today' : dueInfo.words,
+        badge: overdue ? 'Late' : isToday ? 'Today' : dueInfo.words,
         note: client.path,
         line: 0,
         ref: {
@@ -311,16 +338,12 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
   // 7. Existing reminders & host notices
   for (const n of existingNotices) {
     const urgency: NotificationUrgency =
-      n.kind === 'failed' || n.kind === 'approval' || n.kind === 'automation-approval' || n.kind === 'question'
-        ? 'urgent'
-        : n.kind === 'reminder' || n.kind === 'finance' || n.kind === 'documents'
-          ? 'today'
-          : 'updates';
+      wrong.has(n.id) || WAITS.has(n.kind) || (!!n.day && n.day < todayIso) ? 'urgent' : n.kind === 'reminder' || n.day === todayIso ? 'today' : n.day ? 'soon' : 'updates';
     push({
       id: n.id,
       category: n.kind === 'reminder' ? 'reminder' : 'host',
       urgency,
-      title: n.title,
+      ...(n.day ? asOfToday(n.title, n.day, todayIso) : { title: n.title }),
       body: n.body,
       at: n.at,
       read: n.read,
@@ -343,10 +366,11 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
     });
   }
 
-  // Sort within each urgency bucket: unread first, then newest first
+  // Within a group the unread come first, then what presses most. What is still to come stands nearest day first, and
+  // everything else newest first.
   const rank = (u: NotificationUrgency) => URGENCY_ORDER.indexOf(u);
   const items = collected
-    .sort((a, b) => rank(a.urgency) - rank(b.urgency) || Number(a.read) - Number(b.read) || b.at - a.at || a.id.localeCompare(b.id))
+    .sort((a, b) => rank(a.urgency) - rank(b.urgency) || Number(a.read) - Number(b.read) || turn(a) - turn(b) || (a.urgency === 'soon' ? about(a) - about(b) : about(b) - about(a)) || a.id.localeCompare(b.id))
     .slice(0, 80);
 
   const groups: NotificationGroup[] = URGENCY_ORDER.map((urgency) => ({

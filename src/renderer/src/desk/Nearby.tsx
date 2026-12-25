@@ -3,12 +3,13 @@
 // changed lately, to pick up where you were.
 
 import { useEffect, useMemo, useState } from 'react';
+import { isoDay } from '../../../shared/days';
 import { isPrivatePath } from '../../../shared/private';
 import { isProjectProps } from '../../../shared/project-file';
 import { dayStarters, suggestQuestions } from '../../../shared/search-ask-87';
-import { keyWords } from '../../../shared/note-page';
 import { isNotebookChatPath } from '../../../shared/notebook-chats';
 import { likeWords } from '../../../shared/linked-list';
+import { isThing, latestFirst, namedAs, oneEach, type NearOne } from '../../../shared/note-side';
 import { changedWords } from '../../../shared/notes-list';
 import { saysParent } from '../../../shared/page-tree';
 import { formatHotkey } from '../lib/hotkeys';
@@ -20,14 +21,14 @@ import { useApp, usePrefs } from '../state/store';
 import type { TabState } from '../state/workspace';
 import { begin, useDayFacts } from './asks';
 import { useGlance } from './glance';
-import { GAP, NEARBY } from './lay';
+import { GAP, LOOK, NEARBY } from './lay';
+import { LOOKS } from './looks';
 import { withoutProps } from './sheets/note/changes';
+import { Side } from './sheets/note/Side';
 import { dayWords, plainLine } from './words';
 import { saidName, saidTitle, useNoteRows, usePackNotes } from './work/notes';
 
-const LISTS = new Set<TabState['type']>(['tasks', 'type', 'tag', 'bookmarks', 'find', 'highlights', 'inbox', 'meetings']);
-/** A look at a note reads well from this wide; it is never wider than a page is read, so a wide desk has room past it. */
-const LOOK = 640;
+const LISTS = new Set<TabState['type']>(['tasks', 'type', 'tag', 'bookmarks', 'find', 'highlights', 'inbox', 'meetings', 'tidy']);
 /** Lists that open into a page of the same kind, which has nothing beside it. */
 const LISTS_ALONE = new Set<TabState['type']>(['people', 'projects']);
 const kindOf = (tab: TabState): 'note' | 'list' | 'day' | 'pack' | null => (tab.type === 'note' && tab.path ? 'note' : tab.type === 'module' ? 'pack' : LISTS.has(tab.type) || (LISTS_ALONE.has(tab.type) && !/:./.test(tab.path ?? '') && !tab.path?.includes('/')) ? 'list' : tab.type === 'today' || tab.type === 'home' ? 'day' : null);
@@ -44,6 +45,7 @@ interface Card {
   say: string;
   why: string;
 }
+type Near = Card & NearOne;
 
 function Cards({ cards }: { cards: Card[] }) {
   return cards.map((c) => (
@@ -55,7 +57,9 @@ function Cards({ cards }: { cards: Card[] }) {
   ));
 }
 
-function Neighbours({ path }: { path: string }) {
+/** `held`: the people and meetings it links to are on the slip above, and not said again. `whole`: the page has every
+ *  meeting and everyone that names it too. */
+function Neighbours({ path, held, whole }: { path: string; held?: boolean; whole?: boolean }) {
   const revision = useApp((s) => s.revision);
   const byPath = useApp((s) => s.byPath);
   const rows = useNoteRows();
@@ -72,34 +76,55 @@ function Neighbours({ path }: { path: string }) {
       const seen = new Set([path]);
       /** How a note begins, for one with no line of its own about this. */
       const opening = (p: string | null | undefined): string => { const say = rows.find((r) => r.path === p)?.snippet ?? ''; return sayDate(say) ? '' : say; };
-      const next: Card[] = [];
-      const add = (p: string | null | undefined, say: string, why: string) => {
-        if (!p || seen.has(p) || !byPath.has(p) || isNotebookChatPath(p)) return;
-        seen.add(p);
-        const title = byPath.get(p)!.title;
-        // Two meetings of one name are told apart by their days.
-        const day = /^(\d{4}-\d{2}-\d{2})[ _-]/.exec(title)?.[1];
-        next.push({ path: p, title: saidTitle(title), say: say || (day ? dayWords(day) : ''), why });
+      const under: Near[] = [];
+      const named: Near[] = [];
+      const next: Near[] = [];
+      const add = (to: Near[], p: string | null | undefined, say: string, why: string) => {
+        const note = p && !seen.has(p) && !isNotebookChatPath(p) ? byPath.get(p) : undefined;
+        if (!note) return;
+        seen.add(note.path);
+        // Two meetings of one name are told apart by their days, and so are the weekly updates.
+        const [, week] = note.props?.type === 'weekly-update' ? (/^(\d{4}-\d{2}-\d{2})/.exec(String(note.props.week ?? '')) ?? []) : [];
+        const [, day, name] = /^(\d{4}-\d{2}-\d{2})($|[ _-])/.exec(note.title) ?? [];
+        const on = week ?? (name ? day : undefined);
+        to.push({ path: note.path, title: week ? 'Weekly update' : saidTitle(note.title), say: say || (on ? dayWords(on) : ''), why, day: week ?? day, at: note.mtime ?? 0 });
+      };
+      const own = saidTitle(byPath.get(path)?.title ?? A.titleOf(path));
+      /** The line this is named on; nothing when it only names it ("Project: Bakery partnership"). */
+      const line = (b: { source: string; context: string }): string => {
+        const said = plainLine(b.context);
+        return said.replace(own, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean).length > 1 ? said : '';
       };
       for (const b of back) {
         if (saysParent(b)) {
-          add(b.source, opening(b.source), 'Under this page');
+          add(under, b.source, opening(b.source), 'Under this page');
+          continue;
+        }
+        if (whole && isThing(b.source, byPath.get(b.source)?.props)) {
+          seen.add(b.source);
           continue;
         }
         // Named among a note's facts ("owner: …"): what it is there, not the line as it is written.
         const fact = /^([\p{L}][\p{L} _-]{1,24}):/u.exec(b.context)?.[1];
-        const key = fact && Object.keys(byPath.get(b.source)?.props ?? {}).find((k) => k.toLowerCase() === fact.toLowerCase());
-        add(b.source, key ? '' : plainLine(b.context), key ? (/s$|^people$/i.test(key) ? `In its ${keyWords(key).toLowerCase()}` : `Its ${keyWords(key).toLowerCase()}`) : 'Mentions this');
+        const props = byPath.get(b.source)?.props ?? {};
+        const key = fact && Object.keys(props).find((k) => k.toLowerCase() === fact.toLowerCase());
+        add(named, b.source, key ? '' : line(b), key ? namedAs(key, props[key]) : 'Mentions this');
       }
-      for (const o of out) add(o.resolved, opening(o.resolved), 'Linked from here');
-      for (const r of like) add(r.path, opening(r.path), likeWords(r));
-      setCards(next.slice(0, 14));
+      for (const o of out) {
+        if (held && o.resolved && isThing(o.resolved, byPath.get(o.resolved)?.props)) seen.add(o.resolved);
+        else add(next, o.resolved, opening(o.resolved), 'Linked from here');
+      }
+      // One day's page reads much like another's, which says nothing of either: days are near each other only by a link.
+      const aDay = (p: string) => /^\d{4}-\d{2}-\d{2}$/.test(A.titleOf(p));
+      for (const r of like) if (!(aDay(path) && aDay(r.path))) add(next, r.path, opening(r.path), likeWords(r));
+      const one = (of: Near[]) => oneEach(of, isoDay(new Date()), dayWords);
+      setCards([...under, ...latestFirst(one(named)), ...one(next)].slice(0, 14));
     }, 220);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [path, revision, byPath]);
+  }, [path, revision, byPath, held, whole]);
   return <Cards cards={cards} />;
 }
 
@@ -121,6 +146,15 @@ function Look({ tab }: { tab: TabState }) {
     }, () => live && setPage(null));
     return () => void (live = false);
   }, [at, note?.mtime]);
+  const seen = at && note ? { tab, note, line: at.line } : null;
+  const own = seen && LOOKS.find((l) => l.fits(seen));
+  if (own)
+    return (
+      <section className="d-look" aria-label={saidTitle(seen.note.title)}>
+        {!own.named && <button type="button" className="d-look-name" onClick={(e) => (seen.line === undefined ? A.openPath(seen.note.path, { where: where(e) }) : A.openAtLine(seen.note.path, seen.line, where(e)))}>{saidTitle(seen.note.title, seen.note.label)}</button>}
+        {own.show(seen)}
+      </section>
+    );
   if (!at || !note || !page) return null;
   return (
     <button type="button" className="d-look" onClick={(e) => (at.line === undefined ? A.openPath(at.path, { where: where(e) }) : A.openAtLine(at.path, at.line, where(e)))}>
@@ -178,11 +212,12 @@ function Lately({ width }: { width: number }) {
 export function Nearby({ tab, x, width }: { tab: TabState; x: number; width: number }) {
   const kind = kindOf(tab);
   const at = useGlance(tab.id);
+  const project = useApp((s) => tab.mode === 'page' && isProjectProps(s.byPath.get(tab.path ?? '')?.props));
   // Room past the look: what lies near the note being looked at, as it would once it was opened.
   const past = kind === 'list' && !!at && width >= LOOK + GAP + NEARBY;
   return (
     <aside className="d-near d-scroll" aria-label="Nearby" data-past={past || undefined} style={{ '--x': `${x}px`, '--w': `${width}px` } as React.CSSProperties}>
-      {kind === 'note' ? <div className="d-cards"><Asks note={tab.path!} /><Neighbours path={tab.path!} /></div> : kind === 'list' ? <Look tab={tab} /> : kind === 'pack' ? (at ? <div className="d-cards"><Neighbours key={at.path} path={at.path} /></div> : <LatelyIn id={moduleOfTab(tab) ?? ''} width={width} />) : <Lately width={width} />}
+      {kind === 'note' ? <div className="n-beside"><Asks note={tab.path!} /><Side key={tab.path} path={tab.path!} whole={project} /><Neighbours path={tab.path!} held whole={project} /></div> : kind === 'list' ? <Look tab={tab} /> : kind === 'pack' ? (at ? <><Look tab={tab} /><div className="d-cards"><Neighbours key={at.path} path={at.path} /></div></> : <LatelyIn id={moduleOfTab(tab) ?? ''} width={width} />) : <Lately width={width} />}
       {past && <div className="d-cards"><Neighbours key={at.path} path={at.path} /></div>}
     </aside>
   );

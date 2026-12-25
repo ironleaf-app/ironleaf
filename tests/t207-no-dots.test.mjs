@@ -37,8 +37,8 @@ const ALLOW_JS = [
   ['main/ai/shape.ts', 'what.length > most'],
   // Excerpts of what was found, marked where they are cut from the note.
   ['main/omni-index.ts', 'one.slice(0, max - 1)'],
-  ['main/omni-index.ts', 'clean.slice(0, maxLen - 1)'],
-  ['main/omni-index.ts', "start > 0 ? '…'"],
+  ['main/omni-index.ts', 'clean.slice(0, upTo(maxLen - 1))'],
+  ['main/omni-index.ts', "start > 0 && sentence === undefined ? '…'"],
   ['main/omni-index.ts', "end < clean.length ? '…'"],
   ['shared/agent-access.ts', 'slice(0, max'],
   ['shared/agent-access.ts', 'cut short here'],

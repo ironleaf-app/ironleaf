@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: KaitiakiIT.Ironleaf
+PackageVersion: 7.2.0
+PackageLocale: en-AU
+Publisher: Kaitiaki IT Pty Ltd
+PublisherUrl: https://github.com/ironleaf-app
+PublisherSupportUrl: https://github.com/ironleaf-app/ironleaf/issues
+PackageName: Ironleaf
+PackageUrl: https://github.com/ironleaf-app/ironleaf
+License: AGPL-3.0-or-later
+LicenseUrl: https://github.com/ironleaf-app/ironleaf/blob/main/LICENSE
+Copyright: Copyright 2026 Kaitiaki IT Pty Ltd
+ShortDescription: Notes, tasks, meetings and projects in plain Markdown files on your own PC.
+Description: |-
+  Ironleaf keeps notes, tasks, meetings, projects, people and records as plain Markdown files in a folder you choose. Notes open as sheets side by side, one line writes, finds and asks, and a map shows how everything links.
+  Use it with your own AI key, a model on your PC, or no AI at all. No account is needed. Encrypted sync and team spaces are optional and paid.
+Moniker: ironleaf
+Tags:
+  - notes
+  - markdown
+  - tasks
+  - meetings
+  - projects
+  - knowledge-base
+  - local-first
+ReleaseNotes: |-
+  Every page shows how things are going: how far along each project is beside where it should be by today, what is late, the days ahead on a line, and what was finished each week. Projects come as a list, a board, cards or over time. Tasks opens on the next fortnight, and Today is drawn hour by hour. People, Meetings, the Inbox, the weekly review and every pack have pages drawn from what is kept in them. The line goes to any part of any page by the words you have for it, and a page uses the whole desk on a wide screen.
+ReleaseNotesUrl: https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.0
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

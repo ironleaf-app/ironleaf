@@ -5,8 +5,8 @@ A dashboard is a page of figures, charts and lists that keeps itself up to date 
 
 ## Start one
 
-Type **Dashboards** in the line at the bottom of the window. The page lists the ones you keep, each with its first
-figures on its line, and the ways to start another:
+Type **Dashboards** in the line at the bottom of the window. The page shows the ones you keep, each in little,
+and the ways to start another:
 
 - **New dashboard** opens an empty page.
 - **About one thing** lays one out for you from a project, a folder, a tag, a pack or a saved view.

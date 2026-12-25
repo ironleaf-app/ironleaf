@@ -2,6 +2,7 @@
 
 import { isFinished } from '../../../../../shared/finished';
 import { longDay } from '../../../../../shared/hub';
+import { plainText } from '../../../../../shared/plain-text';
 import type { ProjectCard } from '../../../../../shared/types';
 import { projectBoardDrop, type ProjectBoardColumn } from '../../../../../shared/projects-87';
 import { projectStanding, type Standing } from '../../../../../shared/project-standing';
@@ -43,7 +44,7 @@ export function standSays(s: Stand): { due: string; dueLate: boolean; late: stri
   const gone = day !== null && day < s.today;
   const due = s.resting || !s.due?.trim() ? '' : day === null ? `Due ${s.due.trim()}.` : Math.abs(day - s.today) < 2 ? `${gone ? 'It was' : 'It is'} due ${away(day, s.today)}.` : `${gone ? 'It was due' : 'Due'} ${dayWords(s.due, s.today)}, ${away(day, s.today)}.`;
   const late = s.resting || !s.late ? '' : `${many(s.late, true)} ${s.late === 1 ? 'task is' : 'tasks are'} late${s.oldest > 1 && s.late > 1 ? `, the oldest by ${s.oldest} days` : ''}.`;
-  const next = !s.resting && s.next && s.next.day !== day ? `${s.next.what} is ${Math.abs(s.next.day - s.today) < 2 ? away(s.next.day, s.today) : `on ${longDay(isoDay(s.next.day), isoDay(s.today))}`}.` : '';
+  const next = !s.resting && s.next && s.next.day !== day ? `Next: ${plainText(s.next.what)}, ${Math.abs(s.next.day - s.today) < 2 ? away(s.next.day, s.today) : longDay(isoDay(s.next.day), isoDay(s.today))}.` : '';
   const open = s.open ? (s.resting ? `${many(s.open, true)} ${s.open === 1 ? 'task is' : 'tasks are'} still open.` : s.late ? '' : `${many(s.open, true)} ${s.open === 1 ? 'task' : 'tasks'} to do, none late.`) : s.resting ? '' : 'Nothing left to do is written down.';
   return { due, dueLate: gone && !s.resting, late, rest: [open, next].filter(Boolean).join(' ') };
 }

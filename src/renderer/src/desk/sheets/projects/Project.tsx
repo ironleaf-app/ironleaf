@@ -7,7 +7,7 @@ import { isFinished } from '../../../../../shared/finished';
 import { addTableRow, itemParts } from '../../../../../shared/layouts';
 import { projectOwnsFolder, type ProjectEdit } from '../../../../../shared/project-file';
 import { projectWhere } from '../../../../../shared/project-folder';
-import { STAGE_HEADING, stageOf } from '../../../../../shared/project-hub';
+import { STAGE_HEADING, stageOf, type Stage as At } from '../../../../../shared/project-hub';
 import { parseSayOverride } from '../../../../../shared/project-standing';
 import { shows } from '../../../../../shared/prefs';
 import { readDay } from '../../../../../shared/timeline';
@@ -16,10 +16,9 @@ import { isLive } from '../../../../../shared/today-count';
 import { prompt } from '../../../components/Dialogs';
 import type { IconName } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
-import { chaseWords, groupWaiting } from '../../../components/plan/plan';
 import { PublishedMark } from '../../../components/PublishedMark';
 import * as A from '../../../state/actions';
-import { askInChat, draftInChat } from '../../../state/chat';
+import { askInChat } from '../../../state/chat';
 import { setWorkspace } from '../../../state/layout';
 import { noteMenu } from '../../../state/menus';
 import { openModal } from '../../../state/modals';
@@ -40,13 +39,16 @@ import { Btn, None, Part, Pick, Row, SheetPage, Wait } from '../../kit/parts';
 import { useJobs } from '../../work/jobs';
 import { Jobs } from '../../work/JobRows';
 import { endings, standingMenu } from './acts';
+import { Kept, Meetings, useKeptFor, Waiting } from './Around';
+import { Band } from './Band';
 import { isLate, isMine, soonest } from './cards';
 import { Changed, Exported, TidyUp } from './slips';
 import { useProjectCloser } from './closing';
 import { AddLine, Fold, plain, Prose, Some, Write } from './edit';
-import { addFact, Facts, Files, folderHere, Money, newBill, Notes, People } from './Holds';
+import { decidedHere } from './decided';
+import { addFact, Facts, Files, folderHere, Money, newBill, Notes, People, useHeld } from './Holds';
 import { Log } from './Log';
-import { alike, Found, Stage } from './Moment';
+import { alike, Found, Stage, StageLine } from './Moment';
 import { dayWords, standSays, stands } from './say';
 import { Section } from './Section';
 import { OnePlan } from '../timeline/One';
@@ -59,6 +61,13 @@ const BOX = /^\s*(?:[-*+]|\d{1,9}[.)])\s+\[[^\]]\]\s+(.*?)\s*$/;
 const BEGUN = ['about', 'key-dates', 'people', 'decisions', 'risks', 'updates', 'files', 'words'];
 /** The page last used: Ctrl+Z is for it. */
 let last: Element | null = null;
+
+/** The empty line under the next steps, in the middle of the page and ready to write on. */
+function toStep(page: HTMLElement | null): void {
+  const line = page?.querySelector<HTMLInputElement>('[data-part="whats-next"] .pj-add');
+  line?.scrollIntoView({ block: 'center' });
+  line?.focus({ preventScroll: true });
+}
 
 export function Project({ path, tab }: { path: string; tab: W.TabState }) {
   const { closer, requestDone, looseEnds } = useProjectCloser();
@@ -73,6 +82,9 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
   const [adding, setAdding] = useState('');
   const [slip, setSlip] = useState<'' | 'tidy' | 'export' | 'changed'>('');
   const [naming, setNaming] = useState(false);
+  /** The stage whose checks are open, pressed on the line at the top. */
+  const [looking, setLooking] = useState<At | null>(null);
+  const kept = useKeptFor(path);
   /** Its dates laid out over time, in place of the page. */
   const [over, setOver] = useState(false);
   /** Views of its records the person made for it. */
@@ -86,7 +98,7 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
   /** The line or part a link asked for, looked for until it is drawn (or never was). */
   const goal = useRef<{ key: string; till: number }>(undefined);
   const seek = (key: string) => void (goal.current = { key, till: Date.now() + 5000 });
-  useEffect(() => (setAdding(''), setNaming(false), setOver(false)), [path]);
+  useEffect(() => (setAdding(''), setNaming(false), setOver(false), setLooking(null)), [path]);
   const was = useRef(over);
   useEffect(() => {
     if (was.current !== over) page.current?.closest('[data-page-scroll]')?.scrollTo({ top: 0 });
@@ -110,6 +122,8 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     const name = p?.name.trim().toLowerCase();
     return (work?.meetings ?? []).filter((m) => mine.has(m.path) || (dir && m.path.startsWith(dir)) || m.project.trim().toLowerCase() === name);
   }, [work, view, p?.name, path]);
+  const met = useMemo(() => new Set(meetings.map((m) => m.path)), [meetings]);
+  const held = useHeld(api, path, met);
   /** What the page says already, wherever it is written: not offered again from its notes. */
   const told = useMemo(() => jobs && new Set([...jobs.map((j) => j.info.title || j.t.words), ...meetings.flatMap((m) => m.decisions.map((d) => d.text))].map(alike)), [jobs, meetings]);
   const questions = useMemo(() => meetings.flatMap((m) => m.questions.filter((q) => !q.answered).map((q) => ({ m, q }))).sort((a, b) => a.m.date.localeCompare(b.m.date)), [meetings]);
@@ -196,15 +210,16 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
   const parts = (id: string) => ({ api, path, adding: adding === id, onAdding: (on: boolean) => setAdding(on ? id : '') });
   const about = [p.intro, p.summary].filter((x) => x?.trim()).join('\n\n');
   const sections = p.extra.filter((x) => x.heading.trim().toLowerCase() !== STAGE_HEADING.toLowerCase());
-  const nudges = groupWaiting(all.waiting.map((j) => ({ who: j.who, what: j.info.title || j.t.words, projectName: p.name, offset: j.info.offset })) as Parameters<typeof groupWaiting>[0]);
   const place = view.place?.state;
 
   const at = stageOf(view.props, p);
   const closing = finished || at === 'closing';
-  const stage = { id: 'stage', has: closing || at === 'idea' || at === 'planning', draw: () => <Stage api={api} path={path} /> };
-  // The page in its order on a narrow sheet; `side` stands in the second column of a wide one.
-  const body: { id: string; side?: boolean; has: boolean; draw(): ReactNode }[] = [
-    ...(closing ? [stage] : []),
+  const first = closing || !!looking;
+  const stage = { id: 'stage', has: first || at === 'idea' || at === 'planning', draw: () => <Stage api={api} path={path} of={looking} onShut={looking ? () => setLooking(null) : undefined} /> };
+  const pickStage = (s: At) => (setLooking(looking === s ? null : s), looking !== s && seek('stage'));
+  // The page in its order on a narrow sheet; `side` stands in the second column of a wide one, `under` across both.
+  const body: { id: string; side?: boolean; under?: boolean; has: boolean; draw(): ReactNode }[] = [
+    ...(first ? [stage] : []),
     {
       id: 'whats-next',
       has: !finished || all.mine.length + all.done.length > 0,
@@ -219,13 +234,9 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     {
       id: 'waiting',
       has: all.waiting.length > 0,
-      draw: () => (
-        <Part name="Waiting on others" count={all.waiting.length} acts={<Btn kind="quiet" onClick={(e) => (nudges.length === 1 ? draftInChat(chaseWords(nudges[0])) : openMenu(e.currentTarget, nudges.map((g) => ({ label: g.who, icon: 'person', hint: `${g.items.length} open`, run: () => draftInChat(chaseWords(g)) }))))}>Draft a nudge</Btn>}>
-          <Jobs jobs={all.waiting} api={tasks} name="Waiting on others" where={false} limit={6} glance={tab.id} />
-        </Part>
-      ),
+      draw: () => <Waiting api={api} jobs={all.waiting} tasks={tasks} hub={hub} name={p.name} glance={tab.id} />,
     },
-    ...(closing ? [] : [stage]),
+    ...(first ? [] : [stage]),
     { id: 'found', has: !!told && !resting, draw: () => <Found api={api} path={path} told={told!} /> },
     {
       id: 'questions',
@@ -259,17 +270,19 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
       const ticks = all.of(x.heading);
       return { id: `section:${i}`, has: true, draw: () => <Section heading={x.heading} body={x.body} path={path} api={api} ticks={ticks.length ? <Jobs jobs={ticks} api={tasks} name={x.heading} where={false} limit={12} /> : undefined} adding={adding === `section:${i}`} onAdding={(on) => setAdding(on ? `section:${i}` : '')} /> };
     }),
+    { id: 'meetings', has: meetings.length > 0, draw: () => <Meetings api={api} path={path} meetings={meetings} tasks={tasks} jobs={jobs} /> },
     { id: 'log', has: view.logs.length > 0, draw: () => <Log logs={view.logs} project={p.name} path={path} today={today} canEdit={canEdit} /> },
     { id: 'key-dates', has: hub.milestones.length > 0, draw: () => <Dates {...parts('key-dates')}>{hub.milestones.length > 0 && <Btn kind="quiet" onClick={() => setOver(true)}>Over time</Btn>}</Dates> },
     { id: 'decisions', side: true, has: p.decisions.length > 0 || meetings.some((m) => m.decisions.length > 0), draw: () => <Decisions {...parts('decisions')} meetings={meetings} /> },
     { id: 'risks', side: true, has: p.risks.length > 0, draw: () => <Risks {...parts('risks')} /> },
     { id: 'updates', has: p.updates.length > 0, draw: () => <Updates {...parts('updates')} /> },
     { id: 'people', side: true, has: hub.people.length > 0, draw: () => <People {...parts('people')} /> },
-    { id: 'notes', side: true, has: view.notes.length > 0 || view.linkedFrom.length > 0, draw: () => <Notes api={api} path={path} glance={tab.id} /> },
-    { id: 'files', side: true, has: true, draw: () => <Files {...parts('files')} /> },
+    { id: 'notes', side: true, has: held.notes.length + held.elsewhere.length > 0, draw: () => <Notes api={api} path={path} glance={tab.id} held={held} /> },
     { id: 'words', side: true, has: !!p.notes.trim(), draw: () => <Part name="Your notes">{adding === 'words' && !p.notes.trim() ? <Write value="" name="Your notes" lines onDone={(v) => (setAdding(''), v && void edit({ kind: 'set', field: 'notes', value: v }))} /> : <Prose value={p.notes} name="your notes" from={path} onSave={canEdit ? (v) => void edit({ kind: 'set', field: 'notes', value: v }) : undefined} />}</Part> },
+    ...kept.map((k) => ({ id: `kept:${k.id}`, side: true, has: true, draw: () => <Kept of={k} /> })),
     { id: 'money', side: true, has: true, draw: () => <Money api={api} path={path} /> },
     { id: 'facts', side: true, has: true, draw: () => <Facts api={api} path={path} /> },
+    { id: 'files', under: true, has: true, draw: () => <Files {...parts('files')} rows={held.files} /> },
   ];
   const missing = (id: string, label: string, icon: IconName): MenuItem[] => (body.find((b) => b.id === id)?.has || adding === id ? [] : [{ label, icon, run: () => setAdding(id) }]);
   const addMenu = (): MenuItem[] => [
@@ -319,8 +332,19 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     { label: 'As a note', icon: 'file', submenu: noteMenu(tab) },
   ];
 
+  /** What the parts are called in the line that jumps to them, and how many each holds. */
+  const NAMES = (id: string): [string, number?] | null => {
+    if (id.startsWith('section:')) return [sections[Number(id.slice(8))].heading];
+    if (id.startsWith('kept:')) return [kept.find((k) => id === `kept:${k.id}`)!.tile.title.split(' · ')[0]];
+    const at: Record<string, [string, number?]> = {
+      'whats-next': ['Next steps', all.mine.length], waiting: ['Waiting', all.waiting.length], questions: ['Questions', questions.length], meetings: ['Meetings', meetings.length], log: ['Log'], 'key-dates': ['Key dates', hub.milestones.length],
+      decisions: ['Decisions', decidedHere(p.decisions, meetings).length], risks: ['Risks', p.risks.length], updates: ['Updates', p.updates.length], people: ['People', hub.people.length], notes: ['Notes', held.notes.length], files: ['Files', held.files.length], money: ['Money'],
+    };
+    return at[id] ?? null;
+  };
   const drawn = body.filter((b) => b.has || adding === b.id).map((b, i) => ({ ...b, i }));
-  const column = (side: boolean) => drawn.filter((b) => !!b.side === side).map((b) => <div key={b.id} data-part={b.id} style={{ order: b.i }}>{b.draw()}</div>);
+  const put = (of: typeof drawn) => of.map((b) => <div key={b.id} data-part={b.id} style={{ order: b.i }}>{b.draw()}</div>);
+  const column = (side: boolean) => put(drawn.filter((b) => !b.under && !!b.side === side));
   return (
     <SheetPage
       tab={tab}
@@ -339,14 +363,19 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
           {finished && all.open.length > 0 && canEdit && <> <button type="button" className="d-link" onClick={() => looseEnds(path)}>Tie them up</button></>}
         </>
       }
-      acts={canEdit && !finished && <Btn kind="main" onClick={() => page.current?.querySelector<HTMLInputElement>('[data-part="whats-next"] .pj-add')?.focus()}>Add a step</Btn>}
+      acts={canEdit && !finished && <Btn kind="main" onClick={() => toStep(page.current)}>Add a step</Btn>}
       tools={<><PublishedMark path={path} /><Doors path={path} /></>}
     >
+      {!over && <StageLine api={api} value={looking} onPick={pickStage} />}
+      {!over && <Band path={path} view={view} hub={hub} jobs={jobs} today={today} tone={standing.open ? standing.tone : 'none'} canEdit={canEdit} edit={(e) => void edit(e)} onDate={(id) => visit(id === 'due' ? 'facts' : id)} onPerson={(name) => A.openTasks('current', { project: path, ...(name === (hub.me || 'You') ? { ownership: 'mine' as const } : {}) })} />}
+      {!over && drawn.length > 5 && (
+        <nav className="pj-jump" aria-label="Parts of this page">
+          {drawn.flatMap((b) => { const [name, n] = NAMES(b.id) ?? []; return name ? [<button key={b.id} type="button" data-to={b.id} onClick={() => visit(b.id)}>{name}{n ? <span className="d-count">{n}</span> : null}</button>] : []; })}
+        </nav>
+      )}
       {over ? (
         <div ref={page}>
-          <Part name="Its dates over time" acts={<Btn kind="quiet" onClick={() => setOver(false)}>Back to the page</Btn>}>
-            <OnePlan api={api} path={path} onOpen={(ref) => { seek('index' in ref ? `${{ date: 'dates', next: 'next', risk: 'risks', decision: 'decisions', update: 'updates' }[ref.kind as 'date']}:${ref.index}` : ref.kind === 'person' ? 'people' : 'whats-next'); setOver(false); }} />
-          </Part>
+            <OnePlan api={api} path={path} onBack={() => setOver(false)} onOpen={(ref) => { seek('index' in ref ? `${{ date: 'dates', next: 'next', risk: 'risks', decision: 'decisions', update: 'updates' }[ref.kind as 'date']}:${ref.index}` : ref.kind === 'person' ? 'people' : 'whats-next'); setOver(false); }} />
         </div>
       ) : (
       <div className="pj-spread" ref={page} onPointerDownCapture={() => (last = page.current)} onFocusCapture={() => (last = page.current)}>
@@ -355,6 +384,7 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
           {column(true)}
           {canEdit && <div className="pj-more" style={{ order: 99 }}><Btn kind="quiet" aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, addMenu())}>Add to this page</Btn></div>}
         </div>
+        {put(drawn.filter((b) => b.under))}
       </div>
       )}
       {closer}

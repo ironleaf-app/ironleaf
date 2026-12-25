@@ -13,6 +13,8 @@ export const useGoals = (on = true) => useWork<GoalsState>('goals', 'model', [],
 export const activeHabits = (m: GoalsState) => [...m.habits.filter((h) => h.status === 'Active'), ...m.healthHabits];
 /** Still to do today: a daily habit until it is done, and one for a few days a week once it has none to spare. */
 export const leftToday = (m: GoalsState) => activeHabits(m).filter((h) => !h.today && (h.perWeek >= 7 || h.perWeek - h.thisWeek >= daysBetween(m.today, m.week.end) + 1));
+/** The week's ticks so far, or how many it is meant to have while there are none. */
+export const ticksDone = (done: number, of: number) => ({ id: 'week' as const, n: done ? `${done} of ${of}` : of, label: done ? 'ticks done this week' : 'ticks to do this week' });
 
 const call = (name: string, ...args: unknown[]) => inTurn(() => workDid(workCall('goals', name, ...args)));
 export const openGoal = (path: string) => openModule('goals', `goal:${encodeURIComponent(path)}`);

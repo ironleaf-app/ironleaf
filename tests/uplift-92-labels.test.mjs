@@ -60,7 +60,7 @@ test('a broken locked link says so (F120)', () => {
 
 test('starter counts come from the list Start writes (F122)', () => {
   const picker = read('src/renderer/src/components/StarterPicker.tsx');
-  assert.ok(picker.includes('starterFiles(t.id, folder || t.folder, todayIso()).length'), 'same function, same inputs');
+  assert.ok(picker.includes('setHolds(t, todayIso())') && read('src/shared/template-makes.ts').includes('const files = starterFiles(set.id, set.folder, today)'), 'same function, same inputs, its views counted as views');
   assert.ok(picker.includes("todayIso } from '../state/starterTemplates'"), 'the one today');
   assert.doesNotMatch(picker, /2026-10-31/, 'no sample date');
   assert.doesNotMatch(picker, /\.files\('Here'/, 'no separate sample call');

@@ -2,7 +2,7 @@
 // empty pack starts, the facts of a record, and what links to it.
 
 import { openDesign } from '../sheets/design/tab';
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { moduleInfo, partOn } from '../../../../shared/life-modules';
 import { moduleById, moduleFolder } from '../../../../shared/module-records';
 import type { LineContext } from '../../../../shared/types';
@@ -18,8 +18,9 @@ import { Crumbs } from '../../views/ViewHeader';
 import { addFromFiles } from '../../views/modules/recordActions';
 import { openTour } from '../../state/moduleFills';
 import { setBare, setGlance } from '../glance';
+import { type Sum, Tally } from './figures';
 import { usePackNotes } from '../work/notes';
-import { Btn, Part, PickOne, Row, Rows, SheetPage, Tool } from './parts';
+import { Btn, Keys, Part, PickOne, Row, Rows, SheetPage, Tool } from './parts';
 
 export interface PackPart {
   id: string;
@@ -27,9 +28,37 @@ export interface PackPart {
   count?: number;
 }
 
-/** A pack's page, or the page of one record in it. `here`: the part it is at. `record`: its name as the title, the
- *  part it belongs to for the way back, and its note, so it can be shared and shows what links to it. */
-export function PackSheet({ tab, title, lede, acts, tools, menu, parts, here, record, room, children }: { tab: TabState; title?: ReactNode; lede?: ReactNode; acts?: ReactNode; tools?: ReactNode; menu?(): MenuItem[]; parts?: PackPart[]; here?: string; record?: { title: ReactNode; from: string; path?: string }; room?: 'wide' | 'narrow'; children: ReactNode }) {
+const AtTab = createContext('');
+/** Shows a note beside the page, for the line of a list the pointer or the keys are on. */
+export function useNear(): (path?: string | null) => void {
+  const tab = useContext(AtTab);
+  return (path) => path && tab && setGlance(tab, { path });
+}
+
+export interface PackFrame {
+  tab: TabState;
+  title?: ReactNode;
+  lede?: ReactNode;
+  acts?: ReactNode;
+  tools?: ReactNode;
+  menu?(): MenuItem[];
+  parts?: PackPart[];
+  here?: string;
+  record?: { title: ReactNode; from: string; path?: string };
+  room?: 'wide' | 'narrow';
+  top?: ReactNode;
+  ways?: ReactNode;
+  keys?: readonly (readonly [string, string])[] | false;
+}
+/** The keys a list answers to, and those of a page with a box to find in as well. */
+export const LIST_KEYS = [['↑ ↓', 'move'], ['Enter', 'open'], ['Right click', 'everything else']] as const;
+export const BOARD_KEYS = [['← →', 'move'], ['Enter', 'open'], ['Alt ← →', 'move it along'], ['Right click', 'everything else']] as const;
+export const FIND_KEYS = [['/', 'find'], ...LIST_KEYS] as const;
+
+/** A pack's page, or the page of one record in it. `here`: the part it is at. `top`: its numbers and its figure, across
+ *  the whole page. `ways`: how the part is shown, at the end of the line of parts. `keys`: the ones that work on it, said at its foot. `record`: its name as the title, the part it
+ *  belongs to for the way back, and its note, so it can be shared and shows what links to it. */
+export function PackSheet({ tab, title, lede, acts, tools, menu, parts, here, record, room, top, ways, keys, children }: PackFrame & { children?: ReactNode }) {
   const id = moduleOfTab(tab) ?? '';
   const info = moduleInfo(id);
   const pack = moduleById(id);
@@ -73,14 +102,25 @@ export function PackSheet({ tab, title, lede, acts, tools, menu, parts, here, re
       {!record && of.length > 1 && (
         <div className="d-bar pk-parts">
           <PickOne name={`${name} pages`} value={here ?? 'overview'} onChange={(p) => openModule(id, p)} of={of} />
+          {ways && <><span className="d-gap" />{ways}</>}
         </div>
       )}
-      <div className="pk-body">
-        {children}
-        {path && <Linked path={path} />}
-      </div>
+      <AtTab value={tab.id}>
+        {top && <div className="pk-top">{top}</div>}
+        <div className="pk-body">
+          {children}
+          {path && <Linked path={path} />}
+        </div>
+        {keys && <Keys of={keys} />}
+      </AtTab>
     </SheetPage>
   );
+}
+
+/** A page's numbers, those there is something to say about. One by itself is left to the page's own sentence. */
+export function Numbers<T extends string>({ of, ...it }: { of: readonly (Sum<T> | false | null | undefined | 0 | '')[]; value?: T; onChange(id: T): void; name: string }) {
+  const all = of.filter((x): x is Sum<T> => !!x);
+  return all.length > 1 ? <Tally of={all} {...it} /> : null;
 }
 
 /** What links to a record, each a press away. Nothing when nothing does. */

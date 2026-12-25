@@ -237,6 +237,8 @@ test('held: amounts, pipes, month ends, paid twice, and every door', async () =>
   // Amounts read as written.
   assert.equal(F.readMoney('$1,234.50'), 1234.5);
   assert.equal(F.readMoney('-12.40'), -12.4);
+  assert.equal(F.readMoney('−$12.40'), -12.4, 'a real minus is a minus');
+  assert.equal(F.moneyWords(-12.4), '−$12.40');
   assert.equal(F.readMoney('1.5k'), 1500);
   assert.equal(F.readMoney(''), null);
   assert.equal(F.readMoney('TBC'), null);

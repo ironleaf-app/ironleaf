@@ -9,11 +9,12 @@ import { setWorkspace, useWorkspace } from '../state/layout';
 import { tabMenu } from '../state/menus';
 import { useApp } from '../state/store';
 import * as W from '../state/workspace';
-import { useBare } from './glance';
-import { layDesk, roomFor, SPINE, type Lying, type Pile } from './lay';
+import { useBare, useWhole } from './glance';
+import { layDesk, roomFor, SPINE, type Lying, type Pile, WHOLE } from './lay';
 import { sheetName } from './names';
 import { Nearby, hasNearby } from './Nearby';
 import { Page } from './Page';
+import { useStands } from './stand';
 
 /** Sheets this far folded from the one in front are put down: their place is kept, their page is drawn again on return. */
 const KEEP = 5;
@@ -90,7 +91,7 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only }: { tab: W.Ta
               <Icon name="pin" size={14} />
             </button>
           )}
-          {!(only && tab.type === 'today') && (
+          {!only && (
             <button type="button" title="Put this sheet away" aria-label={`Put ${name} away`} onClick={close} onContextMenu={menu}>
               <Icon name="close" size={15} />
             </button>
@@ -147,11 +148,14 @@ export function Sheets() {
     };
   }, []);
 
-  const front = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
+  const stands = useStands();
+  const tabs = useMemo(() => group.tabs.map(stands), [group.tabs, stands]);
+  const front = tabs.find((t) => t.id === group.active) ?? tabs[0];
   const bare = useBare(front.id);
-  const near = hasNearby(front) && !bare;
-  const lay = useMemo(() => layDesk(group.tabs.map((t) => ({ id: t.id, room: roomFor(t) })), front.id, width, near), [group.tabs, front.id, width, near]);
-  const at = group.tabs.indexOf(front);
+  const whole = useWhole();
+  const near = hasNearby(front) && !bare && !whole.has(front.id);
+  const lay = useMemo(() => layDesk(tabs.map((t) => ({ id: t.id, room: whole.has(t.id) ? WHOLE : roomFor(t) })), front.id, width, near), [tabs, front.id, width, near, whole]);
+  const at = tabs.indexOf(front);
 
   // A note dragged from the contents or a list, dropped on the desk, is laid down here.
   const onDrop = (e: DragEvent) => {
@@ -173,11 +177,11 @@ export function Sheets() {
       data-near={(lay.spare && near) || undefined}
     >
       {width > 0 &&
-        group.tabs.map((tab, i) => {
+        tabs.map((tab, i) => {
           const lying = lay.sheets.find((s) => s.id === tab.id);
-          return lying && <Sheet key={tab.id} tab={tab} lying={lying} front={tab.id === front.id} live={!lying.folded || Math.abs(i - at) <= KEEP} only={group.tabs.length === 1} />;
+          return lying && <Sheet key={tab.id} tab={tab} lying={lying} front={tab.id === front.id} live={!lying.folded || Math.abs(i - at) <= KEEP} only={tabs.length === 1 && (tab.type === 'today' || group.tabs[0].type === 'empty')} />;
         })}
-      {lay.piles.map((p) => <PileOf key={p.side} pile={p} tabs={group.tabs} />)}
+      {lay.piles.map((p) => <PileOf key={p.side} pile={p} tabs={tabs} />)}
       {lay.spare && near && <Nearby tab={front} x={lay.spare.x} width={lay.spare.width} />}
     </main>
   );

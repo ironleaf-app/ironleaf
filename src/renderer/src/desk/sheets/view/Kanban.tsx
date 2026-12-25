@@ -171,6 +171,7 @@ export function Kanban({ def, notes, book, path, change, add, laidOut, find, ite
     }
     await loadFiles();
     if (made.length > 1) toast(`${made.length} cards added to ${col.label}.`, { label: 'Undo', run: () => void Promise.all(made.map((p) => window.nv.files.trash(p))).then(() => loadFiles(), showError) });
+    return titles.slice(made.length);
   };
 
   // ── Columns ──

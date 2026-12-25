@@ -132,9 +132,9 @@ there). */
   refuseHidden?(named: string): void;
   /** Short texts to the on-device meaning model's vectors (absent: the model is off — the write check stays exact). */
   embed?(texts: string[]): Promise<number[][] | null>;
-  /** The words read in pictures and scans (src/main/ocr.ts): searched and read through the same gate as notes. */
+  /** The words in pictures and PDFs (src/main/ocr.ts): searched and read through the same gate as notes. */
   pictureWords?: {
-    search(query: string, limit: number): { path: string; kind: 'image' | 'pdf'; page?: number; lines: string[] }[];
+    search(query: string, limit: number): { path: string; kind: 'image' | 'pdf'; page?: number; own?: boolean; lines: string[] }[];
     read(rel: string): string | null;
     has(rel: string): boolean;
   };
@@ -1313,11 +1313,11 @@ export class AgentTools {
         if (!query) throw new Error('Give words to search for.');
         this.step({ kind: 'search', words: `Searched your notes for “${query}”` });
         const hits = index.search(query, num(a.limit, 1, SEARCH_MAX, SEARCH_LIMIT), 3);
-        // Pictures and scans match by the words read in them (gated like notes: private ones never show).
+        // Pictures and PDFs match by the words in them (gated like notes: private ones never show).
         const pictures = this.host.pictureWords?.search(query, 8) ?? [];
         if (!hits.length && !pictures.length) return noSearchMatchWords(query);
         const notes = hits.map((h) => `${h.path}${h.snippets.length ? `\n${h.snippets.map((s) => `  line ${s.line + 1}: ${s.text.slice(0, 220)}`).join('\n')}` : ''}`);
-        const shots = pictures.map((p) => `${p.path} (${mediaFoundWords(p.kind, p.page)})${p.lines.length ? `\n${p.lines.map((l) => `  ${l.slice(0, 220)}`).join('\n')}` : ''}`);
+        const shots = pictures.map((p) => `${p.path} (${mediaFoundWords(p.kind, p.page, p.own)})${p.lines.length ? `\n${p.lines.map((l) => `  ${l.slice(0, 220)}`).join('\n')}` : ''}`);
         return [...notes, ...shots].join('\n');
       }
       case 'list_notes': {

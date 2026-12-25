@@ -109,7 +109,7 @@ export const EDITABLE: Record<string, string[]> = {
   account: ['institution', 'account_type', 'holder', 'balance', 'as_of'],
   budget: ['budget'],
   spend: ['title', 'date', 'category', 'amount', 'account'],
-  document: ['doc_type', 'holder', 'issuer', 'issued', 'expires', 'version'],
+  document: ['doc_type', 'holder', 'issuer', 'issued', 'expires', 'remind', 'version'],
 };
 
 /** A record's field → the note property it is written as (a payment's fields are its table's cells). */
@@ -117,7 +117,7 @@ export const PROPERTY_OF: Record<string, Record<string, string>> = {
   bill: { amount: 'amount', cycle: 'cycle', due: 'due', category: 'category', account: 'account', project: 'project', supplier: 'supplier', autopay: 'autopay', bill_type: 'kind' },
   account: { institution: 'institution', account_type: 'kind', holder: 'holder', balance: 'balance', as_of: 'as_of' },
   budget: { budget: 'amount' },
-  document: { doc_type: 'kind', holder: 'holder', issuer: 'issuer', issued: 'issued', expires: 'expires', version: 'version' },
+  document: { doc_type: 'kind', holder: 'holder', issuer: 'issuer', issued: 'issued', expires: 'expires', remind: 'remind', version: 'version' },
 };
 
 /** Each page's view as it is first made (the person's changes to it are kept in the vault, src/main/record-modules.ts). */

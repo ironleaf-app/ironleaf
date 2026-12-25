@@ -22,6 +22,20 @@ tags: [cafe]
 All of it is optional except `type`. Any other property you add (`budget:`, `address:`, `sponsor:`) shows under Facts.
 `folder:` ties the project to a folder on this PC, so its files are listed on the page.
 
+## How it is going
+
+The page works these out from the file, and draws only what it knows:
+
+- **How far along** it is: the part of its tasks that are done, or `progress:` where you set it yourself. The small mark
+  beside it is where it would be by today if the work went evenly from `started:` to `due:`.
+- **What was done over time**, from the day each task was ticked (`✅ 2026-12-09`), and where that pace leads. It says so
+  only once at least three are done.
+- **Its days on one line**: key dates, `started:` and `due:`. Drag one to move it, or stand on it and press Alt with the
+  left or right arrow.
+- **Who has what**: open tasks by person, the late ones first.
+
+**Projects** lists them all with the same figures, as a list, a board, cards or over time.
+
 ## Sections
 
 Each is a second-level heading. A part of the page is there when its section holds something; the rest are under Add.

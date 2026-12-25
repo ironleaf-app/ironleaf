@@ -23,7 +23,9 @@ export const ownsNote = (r: WsRecord): boolean => !!r.path && r.path !== r.proje
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const TONE = { ok: 'ok', next: 'ok', warn: 'warn', bad: 'bad', none: undefined } as const;
-const NEVER_LATE = new Set<WsRecord['kind']>(['update', 'decision', 'meeting', 'entry', 'note']);
+/** The kinds whose `date` is a day to meet. On the rest it is when something happened, or happens, and is never late. */
+const TO_MEET = new Set<WsRecord['kind']>(['milestone', 'due-date', 'patch', 'release']);
+const met = (r: WsRecord): boolean => isDoneRecord(r) || toneOf(r.fields.status, 'status') === 'ok' || /^patched\b/i.test(String(r.fields.status ?? ''));
 const day = (iso: string) => dayLabel(new Date(`${iso.slice(0, 10)}T12:00:00`));
 const computedOf = (run: RecordRun, r: WsRecord, key: string): unknown => (isFormulaKey(key) ? run.computed?.[r.id]?.[formulaName(key)] : isRollupKey(key) ? run.rolled?.[r.id]?.[rollupName(key)] : undefined);
 
@@ -38,7 +40,7 @@ export function useRecordBook(ctx: RecordCtx, def: RecordViewDef, run: RecordRun
     const dated = def.layout === 'calendar' || def.layout === 'timeline' || def.fields.some((c) => kind(c) === 'date');
     const late = (r: WsRecord, col: string) => {
       const v = r.fields[col];
-      return (col === 'due' || col === 'date') && typeof v === 'string' && v < today && !isDoneRecord(r) && !NEVER_LATE.has(r.kind);
+      return (col === 'due' || (col === 'date' && TO_MEET.has(r.kind))) && typeof v === 'string' && v < today && !met(r);
     };
     const who = (names: string, near?: boolean): ReactNode => {
       const all = names.split(/,\s*/).map((n) => visibleWho(n, ctx.me)).filter(Boolean);

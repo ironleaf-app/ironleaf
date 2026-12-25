@@ -9,6 +9,7 @@ import { errorMessage } from '../../../lib/errors';
 import { pauseAudioBriefing, useAudioPlayer } from '../../../state/notebook';
 import { useApp } from '../../../state/store';
 import { Btn, None, Wait } from '../../kit/parts';
+import { ToMake, ToMakeByName, useMaking } from './Make';
 import { Answers, AskBox } from './Read';
 import { Kept, Sources } from './Side';
 import { useThread, type Thread } from './thread';
@@ -35,6 +36,7 @@ function useNotebook(folder: string) {
 export function NotebookColumns({ folder, top }: { folder: string; top?(nb: NotebookState, thread: Thread): ReactNode }) {
   const { nb, setNb, failed, retry } = useNotebook(folder);
   const thread = useThread(folder);
+  const making = useMaking(folder);
   const canEdit = useApp((s) => s.canEdit);
   const ready = useApp((s) => !!s.settings?.ai.ready);
   const note = useApp((s) => s.settings?.ai.note);
@@ -48,6 +50,7 @@ export function NotebookColumns({ folder, top }: { folder: string; top?(nb: Note
     <div className="cv-notebook">
       <aside className="d-scroll" aria-label="Sources, and what is kept">
         <Sources nb={nb} onChange={setNb} />
+        {thread.turns.length > 0 && <ToMakeByName of={making} why={why} />}
         <Kept nb={nb} why={why} onAsk={(about) => void thread.ask(`Explain ${about} based on these sources`, '')} />
       </aside>
       <div className="cv-reading">
@@ -60,6 +63,7 @@ export function NotebookColumns({ folder, top }: { folder: string; top?(nb: Note
             }} />
           )}
           <Answers thread={thread} />
+          {!thread.turns.length && nb.sources.length > 0 && <ToMake of={making} why={why} />}
         </div>
         <AskBox thread={thread} why={why} talking={!!talk} onTalk={() => {
           pauseAudioBriefing();

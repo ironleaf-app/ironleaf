@@ -1,10 +1,10 @@
 {
   "css": {
     "colourLiterals": 13,
-    "rawSpacing": 475,
-    "rawShadows": 68,
+    "rawSpacing": 457,
+    "rawShadows": 64,
     "important": 2,
-    "clickableWithoutRole": 14
+    "clickableWithoutRole": 13
   },
   "legacy": {
     "autofill-sign-in-form": 0,

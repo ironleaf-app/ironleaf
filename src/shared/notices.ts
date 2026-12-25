@@ -25,6 +25,17 @@ export interface TaskNotice {
    *  before). */
   surface?: string;
   bot?: string;
+  /** The day it is about, where it has one: a passport's last day, a bill's due day (2027-02-14). */
+  day?: string;
+  /** Something is down, or didn't go out: it wants a look now. */
+  wrong?: boolean;
+}
+
+/** What a pack has to say, once: `key` names the one occasion. */
+export interface PackNotice extends Pick<TaskNotice, 'kind' | 'title' | 'body' | 'line' | 'wrong'> {
+  key: string;
+  path: string;
+  day?: string | null;
 }
 
 export interface NoticesView {
@@ -78,6 +89,8 @@ export function cleanNotices(value: unknown): NoticesView {
       ...(typeof i.note === 'string' && i.note ? { note: i.note, line: Number.isInteger(i.line) && i.line! >= 0 ? i.line : 0 } : {}),
       ...(typeof i.reminder === 'string' ? { reminder: i.reminder } : {}),
       ...(typeof i.due === 'number' ? { due: i.due } : {}),
+      ...(typeof i.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(i.day) ? { day: i.day } : {}),
+      ...(i.wrong === true ? { wrong: true } : {}),
       ...(typeof i.surface === 'string' && ['chat', 'code', 'cowork', 'bot'].includes(i.surface) ? { surface: i.surface } : {}),
       ...(typeof i.bot === 'string' && i.bot.trim() ? { bot: i.bot.trim().slice(0, 60) } : {}),
     }));

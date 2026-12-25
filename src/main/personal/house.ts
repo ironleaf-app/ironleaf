@@ -5,7 +5,7 @@
 // each agent's gate.
 
 import { partOn } from '../../shared/life-modules';
-import { answerHouseTool, APPLIANCE_PROPS, applianceName, doneChange, DONE_TABLE, HISTORY_TABLE, HOME_PROPS, HOUSE_CELL, HOUSE_TABLES, houseModel, jobWords, NETWORK_TABLE, newApplianceText, newHomeText, newJobText, planApplianceAdd, planJobAdd, planSeasonalPack, ROOMS_TABLE, UPKEEP_PROPS, UTILITIES_TABLE, warrantyWords, type ApplianceInput, type HomeInput, type HouseModel, type JobInput } from '../../shared/house';
+import { answerHouseTool, APPLIANCE_PROPS, applianceName, doneChange, DONE_TABLE, HISTORY_TABLE, HOME_PROPS, HOUSE_CELL, HOUSE_TABLES, houseModel, NETWORK_TABLE, newApplianceText, newHomeText, newJobText, planApplianceAdd, planJobAdd, planSeasonalPack, ROOMS_TABLE, UPKEEP_PROPS, UTILITIES_TABLE, type ApplianceInput, type HomeInput, type HouseModel, type JobInput } from '../../shared/house';
 import { dayWords, readAmount, readDay, tableWithRow } from '../../shared/personal-records';
 import type { VaultIndex } from '../indexer';
 import type { WorkModules, WorkNotice } from '../work-modules';
@@ -104,10 +104,10 @@ export function makeHouse(w: WorkModules): PersonalPart {
       const out: WorkNotice[] = [];
       if (partOn(sw, 'house', 'maintenance'))
         for (const j of m.due.filter((x) => x.days !== null && x.days <= 0))
-          out.push({ key: `house-job:${j.path}:${j.nextDue}`, kind: 'house', title: `${j.name} ${j.days === 0 ? 'is due today' : 'is late'}`, body: [jobWords(j, m.today), j.lastDone && `last done ${dayWords(j.lastDone, m.today)}`, j.who].filter(Boolean).join(' · '), path: j.path });
+          out.push({ key: `house-job:${j.path}:${j.nextDue}`, kind: 'house', title: `${j.name} ${j.days === 0 ? 'is due today' : 'is late'}`, body: [j.days! < 0 && `Was due ${dayWords(j.nextDue!, m.today)}`, j.lastDone && `last done ${dayWords(j.lastDone, m.today)}`, j.who].filter(Boolean).join(' · '), path: j.path, day: j.nextDue });
       if (partOn(sw, 'house', 'warranties'))
         for (const a of m.warranties.filter((x) => (x.warrantyDays ?? -1) >= 0))
-          out.push({ key: `house-warranty:${a.path}:${a.warranty}`, kind: 'house', title: `${a.name}’s warranty ends ${a.warrantyDays === 0 ? 'today' : `in ${a.warrantyDays} days`}`, body: [a.room, a.serial && `serial ${a.serial}`, warrantyWords(a, m.today)].filter(Boolean).join(' · '), path: a.path });
+          out.push({ key: `house-warranty:${a.path}:${a.warranty}`, kind: 'house', title: `${a.name}’s warranty ends ${a.warrantyDays === 0 ? 'today' : `in ${a.warrantyDays} days`}`, body: [a.room, a.serial && `serial ${a.serial}`, dayWords(a.warranty!, m.today)].filter(Boolean).join(' · '), path: a.path, day: a.warranty });
       return out;
     },
     async tool(name, args, ctx) {

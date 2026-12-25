@@ -1,21 +1,25 @@
 // Tasks as a board (columns.ts says what its columns are). Dragging a ticket, Alt with an arrow, or a menu changes the
 // task's own line; how the board is laid out is kept on this PC.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { dropIndex, pickCards } from '../../../../shared/board';
+import { partOf as taskPart } from '../../../../shared/task-days';
 import { plural } from '../../../../shared/words';
 import { prompt } from '../../components/Dialogs';
 import type { MenuItem } from '../../components/Menu';
-import { setTaskDrag } from '../../lib/taskCards';
 import * as A from '../../state/actions';
-import { showError, toast } from '../../state/store';
-import { setGlance } from '../glance';
+import { showError } from '../../state/store';
 import { Btn, Pick, Tick } from '../kit/parts';
+import { addTasks } from '../sheets/tasks/Add';
+import { datedOf } from '../sheets/tasks/along';
+import { PartsDone, Place, Pressing, underWords, When, Whose } from '../sheets/tasks/bits';
+import { carried, carry } from '../sheets/tasks/carry';
 import { keep, kept, type TicketBook } from '../sheets/view/book';
 import { LaneRow, Lanes, Quick, type Lane } from '../sheets/view/Lanes';
-import { becomes, BYS, columnsFor, inOrder, lineFor, NO_ONE, NO_PROJECT, projectOf, spotOf, whoOf, type By, type Column, type RowsBy } from './columns';
-import { jobFacts, jobKey, noteWords, whereWords, Words } from './JobRows';
-import { whenWords, type Facts, type Job, type JobsApi } from './jobs';
+import { becomes, BYS, columnsFor, inOrder, NO_ONE, NO_PROJECT, projectOf, spotOf, whoOf, type By, type Column, type RowsBy } from './columns';
+import { jobKey, Words } from './JobRows';
+import type { Facts, Job, JobsApi } from './jobs';
+import { pressingOf } from './marks';
 
 interface Look {
   by: By;
@@ -33,7 +37,7 @@ const ROWS: Record<RowsBy, string> = { '': 'One row', person: 'A row for each pe
 const toggled = (list: readonly string[], one: string) => (list.includes(one) ? list.filter((x) => x !== one) : [...list, one]);
 
 /** The board's columns, how it is laid out, and putting tasks in a column (or one person's row). */
-export function useBoard(api: JobsApi, jobs: readonly Job[]) {
+export function useBoard(api: JobsApi, jobs: readonly Job[], doneOn: ReadonlyMap<string, string>) {
   const [look, setLook] = useState<Look>(() => ({ ...PLAIN, ...kept<Partial<Look>>(KEPT, {}) }));
   const set = (patch: Partial<Look>) => {
     const next = { ...look, ...patch };
@@ -41,7 +45,7 @@ export function useBoard(api: JobsApi, jobs: readonly Job[]) {
     setLook(next);
   };
   const { by, renames, order } = look;
-  const columns = useMemo(() => columnsFor(by, jobs, api.today).map((c) => ({ ...c, jobs: inOrder(c.jobs, order[`${by}:${c.key}`]), label: renames[`${by}:${c.key}`] || c.label })), [by, jobs, api.today, order, renames]);
+  const columns = useMemo(() => columnsFor(by, jobs, api.today, doneOn).map((c) => ({ ...c, jobs: inOrder(c.jobs, order[`${by}:${c.key}`]), label: renames[`${by}:${c.key}`] || c.label })), [by, jobs, api.today, doneOn, order, renames]);
   /** Those a move would change, each with what it becomes. */
   const moves = (list: readonly Job[], to: Column | null, who?: string): [Job, Facts][] => (api.canEdit ? list.map((j): [Job, Facts] => [j, becomes(j, to, who)]).filter(([, f]) => Object.keys(f).length) : []);
   const move = (list: readonly Job[], to: Column | null, who?: string) => {
@@ -85,9 +89,10 @@ function useTalk(jobs: readonly Job[]): ReadonlyMap<string, number> {
   return talk;
 }
 
-let carried: Job | null = null;
+/** A column's rule by what it means: red for what is late, amber for what is due now, green for what is done. */
+const MARK: Record<string, string> = { late: 'coral', today: 'amber', done: 'leaf' };
 
-export function Board({ api, board, jobs, picked, onPick, glance }: { api: JobsApi; board: ReturnType<typeof useBoard>; jobs: readonly Job[]; picked: ReadonlySet<string>; onPick(keys: string[]): void; glance: string }) {
+export function Board({ api, board, jobs, picked, onPick, waits, partOf, doneOn, open, onOpen }: { api: JobsApi; board: ReturnType<typeof useBoard>; jobs: readonly Job[]; picked: ReadonlySet<string>; onPick(keys: string[]): void; waits(j: Job): number; partOf(j: Job): Job | undefined; doneOn(j: Job): string | undefined; /** The one looked at beside the board. */ open?: string; onOpen(j: Job, keys: boolean): void }) {
   const { look, set, columns, moves, move } = board;
   const { by, lanesBy } = look;
   const [editing, setEditing] = useState<string | null>(null);
@@ -110,7 +115,7 @@ export function Board({ api, board, jobs, picked, onPick, glance }: { api: JobsA
   const book: TicketBook<Job> = {
     id: (j) => j.t.key,
     name: (j) => j.info.title || j.t.words,
-    open: (j, e) => A.openAtLine(j.t.path, j.t.line, e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'tab' : 'beside'),
+    open: (j, e) => (e?.button === 1 ? A.openAtLine(j.t.path, j.t.line, 'tab') : onOpen(j, !!e && (e as MouseEvent).detail === 0)),
     menu: (j) => [
       ...(by === 'project' ? [] : [{ label: 'Move to', icon: 'forward' as const, disabled: !api.canEdit, submenu: columns.filter((c) => c.facts).map((c) => ({ label: c.label, checked: c.jobs.includes(j), run: () => move(held(j), c) })) }]),
       { label: picked.has(j.t.key) ? 'Take off the pile' : 'Choose', icon: 'check', hint: 'Ctrl+click', run: () => onPick(pickCards([...picked], j.t.key, { toggle: true })) },
@@ -122,19 +127,26 @@ export function Board({ api, board, jobs, picked, onPick, glance }: { api: JobsA
       const done = api.ticked.get(j.t.key) ?? j.t.done;
       return <Tick on={done} name={`${done ? 'Not done' : 'Done'}: ${j.info.title || j.t.words}`} disabled={!api.canEdit} onChange={(on) => api.tick(j.t, on)} />;
     },
-    lift: (e, j) => {
-      carried = j;
-      setTaskDrag(e.dataTransfer, { path: j.t.path, line: j.t.line, text: j.t.text, words: j.info.title || j.t.words, done: j.t.done });
-      addEventListener('dragend', () => (carried = null), { once: true, capture: true });
-    },
-    held: () => carried,
-    near: (j) => setGlance(glance, { path: j.t.path, line: j.t.line }),
+    lift: (e, j) => carry(e, held(j)),
+    held: () => carried()[0] ?? null,
   };
-  const more = (j: Job) => {
-    const when = whenWords(j, api.today);
-    const said = jobFacts(by === 'person' ? { ...j, who: '' } : j, by !== 'project' ? whereWords(j) : j.t.title === j.t.projectName ? '' : noteWords(j));
+  /** What is said on a ticket: where it belongs and who has it, then what is set of its day, how pressing it is and its
+   *  parts, each changed there. What its column or its row is named after is left out. */
+  const more = (j: Job): ReactNode => {
     const n = talk.get(j.t.path);
-    return [when && <span key="when" className={!j.t.done && (j.info.group === 'late' || j.info.group === 'stale') ? 'd-late' : undefined}>{when}</span>, ...said, ...j.t.tags.slice(0, 3).map((tag) => <span key={tag}>#{tag}</span>), n && <span key="talk">{plural(n, 'comment')}</span>].filter(Boolean);
+    const p = pressingOf(j.t);
+    const named = [by, lanesBy];
+    const place = !named.includes('project') || projectOf(j) === NO_PROJECT;
+    const who = j.who && !named.includes('person');
+    const said = [...underWords(j, { waiting: waits(j), partOf: partOf(j), folded: false }), ...j.t.tags.slice(0, 3).map((tag) => <span key={tag}>#{tag}</span>), n && <span key="talk">{plural(n, 'comment')}</span>].filter(Boolean);
+    const foot = [(j.t.done ? doneOn(j) : j.t.due) && <When key="when" job={j} api={api} done={doneOn(j)} />, p && by !== 'priority' && <Pressing key="pressing" job={j} api={api} />, j.t.parts && <PartsDone key="parts" job={j} />].filter(Boolean);
+    return (
+      <span className="tk-ticket" data-open={open === `${j.t.path}:${j.t.line}` || undefined}>
+        {(place || who) && <span className="tk-ticket-where">{place && <Place job={j} />}{who && <Whose job={j} api={api} />}</span>}
+        {said.length > 0 && <span className="d-facts">{said}</span>}
+        {foot.length > 0 && <span className="tk-ticket-foot">{foot}</span>}
+      </span>
+    );
   };
   const press = (j: Job, e: MouseEvent): boolean => {
     const many = e.shiftKey || e.ctrlKey || e.metaKey || picked.size > 0;
@@ -180,14 +192,10 @@ export function Board({ api, board, jobs, picked, onPick, glance }: { api: JobsA
   };
   const add = async (titles: string[], c: Column, row?: string) => {
     const facts = { ...c.facts, ...(lanesBy === 'person' && row !== NO_ONE && { who: row }) };
-    const note = c.note ?? (lanesBy === 'project' ? jobs.find((j) => projectOf(j) === row)?.t.project : null);
-    try {
-      for (const title of titles) await window.nv.waveB.addTask(lineFor(title, facts), note ?? null);
-      toast(titles.length === 1 ? `Added to ${c.label}.` : `${titles.length} tasks added to ${c.label}.`);
-    } catch (err) {
-      showError(err);
-    }
+    const project = c.note ?? (lanesBy === 'project' ? (jobs.find((j) => projectOf(j) === row)?.t.project ?? undefined) : undefined);
+    const left = await addTasks(titles, { facts, project }, api.today, `added to ${c.label}`);
     api.reload();
+    return left;
   };
 
   const lanesOf = (row?: string): Lane<Job>[] => {
@@ -197,6 +205,8 @@ export function Board({ api, board, jobs, picked, onPick, glance }: { api: JobsA
       const kept = here(c.older ?? []);
       const rows = [...here(c.jobs), ...(older ? kept : [])];
       const limit = look.limits[keyOf(c)];
+      // The number above the board leaves these out of what is late.
+      const old = by === 'when' && c.key === 'late' ? rows.filter((j) => taskPart(datedOf(j), api.today) === 'stale').length : 0;
       const takes = (j: Job) => moves(held(j), c, who);
       const go = (list: Job[]) => {
         follow.current = list[0].t;
@@ -209,7 +219,8 @@ export function Board({ api, board, jobs, picked, onPick, glance }: { api: JobsA
         folded: look.folded.includes(keyOf(c)),
         fold: () => set({ folded: toggled(look.folded, keyOf(c)) }),
         menu: () => columnMenu(c),
-        say: limit && c.jobs.length > limit && <span className="d-late">Over its limit of {limit}</span>,
+        mark: by === 'status' || by === 'when' ? (MARK[c.key] ?? 'stone') : undefined,
+        say: limit ? <span className={c.jobs.length > limit ? 'd-late' : undefined}>{c.jobs.length > limit ? `${c.jobs.length - limit} more than the ${limit} it takes` : `${c.jobs.length} of ${limit}`}</span> : old > 0 && `${old} from a while back`,
         take: (j) => ((n) => (n ? { words: n > 1 ? `Move ${n} tasks to ${c.label}` : `Move to ${c.label}`, run: () => go(held(j)) } : null))(takes(j).length),
         place: (j, beside, after) =>
           takes(j).length || (c.jobs.includes(j) && c.jobs.includes(beside))
@@ -230,19 +241,18 @@ export function Board({ api, board, jobs, picked, onPick, glance }: { api: JobsA
   };
   const draw = (lanes: Lane<Job>[], name: string) => <Lanes book={book} name={name} lanes={lanes} picked={picked} onPress={press} more={more} writing={(j) => editing === j.t.key && <Words job={j} api={api} done={() => setEditing(null)} />} />;
   const none = (name: string) => Number(name === NO_ONE || name === NO_PROJECT);
-  const rows = lanesBy && [...new Set(jobs.map(lanesBy === 'person' ? whoOf : projectOf))].sort((a, b) => none(a) - none(b) || a.localeCompare(b));
+  const names = lanesBy ? [...new Set(jobs.map(lanesBy === 'person' ? whoOf : projectOf))].sort((a, b) => none(a) - none(b) || a.localeCompare(b)) : [];
+  // One with nothing in any column has no row.
+  const rows = names.map((name) => ({ name, lanes: lanesOf(name) })).filter(({ lanes }) => lanes.some((l) => l.rows.length));
 
   return (
-    <div ref={root} className="ov-board" onKeyDown={onKeyDown} onPointerDown={() => (follow.current = null)}>
-      {rows
-        ? rows.map((row) => {
-            const lanes = lanesOf(row);
-            return (
-              <LaneRow key={row} book={book} name={row} count={lanes.reduce((n, l) => n + l.rows.length, 0)} folded={look.foldedLanes.includes(row)} onFold={() => set({ foldedLanes: toggled(look.foldedLanes, row) })} onDrop={lanesBy === 'person' ? (j) => move(held(j), null, row) : undefined}>
-                {draw(lanes, row)}
-              </LaneRow>
-            );
-          })
+    <div ref={root} className="tk-board" onKeyDown={onKeyDown} onPointerDown={() => (follow.current = null)} onDoubleClick={(e) => ((j) => j && A.openAtLine(j.t.path, j.t.line))(byKey.get((e.target as HTMLElement).closest<HTMLElement>('.rc-ticket')?.dataset.id ?? ''))}>
+      {rows.length
+        ? rows.map(({ name, lanes }) => (
+            <LaneRow key={name} book={book} name={name} count={lanes.reduce((n, l) => n + l.rows.length, 0)} folded={look.foldedLanes.includes(name)} onFold={() => set({ foldedLanes: toggled(look.foldedLanes, name) })} onDrop={lanesBy === 'person' ? (j) => move(held(j), null, name) : undefined}>
+              {draw(lanes, name)}
+            </LaneRow>
+          ))
         : draw(lanesOf(), 'The board')}
     </div>
   );

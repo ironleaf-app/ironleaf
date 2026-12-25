@@ -16,13 +16,18 @@ export const openTrip = (path: string, where?: Where) => openRecord('travel', 't
 export const setTrip = (x: Trip, field: string, value: string) => setField('travel', 'trip', x.path, field, value);
 export const setBooking = (b: Booking, field: string, value: string) => setField('travel', 'booking', b.trip, field, value, { row: b.row, title: b.what || b.kind });
 
-export const isSet = (b: Booking) => b.paid || !!b.booking;
+const isSet = (b: Booking) => b.paid || !!b.booking;
+const BOOKABLE = ['Flight', 'Hotel', 'Car hire', 'Train', 'Bus', 'Ferry', 'Transfer'];
+/** Something that has to be booked and isn't yet. */
+export const toBook = (b: Booking) => !isSet(b) && BOOKABLE.includes(b.kind);
+/** Booked, or needing no booking, and still to pay for. */
+export const toPay = (b: Booking) => !toBook(b) && !b.paid && !!b.cost;
 
 const words = (iso: string, today: string, month: boolean) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-AU', { day: 'numeric', ...(month ? { month: 'long' } : {}), ...(month && iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) });
 /** "12 to 14 March 2027". */
 export const range = (x: Pick<Trip, 'starts' | 'ends'>, today: string): string =>
   !x.starts ? '' : !x.ends || x.ends === x.starts ? day(x.starts, today) : `${words(x.starts, today, x.starts.slice(0, 7) !== x.ends.slice(0, 7))} to ${words(x.ends, today, true)}`;
-const soon = (n: number) => (n <= 21 ? whenWords(n) : n <= 91 ? `in ${Math.round(n / 7)} weeks` : `in ${Math.round(n / 30.4)} months`);
+export const soon = (n: number) => (n <= 21 ? whenWords(n) : n <= 91 ? `in ${Math.round(n / 7)} weeks` : `in ${Math.round(n / 30.4)} months`);
 /** "You leave in 11 weeks." */
 export const when = (x: Trip, today: string): string => {
   if (x.phase === 'Cancelled') return 'It was cancelled.';
@@ -33,8 +38,8 @@ export const when = (x: Trip, today: string): string => {
 };
 /** What is still to book and to pay. */
 export const owing = (x: Trip): string => {
-  const pay = x.bookings.filter((b) => !b.paid && b.booking).length;
-  const book = x.bookings.filter((b) => !isSet(b)).length;
+  const pay = x.bookings.filter(toPay).length;
+  const book = x.bookings.filter(toBook).length;
   const n = (k: number, what: string) => (k ? [`${k === 1 ? 'one booking' : `${k} bookings`} ${what}`] : []);
   const all = [...n(pay, 'to pay'), ...n(book, 'to make')];
   return all.length ? `There ${pay + book === 1 ? 'is' : 'are'} ${all.join(' and ')}.` : '';

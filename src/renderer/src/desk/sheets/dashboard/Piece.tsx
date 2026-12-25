@@ -1,10 +1,10 @@
 // One piece of a dashboard as it is printed: a figure, a chart, a list, or words. No boxes: a hairline over it, its name,
 // and what it says. Everything counted can be pressed for what is behind it.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { computeBoardWidget, computeChartWidget, computeCountdownWidget, computeNumberWidget, computeProgressWidget, computeRecentWidget, computeUpcomingAll, computeWorkloadWidget, formatFigure, friendlyDate, friendlyRelativeDate, type DashChartResult, type DashDrillItem, type DashQueryCache, type DashSnapshot, type WidgetDataset } from '../../../../../shared/dash-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { computeBoardWidget, computeCountdownWidget, computeNumberWidget, computeRecentWidget, computeUpcomingAll, formatFigure, friendlyRelativeDate, type DashDrillItem, type DashQueryCache, type DashSnapshot, type UpcomingEntry } from '../../../../../shared/dash-query';
 import { WIDGET_KIND_INFO, type DashboardWidget, type DashFilterBarState, type WidgetButtonAction } from '../../../../../shared/dash-widgets';
-import { knownViewProps, monthWords, setNoteProp, shiftIso, valueOf, valueText, type ViewRow } from '../../../../../shared/views';
+import { knownViewProps, setNoteProp, valueOf, valueText, type ViewRow } from '../../../../../shared/views';
 import { plural } from '../../../../../shared/words';
 import { hydrate } from '../../../lib/hydrate';
 import { fileUrl } from '../../../lib/resolve';
@@ -15,72 +15,18 @@ import { openModal } from '../../../state/modals';
 import { openModule } from '../../../state/modules';
 import { setProp } from '../../../state/savedViews';
 import { loadFiles, loadNotes, showError, toast, useApp, usePrefs } from '../../../state/store';
-import { Btn, Meter, PickOne, Row, Rows, Tick } from '../../kit/parts';
+import { Btn, PickOne, Row, Rows, Tick } from '../../kit/parts';
 import { saidTitle } from '../../work/notes';
 import type { Book, Group } from '../view/book';
 import { Grid } from '../view/Grid';
 import { Lanes } from '../view/Lanes';
 import { Month } from '../view/Month';
 import { useNoteBook } from '../view/notes';
-import { Plot } from '../view/Plot';
-import { keyOf, sayChart } from '../view/say';
 import { Span } from '../view/Span';
 import type { Notes } from '../view/useNotes';
 import { useViewFile } from '../view/useViewFile';
-import { tickTask, type Found } from './Found';
-
-export interface PieceProps {
-  piece: DashboardWidget;
-  /** The dashboard's own path, for links in its words. */
-  from: string;
-  snapshot: DashSnapshot;
-  cache: DashQueryCache;
-  filters: DashFilterBarState;
-  onFound(found: Found): void;
-  onChanged(): void;
-  /** Its settings, where it can be changed. */
-  onSet?(): void;
-}
-type Own = PieceProps & { set: WidgetDataset };
-
-/** How many lines of a height fit the size it was given. */
-const fit = (w: DashboardWidget, line: number, head = 56): number => Math.max(3, Math.floor((w.h * 64 - head) / line));
-const More = ({ n, onClick }: { n: number; onClick(): void }) => (n > 0 ? <button type="button" className="d-link rc-more" onClick={onClick}>and {n} more</button> : null);
-const Nothing = ({ children }: { children: ReactNode }) => <p className="rc-nothing">{children}</p>;
-
-/** Days and months run on, those with nothing on them too, so a gap is as wide as it was; the rest go from most to least. */
-function inOrder(data: DashChartResult): DashChartResult {
-  const at = new Map(data.points.map((p, i) => [p.key, i]));
-  const none = (key: string) => Number(key === '__empty__');
-  if (!data.isTimeAxis) return arranged(data.points.toSorted((a, b) => none(a.key) - none(b.key) || b.value - a.value).map((p) => p.key));
-  const dated = data.points.map((p) => p.key).filter((k) => /^\d{4}-\d{2}/.test(k));
-  const month = dated[0]?.length === 7;
-  const keys: string[] = [];
-  for (let k = dated[0]; k && k <= dated[dated.length - 1] && keys.length < 120; k = month ? shiftIso(`${k}-28`, 7).slice(0, 7) : shiftIso(k, 1)) keys.push(k);
-  if (keys.length < 2 || keys.length === 120) return data;
-  keys.push(...data.points.map((p) => p.key).filter((k) => !dated.includes(k)));
-  return arranged(keys, (k) => (month ? `${monthWords(0, Number(k.slice(5)) - 1).slice(0, 3)} ${k.slice(2, 4)}` : friendlyDate(k)));
-
-  function arranged(order: string[], label: (key: string) => string = String): DashChartResult {
-    const points = order.map((key) => data.points[at.get(key) ?? -1] ?? { key, label: label(key), value: 0, items: [] });
-    return { ...data, points, categories: points.map((p) => p.label), series: data.series.map((s) => ({ ...s, values: order.map((k) => s.values[at.get(k) ?? -1] ?? 0), itemsByPoint: order.map((k) => s.itemsByPoint[at.get(k) ?? -1] ?? []) })) };
-  }
-}
-
-/** The chart a piece draws, and the sentence it is titled with. */
-export function chartOf({ piece: w, snapshot, cache, filters }: Pick<PieceProps, 'piece' | 'snapshot' | 'cache' | 'filters'>) {
-  const how = w.data?.measure ?? 'count';
-  const avg = how !== 'count' && how !== 'sum';
-  const plain = computeChartWidget(w, cache.dataset(w, snapshot, filters), snapshot);
-  const data = plain.isTimeAxis && avg ? plain : inOrder(plain);
-  const fmt = (n: number) => formatFigure(n, { prefix: w.prefix, unit: w.unit });
-  const says = sayChart({ points: data.points, time: data.isTimeAxis, avg, fmt, of: data.measureLabel.toLowerCase(), count: how === 'count' });
-  return { data, fmt, says };
-}
-
-export function figuresOf(w: DashboardWidget, { data, fmt }: ReturnType<typeof chartOf>): Found {
-  return { name: w.title, items: data.points.flatMap((p) => p.items), figures: { heads: [data.groupLabel, ...data.series.map((s) => s.name)], lines: data.points.flatMap((p, i) => (p.items.length ? [{ label: p.label, cells: data.series.map((s) => fmt(s.values[i])), items: p.items }] : [])) } };
-}
+import { Ahead, ChartPiece, Countdown, Figure, fit, hasDays, More, Nothing, type Own, type PieceProps, Progress, Workload } from './Figures';
+import { tickTask } from './Found';
 
 export function PieceBody(p: PieceProps) {
   const { piece: w } = p;
@@ -98,124 +44,6 @@ export function PieceBody(p: PieceProps) {
     case 'countdown': return <Countdown {...p} />;
     default: return null;
   }
-}
-
-// ── Figures ──
-
-function Figure({ piece: w, set, snapshot, filters, onFound }: Own) {
-  const r = useMemo(() => computeNumberWidget(w, set, snapshot, filters), [w, set, snapshot, filters]);
-  const goal = w.target && w.target > 0 ? w.target : undefined;
-  const fmt = (n: number) => formatFigure(n, { prefix: w.prefix, unit: w.unit });
-  const by = r.delta ?? 0;
-  return (
-    <button type="button" className="rc-figure" title="See what it counts" onClick={() => onFound({ name: w.title, items: r.items })}>
-      <b>{r.formatted}</b>
-      {r.sparkline.length > 1 && <Spark values={r.sparkline} />}
-      <strong>{w.title}</strong>
-      {goal ? <Meter done={r.value} of={goal} say={`${Math.round((r.value / goal) * 100)}% of ${fmt(goal)}`} /> : w.kind === 'goal' ? <span>No target set yet.</span> : null}
-      {r.deltaLabel && <span data-tone={r.deltaTone === 'bad' ? 'late' : undefined}>{by ? `${formatFigure(Math.abs(by))} ${by > 0 ? 'more' : 'fewer'} than last week` : 'The same as last week'}</span>}
-      {w.subtitle && <span>{w.subtitle}</span>}
-      {w.ignoreFilters && <span>Not narrowed by the words above</span>}
-    </button>
-  );
-}
-
-/** The last seven days, or the next seven of work still open, as a line with today's end marked. */
-function Spark({ values }: { values: number[] }) {
-  const top = Math.max(...values, 1);
-  const at = values.map((v, i) => [3 + (i * 90) / (values.length - 1), 23 - (v / top) * 19] as const);
-  const [x, y] = at[at.length - 1];
-  return (
-    <svg className="rc-spark" viewBox="0 0 96 26" aria-hidden="true">
-      <polyline points={at.map((p) => p.join(',')).join(' ')} />
-      <circle cx={x} cy={y} r="3" />
-    </svg>
-  );
-}
-
-function Countdown({ piece: w, snapshot, onSet }: PieceProps) {
-  const c = computeCountdownWidget(w, snapshot);
-  if (!c.targetIso) return <Nothing>{w.title}: no day chosen yet. {onSet && <button type="button" className="d-link" onClick={onSet}>Choose one</button>}</Nothing>;
-  return (
-    <div className="rc-figure">
-      <b>{c.headline}</b>
-      <strong>{w.title}</strong>
-      <span data-tone={c.tone === 'late' ? 'late' : undefined}>{c.targetLabel === w.title ? '' : `${c.targetLabel}, `}{c.subline}</span>
-      {c.progressPercent !== null && <Meter done={c.progressPercent} of={100} say={`${c.progressPercent}% of the time gone`} />}
-    </div>
-  );
-}
-
-// ── Charts ──
-
-function ChartPiece(p: Own) {
-  const { piece: w, onFound } = p;
-  const chart = useMemo(() => chartOf(p), [w, p.snapshot, p.cache, p.filters]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { data, fmt } = chart;
-  const time = data.isTimeAxis;
-  const type = w.chartType ?? 'bar';
-  const flat = !time && type !== 'donut' && type !== 'line' && type !== 'area';
-  const n = flat && data.points.length > fit(w, 33, 90) ? fit(w, 33, 90) : data.points.length;
-  const cats = useMemo(() => data.categories.slice(0, n), [data, n]);
-  const series = useMemo(() => data.series.map((s) => ({ name: s.name, values: s.values.slice(0, n) })), [data, n]);
-  // One bar is a number, and its title has said it already.
-  if (data.points.length < 2) return data.points.length ? null : <Nothing>Nothing matches yet.</Nothing>;
-  return (
-    <>
-      <div style={flat || type === 'donut' ? undefined : { height: Math.max(150, w.h * 64 - 96) }}>
-        <Plot type={type} cats={cats} series={series} time={time} at={keyOf(data.points, time)} fmt={fmt} name={w.title} fill={!flat && type !== 'donut'} onPick={(i, s) => onFound({ name: data.stacked ? `${data.points[i].label}, ${data.series[s]?.name ?? ''}` : data.points[i].label, items: (data.stacked && data.series[s]?.itemsByPoint[i]) || data.points[i].items })} />
-      </div>
-      <More n={data.points.length - n} onClick={() => onFound(figuresOf(w, chart))} />
-      {data.undatedCount > 0 && <button type="button" className="d-link rc-more" onClick={() => onFound({ name: 'No date yet', items: data.undatedItems })}>{data.undatedCount} {data.undatedCount === 1 ? 'has' : 'have'} no date</button>}
-    </>
-  );
-}
-
-function Progress({ piece: w, set, onFound }: Own) {
-  const { overall, groups } = useMemo(() => computeProgressWidget(w, set), [w, set]);
-  if (!overall.total) return <Nothing>Nothing to measure yet.</Nothing>;
-  const lines = groups.length ? groups : [overall];
-  const n = fit(w, 38);
-  return (
-    <>
-      <ul className="rc-bars">
-        {lines.slice(0, n).map((g) => (
-          <li key={g.key}>
-            <button type="button" onClick={() => onFound({ name: g.label === 'Overall' ? w.title : g.label, items: g.items })}>
-              <span>{g.label === 'Overall' ? 'All of it' : g.label}</span>
-              <Meter done={g.percent} of={100} say={g.total > 1 ? `${g.done} of ${g.total}` : `${g.percent}%`} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <More n={lines.length - n} onClick={() => onFound({ name: w.title, items: overall.items })} />
-    </>
-  );
-}
-
-const LOAD = [['late', 'Late'], ['thisWeek', 'This week'], ['later', 'Later']] as const;
-function Workload({ piece: w, set, snapshot, onFound }: Own) {
-  const { people } = useMemo(() => computeWorkloadWidget(set, snapshot), [set, snapshot]);
-  if (!people.length) return <Nothing>Nobody has anything here yet.</Nothing>;
-  const most = Math.max(...people.map((p) => p.total));
-  const n = fit(w, 38, 90);
-  return (
-    <>
-      <p className="rc-legend">{LOAD.filter(([k]) => people.some((p) => p[k])).map(([k, words]) => <span key={k}><i data-load={k} />{words}</span>)}</p>
-      <ul className="rc-bars">
-        {people.slice(0, n).map((p) => (
-          <li key={p.name}>
-            <button type="button" title={LOAD.filter(([k]) => p[k]).map(([k, words]) => `${p[k]} ${words.toLowerCase()}`).join(', ')} onClick={() => onFound({ name: p.name === 'Unassigned' ? 'Nobody’s yet' : p.name, items: p.items })}>
-              <span>{p.name === 'Unassigned' ? 'Nobody’s yet' : p.name}</span>
-              <span className="rc-load" aria-hidden="true">{LOAD.map(([k]) => p[k] > 0 && <i key={k} data-load={k} style={{ flexGrow: p[k] / most }} />)}<i style={{ flexGrow: 1 - p.total / most }} /></span>
-              <span className="rc-load-say">{p.total}{p.late ? <em>, {p.late < p.total ? `${p.late} late` : p.total > 1 ? 'all late' : 'late'}</em> : null}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <More n={people.length - n} onClick={() => onFound({ name: w.title, items: set.items })} />
-    </>
-  );
 }
 
 // ── Lists ──
@@ -248,11 +76,14 @@ function Tasks({ piece: w, set, snapshot, onFound, onChanged }: Own) {
 
 function Upcoming({ piece: w, set, snapshot, onFound }: Own) {
   const all = useMemo(() => computeUpcomingAll(w, set, snapshot), [w, set, snapshot]);
-  const n = Math.min(fit(w, 44), w.data?.limit ?? 99);
+  const days = hasDays(w, all);
+  const n = Math.min(fit(w, 44, days ? 226 : undefined), w.data?.limit ?? 99);
+  const open = (e: UpcomingEntry, ev?: React.MouseEvent) => A.openPath(e.path, { where: ev && A.whereOf(ev), line: e.line, reuse: true });
   if (!all.length) return <Nothing>No dates ahead.</Nothing>;
   return (
     <>
-      <Rows name={w.title}>{all.slice(0, n).map((e) => <Row key={e.id} name={saidTitle(e.title)} say={[e.project, e.owner].filter(Boolean).join(', ')} aside={e.dateLabel} late={e.overdue} onOpen={(ev) => A.openPath(e.path, { where: A.whereOf(ev), line: e.line, reuse: true })} />)}</Rows>
+      {days && <Ahead piece={w} all={all} onFound={onFound} onOpen={open} />}
+      <Rows name={w.title}>{all.slice(0, n).map((e) => <Row key={e.id} name={saidTitle(e.title)} say={[e.project, e.owner].filter(Boolean).join(', ')} aside={e.dateLabel} late={e.overdue} onOpen={(ev) => open(e, ev)} />)}</Rows>
       <More n={all.length - n} onClick={() => onFound({ name: w.title, items: all.map((e): DashDrillItem => ({ ...e, due: e.iso })) })} />
     </>
   );
@@ -442,15 +273,14 @@ function Jot({ piece: w, snapshot, onChanged }: PieceProps) {
   const again = () => Promise.all([loadNotes(), loadFiles()]).then(onChanged);
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
-    try {
-      const saved = await window.nv.capture.save({ kind, text: text.trim(), project: project || null, pictures: [], files: [], toAssets: false });
-      setText('');
-      await again();
-      toast(saved.words, { label: 'Undo', run: () => void window.nv.capture.undo(saved.undo).then(async (words) => (await again(), toast(words)), showError) });
-    } catch (err) {
-      showError(err);
-    }
+    const said = text.trim();
+    if (!said) return;
+    // Clear for the next one; words that couldn't be saved come back.
+    setText('');
+    const saved = await window.nv.capture.save({ kind, text: said, project: project || null, pictures: [], files: [], toAssets: false }).catch((err) => (showError(err), null));
+    if (!saved) return setText((now) => now || said);
+    await again();
+    toast(saved.words, { label: 'Undo', run: () => void window.nv.capture.undo(saved.undo).then(async (words) => (await again(), toast(words)), showError) });
   };
   return (
     <form className="rc-jot" onSubmit={(e) => void add(e)}>
@@ -467,9 +297,10 @@ function Jot({ piece: w, snapshot, onChanged }: PieceProps) {
 
 /** The first figures of a dashboard in a sentence, for a list of them. */
 export function sayPieces(widgets: DashboardWidget[], snapshot: DashSnapshot, cache: DashQueryCache, filters: DashFilterBarState): string {
-  const some = widgets.filter((w) => w.kind === 'number' && !w.needsSetup).slice(0, 4).map((w) => {
+  const some = widgets.filter((w) => ['number', 'goal', 'countdown'].includes(w.kind) && !w.needsSetup).slice(0, 4).map((w) => {
+    if (w.kind === 'countdown') return `${w.title} ${computeCountdownWidget(w, snapshot).headline}`;
     const r = computeNumberWidget(w, cache.dataset(w, snapshot, filters), snapshot, filters);
-    return `${w.title} ${r.formatted}`;
+    return w.target ? `${w.title} ${formatFigure(r.value, { prefix: w.prefix })} of ${formatFigure(w.target, { prefix: w.prefix, unit: w.unit })}` : `${w.title} ${r.formatted}`;
   });
   return some.length ? some.join(', ') : plural(widgets.length, 'piece');
 }

@@ -22,7 +22,7 @@ const timeIn = (v: Values): string => {
 };
 const read = (v: Values, keys: string[]) => Object.fromEntries(keys.map((k) => [k, k === 'Time' ? timeIn(v) : valueWords(v, k)]));
 
-export function eventForm(state: State, was?: FamilyEvent, day = todayIso()): void {
+export function eventForm(state: State, was?: FamilyEvent, day = todayIso(), who?: string): void {
   openRecordForm({
     title: was?.what || 'On one day',
     icon: 'calendar',
@@ -31,7 +31,7 @@ export function eventForm(state: State, was?: FamilyEvent, day = todayIso()): vo
       { key: 'What', label: 'What', kind: 'text', required: true, wide: true, value: was?.what, placeholder: 'School concert' },
       { key: 'Date', label: 'Day', kind: 'date', required: true, value: was?.date ?? day },
       { key: 'Time', label: 'Time', kind: 'text', value: was?.time && timeWords(was.time), placeholder: '9:30 am' },
-      { key: 'Who', label: 'Who', kind: 'text', value: was?.who.join(', '), placeholder: names(state.members.map((m) => m.name)) },
+      { key: 'Who', label: 'Who', kind: 'text', value: was?.who.join(', ') ?? who, placeholder: names(state.members.map((m) => m.name)) },
       { key: 'Where', label: 'Where', kind: 'text', value: was?.where },
     ],
     submit: async (v) => {

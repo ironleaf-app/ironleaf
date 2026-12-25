@@ -126,6 +126,9 @@ export interface PassportCheck {
   expires: string | null;
   ok: boolean;
   words: string;
+  /** The same as something to do and why, for a list: a whole sentence is too long for a name. */
+  todo: string;
+  why: string;
 }
 
 export interface Trip {
@@ -218,7 +221,10 @@ export function readTrip(n: TripNote, today: string, passports: readonly Passpor
       if (travellers.length && pp.holder && !travellers.some((t) => t.toLowerCase().split(' ')[0] === pp.holder.toLowerCase().split(' ')[0])) continue;
       const six = addToDay(ends, { months: 6 });
       const ok = !!pp.expires && pp.expires >= six;
-      checks.push({ passport: pp.name, path: pp.path, holder: pp.holder, expires: pp.expires, ok, words: !pp.expires ? `${pp.name}: no expiry written` : pp.expires < (starts ?? ends) ? `${pp.name} expires ${dayWords(pp.expires, today)}, before you leave` : ok ? `${pp.name} is valid to ${dayWords(pp.expires, today)}` : `${pp.name} expires ${dayWords(pp.expires, today)}, within six months of coming home (many countries ask for six months)` });
+      const out = pp.expires ? dayWords(pp.expires, today) : '';
+      const early = !!pp.expires && pp.expires < (starts ?? ends);
+      const why = ok || !out ? '' : `Runs out ${out}, ${early ? 'before you leave' : 'and many countries ask for six months after you come home'}`;
+      checks.push({ passport: pp.name, path: pp.path, holder: pp.holder, expires: pp.expires, ok, todo: out ? `Renew ${pp.name}` : `Write when ${pp.name} runs out`, why, words: !out ? `${pp.name}: no expiry written` : early ? `${pp.name} expires ${out}, before you leave` : ok ? `${pp.name} is valid to ${out}` : `${pp.name} expires ${out}, within six months of coming home (many countries ask for six months)` });
     }
   const files = n.files ?? [];
   return {

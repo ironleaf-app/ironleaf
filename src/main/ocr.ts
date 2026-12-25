@@ -6,14 +6,17 @@
 // PC. Reading runs in the background, one file at a time with a breath between (gentle on the PC), resumes after a
 // restart from what is kept, and never changes a file itself: what was read lives in Ironleaf's own data. Private
 // notes are never read and never found (the vault never lists them; the queue and search refuse them anyway). Reached
-// the way Ironleaf already reaches Windows features: one PowerShell call per picture or page.
+// the way Ironleaf already reaches Windows features: one PowerShell call per picture or page. A PDF is opened to find
+// its scanned pages, and the words its other pages have of their own are kept from that same look (7.2), so search finds
+// a price list as it finds a photo of one.
 
 import { execFile } from 'node:child_process';
 import { promises as fsp, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { isOcrImage, normaliseBox, OCR_LIMITS, ocrEntryText, type OcrBox, type OcrEntry, type OcrHit, type OcrLanguage, type OcrLine, type OcrStatus } from '../shared/ocr';
+import { isOcrImage, normaliseBox, OCR_LIMITS, ocrEntryText, wordsByPage, type OcrBox, type OcrEntry, type OcrHit, type OcrLanguage, type OcrLine, type OcrStatus } from '../shared/ocr';
 import { isPrivatePath } from '../shared/private';
 import { parseQuery, QueryMatcher } from '../shared/query';
+import { trimSnippet } from './indexer';
 
 export { isOcrImage };
 
@@ -324,6 +327,7 @@ const tick = () => new Promise<void>((r) => setImmediate(r));
 export class OcrStore {
   private entries = new Map<string, OcrEntry>();
   private timer: NodeJS.Timeout | undefined;
+  private wait = 2000;
   private loaded = false;
 
   constructor(private readonly dir: string) {}
@@ -378,12 +382,20 @@ export class OcrStore {
     return [...this.entries.values()];
   }
 
+  /** The letters kept of the words PDFs have of their own, but for one of them. */
+  ownChars(but: string): number {
+    this.load();
+    let n = 0;
+    for (const [key, e] of this.entries) if (e.own && key !== but.toLowerCase()) for (const page of Object.values(e.own)) n += page.length;
+    return n;
+  }
+
   private schedule(): void {
     if (this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.save();
-    }, 2000);
+    }, this.wait);
     this.timer.unref?.();
   }
 
@@ -391,7 +403,11 @@ export class OcrStore {
     try {
       await fsp.mkdir(this.dir, { recursive: true });
       const target = this.file();
-      await fsp.writeFile(`${target}.part`, JSON.stringify({ v: STORE_VERSION, reader: READER, entries: [...this.entries.values()] }));
+      const from = performance.now();
+      const text = JSON.stringify({ v: STORE_VERSION, reader: READER, entries: [...this.entries.values()] });
+      // The more there is to write, the longer until it is written again.
+      this.wait = Math.max(2000, Math.min(60_000, (performance.now() - from) * 100));
+      await fsp.writeFile(`${target}.part`, text);
       await fsp.rename(`${target}.part`, target);
     } catch {
       // Kept again next time; reading carries on.
@@ -421,8 +437,8 @@ export interface OcrQueueFile {
 export interface OcrQueueOptions {
   store: OcrStore;
   engine: OcrEngine;
-  /** A PDF's pages, and which have no words (the app reads them with its PDF reader). */
-  pdfPages(abs: string): Promise<{ pages: number; empty: boolean[] }>;
+  /** A PDF's pages, which have no words, and the words of those that do (the app reads them with its PDF reader). */
+  pdfPages(abs: string): Promise<{ pages: number; empty: boolean[]; words?: string[] }>;
   /** Settings: on, and the language chosen ('' is automatic). */
   prefs(): { on: boolean; lang: string };
   onStatus?(status: OcrStatus): void;
@@ -441,12 +457,18 @@ interface Unit {
  *  off forever — and not tried again and again). */
 export const OCR_FAILED_RETRY_MS = 7 * 24 * 3600 * 1000;
 
+/** What was found out about a PDF's pages, kept as each scanned one is read. */
+const aboutPages = (e: OcrEntry): Pick<OcrEntry, 'scanned' | 'own'> => ({ ...(e.scanned ? { scanned: e.scanned } : {}), ...(e.own ? { own: e.own } : {}) });
+
 /** Whether what was kept for a file still stands (its words, or every scanned page's). */
 function entryFresh(entry: OcrEntry | undefined, file: OcrQueueFile): boolean {
   if (!entry || entry.mtime !== file.mtime || entry.size !== file.size) return false;
   if (entry.state === 'failed') return entry.at !== undefined && Date.now() - entry.at < OCR_FAILED_RETRY_MS;
   if (file.kind === 'image') return entry.state === 'words' || entry.state === 'big';
-  if (entry.state === 'clear' || entry.state === 'big') return true;
+  if (entry.state === 'big') return true;
+  // Looked at before a PDF's own words were kept: looked at once more for them. Pages already recognised stay.
+  if (!entry.own) return false;
+  if (entry.state === 'clear') return true;
   if (entry.state !== 'words' || !entry.scanned) return false;
   const have = new Set(Object.keys(entry.pages ?? {}).map(Number));
   return entry.scanned.every((p) => have.has(p));
@@ -612,7 +634,7 @@ export class OcrQueue {
       this.emit();
       return;
     }
-    let pages = { pages: 0, empty: [] as boolean[] };
+    let pages: Awaited<ReturnType<OcrQueueOptions['pdfPages']>> = { pages: 0, empty: [] };
     try {
       pages = await this.o.pdfPages(file.abs);
     } catch (err) {
@@ -628,8 +650,9 @@ export class OcrQueue {
       return;
     }
     const capped = pages.empty.slice(0, OCR_LIMITS.pages);
+    const own = this.ownWords(file.rel, (pages.words ?? []).slice(0, OCR_LIMITS.pages));
     if (!capped.some(Boolean)) {
-      this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'clear', at: Date.now() });
+      this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'clear', at: Date.now(), own });
       this.emit();
       return;
     }
@@ -638,7 +661,7 @@ export class OcrQueue {
     const pages_: Record<string, OcrLine[]> = entry && entry.mtime === file.mtime && entry.size === file.size ? { ...(entry.pages ?? {}) } : {};
     const missing = scanned.filter((p) => !pages_[String(p)]);
     // Which pages are scans is kept now, so the reader knows a text page from one still being read.
-    this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'words', at: Date.now(), pages: pages_, scanned });
+    this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'words', at: Date.now(), pages: pages_, scanned, own });
     if (!missing.length) {
       this.emit();
       return;
@@ -647,6 +670,20 @@ export class OcrQueue {
     this.queue.unshift(...missing.map((page) => ({ file, page })));
     this.todo += missing.length;
     this.emit();
+  }
+
+  /** What is kept of the words a PDF has of its own: up to a limit for the one file and for them all. Past it, a PDF is
+   *  found by its name. */
+  private ownWords(rel: string, words: string[]): Record<string, string> {
+    let room = Math.min(OCR_LIMITS.fileChars, OCR_LIMITS.ownChars - this.o.store.ownChars(rel));
+    const out: Record<string, string> = {};
+    words.forEach((page, i) => {
+      const text = page?.trim();
+      if (!text || room <= 0) return;
+      out[String(i + 1)] = text.slice(0, room);
+      room -= text.length;
+    });
+    return out;
   }
 
   /** One picture, or one scanned page. */
@@ -678,7 +715,7 @@ export class OcrQueue {
         const fresh = before && before.mtime === file.mtime && before.size === file.size;
         const pages_ = fresh ? { ...(before.pages ?? {}) } : {};
         pages_[String(page)] = lines;
-        this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'words', at: Date.now(), pages: pages_, ...(fresh && before.scanned ? { scanned: before.scanned } : {}) });
+        this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'words', at: Date.now(), pages: pages_, ...(fresh ? aboutPages(before) : {}) });
       }
     } catch (err) {
       const words = err instanceof Error ? err.message : String(err);
@@ -691,7 +728,7 @@ export class OcrQueue {
         const fresh = before && before.mtime === file.mtime && before.size === file.size;
         const pages_ = fresh ? { ...(before.pages ?? {}) } : {};
         pages_[String(page)] = [];
-        this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'words', at: Date.now(), pages: pages_, ...(fresh && before.scanned ? { scanned: before.scanned } : {}) });
+        this.o.store.set({ rel: file.rel, mtime: file.mtime, size: file.size, state: 'words', at: Date.now(), pages: pages_, ...(fresh ? aboutPages(before) : {}) });
       }
     }
     this.done++;
@@ -713,7 +750,7 @@ export class OcrQueue {
       todo: this.todo,
       ...(this.current ? { current: this.current } : {}),
       files: this.known.size,
-      withWords: entries.filter((e) => e.state === 'words').length,
+      withWords: entries.filter((e) => e.state === 'words' || e.state === 'clear').length,
       languages: this.languages,
       lang: prefs.lang,
     };
@@ -765,8 +802,8 @@ function plainWords(query: string): string[] | null {
 }
 
 /**
- * Pictures and scans matching a search (the same words, "phrases", OR, -leave out and /patterns/ as the notes'
- * search): a picture's matching lines, a scan's matching pages with their lines. Private notes and folders left out
+ * Pictures and PDFs matching a search (the same words, "phrases", OR, -leave out and /patterns/ as the notes'
+ * search): a picture's matching lines, a PDF's matching pages with their lines. Private notes and folders left out
  * of search are never in it.
  */
 export function searchOcr(entries: OcrEntry[], query: string, o: { isExcluded?(rel: string): boolean; limit?: number; snippets?: number } = {}): OcrHit[] {
@@ -778,18 +815,12 @@ export function searchOcr(entries: OcrEntry[], query: string, o: { isExcluded?(r
   const per = o.snippets ?? 3;
   const hits: OcrHit[] = [];
   for (const entry of entries) {
-    if (entry.state !== 'words' || !entry.pages || isPrivatePath(entry.rel) || o.isExcluded?.(entry.rel)) continue;
+    if (isPrivatePath(entry.rel) || o.isExcluded?.(entry.rel)) continue;
     const name = entry.rel.split('/').pop() ?? entry.rel;
     const isPdf = /\.pdf$/i.test(entry.rel);
-    const pages = Object.keys(entry.pages)
-      .map(Number)
-      .filter((n) => Number.isFinite(n) && n >= 1)
-      .sort((a, b) => a - b);
-    // One scan's best three pages, not twenty hits for one file (9.2).
+    // One PDF's best three pages, not twenty hits for one file (9.2).
     const before = hits.length;
-    for (const page of pages) {
-      const lines = entry.pages[String(page)] ?? [];
-      const text = lines.map((l) => l.text).join('\n');
+    for (const { page, own, text } of wordsByPage(entry)) {
       if (!text.trim()) continue;
       if (words) {
         const lower = `${entry.rel.toLowerCase()}\n${text.toLowerCase()}`;
@@ -800,12 +831,12 @@ export function searchOcr(entries: OcrEntry[], query: string, o: { isExcluded?(r
       const found: { line: number; text: string; ranges: [number, number][]; distinct: number }[] = [];
       let matches = 0;
       if (matcher.positives.length) {
-        lines.forEach((l, i) => {
-          if (!l.text.trim()) return;
-          const ranges = matcher.ranges(l.text);
+        text.split('\n').forEach((l, i) => {
+          if (!l.trim()) return;
+          const ranges = matcher.ranges(l);
           if (!ranges.length) return;
           matches += ranges.length;
-          if (found.length < 200) found.push({ line: i, text: l.text, ranges, distinct: new Set(ranges.map(([a, b]) => l.text.slice(a, b).toLowerCase())).size });
+          if (found.length < 200) found.push({ ...trimSnippet(l, i, ranges), distinct: new Set(ranges.map(([a, b]) => l.slice(a, b).toLowerCase())).size });
         });
       }
       if (matcher.positives.length && !found.length) continue;
@@ -816,6 +847,7 @@ export function searchOcr(entries: OcrEntry[], query: string, o: { isExcluded?(r
         title: name,
         kind: isPdf ? 'pdf' : 'image',
         ...(isPdf ? { page } : {}),
+        ...(own ? { own } : {}),
         mtime: entry.mtime,
         score,
         matches,
@@ -843,7 +875,7 @@ export function ocrPageState(entry: OcrEntry | null | undefined, page: number): 
   return { state: 'pending', lines: [] };
 }
 
-/** A picture or scan's recognised words in full (the assistant's reading): null when there are none, or private. */
+/** A picture's or a PDF's words in full (the assistant's reading): null when there are none, or private. */
 export function ocrFileText(entry: OcrEntry | null | undefined): string | null {
   if (!entry || isPrivatePath(entry.rel)) return null;
   const text = ocrEntryText(entry);

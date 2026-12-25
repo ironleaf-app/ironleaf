@@ -133,7 +133,7 @@ test('one search, one window: no caller docks the left panel beside the centred 
 });
 
 test('the notebook keeps its strict ticked-sources asking inside the new rails', () => {
-  const nb = ['Columns.tsx', 'Side.tsx', 'thread.ts'].map((f) => read(`src/renderer/src/desk/sheets/notebook/${f}`)).join('\n');
+  const nb = ['Columns.tsx', 'Side.tsx', 'Make.tsx', 'thread.ts'].map((f) => read(`src/renderer/src/desk/sheets/notebook/${f}`)).join('\n');
   for (const kept of ['.state(', '.choose(', '.ask(', '.make(', 'Tick at least one source first.']) assert.ok(nb.includes(kept), kept);
   assert.ok(!/deepseek/i.test(nb), 'no DeepSeek model anywhere near the helper');
 });

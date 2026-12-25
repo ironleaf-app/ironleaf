@@ -4,13 +4,14 @@
 import { dayLabel, readDay } from '../../../../shared/days';
 import { FOCUS_DEFAULT, FOCUS_LENGTHS } from '../../../../shared/focus-timer';
 import { addDays, dueDayWords, isIsoDay, isoOf } from '../../../../shared/hub';
-import { heldBack, minutesWords, plannedBy, readMinutes, readTaskPlan, readTaskRepeat } from '../../../../shared/task-plan';
+import { minutesWords, readMinutes, readTaskPlan, readTaskRepeat } from '../../../../shared/task-plan';
 import type { VaultTask } from '../../../../shared/tasks';
 import { prompt } from '../../components/Dialogs';
 import type { MenuItem } from '../../components/Menu';
-import type { TaskInfo } from '../../components/plan/plan';
 import { startTaskFocus } from '../../state/focus';
 import { showError, toast } from '../../state/store';
+
+export { planInfo } from './planInfo';
 
 /** A day as someone types it: "Friday", "24 Oct". */
 export function typedDay(typed: string, today: string): string | null {
@@ -20,15 +21,6 @@ export function typedDay(typed: string, today: string): string | null {
 }
 /** A day as they would type it. */
 export const dayTyped = (iso: string): string => dayLabel(new Date(`${iso}T12:00:00`));
-
-/** Its day group with its plan read: one that starts later or is for some day is never late or for today yet; one
- *  planned for today with no day of its own is for today. */
-export function planInfo(t: { text: string; done: boolean; due: string | null }, info: TaskInfo, today: string): TaskInfo {
-  if (t.done) return info;
-  if (heldBack(t.text, today)) return info.group === 'late' || info.group === 'today' || info.group === 'week' || info.group === 'stale' ? { ...info, group: 'later', offset: null } : info;
-  if (!t.due && plannedBy(t.text, today) && info.group === 'none') return { ...info, group: 'today', offset: 0 };
-  return info;
-}
 
 const REPEATS = { 'every day': 'Every day', 'every weekday': 'Every weekday', 'every week': 'Every week', 'every 2 weeks': 'Every two weeks', 'every month': 'Every month', 'every year': 'Every year' };
 

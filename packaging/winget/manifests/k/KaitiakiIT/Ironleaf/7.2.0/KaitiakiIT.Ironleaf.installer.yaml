@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+# InstallerSha256 is updated from SHA256SUMS when publishing the v7.2.0 GitHub release.
+
+PackageIdentifier: KaitiakiIT.Ironleaf
+PackageVersion: 7.2.0
+InstallerType: nullsoft
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Protocols:
+  - ironleaf
+  - neuralvault
+ReleaseDate: 2026-12-26
+Installers:
+  - Architecture: x64
+    Scope: user
+    InstallerUrl: https://github.com/ironleaf-app/ironleaf/releases/download/v7.2.0/Ironleaf-Setup-7.2.0.exe
+    InstallerSha256: EA16DC1358D3BD3C070A0700448A2A439E6E28FC8AF8FE59DC1747C4511C7FAE
+    InstallerSwitches:
+      Custom: /currentuser
+      InstallLocation: /D=<INSTALLPATH>
+    ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+    AppsAndFeaturesEntries:
+      - DisplayName: Ironleaf
+        Publisher: Kaitiaki IT Pty Ltd
+        DisplayVersion: 7.2.0
+        ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+  - Architecture: x64
+    Scope: machine
+    InstallerUrl: https://github.com/ironleaf-app/ironleaf/releases/download/v7.2.0/Ironleaf-Setup-7.2.0.exe
+    InstallerSha256: EA16DC1358D3BD3C070A0700448A2A439E6E28FC8AF8FE59DC1747C4511C7FAE
+    InstallerSwitches:
+      Custom: /allusers
+      InstallLocation: /D=<INSTALLPATH>
+    ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+    AppsAndFeaturesEntries:
+      - DisplayName: Ironleaf
+        Publisher: Kaitiaki IT Pty Ltd
+        DisplayVersion: 7.2.0
+        ProductCode: 64ba8a54-550e-4c87-9030-91574132cfd2
+ManifestType: installer
+ManifestVersion: 1.28.0

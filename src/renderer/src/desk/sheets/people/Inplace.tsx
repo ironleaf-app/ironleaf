@@ -4,9 +4,15 @@ import { useEffect, useRef, useState } from 'react';
 
 export function Inplace({ value, name, empty, onSave }: { value: string; name: string; empty: string; onSave(v: string): Promise<boolean> }) {
   const [words, setWords] = useState<string | null>(null);
-  // What was just kept shows at once, and gives way to what the note says.
+  // What was just kept shows at once, and gives way to what the note says: soon in any case, as it may be taken back
+  // before the note was read again.
   const [kept, setKept] = useState<string | null>(null);
   useEffect(() => setKept(null), [value]);
+  useEffect(() => {
+    if (kept === null) return;
+    const t = setTimeout(() => setKept(null), 2000);
+    return () => clearTimeout(t);
+  }, [kept]);
   const shown = kept ?? value;
   // Finished with a key, the keys go back to the fact (and the same Enter doesn’t press it again).
   const keyed = useRef(false);

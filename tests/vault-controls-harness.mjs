@@ -743,6 +743,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('index:outgoing', (rel) => index.outgoing(String(rel)));
   on('index:tags', () => index.tags());
   on('index:related', (rel) => index.related(String(rel)));
+  on('omni:canvasesHolding', () => []);
   on('index:related-notes', (rel) => {
     const templates = (settings.prefs.templatesFolder || '').toLowerCase().replace(/\/+$/, '');
     return index.relatedNotes(String(rel), 12, (p) => !!templates && p.toLowerCase().startsWith(`${templates}/`));
@@ -934,9 +935,12 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('tidy:prepare', () => tidy.prepare(true));
   on('tidy:apply', (id) => tidy.apply(String(id)));
   on('tidy:skip', (id) => tidy.skip(String(id)));
+  on('tidy:again', (id) => tidy.again(String(id)));
   on('tidy:apply-all', () => tidy.applyAll());
   on('tidy:undo', (id) => tidy.undo(String(id)));
   on('dayStory:past', () => []); // Today's own past days: none here
+  on('dayStory:finished', () => ({ since: null, finished: [], wrote: {} }));
+  on('pdf:page', () => ({ failed: true })); // No picture of a PDF's first page: its own sheet stays
   on('brief:get', () => brief.brief());
   // Templates and types (the real listTemplates over the test vault, as the app's
   // handler does: the Templates page reads .text/.group/.kind off each row).
@@ -1156,6 +1160,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   // 3.1 (10 Dec 2026): a person's page lists the comments that name them (comments:mentions, src/main/waveA.ts);
   // unhandled it resolved undefined and the page fell over reading its length. No comments in the harness.
   on('comments:mentions', () => []);
+  on('comments:read', () => ({ threads: [] }));
   // 3.1 (10 Dec 2026): Settings › Look lists the style snippets (snippets:list, src/main/css-snippets.ts); undefined
   // here made the Look page fall over reading its length. No snippets in the harness.
   // 3.1 (10 Dec 2026): More › Pages › Highlights reads the library (reading:highlights, src/main/reading.ts); unhandled
@@ -1439,10 +1444,13 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   // Private notes likewise (p14: refreshPrivate read .unlocked off the missing answer and toasted the TypeError).
   on('private:status', () => ({ exists: false, unlocked: false, hello: false, thisPc: false, count: 0 }));
   on('neuralspark:available', () => false);
+  // Which canvases a note is on, for the list beside it (without an answer the list failed and took the keyboard with it).
+  on('omni:canvasesHolding', () => []);
   on('bin:available', () => true);
   on('bin:call', async (input) => {
     const i = input ?? {};
     if (i.action === 'restore' && typeof i.id === 'string') return binRestore(i.id);
+    if (i.action === 'read') return bin.read(String(i.id));
     if (i.action === 'purge' && typeof i.id === 'string') return bin.forget(i.id);
     if (i.action === 'empty') {
       let emptied = 0;
@@ -1450,7 +1458,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
       return { emptied };
     }
     const kindWords = { note: 'Note', canvas: 'Canvas', view: 'View', file: 'File', folder: 'Folder' };
-    const others = (await bin.list()).map((it) => ({ type: 'vault', id: it.id, app: 'vault', kind: it.kind === 'folder' ? 'folder' : it.kind === 'note' ? 'note' : 'file', kindWords: kindWords[it.kind] ?? 'File', title: it.title, detail: `Ironleaf · ${it.path.includes('/') ? it.path.slice(0, it.path.lastIndexOf('/')) : 'the vault'}`, where: it.path, deletedAt: it.at, daysLeft: it.daysLeft }));
+    const others = (await bin.list()).map((it) => ({ type: 'vault', id: it.id, app: 'vault', kind: it.kind === 'folder' ? 'folder' : it.kind === 'note' ? 'note' : 'file', kindWords: kindWords[it.kind] ?? 'File', title: it.title, detail: `Ironleaf · ${it.path.includes('/') ? it.path.slice(0, it.path.lastIndexOf('/')) : 'the vault'}`, where: it.path, by: it.by, why: it.why, deletedAt: it.at, daysLeft: it.daysLeft }));
     return { items: [], others, keepDays: core.KEEP_DAYS };
   });
   on('window:chrome', () => undefined);

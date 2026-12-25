@@ -1,6 +1,7 @@
 /* What is laid out to print hangs beside the window, on <body>: out of sight until it prints, then alone on the paper. */
 .print-root { position: fixed; top: 0; left: -9999px; }
 @media print {
+  :root:has(> body.is-printing) { color-scheme: light; }
   html, body { height: auto; overflow: visible; background: none; }
   body.is-printing > :not(.print-root) { display: none; }
   .print-root { position: static; }

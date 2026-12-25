@@ -85,7 +85,7 @@
 /* ── Teams ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /* Whose it is: initials on their own colour, with a green mark while they are here. */
-.tm-face { flex: none; position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-s); font: 600 var(--f-0)/1 var(--head); letter-spacing: 0; color: var(--ink); background: var(--hi); }
+.tm-face { flex: none; position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font: 600 var(--f-0)/1 var(--head); letter-spacing: 0; color: var(--ink); background: var(--hi); }
 .tm-face[data-tone='1'] { background: var(--hi-green); }
 .tm-face[data-tone='2'] { background: var(--hi-blue); }
 .tm-face[data-tone='3'] { background: var(--hi-pink); }
@@ -98,25 +98,42 @@
 .tm-new { font-weight: 600; color: var(--leaf); }
 .tm-mono { font-family: var(--fact); }
 
-.tm-pinned { margin-bottom: var(--s-6); border-block: 1px solid var(--rule); }
-.tm-who { columns: 4 300px; column-gap: clamp(28px, 4cqi, 56px); }
-.tm-who > section { break-inside: avoid; margin-bottom: var(--s-5); border-radius: var(--r); }
-.tm-who > section[data-over] { background: var(--wash); box-shadow: 0 0 0 var(--s-3) var(--wash); }
-.tm-whose { display: flex; align-items: center; gap: var(--s-2) 10px; min-height: 32px; font: 650 var(--f-3)/1.4 var(--head); letter-spacing: -.01em; }
-.tm-whose[data-tone='late'] { color: var(--red); }
-.tm-who .d-row { min-height: 0; padding-block: 8px; }
-.tm-idle { margin-top: var(--s-4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
-.tm-idle > button { display: inline-flex; align-items: center; gap: var(--s-2); border-radius: var(--r); }
-.tm-idle > button[data-over] { background: var(--wash); box-shadow: 0 0 0 6px var(--wash); }
-.tm-under { margin-top: var(--s-5); }
+.tm-pinned { margin-bottom: var(--s-5); border-bottom: 1px solid var(--rule); }
+.g-tally + .tm-pinned { margin-top: calc(-1 * var(--s-4)); }
+.g-sum > .tm-faces { grid-area: 1 / 2 / 3 / 3; align-self: end; display: flex; gap: var(--s-1); }
+@container sheet (width < 1040px) { .g-sum > .tm-faces { display: none; } }
+
+/* The people and the spaces stand beside the tasks, so a task can be handed over without looking for whom. */
+.tm-week { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 clamp(36px, 4cqi, 68px); }
+.tm-week > .d-part { min-width: 0; margin: 0 0 var(--s-6); }
+@container sheet (width >= 1000px) {
+  .tm-week { grid-template: 'who tasks' auto 'spaces tasks' auto 'changed tasks' 1fr 'keys keys' auto / minmax(0, 1fr) minmax(0, 1.45fr); }
+  .tm-week > .d-part:nth-child(1) { grid-area: who; }
+  .tm-week > .d-part:nth-child(2) { grid-area: tasks; }
+  .tm-week > .d-part:nth-child(3) { grid-area: spaces; }
+  .tm-week > .d-part:nth-child(4) { grid-area: changed; }
+  .tm-week > .g-keys { grid-area: keys; }
+}
+/* Beside the people the tasks have only part of the sheet: their columns go by what they have. */
+@container sheet (1000px <= width < 1240px) { .tm-tasks { container: sheet / inline-size; } }
+@container sheet (1240px <= width < 1400px) { .tm-tasks :is(.g-ledger, .g-ledger .d-row) { column-gap: var(--s-3); } }
+.tm-week > .g-keys { margin-top: 0; }
+.tm-week > .d-part:nth-child(-n + 2) > .d-part-top { min-height: var(--row); }
+.tm-tasks { --tick: 18px; }
+.tm-tasks .g-heads + .tk-group, .tm-tasks .g-ledger + .tk-group { margin-top: var(--s-3); }
+.tm-tasks .tk-group > h2 { align-items: center; min-height: 32px; }
+.tm-tasks .tk-group > h2 > .d-count { align-self: auto; }
+.tm-tasks .tk-group[data-over] { outline: 2px solid var(--leaf); outline-offset: var(--s-1); border-radius: var(--r); background: var(--wash); }
+.tm-tasks .tk-place > small { display: block; font: 400 var(--f-0)/1.4 var(--fact); color: var(--ink-3); }
 /* A step that has to be seen, where the time would be. */
-:is(.tm-under, .tm-running) .d-aside:has(> button) { max-width: none; overflow: visible; }
+:is(.tm-week, .tm-running) .d-aside:has(> button) { max-width: none; overflow: visible; }
 
 .tm-people { display: grid; gap: var(--s-6) clamp(36px, 5cqi, 76px); align-items: start; }
-@container sheet (width >= 900px) { .tm-people { grid-template-columns: minmax(320px, 460px) minmax(0, 1fr); } }
-.tm-person { scroll-margin-top: var(--s-7); outline: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s-5) clamp(28px, 4cqi, 56px); align-items: start; }
-.tm-person > .d-part { margin: 0; }
-.tm-person > :is(header, p) { grid-column: 1 / -1; }
+@container sheet (width >= 900px) { .tm-people { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.9fr); } }
+.tm-people .g-bricks { flex: none; align-self: center; height: 8px; }
+.tm-people .g-bricks > i { width: 8px; }
+.tm-person { scroll-margin-top: var(--s-7); outline: none; display: grid; gap: var(--s-5); }
+.tm-person > .d-part { margin: 0; min-width: 0; }
 .tm-person > header { display: flex; align-items: center; gap: var(--s-4); }
 .tm-person > p > b { font: 550 var(--f-2)/1.4 var(--head); color: var(--ink); }
 .tm-person > p > .d-pick { margin-inline-end: -4px; }
