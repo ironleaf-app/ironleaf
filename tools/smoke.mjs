@@ -7,7 +7,7 @@
 // Pictures and a report land in <work>/shots. No account, no keys and no network are used. On Windows the work folder
 // must not be under %TEMP%, where some PCs don't let programs write.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { freePort } from './free-port.mjs';
@@ -22,6 +22,8 @@ const shots = path.resolve(work, 'shots');
 rmSync(work, { recursive: true, force: true });
 for (const d of [userData, shots]) mkdirSync(d, { recursive: true });
 cpSync(path.join(project, 'sample-vault'), notes, { recursive: true });
+// A made-up receipt, photographed: its words are read by a part that is trimmed when the app is packed.
+cpSync(path.join(project, 'tests', 'fixtures', 'scan-page-31.jpg'), path.join(notes, 'Garden receipt.jpg'));
 writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ lastVault: notes, library: notes, recentVaults: [notes], prefs: { theme: 'light' } }));
 
 const env = { ...process.env, NV_LICENSE_ORIGIN: 'http://127.0.0.1:9', NS_USER_DATA: path.resolve(work, 'none'), NV_TEST_EXPORT_DIR: path.resolve(work, 'exports') };
@@ -44,7 +46,7 @@ const finish = (code) => {
   writeFileSync(path.join(shots, 'report.json'), JSON.stringify({ platform: process.platform, packaged: !!packaged, results }, null, 2));
   process.exit(code);
 };
-setTimeout(() => (console.log(`FAIL  it took too long\n${logs.slice(-2000)}`), finish(1)), 240_000).unref();
+setTimeout(() => (console.log(`FAIL  it took too long\n${logs.slice(-2000)}`), finish(1)), 400_000).unref();
 
 // ── The window ──
 let ws;
@@ -137,6 +139,15 @@ try {
 
   await line('Welcome', { run: false });
   check('The line says what Enter will do', /open/i.test(await said()));
+  await press('Escape');
+
+  // Two parts are cut down when the app is packed, so a file they miss only shows in an installed copy.
+  const kept = (folder, name) => (existsSync(path.join(userData, folder)) ? readdirSync(path.join(userData, folder), { recursive: true }) : []).map(String).filter((f) => f.endsWith(name)).map((f) => path.join(userData, folder, f));
+  check('Notes are ready to be found by meaning', await until(() => kept('meaning', 'vecs.f32').some((f) => statSync(f).size > 1000), 60_000));
+  check('The words in a picture are read', await until(() => kept('ocr', 'entries.json').some((f) => readFileSync(f, 'utf8').includes('Greenway')), 90_000), logs.split('\n').find((l) => /could not read the words/.test(l)) ?? '');
+  await line('seedling trays', { run: false });
+  check('A picture is found by its words', await until(async () => /Garden receipt/.test(await said()), 8000));
+  await shot('found');
   await press('Escape');
 
   await line('Settings');

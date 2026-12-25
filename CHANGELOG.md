@@ -6,6 +6,10 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 7.0.1 — 2026-12-25
+
+- Fixed: the installed app couldn't read the words in some pictures and scanned pages, so a search never found them. It reads them now, and goes back to the ones it missed.
+
 ## 7.0.0 — 2026-12-25
 
 - A new Ironleaf, made again from the first page. Your notes are sheets of paper on a desk: open one and it comes to the front, lay another beside it, and close what you have finished with. The tabs, ribbons and side panels are gone.

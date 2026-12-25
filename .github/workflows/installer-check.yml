@@ -2,12 +2,13 @@
 #
 # It takes the files people download from the release itself, checks them against SHA256SUMS, installs or unpacks them,
 # and works through the app with real keys (tools/smoke.mjs). Pictures of what it saw are kept with the run for a week.
-# Triggers: a pre-release is published, or by hand for any version. Read-only token and no secrets.
+# Triggers: a version is published, or by hand for any version. Read-only token and no secrets.
 name: Installer check
 
 on:
   release:
-    types: [prereleased]
+    # `prereleased` never fires for a release that was a draft while its files went up, which is how `gh` does it.
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:

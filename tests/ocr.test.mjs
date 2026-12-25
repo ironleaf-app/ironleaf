@@ -135,6 +135,25 @@ test('pictures are read one at a time, with where each line sits, and the files 
   q.stop();
 });
 
+test('a mended reader tries again what an earlier one couldn’t read, once, and keeps what it could', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'nv-ocr-store-'));
+  const line = { text: 'Total', box: [0, 0, 1, 1], words: [] };
+  const of = (rel, more) => ({ rel, mtime: 1, size: 1, at: Date.now(), ...more });
+  const kept = [
+    of('failed.jpg', { state: 'failed' }),
+    of('blank scan.pdf', { state: 'words', scanned: [1, 2], pages: { 1: [], 2: [] } }),
+    of('read scan.pdf', { state: 'words', scanned: [1, 2], pages: { 1: [line], 2: [] } }),
+    of('no words in it.jpg', { state: 'words', pages: { 1: [] } }),
+    of('receipt.jpg', { state: 'words', pages: { 1: [line] } }),
+  ];
+  writeFileSync(path.join(dir, 'entries.json'), JSON.stringify({ v: 1, entries: kept }));
+  const store = new M.OcrStore(dir);
+  assert.deepEqual(store.all().map((e) => e.rel), ['read scan.pdf', 'no words in it.jpg', 'receipt.jpg']);
+  store.set(of('still broken.jpg', { state: 'failed' }));
+  await store.flush();
+  assert.ok(new M.OcrStore(dir).get('still broken.jpg'), 'what this reader failed at waits its week as usual');
+});
+
 test('a restart resumes: nothing read twice, a changed picture read again', async () => {
   put('Receipts/bunnings.png', Buffer.from('89504e470d0a1a0a1', 'hex'));
   put('Photos/hallway.jpg', Buffer.from('ffd81', 'hex'));

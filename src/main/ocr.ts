@@ -313,6 +313,11 @@ export class FallbackOcrEngine implements OcrEngine {
 // ── What was read, kept ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const STORE_VERSION = 1;
+/** Moves on when a mended reader should try again what an earlier one couldn't read. */
+const READER = 2;
+/** Nothing came of it: a picture that failed, or a scan whose every page came back empty. */
+const unread = (e: OcrEntry): boolean =>
+  e.state === 'failed' || (e.state === 'words' && !!e.scanned?.length && !Object.values(e.pages ?? {}).some((lines) => lines.length));
 const tick = () => new Promise<void>((r) => setImmediate(r));
 
 /** What was read for one vault, kept in Ironleaf's own data (never among the notes). */
@@ -332,9 +337,10 @@ export class OcrStore {
     if (this.loaded) return;
     this.loaded = true;
     try {
-      const kept = JSON.parse(readFileSync(this.file(), 'utf8')) as { v?: number; entries?: OcrEntry[] };
+      const kept = JSON.parse(readFileSync(this.file(), 'utf8')) as { v?: number; reader?: number; entries?: OcrEntry[] };
       if (kept.v === STORE_VERSION && Array.isArray(kept.entries)) {
         for (const e of kept.entries) {
+          if (e && kept.reader !== READER && unread(e)) continue;
           if (e && typeof e.rel === 'string' && typeof e.mtime === 'number' && typeof e.size === 'number' && typeof e.state === 'string') this.entries.set(e.rel.toLowerCase(), e);
         }
       }
@@ -385,7 +391,7 @@ export class OcrStore {
     try {
       await fsp.mkdir(this.dir, { recursive: true });
       const target = this.file();
-      await fsp.writeFile(`${target}.part`, JSON.stringify({ v: STORE_VERSION, entries: [...this.entries.values()] }));
+      await fsp.writeFile(`${target}.part`, JSON.stringify({ v: STORE_VERSION, reader: READER, entries: [...this.entries.values()] }));
       await fsp.rename(`${target}.part`, target);
     } catch {
       // Kept again next time; reading carries on.

@@ -68,6 +68,12 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="7.0.1" date="2026-12-25">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.1</url>
+      <description>
+        <p>The words in pictures and scanned pages are read again, so a search finds them.</p>
+      </description>
+    </release>
     <release version="7.0.0" date="2026-12-25">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.0</url>
       <description>

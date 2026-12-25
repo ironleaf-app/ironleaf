@@ -183,7 +183,7 @@ export class ScanReader {
       const req = createRequire(path.join(this.o.base, 'package.json'));
       const T = req('tesseract.js') as TModule;
       const workerPath = req.resolve('tesseract.js/src/worker-script/node/index.js');
-      this.worker = T.createWorker(TESSERACT_LANG, 1 /* LSTM only: the shipped data and cores */, {
+      this.worker = T.createWorker(TESSERACT_LANG, 1 /* LSTM only: the shipped data */, {
         workerPath,
         langPath: path.join(this.o.base, TESSERACT_DIR),
         gzip: true,
