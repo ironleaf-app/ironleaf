@@ -203,7 +203,7 @@ function stage() {
     trimOrtDist(ortDist);
     trimOrtCommon(path.join(stageDir, 'node_modules', 'onnxruntime-common'));
   }
-  // The scan reader ships trimmed (tools/tesseract-ship.mjs: three LSTM builds, not twelve; Node sources only).
+  // The scan reader ships trimmed (tools/tesseract-ship.mjs: three builds, not twelve; Node sources only).
   if (existsSync(path.join(stageDir, 'node_modules', 'tesseract.js'))) trimTesseract(path.join(stageDir, 'node_modules'));
   // What must be there, or the release stops here rather than shipping a feature that silently falls back.
   const must = ['out/main/index.js', 'out/preload/index.js', 'out/renderer/index.html', 'resources/icon.png', 'resources/icon.ico', 'resources/models/tesseract/eng.traineddata.gz'];

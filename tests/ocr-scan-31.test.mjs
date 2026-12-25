@@ -5,7 +5,7 @@
 // scan and the scanner's "Copy the text" has them. The shipped files are trimmed to what the Node loader can pick
 // (tools/tesseract-ship.mjs), and the whole reader adds well under 20 MB. Reads a made-up receipt for real.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -62,12 +62,31 @@ test('nothing is fetched: the reader is pointed at the app’s own copy and cach
   assert.ok(read('src/renderer/src/desk/sheets/Scan.tsx').includes('navigator.clipboard.writeText(filed.text)'), 'its words can be copied');
 });
 
-test('the shipped files are trimmed to what the loader picks, and the reader stays under 20 MB', async () => {
+test('an installed copy reads a page: the same packages the installer carries, trimmed the same way', { timeout: 120_000 }, async () => {
   const ship = await import(pathToFileURL(path.join(root, 'tools/tesseract-ship.mjs')).href);
-  const getCore = readFileSync(path.join(root, 'node_modules/tesseract.js/src/worker-script/node/getCore.js'), 'utf8');
-  const lstm = [...getCore.matchAll(/require\('tesseract\.js-core\/([\w-]+)'\)/g)].map((m) => m[1]).filter((n) => n.endsWith('-lstm'));
-  assert.ok(lstm.length >= 2, 'the loader picks among LSTM builds');
-  for (const n of lstm) assert.ok(ship.TESS_CORE_FILES.includes(`${n}.js`) && ship.TESS_CORE_FILES.includes(`${n}.wasm`), `${n} ships whole`);
+  const base = path.join(work, 'installed');
+  mkdirSync(base, { recursive: true });
+  writeFileSync(path.join(base, 'package.json'), '{"name":"installed"}');
+  for (const p of JSON.parse(read('build-standalone/electron-builder.json')).asarUnpack) {
+    const name = /^node_modules\/(.+)\/\*\*$/.exec(p)?.[1];
+    if (name && !name.startsWith('onnxruntime')) cpSync(path.join(root, 'node_modules', name), path.join(base, 'node_modules', name), { recursive: true, dereference: true });
+  }
+  cpSync(path.join(root, M.TESSERACT_DIR), path.join(base, M.TESSERACT_DIR), { recursive: true });
+  ship.trimTesseract(path.join(base, 'node_modules'));
+  const said = [];
+  const reader = new M.ScanReader({ base, log: (l) => said.push(l) });
+  try {
+    const [page] = await reader.read([readFileSync(path.join(root, 'tests/fixtures/scan-page-31.jpg'))]);
+    assert.ok(page.lines.some((l) => l.text.includes('Greenway Garden Supplies')), said.join('\n') || 'no words');
+  } finally {
+    await reader.stop();
+  }
+  // Which of the three it opens depends on the processor: the others have to be there too.
+  for (const n of ['relaxedsimd', 'simd', '']) for (const ext of ['js', 'wasm']) assert.ok(ship.TESS_CORE_FILES.includes(`tesseract-core${n && `-${n}`}.${ext}`));
+});
+
+test('the reader stays under 20 MB', async () => {
+  const ship = await import(pathToFileURL(path.join(root, 'tools/tesseract-ship.mjs')).href);
   let bytes = statSync(path.join(root, 'resources/models/tesseract/eng.traineddata.gz')).size;
   for (const f of ship.TESS_CORE_FILES) bytes += statSync(path.join(root, 'node_modules/tesseract.js-core', f)).size;
   assert.ok(bytes < 20 * 1024 * 1024, `${(bytes / 1048576).toFixed(1)} MB`);

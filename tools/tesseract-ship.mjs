@@ -1,18 +1,20 @@
 // The scan reader's files that ship with Ironleaf (3.1, 10 Dec 2026, plan row #6; src/main/ocr-scan.ts): tesseract.js
-// with only its Node sources, and of tesseract.js-core's twelve builds only the three LSTM ones its Node loader can pick
-// (relaxed SIMD, SIMD, plain; the shipped English data is LSTM-only), each a small loader beside its .wasm. Everything
-// else (the browser bundles, the legacy-engine builds, the copies with the WASM inlined) is ~36 MB nobody runs.
+// with only its Node sources, and of tesseract.js-core's twelve builds only the three its Node loader opens (relaxed
+// SIMD, SIMD, plain), each a small loader beside its .wasm. They are the full builds, not the LSTM ones: the worker
+// hands the loader `true` where it wants the engine's number (src/worker-script/index.js), so it never takes the LSTM
+// branch, whatever the caller asked for. The full builds read the shipped LSTM data just as well. Everything else (the
+// browser bundles, the LSTM builds, the copies with the WASM inlined) is ~35 MB nobody runs.
 // tools/release.mjs and tools/pack-win.mjs trim the staged copies to this list; the English data ships in
-// resources/models/tesseract/. tests/ocr-scan-31.test.mjs holds the list to what the loader requires.
+// resources/models/tesseract/. tests/ocr-scan-31.test.mjs reads a page with a copy trimmed this way.
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 /** tesseract.js-core's files that ship. */
 export const TESS_CORE_FILES = [
   'package.json', 'index.js', 'LICENSE',
-  'tesseract-core-relaxedsimd-lstm.js', 'tesseract-core-relaxedsimd-lstm.wasm',
-  'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm',
-  'tesseract-core-lstm.js', 'tesseract-core-lstm.wasm',
+  'tesseract-core-relaxedsimd.js', 'tesseract-core-relaxedsimd.wasm',
+  'tesseract-core-simd.js', 'tesseract-core-simd.wasm',
+  'tesseract-core.js', 'tesseract-core.wasm',
 ];
 /** tesseract.js's folders and files that ship (its Node sources and its licence). */
 export const TESS_JS_KEEP = ['package.json', 'LICENSE.md', 'src', 'node_modules'];

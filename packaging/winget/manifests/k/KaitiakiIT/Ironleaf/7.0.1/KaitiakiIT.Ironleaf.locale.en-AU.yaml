@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: KaitiakiIT.Ironleaf
-PackageVersion: 7.0.0
+PackageVersion: 7.0.1
 PackageLocale: en-AU
 Publisher: Kaitiaki IT Pty Ltd
 PublisherUrl: https://github.com/ironleaf-app
@@ -26,6 +26,6 @@ Tags:
   - local-first
 ReleaseNotes: |-
   A new Ironleaf, made again from the first page: notes as sheets on a desk, one line that writes, finds and asks, a new map of how notes link, more room on every page, and an assistant that writes in pencil until you keep its words.
-ReleaseNotesUrl: https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.0
+ReleaseNotesUrl: https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.1
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

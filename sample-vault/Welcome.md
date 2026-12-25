@@ -4,20 +4,20 @@ tags: [ironleaf]
 ---
 # Welcome to Ironleaf
 
-Ironleaf keeps your notes as plain Markdown files in a folder on your PC. This sample vault is one of those folders: open any note in another text editor and it reads the same.
+Your notes are plain Markdown files in a folder on your PC. This is one of those folders: open any note here in another text editor and it reads the same.
 
 ## Try these
 
-- Ctrl/Cmd+click a link such as [[Linking notes]] to follow it.
-- Press **Ctrl+K** to find a note or run a command.
-- Open the graph with **Ctrl+G** to see how [[Linking notes]], [[Daily notes]] and [[Chat with your vault]] connect.
-- Open the right sidebar, choose **Note**, then choose **See suggested links** under **Links and dates**. It spots text like Weekly review that matches another note's title.
+- Open a link, such as [[Linking notes]]. The note comes to the front of the desk. Hold Ctrl and it lies beside this one instead.
+- Press **Ctrl+K** and type. The line at the foot of the window opens a note, adds a task, changes a setting or answers a question, and it says which before you press Enter.
+- Press **Ctrl+G** for the Map, and see how [[Linking notes]], [[Daily notes]] and [[Asking your notes]] join up.
+- Look at the foot of this note, under **Joined to this**, for the notes that lead here.
 
-Type `[[` anywhere to link a note. Links to notes that don't exist yet, like [[Ideas inbox]], are created when you open them.
+Type `[[` anywhere to link a note. A link to a note you haven't written yet, like [[Ideas inbox]], makes it when you open it.
 
 ## From outside Ironleaf
 
-- Links that start with `ironleaf://` open a note, search or add to today's note from another app.
-- To connect an external assistant, open **Settings › Connect an AI** and choose what the assistant may read or change.
+- A link that starts with `ironleaf://` opens a note, searches, or adds to today's note from another app.
+- To let Claude, Cursor or another assistant use your notes, open **Settings, AI, Other AI apps** and choose what it may read or change.
 
 Everything you write stays in files like this one.
