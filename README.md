@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 7.2.2. Free, open source, and every update is free.
+  Version 8.0.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="#download"><b>Download</b></a> ·
   <a href="https://ironleaf.kaitiaki-it.com/">Website</a> ·
-  <a href="#whats-new-in-7">What's new</a> ·
+  <a href="#whats-new-in-8">What's new</a> ·
   <a href="docs/README.md">Guides</a> ·
   <a href="https://github.com/ironleaf-app/ironleaf/discussions">Community</a>
 </p>
@@ -76,12 +76,21 @@ Searching looks inside pictures, scans and PDFs as well as notes, and opens a PD
 Linked notes gather into regions, each named after the note at its heart. Press one to see its links, or find the way
 from one note to another. It stays quick with thousands of notes.
 
-### Meetings that turn into work
+### Meetings that finish themselves
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/meeting-done-dark.webp"><img alt="A site walk written up: in pencil until you keep it, two tasks ticked off the cafe project and two of its days moved, each with the words said and the time they were said" src="docs/images/meeting-done-light.webp" width="100%"></picture>
+
+Record a meeting and press Write it up. The notes, the tasks and the decisions are written, its project is brought up to
+date, and a follow-up email is drafted. Each change shows the words it came from. All of it waits in pencil until you keep
+it, with one press, and one Undo takes it all back.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/meeting-email-dark.webp"><img alt="The follow-up email, drafted: who it goes to, what is finished, what moved and what was decided, with a line saying that nothing is sent" src="docs/images/meeting-email-light.webp" width="100%"></picture>
+
+The email is yours to read, change and send. Ironleaf never sends one for you.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/meeting-dark.webp"><img alt="The notes of a planning meeting, with who was there, what was decided and how long each person spoke" src="docs/images/meeting-light.webp" width="100%"></picture>
 
-Record a meeting, read back who said what, and draft the minutes. What was agreed becomes tasks and decisions on the
-right project, each one linked to the moment it came from.
+A meeting’s own page keeps who was there, what was decided, how long each person spoke and what is still open from it.
 
 ### Projects that say how they are going
 
@@ -190,7 +199,12 @@ The window runs with context isolation, no Node, and Chromium's sandbox. On Linu
 
 </details>
 
-## What's new in 7
+## What's new in 8
+
+**A meeting finishes itself.** Record it, and the notes, the tasks, the project and a follow-up email are all waiting in
+pencil. Each change shows the words it came from. Keep it all with one press.
+
+### And in 7
 
 **In 7.2:** pages show how things are going. Progress beside where it should be by today, the days ahead on a line you can
 drag, who has how much and what was finished each week, with more room for all of it.
@@ -229,8 +243,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.2.2.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-7.2.2.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-8.0.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-8.0.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

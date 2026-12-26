@@ -132,6 +132,9 @@ test('only changed relation keys sync; kind siblings and type, tags and aliases 
   assert.deepEqual(R.diffRelationProps({ people: '[[Sam]]' }, { people: '[[Sam]]', 'people kind': 'works with' }), [], 'a kind set syncs nothing');
   assert.deepEqual(R.diffRelationProps({ tags: ['x'] }, { tags: ['y'] }), [], 'tags are not relations');
   assert.deepEqual(R.diffRelationProps({ type: 'person' }, { type: 'meeting' }), []);
+  // A meeting written up says who was there and who was named: nothing goes in those people's own notes.
+  assert.deepEqual(R.diffRelationProps({ type: 'meeting' }, { type: 'meeting', people: ['[[Tom Bradley]]'], also: ['[[June Park]]'], absent: ['[[Mia Tran]]'] }), []);
+  assert.deepEqual(R.diffRelationProps({ type: 'project' }, { type: 'project', people: ['[[Tom Bradley]]'] }).map((c) => c.key), ['people'], 'a project’s people still do');
   assert.deepEqual(R.diffRelationProps({ aliases: ['Sam'] }, { aliases: ['Sam', 'S'] }), []);
   assert.deepEqual(R.diffRelationProps({ People: '[[Sam]]' }, { people: '[[Sam]]' }), [], 'a recased key alone changes nothing');
 });

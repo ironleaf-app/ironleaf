@@ -142,7 +142,7 @@ Words say what matters; a figure shows how things are going before a word is rea
 | Figure | Says |
 |---|---|
 | `Tally` | the two to six numbers a page is about, ruled like the foot of a ledger, under the title. Each narrows the page |
-| `Ring`, `Run` | how far along, and where it should be by now: round in a row, long on a page. `Run` with `onSet` is dragged |
+| `Ring`, `Run` | how far along, and where it should be by now: round in a row, long on a page. `Run` with `onSet` is dragged; with `was` the part a change would add is hatched, until it is kept |
 | `State` | how something stands, by shape and word. Press it to change it |
 | `Legs` | the stages something goes through: those behind it filled, the one it is in outlined and part filled, the rest to come. Press one to read it, or to move there |
 | `Bricks` | a count of small things, one mark each: done, late, still to do. Beside a name, never on its own |
@@ -194,6 +194,11 @@ the reader to work out what the app knows. Before a figure or a fact is taken of
 - **Undo, don't ask.** Do it and offer Undo. Ask first only when it can't be undone.
 - **Pencil.** Whatever the assistant writes is in `--pencil` and the facts voice (`.d-pencil`) with Keep and Rub out
   beside it, until it is kept. Then it is ink like any other words.
+- **One job, one Keep.** Where the assistant does a whole job, everything it would change waits together under one bar
+  that stays in sight: how much of each, Rub it out, Keep it all. Each change is a line with a tick to leave it out, what
+  it was and what it becomes (pressed to change it), and the words it rests on with the time they were said. Nothing is
+  written anywhere until Keep, one Undo takes all of it back, and nothing is ever sent. A meeting is the first
+  (`sheets/meeting/After.tsx`).
 - **Tick marks.** `[ ]` is an empty box, `[x]` a ticked one, `[/]` half filled, `[-]` a dash. Any other mark is drawn as
   itself.
 - **What a note is joined to** is one list at its foot: what is above and below it, what links here, what names it

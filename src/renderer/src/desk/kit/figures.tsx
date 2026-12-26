@@ -154,8 +154,9 @@ export function Ring({ part, due, tone = 'none', size = 46, name }: { part: numb
   );
 }
 
-/** How far along, as a line. With `onSet` it is dragged, or moved with the arrow keys. */
-export function Run({ part, due, tone = 'none', name, onSet }: { part: number | null; due?: number | null; tone?: Tone; name: string; onSet?(next: number): void }) {
+/** How far along, as a line. With `onSet` it is dragged, or moved with the arrow keys. `was`: where it stood before a
+ *  change that is still in pencil, so what is between the two is drawn in pencil. */
+export function Run({ part, due, tone = 'none', name, onSet, was: before }: { part: number | null; due?: number | null; tone?: Tone; name: string; onSet?(next: number): void; was?: number | null }) {
   const [held, setHeld] = useState<number | null>(null);
   const was = Math.round((part ?? 0) * 100);
   const shown = held === null ? (part ?? 0) : held / 100;
@@ -167,6 +168,7 @@ export function Run({ part, due, tone = 'none', name, onSet }: { part: number | 
     <span className="g-run" data-tone={tone} data-set={!!onSet || undefined} style={vars({ '--part': shown, '--due': due ?? 0 })} title={farWords(held === null ? part : shown, due)}>
       {due != null && shown < 1 && due > shown && <i className="g-run-gap" />}
       <i className="g-run-done" />
+      {before != null && before !== shown && <i className="g-run-was" data-less={before > shown || undefined} style={vars({ '--from': Math.min(before, shown), '--to': Math.max(before, shown) })} />}
       {due != null && shown < 1 && due > 0 && due < 1 && <i className="g-run-mark" />}
       {onSet && <input type="range" min={0} max={100} step={5} value={held ?? was} aria-label={name} onClick={(e) => e.stopPropagation()} onChange={(e) => setHeld(Number(e.target.value))} onPointerUp={end} onKeyUp={end} onBlur={end} />}
       {onSet && held !== null && <b>{held}%</b>}

@@ -210,6 +210,53 @@ export function figureSupported(value: string, support: TranscriptSupport): bool
   }
   return true;
 }
+/** Whether a day was said of this month: the two within a few words of each other ("the eighth of January", "in February,
+ *  so the twelfth"), or no month near it and this the next such day. Else the day is one thing's and the month another's
+ *  ("18 Jan" out of "the eighth of January" and, later, "the eighteenth"). */
+export function monthSupported(value: string, support: TranscriptSupport, meetingDate?: string): boolean {
+  const m = /\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\b/i.exec(value) ?? /\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b/i.exec(value);
+  const [day, name] = m ? (/^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]]) : ['', ''];
+  const month = FULL_MONTHS.findIndex((x) => x.startsWith(name.toLowerCase().slice(0, 3)));
+  if (!name || month < 0) return true;
+  const words = (support.joined ?? '').split(' ');
+  const at = words.flatMap((w, i) => ((ordinalDay(w) ?? figureOf(w)) === String(Number(day)) ? [i] : []));
+  if (at.some((i) => words.slice(Math.max(0, i - 15), i + 16).some((w) => w.replace(/[’']s$/, '').startsWith(FULL_MONTHS[month].slice(0, 3)) && FULL_MONTHS.some((x) => x.startsWith(w.replace(/[’']s$/, '')))))) return true;
+  const next = meetingDate && validDay(meetingDate) ? readDay(`the ${Number(day)}th`, refDate(meetingDate)) : null;
+  return !at.length || !next || next.getMonth() === month;
+}
+const ORDINALS = 'first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth';
+const nth = (day: string): string => `${Number(day)}${/1[123]$/.test(day) ? 'th' : (['th', 'st', 'nd', 'rd'][Number(day) % 10] ?? 'th')}`;
+const WRITTEN_DAY = new RegExp(`\\b(?:the )?((?:(?:[Tt]wenty|[Tt]hirty)[- ])?(?:${ORDINALS})|\\d{1,2}(?:st|nd|rd|th)?)(?: of)? \\(?(${FULL_MONTHS.map((m) => m.charAt(0).toUpperCase() + m.slice(1)).join('|')})\\b\\)?(?:,? \\d{4}\\b)?`, 'g');
+const DAY_SAID = new RegExp(`\\b((?:(?:twenty|thirty)[- ])?(?:${ORDINALS})|\\d{1,2}(?:st|nd|rd|th))\\b(?: of)?(?: (${FULL_MONTHS.join('|')})\\b)?`, 'gi');
+/** The days of the month said in some words, each with its month (1 to 12) when that was said with it: "the thirteenth of
+ *  January". "The first draft" and "the second week" are no days. */
+export const datesSaid = (text: string): { day: number; month?: number }[] =>
+  [...text.matchAll(DAY_SAID)].flatMap((m) => {
+    const day = /^\d/.test(m[1]) ? parseInt(m[1], 10) : Number(ordinalDay(m[1].toLowerCase().replace(' ', '-')));
+    const after = text.slice(m.index + m[0].length);
+    if (!day || day > 31 || (!m[2] && !/^(?:\s*(?:$|[.,;:!?)]|(?:with|for|now|then|instead|at|if|so|and|but|because|as|when)\b))/i.test(after))) return [];
+    return [{ day, ...(m[2] ? { month: FULL_MONTHS.indexOf(m[2].toLowerCase()) + 1 } : {}) }];
+  });
+const AFTER_DAY = /\b(?:the )?(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) after the (\d{1,2})(?:st|nd|rd|th)?\b/g;
+/** The days in what was written up, held to what was said. A month nobody gave a day goes ("the pour stays on the
+ *  eighteenth" is not 18 January because the eighth of January came up before it), and "the Monday after", which turned
+ *  out to be the twenty-first, is Monday the 21st and not the Monday after that. */
+export function rightDays(text: string, support: TranscriptSupport | null, meetingDate?: string): string {
+  if (!support) return text;
+  const words = (support.joined ?? '').split(' ');
+  const saidAfter = (day: string) => words.some((w, i) => (ordinalDay(w) ?? figureOf(w)) === String(Number(day)) && (words[i - 1] === 'after' || (words[i - 1] === 'the' && words[i - 2] === 'after')));
+  return text
+    .replace(WRITTEN_DAY, (all, said: string, month: string) => {
+      const day = /^\d/.test(said) ? String(parseInt(said, 10)) : ordinalDay(said.toLowerCase().replace(' ', '-'));
+      return !day || monthSupported(`${day} ${month}`, support, meetingDate) ? all : `the ${/^\d/.test(said) ? nth(day) : said}`;
+    })
+    .replace(AFTER_DAY, (all, weekday: string, day: string) => {
+      const on = saidAfter(day) || !meetingDate || !validDay(meetingDate) ? null : readDay(`the ${Number(day)}th`, refDate(meetingDate));
+      return on && on.toLocaleDateString('en-AU', { weekday: 'long' }) === weekday ? `${weekday} the ${nth(day)}` : all;
+    })
+    // "He'll be here the Friday after" is no "Friday after next".
+    .replace(/\b((?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|week|month) after next\b/gi, (all, of: string) => (words.some((w, i) => w === 'next' && words[i - 1] === 'after') ? all : `${of} after`));
+}
 /** A sent transcript back to lines (for checking what came back against what was said): "[0:00] You: words" to words. */
 export function transcriptLinesFromText(text: string): TranscriptLine[] {
   return String(text ?? '').split('\n').map((line) => {
@@ -324,19 +371,45 @@ const refDate = (date?: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date ?? '');
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
 };
+/** A day of the month said in words, in figures: "Wednesday the sixteenth" is "Wednesday the 16th". Only a day: "first
+ *  thing" and "the second week" stay as they are. */
+const inFigures = (when: string): string =>
+  when.replace(new RegExp(`\\b(the |day )((?:(?:twenty|thirty)[- ])?(?:${ORDINALS}))(?=$|[.,]|\\s+(?:of\\s+)?(?:${FULL_MONTHS.join('|')})\\b)`, 'i'), (all, before: string, word: string) => {
+    const day = ordinalDay(word.toLowerCase().replace(' ', '-'));
+    return day ? `${before}${nth(day)}` : all;
+  })
+    // "The 8th of January" reads as "8th of January"; "the 8th" alone keeps its "the".
+    .replace(new RegExp(`^the (?=\\d{1,2}(?:st|nd|rd|th) (?:of )?(?:${FULL_MONTHS.join('|')})\\b)`, 'i'), '');
 /**
  * The words said for a due day, resolved: an exact day becomes its date (by the one rule for everyone — the
  * model's own arithmetic is not evidence), loose words stay words. Exported for the minutes' reader, which
  * keeps the same promise.
  */
 export function resolveDueWords(when: string, meetingDate?: string, support?: TranscriptSupport | null): { due?: string; when?: string } {
-  const said = linkWords(when).replace(/\s+/g, ' ').replace(/^(by|due|on)\s+/i, '').trim().slice(0, 60);
+  const said = inFigures(linkWords(when).replace(/\s+/g, ' ').replace(/^(?:by|due|on)\s+(?:at\s+)?|^at\s+/i, '').trim()).slice(0, 60);
   if (!said) return {};
   const ref = refDate(meetingDate);
   const resolved = readDay(said, ref);
   const iso = resolved ? isoDay(resolved) : '';
   if (iso && !looseDayWords(said, ref) && (!support || dueSupported(iso, support, meetingDate))) return { due: iso };
   return { when: said };
+}
+/** A name as it sounds, near enough: "Kris" and "Chris", "Steven" and "Stephen". */
+const sounds = (w: string) => w.replace(/ph/g, 'v').replace(/ch|ck|[cqk]/g, 'k').replace(/f/g, 'v').replace(/z/g, 's').replace(/[aeiouyhw]/g, '').replace(/(.)\1+/g, '$1');
+/** Whether anybody said this name, by any part of it. The answer is told who the person keeps notes on, so it can put
+ *  somebody at a meeting, or give them a job, who was never spoken of: that person was not there. */
+export function nameSaid(name: string, support: TranscriptSupport): boolean {
+  const fold = (w: string) => w.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’']s?$/, '').toLowerCase();
+  const said = [...support.lowers].flatMap((w) => fold(w).split(/[^\p{L}]+/u)).filter(Boolean);
+  const words = new Set(said);
+  const heard = new Set(said.map(sounds));
+  return name.split(/[^\p{L}’']+/u).map(fold).some((w) => w.length > 1 && (words.has(w) || (sounds(w).length > 1 && w.length > 3 && heard.has(sounds(w)))));
+}
+/** Who may be put at the meeting, or given a job of it: its own list, a named voice, the recorder, or somebody the words
+ *  name. With no transcript to look in, the answer's word stands. */
+export function knownThere(support: TranscriptSupport | null, attendees: readonly string[] | undefined, voices: SpeakerNames | undefined, me: string | undefined): (name: string) => boolean {
+  const own = [...(attendees ?? []), ...Object.values(voices ?? {}), ...(me ? [me] : [])];
+  return (name) => !support || !!matchPerson(name, own) || own.some((o) => o.toLowerCase() === name.toLowerCase()) || nameSaid(name, support);
 }
 /** No link or embed marks from the model reach the note (a "]]" or "[[" would make a link of its own). */
 const plain = (s: string) => s.replace(/\[\[|\]\]/g, '').replace(/^[-*+]\s+(\[.\]\s+)?/, '').replace(/⏰/g, '').trim();
@@ -444,13 +517,14 @@ export function readMeetingReply(reply: unknown, opts?: { me?: string; transcrip
   }
   const decisions = validDecisions.slice(0, 40).map((d) => d.text);
   const decisionTimes = validDecisions.slice(0, 40).map((d) => d.at);
-  const saidPeople = list(r.people ?? r.present).map((p) => replyPerson(resolveName(plain(clean(p, 80)), opts?.me), namedVoices)).filter((p): p is string => !!p && !isRecorderLabel(p) && p.split(/\s+/).length <= 5);
+  const known = knownThere(support, opts?.attendees, namedVoices, opts?.me);
+  const saidPeople = list(r.people ?? r.present).map((p) => replyPerson(resolveName(plain(clean(p, 80)), opts?.me), namedVoices)).filter((p): p is string => !!p && !isRecorderLabel(p) && p.split(/\s+/).length <= 5 && known(p));
   // Who spoke or attended joins who the answer placed there (12 Nov 2026, t240): the speaker map and the
   // transcript's own speakers, so "who was in the meeting" is never lost to a thin answer.
   const validPeople = [...new Set([...saidPeople, ...speakersPresent(opts?.transcript, namedVoices, opts?.me)])];
   const people = validPeople.slice(0, 60);
   const there = new Set(people.map((p) => p.toLowerCase()));
-  const validNamed = [...new Set(list(r.named ?? r.also ?? r.mentioned).map((p) => replyPerson(resolveName(plain(clean(p, 80)), opts?.me), namedVoices)).filter((p): p is string => !!p && !isRecorderLabel(p) && !there.has(p.toLowerCase()) && p.split(/\s+/).length <= 5))];
+  const validNamed = [...new Set(list(r.named ?? r.also ?? r.mentioned).map((p) => replyPerson(resolveName(plain(clean(p, 80)), opts?.me), namedVoices)).filter((p): p is string => !!p && !isRecorderLabel(p) && !there.has(p.toLowerCase()) && p.split(/\s+/).length <= 5 && known(p)))];
   const named = validNamed.slice(0, 60);
   const roster = ownerRoster(opts?.attendees, validPeople, namedVoices, opts?.me);
   const validActions: NoteAction[] = [];
@@ -459,7 +533,8 @@ export function readMeetingReply(reply: unknown, opts?: { me?: string; transcrip
     const what = relabel(plain(clean(a.what, 300))).replace(/^./, (c) => c.toUpperCase());
     if (!what || isPlaceholderLine(what)) continue;
     const said = plain(clean(a.who, 80));
-    const who = replyOwner(said, { ...(opts?.me ? { me: opts.me } : {}), speakerNames: namedVoices, roster });
+    const owner = replyOwner(said, { ...(opts?.me ? { me: opts.me } : {}), speakerNames: namedVoices, roster });
+    const who = owner && known(owner) ? owner : '';
     const voice = replyVoice(said, { speakerNames: namedVoices, voices: opts?.voices, transcript: opts?.transcript });
     const due = clean(a.due, 10);
     const time = clean(a.time, 5);

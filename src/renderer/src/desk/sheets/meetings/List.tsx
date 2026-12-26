@@ -39,7 +39,7 @@ export function inOrder(of: readonly Meeting[], order: Order, today: string): Me
   return of.toSorted((a, b) => (order.up ? -1 : 1) * (by[order.by](a, b) || a.name.localeCompare(b.name)) || b.day.localeCompare(a.day));
 }
 
-export function List({ coming, were, today, acts, words, order, onOrder, near, onReady, more }: { coming: readonly Meeting[]; were: readonly Meeting[]; today: string; acts: MeetingActs; /** What Find holds. */ words: readonly string[]; order?: Order; onOrder?(next: Order): void; near(m: Meeting): void; onReady?(m: Meeting): void; more?: ReactNode }) {
+export function List({ coming, were, today, acts, words, waiting, order, onOrder, near, onReady, more }: { coming: readonly Meeting[]; were: readonly Meeting[]; today: string; acts: MeetingActs; /** What Find holds. */ words: readonly string[]; /** The notes written up and not kept yet. */ waiting?: readonly string[]; order?: Order; onOrder?(next: Order): void; near(m: Meeting): void; onReady?(m: Meeting): void; more?: ReactNode }) {
   const row = (m: Meeting, i: number, of: readonly Meeting[]) => {
     const n = m.note;
     const agreed = agreedIn(n, today);
@@ -58,6 +58,7 @@ export function List({ coming, were, today, acts, words, order, onOrder, near, o
         say={found ? <>{found.before}<mark>{found.hit}</mark>{found.after}</> : (m.over && n && gist(n)) || undefined}
         facts={
           <>
+            {n && waiting?.includes(n.path) && <span className="pp-waits">Waiting for you to keep it</span>}
             {m.people.length > 0 && <span>{listWords(m.people.length > 4 ? [...m.people.slice(0, 3), `${m.people.length - 3} more`] : m.people)}</span>}
             {!m.over && m.where && !/^https?:/i.test(m.where) && <span>{m.where}</span>}
             {talk > 0 && <span>{talk} to talk about</span>}

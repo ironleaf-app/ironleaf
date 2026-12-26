@@ -23,6 +23,8 @@ export const isThing = (path: string, props: Props): boolean => isPersonNote(pat
 export function namedAs(key: string, value?: unknown): string {
   if (/^made_from$/i.test(key)) return 'Made from this';
   if (/^who$/i.test(key)) return 'Who does it';
+  if (/^also$/i.test(key)) return 'Named in it';
+  if (/^absent$/i.test(key)) return 'Wasn’t there';
   const said = keyWords(key.toLowerCase());
   if (/^\d{4}-\d\d-\d\d/.test(String(value ?? ''))) return said === 'date' ? 'On this day' : `${said.charAt(0).toLocaleUpperCase('en-AU')}${said.slice(1)} this day`;
   return `${/[^s]s$|^people$/i.test(said) ? 'In its' : 'Its'} ${said}`;

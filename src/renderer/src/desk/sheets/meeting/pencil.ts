@@ -87,10 +87,15 @@ export function pencilFollows(path: string, before: string, after: string): void
   if (lines && was.length === now.length) set(path, lines.map((raw) => now[was.findIndex((l) => l.raw === raw)]?.raw ?? raw));
 }
 
-export const keepPencil = (path: string): void => set(path, null);
+/** Kept: it is the person's now. Answers how to put it back in pencil. */
+export function keepPencil(path: string): () => void {
+  const was = kept()[path] ?? null;
+  set(path, null);
+  return () => set(path, was);
+}
 
 /** Takes the pencilled lines out again, and any part they leave empty. */
-export async function rubOut(path: string): Promise<void> {
+export async function rubOut(path: string, back?: () => void): Promise<void> {
   const text = await docs.readThrough(path);
   const was = kept()[path];
   const gone = new Set(stillPencil(filledLines(text), was).map((l) => l.line));
@@ -102,7 +107,7 @@ export async function rubOut(path: string): Promise<void> {
     return after !== undefined && !after.startsWith('## ');
   });
   set(path, null);
-  await put(path, next.join('\n').replace(/\n{3,}/g, '\n\n'), 'Rubbed out.', () => set(path, was));
+  await put(path, next.join('\n').replace(/\n{3,}/g, '\n\n'), 'Rubbed out.', () => (set(path, was), back?.()));
 }
 
 /** Watches the recordings being written up, wherever the person is, so what lands in their notes lands in pencil. */

@@ -281,6 +281,9 @@ export function isStructuralProp(key: string): boolean {
 /** A property that says where a note sits (src/shared/page-tree.ts): the page above does not sit under this one for it,
  *  so no link is ever written back. */
 const ONE_WAY = /^parent$/i;
+/** Who was at a meeting, who wasn't and who was named in it. Somebody's own page finds its meetings by these, so a meeting
+ *  written up never writes in the notes of the people it names. */
+const AT_A_MEETING = /^(?:people|attendees|present|absent|also|mentioned|also_named)$/i;
 
 /** A relation property changed between two reads of a note's properties (kind siblings skipped). */
 export interface RelationPropChange {
@@ -292,8 +295,9 @@ export interface RelationPropChange {
 /** Relation properties whose targets changed between two reads of a note's properties (kind siblings skipped). */
 export function diffRelationProps(before: Record<string, unknown>, after: Record<string, unknown>): RelationPropChange[] {
   const out: RelationPropChange[] = [];
+  const meeting = /^(?:meeting|meeting notes?|minutes|catch-?up|1:1|one-on-one|workshop)$/i.test(String(after.type ?? before.type ?? '').trim());
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (isKindKey(key) || isStructuralProp(key) || ONE_WAY.test(key.trim())) continue;
+    if (isKindKey(key) || isStructuralProp(key) || ONE_WAY.test(key.trim()) || (meeting && AT_A_MEETING.test(key.trim()))) continue;
     const ownBefore = ownKey(before, key);
     const ownAfter = ownKey(after, key);
     const was = ownBefore ? before[ownBefore] : undefined;

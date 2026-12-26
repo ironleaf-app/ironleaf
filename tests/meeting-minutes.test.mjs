@@ -419,7 +419,7 @@ test('m4: a time stays only with its day, a day or figure only when said', () =>
     { at: 20, text: 'I will book it for Tuesday the 17th at 10, and confirm the booking by Monday the 9th.', who: 'You' },
     { at: 40, text: 'Two new ovens arrive for the kitchen.', who: 'Others' },
   ];
-  const r = M.readMinutesReply({ present: [], absent: [], named: [], summary: 'They set the inspection.', figures: [{ value: '2', label: 'New ovens' }, { value: '3', label: 'Extra ovens' }], decisions: [], actions: [{ what: 'Book council inspection and confirm booking', who: 'Noah Patel', due: '2026-11-09', time: '10:00' }, { what: 'Book inspection for Tuesday', who: 'Noah Patel', due: '2026-11-17', time: '10:00' }, { what: 'Chase an invented day', who: '', due: '2026-11-12', time: '' }], open: [], topics: [] }, { transcript: lines });
+  const r = M.readMinutesReply({ present: [], absent: [], named: [], summary: 'They set the inspection.', figures: [{ value: '2', label: 'New ovens' }, { value: '3', label: 'Extra ovens' }], decisions: [], actions: [{ what: 'Book council inspection and confirm booking', who: 'Noah Patel', due: '2026-11-09', time: '10:00' }, { what: 'Book inspection for Tuesday', who: 'Noah Patel', due: '2026-11-17', time: '10:00' }, { what: 'Chase an invented day', who: '', due: '2026-11-12', time: '' }], open: [], topics: [] }, { me: 'Noah Patel', transcript: lines });
   assert.deepEqual(r.actions[0], { what: 'Book council inspection and confirm booking', who: 'Noah Patel', due: '2026-11-09' }, '10:00 was for the 17th, not the 9th');
   assert.deepEqual(r.actions[1], { what: 'Book inspection for Tuesday', who: 'Noah Patel', due: '2026-11-17', time: '10:00' }, '10:00 stays with the 17th');
   assert.deepEqual(r.actions[2], { what: 'Chase an invented day' }, 'the 12th was never said');
@@ -657,4 +657,41 @@ test('m9: the real restated pairs still merge to one, and the toast says how man
   const again = M.applyMeetingMinutes(out.text, minutes, { people: PEOPLE, merged: true });
   assert.equal(again.text, out.text, 'pressing twice holds steady');
   assert.equal(again.tidied, 0, 'nothing left to tidy');
+});
+
+// What Claude Haiku 5.5 put in a real answer (26 Dec 2026): somebody from the People list nobody had named, a day in
+// words left as words, and the eighteenth of the wrong month.
+test('nobody is put at a meeting, or given a job of it, who was never spoken of', () => {
+  const transcript = ['Tell everyone I said thank you.', 'I’ll do that at lunch.', 'Kris can ring the bank.', 'And Siobhan’s bringing the keys.'].map((text, i) => ({ at: i * 5, text }));
+  const read = (over = {}) => M.readMinutesReply({ present: ['Mia Tran', 'Chris Cook', 'Siobhán Byrne'], summary: 'Thanks all round.', actions: [{ what: 'Thank everyone', who: 'Mia Tran', when: 'at lunch' }, { what: 'Ring the bank', who: 'Chris Cook' }] }, { transcript, date: '2026-12-10', ...over });
+  assert.deepEqual(read().present, ['Chris Cook', 'Siobhán Byrne'], 'a name heard in another spelling is still theirs');
+  assert.deepEqual(read().actions.map((a) => [a.what, a.who, a.when]), [['Thank everyone', undefined, 'lunch'], ['Ring the bank', 'Chris Cook', undefined]]);
+  assert.equal(read({ attendees: ['Mia Tran', 'Chris Cook'] }).actions[0].who, 'Mia Tran', 'one on the meeting’s own list was there');
+  assert.equal(read({ me: 'Mia Tran' }).actions[0].who, 'Mia Tran');
+});
+
+test('a day said in words is a day, and a date keeps its own month', () => {
+  const transcript = ['What if we push the pour to the eighth of January, gives everybody a break.', 'The tide’s wrong on the eighth. You’d be pouring into water, and it’s the same problem all that week, I looked it up last night.', 'Honestly the eighteenth is the best tide we get until February.', 'The notice goes up Wednesday the sixteenth.', 'The list will be clean by the twenty-second.', 'First thing Friday for the pump.'].map((text, i) => ({ at: i * 5, text }));
+  const read = (reply) => M.readMinutesReply({ summary: 'The pour stays.', ...reply }, { transcript, date: '2026-12-08' });
+  const due = (when) => { const [a] = read({ actions: [{ what: 'Do it', when }] }).actions; return a.due ?? a.when; };
+  assert.equal(due('Wednesday the sixteenth'), '2026-12-16');
+  assert.equal(due('by the twenty-second'), '2026-12-22');
+  assert.equal(due('the eighth of January'), '2027-01-08');
+  assert.equal(due('first thing Friday'), 'first thing Friday');
+  assert.deepEqual(read({ figures: [{ value: '18 Jan', label: 'Pour date' }, { value: '8 Jan', label: 'A day for the pour that was turned down' }] }).figures.map((f) => f.value), ['8 Jan']);
+  const wrote = (text) => read({ decisions: [text] }).decisions[0];
+  assert.equal(wrote('The pour stays on 18 January.'), 'The pour stays on the 18th.', 'nobody gave the eighteenth a month');
+  assert.equal(wrote('The pour stays on the eighteenth of January.'), 'The pour stays on the eighteenth.');
+  assert.equal(wrote('The pour stays on the eighteenth (January) rather than the eighth.'), 'The pour stays on the eighteenth rather than the eighth.');
+  assert.equal(wrote('It was going to be the eighth of January.'), 'It was going to be the eighth of January.');
+  assert.equal(wrote('The pour is not moving to 8 January 2027.'), 'The pour is not moving to 8 January 2027.');
+});
+
+test('“the Monday after”, which was the twenty-first, is not the Monday after the twenty-first', () => {
+  const read = (...said) => M.readMinutesReply({ summary: 'The scaffold can’t start until the Monday after the 21st.' }, { transcript: said.map((text, i) => ({ at: i * 5, text })), date: '2026-12-11' }).summary;
+  assert.equal(read('They can’t come Monday. Earliest they can do is the Monday after.', 'That’s the twenty-first.'), 'The scaffold can’t start until Monday the 21st.');
+  assert.equal(read('It’ll be the Monday after the twenty-first.'), 'The scaffold can’t start until the Monday after the 21st.', 'when that is what was said');
+  const press = (said) => M.readMinutesReply({ decisions: ['The press visit moves to the Friday after next.'] }, { transcript: [{ at: 0, text: said }], date: '2026-12-09' }).decisions[0];
+  assert.equal(press('He can’t do this Friday, he’ll be here the Friday after.'), 'The press visit moves to the Friday after.');
+  assert.equal(press('He’ll be here the Friday after next.'), 'The press visit moves to the Friday after next.');
 });

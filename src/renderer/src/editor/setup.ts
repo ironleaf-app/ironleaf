@@ -3,6 +3,7 @@ import { Transaction } from '@codemirror/state';
 // pasting and dropping files, clicks on links, tags and tick-boxes, find and replace, folding, and the keys. Settings that
 // change while a note is open (line numbers, spelling, brackets, folding, the mode) are swapped in place.
 
+import { drawnWhereItIs } from './drawn';
 import { focusWritingExtension } from './focusWriting';
 import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo } from '@codemirror/commands';
@@ -552,6 +553,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     c.focus.of(focusWritingExtension(prefs.focusWriting)),
     c.editable.of(editableExtension(canEdit)),
     headerField(header),
+    drawnWhereItIs,
     // A cited passage lit for a moment (editor/flash.ts).
     flashField,
     revealField,

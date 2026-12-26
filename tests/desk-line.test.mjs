@@ -45,6 +45,13 @@ test('a command is found by a word of its name and a word it is known by', () =>
   assert.equal(first('new canvas', { commands }).command, 'new-canvas', 'its whole name still wins');
   assert.equal(readLine('new roaster', ctx({ commands })).some((i) => i.kind === 'do'), false, 'one word of the two is not enough');
 });
+test('a note’s own name opens it, though it starts as an ask does', () => {
+  const called = { notes: [note('List catch-up for June', 'Meetings'), note('Plan the summer menu', 'Notes')] };
+  assert.deepEqual([first('List catch-up for June', called).kind, first('plan the summer menu', called).kind], ['open', 'open']);
+  assert.equal(readLine('Plan the summer menu', ctx(called))[1].kind, 'ask', 'and asking is next');
+  assert.equal(first('Plan the summer menu?', called).kind, 'ask');
+  assert.equal(first('Plan the summer menu for me', called).kind, 'ask');
+});
 test('a question asks', () => {
   assert.equal(first('what did we agree with Northside').kind, 'ask');
   assert.equal(first('is the roaster booked?').kind, 'ask');

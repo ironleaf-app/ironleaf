@@ -169,12 +169,15 @@ export function whoIsMe(projects: Pick<Project, 'status' | 'owner'>[], given?: s
   return top && top.n >= 2 && top.n * 2 > owned ? top.name : null;
 }
 
+const UNASSIGNED = /^(?:not assigned|unassigned)$/i;
 /**
  * A step's owner and day as the line means them (29 Oct 2026, the vault): "from [[a note]] — Jesse" is Jesse's (the note
  * is where it came from); "— Fri 23 Oct, 11:00 AM" is a day, not a person.
  */
 export function ownerOf(who: string | undefined, when: string | undefined, now: Date): { who?: string; when?: string } {
   let w = (who ?? '').trim();
+  // What the minutes write when nobody took a job is nobody, never a person called that.
+  if (UNASSIGNED.test(w)) w = '';
   const cut = w.lastIndexOf(' — ');
   if (/^from\b/i.test(w) && cut > 0) w = w.slice(cut + 3).trim();
   // A day is only read when one could be written (t102, 9 Nov 2026): every day readDay knows carries a digit

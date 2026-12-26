@@ -581,7 +581,7 @@ export function splitTaskRest(rest: string): { title: string; tail: string } {
 export function doneWords(words: string): string {
   const raw = String(words ?? '');
   const { title, owner } = splitLineIdentity(raw);
-  const plain = (owner ? title : raw)
+  const plain = (owner ? title : raw.replace(/\s+[—–]\s+(?:not assigned|unassigned)\b/i, ''))
     .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/!?\[\[([^\]|#]+)(?:#[^\]]*)?\]\]/g, (_m, t: string) => t.split('/').pop() ?? t)
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

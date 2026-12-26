@@ -19,7 +19,7 @@ before(async () => {
   mkdirSync(path.join(work, 'node_modules'), { recursive: true });
   try { symlinkSync(path.join(root, 'node_modules', 'yaml'), path.join(work, 'node_modules', 'yaml'), 'junction'); } catch {}
   const shared = path.join(work, 'shared.ts');
-  writeFileSync(shared, `export * from ${JSON.stringify(path.join(root, 'src/shared/layout-writes.ts'))};\nexport { parseLog } from ${JSON.stringify(path.join(root, 'src/shared/layouts.ts'))};\n`);
+  writeFileSync(shared, `export * from ${JSON.stringify(path.join(root, 'src/shared/layout-writes.ts'))};\nexport { parseLog } from ${JSON.stringify(path.join(root, 'src/shared/layouts.ts'))};\nexport { splitRow } from ${JSON.stringify(path.join(root, 'src/shared/table-row.ts'))};\n`);
   await build({ input: shared, platform: 'node', external: ['yaml'], output: { file: path.join(work, 'shared.mjs'), format: 'esm' }, logLevel: 'silent' });
   const agent = path.join(work, 'agent.ts');
   writeFileSync(agent, `export * from ${JSON.stringify(path.join(root, 'src/main/agent.ts'))};\nexport { VaultIndex } from ${JSON.stringify(path.join(root, 'src/main/indexer.ts'))};\n`);

@@ -113,6 +113,7 @@ import * as A from './actions';
 import { docs } from './docs';
 import { getPerson } from './person';
 import { getNoteTypes } from './noteTypes';
+import { workOut } from './meetingJob';
 import { onNoteMoved, onNoteRemoved } from './noteEvents';
 import { getState, loadFiles, loadNotes, prefs, savePrefs, toast } from './store';
 import { fixText, fixesFor, loadWordFixes } from './wordFixes';
@@ -1729,6 +1730,8 @@ async function writeUp(id: string, canTranscribe: boolean): Promise<void> {
   // Notify the main-process Automations engine (`meeting-ended`) once the write-up has landed in the note.
   if (phase === 'done') {
     void window.nv.recorder.meetingEnded?.(j.note, notes?.summary).catch(() => undefined);
+    // Then what it changes in its project, and the email, in pencil beside the notes.
+    if (notes) void workOut(j.note);
   }
   void window.nv.teamChannels?.setPresence?.({ status: 'online', activeRoom: null }).catch(() => undefined);
   // Its note out of sight (the person moved on): said in the corner too, with the way back.

@@ -217,6 +217,8 @@ export function loadCore(work) {
           `export { todayData, changedFiles } from ${JSON.stringify(path.join(root, 'src/main/today.ts'))};`,
           `export { Hub } from ${JSON.stringify(path.join(root, 'src/main/hub.ts'))};`,
           `export { TasksService } from ${JSON.stringify(path.join(root, 'src/main/tasks.ts'))};`,
+          `export { MeetingJobs } from ${JSON.stringify(path.join(root, 'src/main/meeting-job.ts'))};`,
+          `export { registerMeetingJobs } from ${JSON.stringify(path.join(root, 'src/main/meeting-job-ipc.ts'))};`,
           `export { registerLife } from ${JSON.stringify(path.join(root, 'src/main/life.ts'))};`,
           `export { peekWithFolderFiles } from ${JSON.stringify(path.join(root, 'src/main/folder-file-peek.ts'))};`,
           `export { RECORD_TYPES } from ${JSON.stringify(path.join(root, 'src/shared/records.ts'))};`,
@@ -1278,6 +1280,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('external:state', () => ({ allow: [], cli: null, registered: false }));
   on('recorder:status', () => ({ transcribe: false, systemAudio: false, pieceSeconds: 30 }));
   on('recorder:jobs', () => []);
+  on('recorder:minutes', async (_note, input) => (opts.meetingMinutes ? { minutes: opts.meetingMinutes(input.transcript) } : { minutes: null, error: 'No model is set up in the harness.' }));
   on('recorder:prepare', () => ({ transcribe: false, systemAudio: false, pieceSeconds: 30 }));
   on('vfiles:imports', () => []);
   // Nothing picked: the OS window cannot open headless (p14: the UI reads .problems off the answer).
@@ -1301,7 +1304,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   // whether it is a meeting, its day, and the people it names. The minutes card, the word check and the
   // actions panel read this; without it they stay null, as if no note were a meeting. Filing and the
   // assistant's finds stay out (no project history or model headless).
-  on('meetings:context', (rel) => {
+  const meetingContext = (rel) => {
     const p = String(rel ?? '');
     const meta = index.allMeta().find((m) => m.path === p);
     if (!meta) return null;
@@ -1322,7 +1325,35 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     const linked = core.projectsFor({ path: p, props, links }, all, (target) => index.resolve(target, p));
     const contextProjects = linked.map((item) => ({ ...item, next: core.parseProject(index.content(item.path) ?? '', item.path).next.map((step) => step.what) }));
     return { meeting: core.isMeetingNote(p, props), date, people, projects: contextProjects, all, known: [...people] };
-  });
+  };
+  on('meetings:context', meetingContext);
+  // What came of a meeting (src/main/meeting-job.ts), for real; `opts.meetingAnswer(words)` is what the assistant says.
+  let jobsKept = null;
+  core.registerMeetingJobs(
+    on,
+    new core.MeetingJobs({
+      index,
+      context: meetingContext,
+      tasks: () => tasks.view().tasks,
+      jobs: {
+        job: async (ask) => {
+          const words = ask.sources.map((s) => (typeof s.words === 'function' ? s.words(() => true) : s.words)).join('\n\n');
+          const said = await opts.meetingAnswer?.(words);
+          return said ? { reply: ask.shape(said) } : { reply: null, error: 'No model is set up in the harness.' };
+        },
+      },
+      edit: (project, edits) => editProject(project, edits, ''),
+      step: (project) => history.get(project)?.at(-1),
+      undoProject: (project) => projectStep(project, false),
+      tick: (rel, line, text) => tasks.tick(rel, line, text, true),
+      setDue: (rel, line, text, day) => tasks.setDue(rel, line, text, day, null),
+      write: (rel, text) => writeNote(rel, text),
+      load: async () => jobsKept,
+      save: async (v) => void (jobsKept = JSON.parse(JSON.stringify(v))),
+    }),
+    (rel) => String(rel ?? ''),
+    async () => undefined,
+  );
   on('fileindex:status', () => ({ on: false, busy: false, done: 0, todo: 0, projects: [], files: 0, withText: 0, chars: 0, maxChars: 0, bridge: false }));
   on('fileindex:search', () => []);
   // Reading words in pictures, and meaning search: off here (their hooks read
