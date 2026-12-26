@@ -4,7 +4,7 @@
 // the app, and a lock whose app is gone is taken over. Nothing is lost or doubled when both are started. One that
 // only looks left over is watched for a few beats before anybody is told their notes are open elsewhere.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, promises, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, before, after } from 'node:test';
@@ -129,6 +129,37 @@ test('quitting lets go at once, and a beat on its way doesn’t bring it back', 
   mine.releaseNow();
   assert.ok(existsSync(FILE(dir)), 'somebody else’s is left alone');
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('a beat already on its way to a slow disk doesn’t bring it back either', async () => {
+  // GitHub's check caught this one by chance (26 Dec 2026): the beat was being put in place as the app let go.
+  const real = promises.rename;
+  try {
+    for (const how of ['releaseNow', 'release']) {
+      const dir = vaultDir();
+      const mine = lock(dir, 'neuralvault', { heartbeatMs: 5 });
+      await mine.acquire();
+      let onItsWay = false;
+      promises.rename = async (from, to) => ((onItsWay = true), await new Promise((r) => setTimeout(r, 40)), real(from, to));
+      for (let i = 0; i < 200 && !onItsWay; i++) await new Promise((r) => setTimeout(r, 2));
+      assert.ok(onItsWay);
+      await mine[how]();
+      await new Promise((r) => setTimeout(r, 80));
+      assert.deepEqual(readdirSync(path.dirname(FILE(dir))), [], `after ${how}`);
+      // The same while the notes are only being taken.
+      const quick = lock(dir, 'neuralvault', { token: 'quick' });
+      const taking = quick.acquire();
+      await new Promise((r) => setTimeout(r, 20));
+      await quick[how]();
+      await taking;
+      await new Promise((r) => setTimeout(r, 60));
+      assert.deepEqual(readdirSync(path.dirname(FILE(dir))), [], `after ${how}, still being taken`);
+      promises.rename = real;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } finally {
+    promises.rename = real;
+  }
 });
 
 test('release only lets go of its own lock, and garbage never blocks', async () => {

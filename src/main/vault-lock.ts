@@ -163,9 +163,7 @@ export class VaultLock {
     const at = new Date(this.wall()).toISOString();
     const lock: WriterLock = { app: this.opts.app, pid: this.opts.pid ?? process.pid, token: this.token, host: hostname(), startedAt: at, heartbeat: at };
     await fsp.mkdir(path.dirname(this.file), { recursive: true });
-    const temp = `${this.file}.${process.pid}.tmp`;
-    await fsp.writeFile(temp, JSON.stringify(lock));
-    await fsp.rename(temp, this.file);
+    await this.write(lock);
     this.beat();
   }
 
@@ -185,13 +183,38 @@ export class VaultLock {
   private async pulse(): Promise<void> {
     const current = await this.read();
     if (!current || current.token !== this.token) return;
-    const temp = `${this.file}.${process.pid}.tmp`;
-    await fsp.writeFile(temp, JSON.stringify({ ...current, heartbeat: new Date(this.wall()).toISOString() })).then(() => (this.over ? fsp.unlink(temp) : fsp.rename(temp, this.file)), () => {});
+    await this.write({ ...current, heartbeat: new Date(this.wall()).toISOString() }).catch(() => {});
+  }
+
+  /** Beside its place first, so nobody reads half of it. */
+  private get temp(): string {
+    return `${this.file}.${process.pid}.tmp`;
+  }
+
+  /** Puts the lock in its place, unless it was let go meanwhile. */
+  private async write(lock: WriterLock): Promise<void> {
+    try {
+      await fsp.writeFile(this.temp, JSON.stringify(lock));
+      if (this.over) await fsp.unlink(this.temp);
+      else await fsp.rename(this.temp, this.file);
+    } catch (e) {
+      if (!this.over) throw e;
+    }
+  }
+
+  /** Takes away what a beat on its way to the disk would put in place, so it can't bring back a lock just let go. */
+  private halt(): void {
+    try {
+      unlinkSync(this.temp);
+    } catch {
+      // Nothing on its way.
+    }
   }
 
   /** Lets go, but only of a lock this holder took. */
   async release(): Promise<void> {
     this.stop();
+    this.halt();
     const current = await this.read();
     if (current && current.token === this.token) await fsp.unlink(this.file).catch(() => {});
   }
@@ -199,6 +222,7 @@ export class VaultLock {
   /** release(), done before the next line runs: nothing started while the app quits is sure to finish. */
   releaseNow(): void {
     this.stop();
+    this.halt();
     try {
       if (parseLock(readFileSync(this.file, 'utf8'))?.token === this.token) unlinkSync(this.file);
     } catch {
