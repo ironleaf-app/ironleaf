@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { openMenu } from '../../../components/Menu';
 import { Part, Row, Rows } from '../../kit/parts';
+import { bared } from '../../kit/words';
 import type { Book, Group } from './book';
 import { ontoAny, useDrop } from './drag';
 import { walkCards } from './walk';
@@ -99,7 +100,7 @@ export function Cards<T>({ book, groups, cols, cover, big }: { book: Book<T>; gr
                 {cover?.(t)}
                 <span className="rc-name">
                   {book.lead?.(t)}
-                  <button type="button" className="rc-open" onClick={(e) => book.open(t, e)} onAuxClick={(e) => e.button === 1 && book.open(t, e)} onKeyDown={(e) => e.key === 'Delete' && book.owns(t) && book.bin([t])}>{book.name(t)}</button>
+                  <button type="button" className="rc-open" onClick={(e) => book.open(t, e)} onAuxClick={(e) => e.button === 1 && book.open(t, e)} onKeyDown={(e) => e.key === 'Delete' && book.owns(t) && book.bin([t])}>{bared(book.name(t))}</button>
                 </span>
                 {has.length > 0 && (
                   <dl>

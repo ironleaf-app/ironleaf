@@ -11,11 +11,13 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SLOW = /electron|playwright|xvfb|spawn\(|execFile|out\/main|harness|chromium|headless|Page\.navigate|Runtime\.evaluate/;
 const read = (f) => readFileSync(path.join(root, 'tests', f), 'utf8');
-// A check is slow if it, or a helper in tests/ it imports (t152-lib.mjs, the browser harness), starts something.
-const slow = (f) => {
+// A check is slow if it, or any helper in tests/ it leans on however far down (the browser harness), starts something.
+const slow = (f, seen = new Set()) => {
+  if (seen.has(f)) return false;
+  seen.add(f);
   const text = read(f);
   if (SLOW.test(text)) return true;
-  return [...text.matchAll(/['"]\.\/([\w.-]+\.mjs)['"]/g)].some(([, helper]) => !helper.endsWith('.test.mjs') && SLOW.test(read(helper)));
+  return [...text.matchAll(/['"]\.\/([\w.-]+\.mjs)['"]/g)].some(([, helper]) => !helper.endsWith('.test.mjs') && slow(helper, seen));
 };
 export const fastTests = () =>
   readdirSync(path.join(root, 'tests'))

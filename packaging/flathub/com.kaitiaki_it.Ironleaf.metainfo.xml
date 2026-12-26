@@ -73,6 +73,16 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="7.2.1" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.1</url>
+      <description>
+        <p>Pages hold up when the notes are long:</p>
+        <ul>
+          <li>A table with whole sentences in it keeps to its own room, on a project's page and in a note, with nothing printed over anything else</li>
+          <li>Long names are no longer cut, squeezed into a thin column or shown with their marks</li>
+        </ul>
+      </description>
+    </release>
     <release version="7.2.0" date="2026-12-26">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.0</url>
       <description>

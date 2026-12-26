@@ -13,6 +13,7 @@ import { addBudget } from '../../../../views/modules/recordActions';
 import { Lines, Run, type Sum } from '../../../kit/figures';
 import { LIST_KEYS, Numbers, type PackFrame, PackSheet } from '../../../kit/pack';
 import { Btn, Part } from '../../../kit/parts';
+import { briefly } from '../../../kit/words';
 import { cap } from '../../today/Line';
 import { many } from '../../today/say';
 import { Tidy } from '../pw/Lists';
@@ -149,7 +150,8 @@ export function WhereItGoes({ f, month = f.thisMonth, over }: { f: FinanceView; 
           first="Category"
           of={of}
           id={(c) => c.name}
-          title={(c) => c.name}
+          title={(c) => (c.name.length > 40 ? <span title={c.name}>{briefly(c.name, 40)}</span> : c.name)}
+          by={(c) => c.name}
           open={(c) => openCategory(c.name)}
           near={(c) => c.budget?.path}
           w="minmax(130px, 1fr)"

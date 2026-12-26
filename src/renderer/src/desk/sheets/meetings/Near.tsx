@@ -10,6 +10,7 @@ import * as A from '../../../state/actions';
 import { useWork } from '../../../state/workModules';
 import { Bricks, clockOf, Who } from '../../kit/figures';
 import { Tick } from '../../kit/parts';
+import { bared } from '../../kit/words';
 import { useJobs, whenWords } from '../../work/jobs';
 import { bare, dayWords, midDay } from '../meeting/say';
 import { decided, gist, isDone, type MeetingsView } from './data';
@@ -35,7 +36,7 @@ export function NearMeeting({ path }: { path: string }) {
     <div className="pj-look pp-look">
       <p className="pp-look-when">{m.dated ? dayWords(m.date, today) : 'No day set'}{from !== null && ` at ${clockOf(from)}`}{m.minutes ? `, ${howLong(m.minutes)}` : ''}{m.project && `, for ${m.project}`}</p>
       {gist(m) && over && <p>{gist(m)}</p>}
-      {!over && talk.length > 0 && <><h3>To talk about</h3><ul>{talk.slice(0, 6).map((a) => <li key={a.line}><span>{a.text}</span></li>)}</ul></>}
+      {!over && talk.length > 0 && <><h3>To talk about</h3><ul>{talk.slice(0, 6).map((a) => <li key={a.line}><span>{bared(a.text)}</span></li>)}</ul></>}
       {m.actions.length > 0 && (
         <>
           <h3 className="pp-look-agreed"><span>Agreed, {agreedWords(sums).toLowerCase()}</span><Bricks {...sums} /></h3>
@@ -45,7 +46,7 @@ export function NearMeeting({ path }: { path: string }) {
               return (
                 <li key={j.t.key} data-done={done || undefined}>
                   <Tick on={done} name={`${done ? 'Not done' : 'Done'}: ${j.info.title || j.t.words}`} disabled={!api.canEdit} onChange={(on) => api.tick(j.t, on)} />
-                  <span><button type="button" onClick={(e) => A.openAtLine(j.t.path, j.t.line, A.whereOf(e))}>{j.info.title || j.t.words}</button>{j.who && <small>{j.who}</small>}</span>
+                  <span><button type="button" onClick={(e) => A.openAtLine(j.t.path, j.t.line, A.whereOf(e))}>{bared(j.info.title || j.t.words)}</button>{j.who && <small>{j.who}</small>}</span>
                   <time data-late={(!done && (j.info.group === 'late' || j.info.group === 'stale')) || undefined}>{!done && whenWords(j, api.today)}</time>
                 </li>
               );

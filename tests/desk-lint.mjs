@@ -1,6 +1,6 @@
 // What a person would notice wrong with a page at a glance, read off the live window: words past their sheet or cut with
 // no way to read the rest, words too faint for the paper, two lines on top of each other, a control with no name or too
-// small to hit, a page with no title, and raw data shown as words. Runs in the page; not a test itself.
+// small to hit, a page with no title, words stuck together, and raw data shown as words. Runs in the page; not a test itself.
 export const LINT = `(() => {
   const out = [];
   const flat = (s) => (s || '').replace(/\\s+/g, ' ').trim();
@@ -54,16 +54,18 @@ export const LINT = `(() => {
       const words = el.closest('.cm-editor, code, pre, textarea, input, [data-lint=quiet], .reading-body') ? '' : flat(el.innerText);
       if (words && words.length < 400) {
         if (/\\b(undefined|NaN|\\[object Object\\]|null)\\b/.test(words)) say('raw', el);
-        if (/\\b20\\d\\d-\\d\\d-\\d\\d\\b/.test(words)) say('raw day', el);
+        if (/\\b20\\d\\d-\\d\\d-\\d\\d\\b/.test(words) && !el.closest('.markdown')) say('raw day', el);
         if (/(^|\\s)1 (things|notes|tasks|files|people|days|weeks|hours|minutes|meetings|items|projects|times|pages|cards|lines|places|links|pictures|folders|words|changes|rows)\\b/.test(words)) say('one of many', el);
         if (/ · | \\| /.test(words)) say('joined', el);
         if (/\\.\\.\\./.test(words)) say('dots', el);
+        if (/\\x60[^\\x60]+\\x60|\\*\\*[^* ][^*]*\\*\\*|\\[\\[[^\\]]+\\]\\]/.test(text)) say('marks', el);
       }
-      if (!el.closest('.cm-content, table, [role=menu], .d-pile')) { const range = document.createRange(); range.selectNodeContents(el); const rr = range.getBoundingClientRect(); if (rr.width > 3 && rr.height > 3) lines.push([el, rr, clip]); }
+      if (text.length > 45 && r.width < 150 && r.height > 9 * (px(s.lineHeight) || 18) && !el.closest('.cm-editor, [data-lint=quiet]')) say('squeezed', el, Math.round(r.width) + ' px wide and ' + Math.round(r.height / (px(s.lineHeight) || 18)) + ' lines');
+      if (!el.closest('.cm-content, [role=menu], .d-pile')) { const range = document.createRange(); range.selectNodeContents(el); const rr = range.getBoundingClientRect(); if (rr.width > 3 && rr.height > 3) lines.push([el, rr, clip]); }
     }
     for (let i = 0; i < lines.length && i < 700; i++) for (let j = i + 1; j < lines.length && j < 700; j++) {
       const [a, p] = lines[i]; const [b, q] = lines[j];
-      if (a.contains(b) || b.contains(a)) continue;
+      if (a.contains(b) || b.contains(a) || (a.closest('td, th') && a.closest('td, th') === b.closest('td, th'))) continue;
       const w = Math.min(p.right, q.right) - Math.max(p.left, q.left); const h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (w > 3 && h > 5 && w * h > 0.18 * Math.min(p.width * p.height, q.width * q.height)) {
         // Only what is really painted there counts: something scrolled under a bar is hidden by it.
@@ -71,19 +73,51 @@ export const LINT = `(() => {
         if (hit.includes(a) && hit.includes(b)) { const solid = hit.slice(0, Math.max(hit.indexOf(a), hit.indexOf(b))).some((e) => rgba(getComputedStyle(e).backgroundColor)[3] > 0.9 && !(e.contains(a) && e.contains(b))); if (!solid) say('on top', a, 'and “' + flat(b.innerText).slice(0, 40) + '”'); }
       }
     }
+    // Two things side by side with no space between them read as one word: “20 Nov20 days late”.
+    const walk = document.createTreeWalker(root, 4);
+    let last = null;
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!flat(n.nodeValue)) continue;
+      const at = n.parentElement;
+      if (at.closest('svg, canvas, .d-vh, .cm-editor, .katex, code, pre, mark, [data-lint=quiet], [aria-hidden=true]') || !seen(at)) { last = null; continue; }
+      const range = document.createRange(); range.selectNodeContents(n);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+      if (rects.length && last && last.at !== at && /[\\p{L}\\d]$/u.test(last.words) && /^[\\p{L}\\d]/u.test(n.nodeValue)) {
+        const p = last.end, q = rects[0];
+        const level = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+        if (Math.abs(q.left - p.right) < 2 && level > 0.5 * Math.min(p.height, q.height)) say('stuck', at, 'to “' + flat(last.words).slice(-24) + '”');
+      }
+      last = rects.length ? { at, words: n.nodeValue, end: rects[rects.length - 1] } : null;
+    }
     for (const el of all.filter((e) => e.matches('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=switch], [role=checkbox], [role=tab], [role=slider], [role=menuitem], summary'))) {
       const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
       const label = el.getAttribute('aria-label') || el.title || (el.getAttribute('aria-labelledby') && 'x') || (el.labels && el.labels.length && 'x') || flat(el.innerText) || (el.matches('input, textarea') && el.placeholder) || [...el.querySelectorAll('[aria-label], [title], img[alt]')].map((x) => x.getAttribute('aria-label') || x.title || x.alt)[0];
       if (!label && !el.closest('[inert]')) say('no name', el);
       const inline = getComputedStyle(el).display === 'inline' || el.closest('p, .cm-content, .reading-body, table');
       const hit = el.matches('input') && el.closest('label') ? el.closest('label').getBoundingClientRect() : r;
-      if (!inline && (hit.height < 23.5 || hit.width < 23.5) && r.top >= 0 && r.bottom <= innerHeight) {
+      // One half scrolled out of sight is hit where it shows, so it isn't measured there.
+      let pane = el.parentElement; while (pane && !/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
+      const shown = pane ? pane.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      if (!inline && (hit.height < 23.5 || hit.width < 23.5) && r.top - 11 >= Math.max(0, shown.top) && r.bottom + 11 <= Math.min(innerHeight, shown.bottom)) {
         // A small mark can have a bigger area round it: press just outside and see who answers.
         const x = hit.left + hit.width / 2, y = hit.top + hit.height / 2;
         const answers = (dx, dy) => { const e = document.elementFromPoint(x + dx, y + dy); return !!e && (el.contains(e) || !!(el.labels && [...el.labels].some((l) => l.contains(e)))); };
         if (answers(0, 0) && !(answers(0, -11) && answers(0, 11) && answers(-11, 0) && answers(11, 0))) say('small', el, Math.round(hit.width) + ' by ' + Math.round(hit.height));
       }
     }
+  }
+  for (const root of roots) for (const el of [root, ...mine(root)]) {
+    if (el.closest('[data-lint=quiet], .cm-editor, .katex')) continue;
+    const wide = el.scrollWidth - el.clientWidth;
+    if (wide < 3 || el.clientWidth < 8) continue;
+    const s = getComputedStyle(el);
+    if (s.display === 'inline' || s.display === 'contents') continue;
+    if (/(auto|scroll)/.test(s.overflowX)) { if (!el.matches('pre, textarea, input, [data-sideways]')) say('sideways', el, wide + ' px'); continue; }
+    if (s.overflowX !== 'visible' || el.closest('[data-sideways]')) continue;
+    // The innermost box that something sticks out of, and only when what sticks out is words.
+    const edge = el.getBoundingClientRect().right;
+    const out1 = [...el.children].find((c) => c.getBoundingClientRect().right > edge + 3 && flat(c.innerText) && getComputedStyle(c).position !== 'absolute' && px(getComputedStyle(c).marginInlineEnd) >= 0);
+    if (out1 && !(out1.scrollWidth > out1.clientWidth + 2 && getComputedStyle(out1).overflowX === 'visible')) say('spills', out1, Math.round(out1.getBoundingClientRect().right - edge) + ' px out of ' + where(el));
   }
   for (const s of sheets) {
     const heads = [...s.querySelectorAll('h1, .n-title:not(h2), :is(input, textarea).d-title')].filter((e) => seen(e) && (e.matches('.n-title, input, textarea') || (!e.closest('.reading-body, .cm-content, [inert]') && !e.querySelector('.n-title, :is(input, textarea).d-title'))));

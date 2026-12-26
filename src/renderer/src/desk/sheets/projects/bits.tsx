@@ -10,6 +10,7 @@ import { openMenu, type MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
 import { Bricks, dayShort, farWords, Ring, State, type Stands } from '../../kit/figures';
 import { Tick } from '../../kit/parts';
+import { bared, briefly } from '../../kit/words';
 import type { Job, JobsApi } from '../../work/jobs';
 import { whenWords } from '../../work/jobs';
 import { standingMenu } from './acts';
@@ -53,10 +54,10 @@ export const stepOf = (c: Card): Job | undefined => c.steps.find(isMine) ?? c.st
 /** Its next step, ticked where it stands. */
 export function NextStep({ c, api, day = true }: { c: Card; api: JobsApi; day?: boolean }) {
   const job = stepOf(c);
-  if (!job) return c.next && c.steps.length ? <span className="pj-step">{plainText(c.next)}</span> : <span className="pj-step" data-none>Nothing next is written down</span>;
-  return <StepLine job={job} api={api} day={day} />;
+  if (!job) return c.next && c.steps.length ? <span className="pj-step">{briefly(plainText(c.next), 90)}</span> : <span className="pj-step" data-none>Nothing next is written down</span>;
+  return <StepLine job={job} api={api} day={day} brief />;
 }
-export function StepLine({ job, api, day = true, who }: { job: Job; api: JobsApi; day?: boolean; /** Whose it is, when it isn't the person's own. */ who?: boolean }) {
+export function StepLine({ job, api, day = true, who, brief }: { job: Job; api: JobsApi; day?: boolean; /** Whose it is, when it isn't the person's own. */ who?: boolean; /** In a column, where a long one is said by its first thought. */ brief?: boolean }) {
   const words = job.info.title || job.t.words;
   const done = api.ticked.get(job.t.key) ?? job.t.done;
   const when = [who ? job.who : '', day ? whenWords(job, api.today) : ''].filter(Boolean).join(', ');
@@ -64,7 +65,7 @@ export function StepLine({ job, api, day = true, who }: { job: Job; api: JobsApi
     <span className="pj-step" data-done={done || undefined}>
       <Tick on={done} name={`${done ? 'Not done' : 'Done'}: ${words}`} disabled={!api.canEdit} onChange={(on) => api.tick(job.t, on)} />
       <span>
-        <button type="button" className="g-press" title="Open it where it is written" onClick={(e) => A.openAtLine(job.t.path, job.t.line, A.whereOf(e))}>{words}</button>
+        <button type="button" className="g-press" title={brief && words.length > 90 ? words : 'Open it where it is written'} onClick={(e) => A.openAtLine(job.t.path, job.t.line, A.whereOf(e))}>{brief ? briefly(words, 90) : bared(words)}</button>
         {when && <small data-late={job.info.group === 'late' || job.info.group === 'stale' || undefined}>{when}</small>}
       </span>
     </span>

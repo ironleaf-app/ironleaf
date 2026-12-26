@@ -11,6 +11,7 @@ import type { FieldValue, WsRecord } from '../../../../shared/workspace-records'
 import { MeetingLink, PersonLink, ProjectLink } from '../../components/LinkParts';
 import { visibleWho } from '../../components/plan/plan';
 import { Meter, Tick } from '../../desk/kit/parts';
+import { briefly } from '../../desk/kit/words';
 import { NUMERIC, type Book, type Kind } from '../../desk/sheets/view/book';
 import { nameOf, worked } from '../../desk/sheets/view/values';
 import * as A from '../../state/actions';
@@ -74,7 +75,7 @@ export function useRecordBook(ctx: RecordCtx, def: RecordViewDef, run: RecordRun
           return /^\d{4}-\d{2}-\d{2}/.test(words) ? <span className="d-when" data-tone={late(r, col) ? 'late' : undefined}>{day(words)}</span> : words;
         case 'status': {
           const tone = TONE[toneOf(v, col)];
-          return tone || /status|stage|phase|health/.test(col) ? <span className="d-state" data-tone={tone}>{cap(words)}</span> : cap(words);
+          return tone || /status|stage|phase|health/.test(col) ? <span className="d-state" data-tone={tone} title={words.length > 48 ? words : undefined}>{cap(briefly(words, 48))}</span> : cap(words);
         }
         case 'person':
           return who(words, near);

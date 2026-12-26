@@ -188,7 +188,7 @@ export function ProjectLook({ path, view, hub, jobs, today, tone, says }: { path
     <div className="pj-look">
       <div className="pj-far">
         <Ring part={g.far?.part ?? null} due={g.gone} tone={tone} size={92} name={farWords(g.far?.part ?? null, g.gone)} />
-        <div><b>{says}</b>{g.all > 0 && <p>{g.done} of {plural(g.all, 'task')} done</p>}</div>
+        <div><b>{says}</b><p>{g.all > 0 ? `${g.done} of ${plural(g.all, 'task')} done` : 'No tasks on it yet'}{!g.all && g.due && `, and it ${g.due < g.iso ? 'was' : 'is'} due ${longDay(g.due, g.iso).replace(/^\S+ /, '')}`}</p></div>
       </div>
       {g.line && <Climb line={g.line} of={g.all} today={g.iso} due={g.over ? null : g.due} leads={g.leads} finished={g.finished} name={`${g.done} of ${plural(g.all, 'task')} done`} />}
       {paceWords(g) && <p>{paceWords(g)}</p>}

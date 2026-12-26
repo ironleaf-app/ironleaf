@@ -330,7 +330,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   const vault = await core.Vault.open(vaultDir);
   const index = new core.VaultIndex();
   const settings = {
-    prefs: { ...core.DEFAULT_PREFS, dailyFolder: 'Daily', templatesFolder: 'Templates' },
+    prefs: { ...core.DEFAULT_PREFS, dailyFolder: 'Daily', templatesFolder: 'Templates', ...opts.prefs },
     about: { version: 'harness', host: 'standalone' },
     model: null,
     dailyFolder: 'Daily',
@@ -1935,6 +1935,8 @@ export async function startHarness(opts = {}) {
   const vaultDir = path.join(work, 'vault');
   mkdirSync(vaultDir, { recursive: true });
   writeVault(vaultDir);
+  // What else the notes hold before anything reads them: opts.notes writes it.
+  opts.notes?.(vaultDir);
   const core = await loadCore(work);
   mkdirSync(path.join(work, 'data'), { recursive: true });
   const box = { current: await openServices(vaultDir, path.join(work, 'data'), core, opts) };

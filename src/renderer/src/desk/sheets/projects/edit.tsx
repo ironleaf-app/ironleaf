@@ -3,6 +3,7 @@
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { readDay } from '../../../../../shared/days';
 import { addDays, dueDayWords, isoOf, weekOf } from '../../../../../shared/hub';
+import { bareWords } from '../../../../../shared/plain-text';
 import { unmarked } from '../../../../../shared/step-marks';
 import { prompt } from '../../../components/Dialogs';
 import type { MenuItem } from '../../../components/Menu';
@@ -12,7 +13,7 @@ import { toast } from '../../../state/store';
 import { Btn, Row, Rows, Tool } from '../../kit/parts';
 
 /** Words without their marks, a tick box's own among them, for a name or a label. */
-export const plain = (s: string) => unmarked(s).replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
+export const plain = (s: string) => bareWords(unmarked(s)).trim();
 
 /** Words as they read: links open, bold is bold. `block` keeps paragraphs and lists. */
 export function Said({ text, from, block }: { text: string; from: string; block?: boolean }) {

@@ -371,7 +371,7 @@ export function newRunbookText(i: { for?: string[]; every?: string; steps?: stri
 function healthTitle(h: { date: string | null; status: string; note: string; recordName: string }): string {
   const v = checkedValues(h.note);
   const bits = [h.status || null, v.disk !== null ? `disk ${v.disk}%` : null, v.updates !== null ? (v.updates ? `${v.updates} updates` : 'up to date') : null, v.memoryPct !== null && v.memoryPct >= 90 ? `memory ${v.memoryPct}%` : null].filter(Boolean);
-  return [`${h.recordName}`, bits.length ? bits.join(' · ') : h.note.split('\n')[0].trim().slice(0, 80) || 'Health note'].filter(Boolean).join(' · ');
+  return [`${h.recordName}`, bits.length ? bits.join(', ') : h.note.split('\n')[0].trim().slice(0, 80) || 'Health note'].filter(Boolean).join(': ');
 }
 
 export function systemRecords(m: SystemsModel): WsRecord[] {

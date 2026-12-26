@@ -5,6 +5,11 @@ import { linkWords } from './markdown';
 import { plainLine } from './snippet';
 import { unmarked } from './step-marks';
 
+/** Words without the marks round them, everything else as it was: `**bold**`, a code mark, a `[[link]]`. For a name that is
+ *  shown as it is written. A web address too long to read as part of it is said as the place it leads to. */
+export const bareWords = (s: string): string =>
+  /[*`~]|\[\[|:\/\//.test(s) ? s.replace(/https?:\/\/(?:www\.)?([^\s/?#<>)”’]+)[^\s<>)”’]*/g, (all, place: string) => (all.length > 40 ? place : all)).replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, '$1').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/~~([^~]+)~~/g, '$1').replace(/`([^`]+)`/g, '$1') : s;
+
 /** A line (or a few) of Markdown as one plain line: marks (a tick box's among them), links, images, tags and table bars gone,
  *  spaces tidied. */
 export function plainText(text: string | null | undefined): string {

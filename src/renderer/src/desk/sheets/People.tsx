@@ -18,6 +18,7 @@ import type { TabState } from '../../state/workspace';
 import { setBare, setGlance } from '../glance';
 import { Bricks, type Sum, Tally, Ways } from '../kit/figures';
 import { Btn, Find, Keys, None, type Order, Pick, SheetPage, Wait } from '../kit/parts';
+import { briefly } from '../kit/words';
 import { listWords, midDay, shortDay } from './meeting/say';
 import { useOwed } from './people/bits';
 import { bringContactsIn, doing, saveContacts, usePeople } from './people/data';
@@ -219,7 +220,7 @@ function byOrganisation(shown: readonly Known[], all: readonly Known[]): Group[]
 /** What the numbers don't say: who has waited on you longest, or whom you meet next. */
 function leadSays(all: readonly Known[], today: string): string {
   const [late] = all.flatMap((k) => k.c.youOweItems.filter((x) => x.date && x.date < today).map((x) => ({ k, x }))).sort((a, b) => a.x.date!.localeCompare(b.x.date!));
-  if (late) return `${late.k.c.name} has waited longest, ${((n) => (n === 1 ? 'a day' : `${n} days`))(daysApart(late.x.date!, today))} now, for “${doing(late.x).replace(/[.!?]+$/, '')}”.`;
+  if (late) return `${late.k.c.name} has waited longest, ${((n) => (n === 1 ? 'a day' : `${n} days`))(daysApart(late.x.date!, today))} now, for “${briefly(doing(late.x), 80).replace(/[.!?]+$/, '')}”.`;
   const [next] = all.filter((k) => k.c.type === 'person' && k.c.nextMeeting?.date).sort((a, b) => a.c.nextMeeting!.date!.localeCompare(b.c.nextMeeting!.date!));
   if (next) return `You meet ${next.c.name} next, ${midDay(shortDay(next.c.nextMeeting!.date!, today)).replace(/^(?!today|tomorrow)/, 'on ')}.`;
   return all.some((k) => k.c.youOwe || k.c.owesYou) ? 'Nothing you owe anybody is late.' : 'Nothing is open between you and anyone.';

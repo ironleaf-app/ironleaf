@@ -13,6 +13,7 @@ import { useApp } from '../../../../state/store';
 import { workCall, workDid } from '../../../../state/workModules';
 import { Facts } from '../../../kit/pack';
 import { Btn, Find, None, Part, Pick, Wait } from '../../../kit/parts';
+import { bared } from '../../../kit/words';
 import { cap } from '../../today/Line';
 import { many } from '../../today/say';
 import { dayShort } from '../self/days';
@@ -51,7 +52,7 @@ export function Print({ rel, video, name, children, onOpen, menu }: { rel: strin
       <button type="button" aria-label={`Open ${name}`} onClick={onOpen}>
         {rel && !gone && !video ? <img src={fileUrl(rel)} alt="" loading="lazy" onError={() => setGone(true)} /> : <span><Icon name={video ? 'play' : 'image'} size={22} /></span>}
       </button>
-      {children}
+      {bared(children)}
     </li>
   );
 }

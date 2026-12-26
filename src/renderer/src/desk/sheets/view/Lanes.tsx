@@ -7,6 +7,7 @@ import { openMenu } from '../../../components/Menu';
 import { isEnterKey } from '../../../lib/enterKey';
 import { BOARD_FOCUS_KEY } from '../../../state/bizBoards';
 import { Btn, Part, Tool } from '../../kit/parts';
+import { bared } from '../../kit/words';
 import type { Drop, Group, TicketBook } from './book';
 import { ontoAny, useDrop } from './drag';
 
@@ -129,7 +130,7 @@ function Ticket<T>({ book, t, cols = [], top, more, picked, onPress, writing, ma
       {top?.(t)}
       <span className="rc-name">
         {book.lead?.(t)}
-        {writing?.(t) || <button type="button" className="rc-open" data-movable aria-pressed={picked?.size ? picked.has(book.id(t)) : undefined} onClick={(e) => onPress?.(t, e) || book.open(t, e)} onAuxClick={(e) => e.button === 1 && book.open(t, e)}>{book.name(t)}</button>}
+        {writing?.(t) || <button type="button" className="rc-open" data-movable aria-pressed={picked?.size ? picked.has(book.id(t)) : undefined} onClick={(e) => onPress?.(t, e) || book.open(t, e)} onAuxClick={(e) => e.button === 1 && book.open(t, e)}>{bared(book.name(t))}</button>}
       </span>
       {(say.length > 0 || also) && <span className="rc-says">{say.map(({ c, v }) => <span key={c} data-kind={book.kind?.(c)} title={book.kind?.(c) === 'long' ? book.words?.(t, c) : book.label?.(c)}>{v}</span>)}{also}</span>}
     </article>

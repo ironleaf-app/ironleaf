@@ -6,6 +6,17 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 7.2.1 — 2026-12-26
+
+- Fixed: on a project’s page, a table with whole sentences in it could run underneath the part beside it, so words were printed over each other and the page slid sideways. A table like that has the full width of the page now, and when its columns still don’t fit, each row is shown as a thing with its facts under its name.
+- Fixed: a table in a note squeezed a column of long words down to a few letters a line. It is shown the same way, both while you write and when you read.
+- Fixed: marks from the writing itself, such as backticks and asterisks, showed on names in lists, calendars and cards.
+- Fixed: long names were printed over each other on Today’s hours, cut off in lists of bars, or pressed into a thin column on Meetings, Family and Lists.
+- A long web address in a list is said as the place it leads to. Open the thing itself to see all of it.
+- A project’s page fills both its columns evenly, so there is no empty half beside a long list.
+- Small things to press, such as an owner or a date in a list, are easier to hit.
+- “Not started” on the weekly update’s strip of weeks can be read after dark.
+
 ## 7.2.0 — 2026-12-26
 
 - Pages show how things are going, not only what they are called: how far along, what is late, the days ahead on a line, who has how much, and what was finished each week. Press a number, a bar or a day to see just that.

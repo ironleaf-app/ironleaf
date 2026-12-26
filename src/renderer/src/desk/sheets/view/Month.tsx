@@ -7,6 +7,7 @@ import { monthGrid, monthWords, shiftIso } from '../../../../../shared/views';
 import { openMenu } from '../../../components/Menu';
 import { keysFree } from '../../kit/keys';
 import { Btn, Tool } from '../../kit/parts';
+import { briefly } from '../../kit/words';
 import type { Book } from './book';
 import { useDrop } from './drag';
 
@@ -75,6 +76,7 @@ export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: 
       data-id={book.id(t)}
       data-done={book.done(t) || undefined}
       data-late={book.late?.(t, col) || undefined}
+      title={book.name(t).length > 64 ? book.name(t) : undefined}
       draggable={book.can(t, col)}
       data-movable={book.can(t, col) || undefined}
       onDragStart={(e) => book.lift(e, t)}
@@ -83,7 +85,7 @@ export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: 
       onKeyDown={keys(t)}
       onContextMenu={(e) => (e.preventDefault(), openMenu(e, [...(book.can(t, col) ? [{ label: 'Move to today', icon: 'calendar' as const, disabled: book.day(t, col) === today, run: () => move(t, today) }, { label: 'Take its day off', icon: 'close' as const, disabled: !book.day(t, col), run: () => move(t, null) }, { separator: true as const }] : []), ...book.menu(t)]))}
     >
-      {book.name(t)}
+      {briefly(book.name(t), 64)}
     </button>
   );
   const take = (iso: string | null) => (held: T) => (book.can(held, col) && book.day(held, col) !== iso ? { words: iso ? longDay(iso) : 'Take its day off', run: () => move(held, iso) } : null);

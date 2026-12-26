@@ -14,6 +14,8 @@ import { isViewPath } from '../../../shared/views';
 import { isBoxDone } from '../../../shared/finished';
 import { normalizeTarget, partWords } from '../../../shared/markdown';
 import { isSyncedPath } from '../../../shared/synced-blocks';
+import { plainText } from '../../../shared/plain-text';
+import { isWordy, longColumns } from '../../../shared/table-room';
 import { rowCells } from '../../../shared/table-row';
 
 export class CheckboxWidget extends WidgetType {
@@ -351,7 +353,7 @@ export class TableWidget extends WidgetType {
     return other.source === this.source && other.from === this.from;
   }
   get estimatedHeight() {
-    return this.source.split('\n').length * 34;
+    return Math.max(this.source.split('\n').length * 34, this.source.length / 3);
   }
   toDOM() {
     const wrap = document.createElement('div');
@@ -362,6 +364,9 @@ export class TableWidget extends WidgetType {
     const align = rows[1] ? rowCells(rows[1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /^-+:$/.test(c) ? 'right' : /^:-+$/.test(c) ? 'left' : '')) : [];
     let html = '<table><thead><tr>';
     const head = rowCells(rows[0] ?? '');
+    const names = head.map(plainText);
+    const said = rows.slice(2).map((r) => rowCells(r).map(plainText));
+    const wordy = isWordy(names, said);
     // A figure or a date stays whole, and the longer columns give way. A table of many columns needs every bit it can fold.
     const whole = (c: string) => (head.length <= 5 && c.length <= 12 ? ' class="is-whole"' : '');
     head.forEach((c, col) => {
@@ -376,6 +381,16 @@ export class TableWidget extends WidgetType {
       html += '</tr>';
     });
     wrap.innerHTML = `${html}</tbody></table>`;
+    // A table with more to say than the page is wide: each cell says what it is, for when its row is a thing with facts.
+    if (wordy) {
+      const long = longColumns(said);
+      wrap.classList.add('nv-wordy');
+      wrap.querySelectorAll('td').forEach((td) => {
+        const col = Number(td.dataset.col);
+        if (col) td.dataset.name = names[col] ?? '';
+        if (long[col]) td.dataset.long = '';
+      });
+    }
     return wrap;
   }
   ignoreEvent(event: Event) {

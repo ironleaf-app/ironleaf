@@ -436,7 +436,7 @@ button.hl-colour:not(:disabled):hover { outline: 2px solid var(--ink-2); outline
   .lb-spread[data-aside] > .lb-shelves { display: block; position: sticky; top: 0; max-height: calc(100vh - var(--band-h) - var(--line-h) - 64px); padding-bottom: var(--s-4); }
   .lb-picks { display: none; }
 }
-.lb-shelves { scrollbar-gutter: auto; }
+.lb-shelves { scrollbar-gutter: auto; overflow-x: clip; }
 .lb-shelves:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }
 /* Numbers stand in one line when a word under one of them takes two. */
 :is(.lb-page, .pl-area, .rc) .g-sum { align-content: start; }
@@ -489,6 +489,9 @@ button.hl-colour:not(:disabled):hover { outline: 2px solid var(--ink-2); outline
 .lb-small { zoom: .62; height: 100%; padding: var(--s-5) var(--s-5) 0; overflow: hidden; font-size: var(--f-3); mask: linear-gradient(var(--ink) 70%, transparent); }
 [data-big] .lb-small { zoom: .92; }
 :is(.lb-small, .lb-look > .markdown) :is(th, td):nth-child(n + 5) { display: none; }
+/* A card has room for what a table lists and the first thing it says of it. */
+.lb-small :is(th, td):nth-child(n + 3) { display: none; }
+[data-big] .lb-small :is(th, td):nth-child(-n + 4) { display: table-cell; }
 .lb-card:hover > .lb-front { box-shadow: var(--lift); }
 .lb-card[data-on] > .lb-front, .lb-card:has(> .lb-open:focus-visible) > .lb-front { outline: 2px solid var(--leaf); outline-offset: 3px; }
 .lb-open { font: 550 var(--f-3)/1.4 var(--head); letter-spacing: -.01em; text-align: start; overflow-wrap: anywhere; }

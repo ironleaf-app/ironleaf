@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { isoDay } from '../../../../../shared/days';
 import { linkWords } from '../../../../../shared/markdown';
+import { bareWords } from '../../../../../shared/plain-text';
 import { dayWords, moneyWords, whenWords } from '../../../../../shared/personal-records';
 import { cleanRecordView, fieldsOf, type RecordViewDef } from '../../../../../shared/record-views';
 import type { PropNote } from '../../../../../shared/room-links';
@@ -22,6 +23,7 @@ import { openRecordForm, valueWords, type RecordFormField } from '../../../views
 import { RecordView } from '../../../views/workspace/RecordView';
 import { RecordContext, type RecordCtx } from '../../../views/workspace/recordParts';
 import { Ways } from '../../kit/figures';
+import { bared } from '../../kit/words';
 import { Facts } from '../../kit/pack';
 import { Btn, None, Part, Row, Rows, Tool, Wait } from '../../kit/parts';
 import { Files } from './files';
@@ -64,7 +66,7 @@ export const money = (n: number | null | undefined, currency: string, cents = tr
 /** "ferry, dinner and a show": names in a sentence. */
 export const listed = (all: readonly string[]): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`);
 /** Words from a note without their link marks, even of a link that a table's bar has cut in two. */
-export const plain = (s: string) => linkWords(s).replace(/\[\[|\]\]/g, '');
+export const plain = (s: string) => bareWords(linkWords(s)).replace(/\[\[|\]\]/g, '');
 export const lower = (s: string) => s.charAt(0).toLocaleLowerCase('en-AU') + s.slice(1);
 
 // ── Changing things ──
@@ -184,8 +186,8 @@ export function InPlace({ name, value, shown, as = 'words', of, own, go, save, s
         {canEdit && <Tool icon="pencil" size={13} name={`Change ${lower(name)}`} onClick={edit} />}
       </span>
     );
-  if (!canEdit) return <span>{words}</span>;
-  return <button ref={home as Ref<HTMLButtonElement>} type="button" className="ph-set" title={`Change ${lower(name)}`} aria-label={`${name}: ${now ? said : 'not filled in'}`} aria-haspopup={of ? 'menu' : undefined} onClick={edit}>{now ? words : <i>{empty}</i>}</button>;
+  if (!canEdit) return <span>{bared(words)}</span>;
+  return <button ref={home as Ref<HTMLButtonElement>} type="button" className="ph-set" title={`Change ${lower(name)}`} aria-label={`${name}: ${now ? said : 'not filled in'}`} aria-haspopup={of ? 'menu' : undefined} onClick={edit}>{now ? bared(words) : <i>{empty}</i>}</button>;
 }
 
 /** A box to write one more line in: Enter keeps it and waits for the next. */

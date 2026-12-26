@@ -4,6 +4,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { useApp } from '../../../state/store';
 import { Shape, type Stands } from '../../kit/figures';
+import { bared } from '../../kit/words';
 import { Card, Cards } from './card';
 
 export interface RoomCard {
@@ -45,8 +46,8 @@ export function RoomCards<T>({ rooms, of, as }: { rooms: readonly RoomCard[]; of
             onDragLeave={() => setOver('')}
             onDrop={(e) => held && (e.preventDefault(), setOver(''), held.put(r.name))}
           >
-            <Card name={r.name || 'No room yet'} stand={r.under && <span className="d-count">{r.under}</span>} foot={r.foot} onOpen={r.open}>
-              {r.words && <p>{r.words}</p>}
+            <Card name={r.name || 'No room yet'} stand={r.under && <span className="d-count">{bared(r.under)}</span>} foot={r.foot} onOpen={r.open}>
+              {r.words && <p>{bared(r.words)}</p>}
               {here.length > 0 && (
                 <ul className="sy-inside">
                   {here.map((x) => (
@@ -65,7 +66,7 @@ export function RoomCards<T>({ rooms, of, as }: { rooms: readonly RoomCard[]; of
                         onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), openMenu(e, [{ label: 'Put it in', icon: 'grid', disabled: !canEdit, submenu: rooms.map((to) => ({ label: to.name, checked: same(to.name, as.room(x)), run: () => as.put(x, to.name) })) }, ...as.menu(x)]))}
                       >
                         <Shape of={as.is(x)} />
-                        <span>{as.name(x)}<small>{as.words(x)}</small></span>
+                        <span>{bared(as.name(x))}<small>{bared(as.words(x))}</small></span>
                       </button>
                     </li>
                   ))}

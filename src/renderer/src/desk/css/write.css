@@ -141,6 +141,23 @@
 .cm-nv-table { overflow-x: auto; cursor: text; white-space: normal; }
 .cm-nv-table .is-whole { white-space: nowrap; }
 .cm-nv-table table { margin: .7em 0; }
+/* A table with more to say than the page is wide: each row is a thing, its facts under its name, nothing squeezed. */
+.nv-wordy { container: ruled / inline-size; }
+@container ruled (width < 960px) {
+  .nv-wordy table {
+    &, & > tbody { display: block; }
+    & > thead { display: none; }
+    & > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-3) var(--s-5); padding-block: var(--s-4); border-bottom: 1px solid var(--rule); }
+    & > tbody > tr:last-child { border-bottom: 0; }
+    & > tbody > tr:hover td { background: none; }
+    & > tbody > tr > td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+    & > tbody > tr > td[data-long] { grid-column: span 2; }
+    & > tbody > tr > td:first-child { grid-column: 1 / -1; }
+    & > tbody > tr > td:first-child { font: 600 1.05em/1.4 var(--head); }
+    & > tbody > tr > td[data-name]::before { content: attr(data-name); display: block; font: 400 .78em/1.6 var(--fact); color: var(--ink-3); }
+  }
+}
+@container ruled (width < 420px) { .nv-wordy table > tbody > tr > td[data-long] { grid-column: 1 / -1; } }
 .markdown td[data-editable]:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
 .nv-cell-edit { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-inline-start: 4px; vertical-align: -5px; border-radius: var(--r); color: var(--ink-4); opacity: 0; }
 td:hover .nv-cell-edit, .nv-cell-edit:focus-visible { opacity: 1; }
@@ -214,7 +231,7 @@ td:hover .nv-cell-edit, .nv-cell-edit:focus-visible { opacity: 1; }
 .cm-nv-block-gutter .cm-gutterElement { display: flex; align-items: center; justify-content: flex-end; padding: 0 8px 0 0; }
 .cm-nv-block-controls { display: inline-flex; align-items: center; opacity: 0; transition: opacity var(--fast); }
 .cm-editor:hover .cm-nv-block-controls.is-active, .cm-gutterElement:hover .cm-nv-block-controls, .cm-nv-block-controls:is(:hover, :focus-within) { opacity: 1; }
-.cm-nv-block-add, .cm-nv-block-handle { display: inline-grid; place-items: center; width: 17px; height: 20px; border-radius: var(--r-s); color: var(--ink-4); background: none; border: 0; padding: 0; }
+.cm-nv-block-add, .cm-nv-block-handle { display: inline-grid; place-items: center; width: 17px; height: 20px; border-radius: var(--r-s); color: var(--ink-4); background: none; border: 0; padding: 0; position: relative; &::before { content: ''; position: absolute; inset: -3px 0; } }
 :is(.cm-nv-block-add, .cm-nv-block-handle):is(:hover, .menu-open) { background: var(--sheet-3); color: var(--ink); }
 .cm-nv-block-handle { cursor: grab; }
 .cm-nv-block-handle:is(:active, .is-dragging) { cursor: grabbing; color: var(--leaf); }

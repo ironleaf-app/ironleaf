@@ -332,8 +332,9 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 /* ── People: the list, the cards and the look beside ── */
 .pp-folk .g-sum > .g-bricks { width: calc(var(--s-7) + var(--s-5)); justify-content: flex-end; }
 .pp-owes { display: flex; align-items: center; gap: var(--s-2); font: 400 var(--f-1)/1.45 var(--fact); color: var(--ink-3); }
-.pp-owes > .g-bricks { flex: none; }
-.pp-owes > .g-bricks > i { width: 9px; }
+.pp-owes > .g-bricks { flex: 0 1 auto; min-width: 0; }
+.pp-owes > span:last-child { flex: none; }
+.pp-owes > .g-bricks > i { width: 9px; flex: 0 1 9px; }
 .pp-owes[data-late] { color: var(--red); }
 .pp-untick { --tick: 18px; padding-inline-start: calc(var(--tick) + var(--s-2)); }
 .pp-dated { display: grid; justify-items: start; }
@@ -361,7 +362,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-card h3 > button { font: inherit; letter-spacing: inherit; text-align: start; border-radius: var(--r-s); }
 .pp-card h3 > button:hover { color: var(--leaf); }
 .pp-card > section { display: grid; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--rule-2); }
-.pp-card h4 { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font: 550 var(--f-1)/1.45 var(--head); color: var(--ink); }
+.pp-card h4 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); font: 550 var(--f-1)/1.45 var(--head); color: var(--ink); }
 .pp-card-one { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
 /* As tall as a line of the words beside it, so the day stands on their first. */
 .pp-card-one > small { flex: none; font: 400 var(--f-0)/calc(1.45 * var(--f-2)) var(--fact); color: var(--ink-3); }
