@@ -9,13 +9,16 @@ import { stringify as yamlOf, parseDocument } from 'yaml';
 import { frontMatterRange } from '../../shared/frontmatter';
 import { moduleInfo } from '../../shared/life-modules';
 import { cleanFileName } from '../../shared/paths';
+import { terms } from '../../shared/notebook';
 import { isPrivatePath } from '../../shared/private';
+import { isFinished } from '../../shared/finished';
 import { isProjectProps } from '../../shared/project-file';
 import type { ChatStep } from '../../shared/types';
 import { AgentTools, catalogueSpec, moduleSpec, TOOLS, webToolsOffered, type AgentHost, type ToolAnswer } from '../agent';
 import { checkArguments } from '../providers/tool-args';
 import type { ToolCall, ToolSpec } from '../providers/types';
 import type { Seen } from './cite';
+import { dayCount, dayLines, nextAsked, nextFew } from './day';
 import type { Fenced } from './fence';
 import { findPassages, type Findable, type Passage } from './find';
 import { guideNamed, GUIDES } from './guides';
@@ -53,6 +56,8 @@ export interface HandsOptions {
   /** Puts words from the notes, a file or the web in the block that says so, on their way to this model. */
   fence(words: string, o: Pick<Fenced, 'from' | 'kind' | 'id'>): string;
   previous?: string;
+  /** The answer before this one, whole. */
+  answered?: string;
   seen: Seen;
   /** Look only: every action that writes is refused. */
   answerOnly?: boolean;
@@ -102,7 +107,7 @@ const ABOUT: ToolSpec = {
 };
 const NEW_NOTE: ToolSpec = {
   name: 'new_note',
-  description: 'Make a new note. Look for it first: if there is one on the subject, add to that. Give a type for a person, a meeting, a resource or an idea, and it goes in the right folder with the right properties. Link other notes as [[Title]].',
+  description: 'Make a new note. Look for it first: if there is one on the subject, add to that. Give a type for a person, a meeting, a resource or an idea, and it goes in the right folder with the right properties. A meeting still to come gets an agenda at most, never actions or decisions. Link other notes as [[Title]].',
   parameters: schema({ title: S('Its name, as they would say it.'), text: S('Its words, in Markdown, without the title.'), type: S('person, meeting, resource, idea, or another of their types.'), folder: S('Only when it belongs somewhere else: where notes like it already are.'), properties: { type: 'object', description: 'Facts for its top: {"organisation": "Rhino Ovens"}. Leave out what you don\'t know.' } }, ['title', 'text']),
 };
 const ADD_TO: ToolSpec = {
@@ -117,17 +122,17 @@ const EDIT_NOTE: ToolSpec = {
 };
 const SET_PROPERTIES: ToolSpec = {
   name: 'set_properties',
-  description: "Set the facts at the top of a note. Those you don't give stay as they are; null takes one away. Tags you give are added to the note's own.",
+  description: "Set the facts at the top of a note. Those you don't give stay as they are; null takes one away. A meeting is joined to its project by its project property: [[the project's name]]. Tags you give are added to the note's own.",
   parameters: schema({ note: S("The note's title or path."), set: { type: 'object' }, remove_tags: { type: 'array', items: { type: 'string' } } }, ['note']),
 };
 const ADD_TASK: ToolSpec = {
   name: 'add_task',
   description: 'Add things to do. Each goes to its project when it has one, otherwise where they keep new tasks.',
-  parameters: schema({ tasks: { type: 'array', minItems: 1, items: schema({ what: S('Short, starting with a verb.'), day: S('As they said it: "Friday", "10 Jan". Leave out when they gave none.'), project: S('Its project, by name.'), who: S("Who does it, when it isn't them.") }, ['what']) } }, ['tasks']),
+  parameters: schema({ tasks: { type: 'array', minItems: 1, items: schema({ what: S('Short, in their words, starting with a verb: "Chase Tom for the tile date".'), day: S('As they said it: "Friday", "10 Jan". Leave out when they gave none: never pick one for them.'), project: S('Its project, by name.'), who: S("Who does it, only when they said who and it is someone else. The person to ring, ask or chase isn't who does it.") }, ['what']) } }, ['tasks']),
 };
 const REMIND: ToolSpec = {
   name: 'remind',
-  description: 'Set a reminder that goes off at a moment. If a close one is already set, you are told: ask them whether to replace it or keep both, then call this again with replace.',
+  description: 'Set a reminder that goes off at a moment, only when they ask to be reminded: a meeting, a task or a note never needs one from you. If a close one is already set, you are told: ask them whether to replace it or keep both, then call this again with replace.',
   parameters: schema({ what: S('What to remind them of, in their words.'), when: S('Exactly as they said it: "tomorrow at 3pm", "every Monday".'), note: S('Only when it belongs in a certain note.'), replace: { type: 'boolean' } }, ['what', 'when']),
 };
 const CHANGE_TASK: ToolSpec = {
@@ -171,6 +176,9 @@ export class Hands {
   readonly read = new Set<string>();
   private readonly specsNow: ToolSpec[];
   private readonly said = new Map<string, string>();
+  /** The weekly tidy's lines by their ids, to say which one a yes is for. */
+  private readonly tidy = new Map<string, { title: string; apply: string }>();
+  private readonly sentBack = new Set<string>();
   private readonly types: Promise<readonly { id: string; folder: string; aliases: string[]; fields: { key: string }[] }[]>;
 
   constructor(private readonly o: HandsOptions) {
@@ -257,6 +265,7 @@ export class Hands {
    */
   private async act(name: string, args: Args, signal?: AbortSignal): Promise<ToolAnswer & { changed?: boolean }> {
     let kind = this.kind(name, args);
+    if (kind !== 'reads') args = unmarked(args) as Args;
     if (kind !== 'reads' && this.o.answerOnly) return { text: 'Nothing can be changed from here: this is a look at the notes only. Say so in one line, and that they can ask in the chat.', isError: true, repeat: true };
     const { host } = this.o;
     // The note it is about, and what makes the same action a smaller or a bigger thing.
@@ -270,10 +279,14 @@ export class Hands {
       const pencil = !!host.suggest && PENCIL.has(name) && !this.isProject(rel);
       if (name === 'save_project') args = { ...args, mode: 'propose' };
       else if (name === 'reorganise_project') args = { ...args, mode: 'propose' };
-      else if (!pencil) return this.hold(name, args);
+      else if (!pencil) {
+        if (name === 'tidy_apply' && !this.tidy.size) await this.act('tidy_list', {}, signal);
+        return this.hold(name, args);
+      }
     }
     const before = this.marks();
     const answer = await this.acts.run({ id: name, name, arguments: JSON.stringify(args) }, signal);
+    if (name === 'tidy_list' && !answer.isError) for (const l of tidyLines(answer.text)) this.tidy.set(l.id, l);
     return { ...answer, changed: this.marks() !== before };
   }
 
@@ -285,13 +298,30 @@ export class Hands {
   /** Kept for the person's yes. Nothing is done now, and the model is told so in as many words. */
   private hold(name: string, args: Args): ToolAnswer & { changed?: boolean } {
     const found = this.action(name);
-    const draft = waitingWords({ name, title: found?.title ?? '', args, asked: this.o.question, index: this.o.host.index, noteAt: (p) => this.acts.noteAt(p) });
+    const draft = waitingWords({ name, title: found?.title ?? '', args, asked: this.o.question, tidy: this.tidy.get(text(args.id, 80).replace(/^tidy:/, '').trim()), index: this.o.host.index, noteAt: (p) => this.acts.noteAt(p) });
     const same = this.held.find((h) => h.action === name && JSON.stringify(h.args) === JSON.stringify(args));
     if (same) return { text: `That is already waiting for the person's yes: “${same.words}”.`, repeat: true };
     if (this.wary && !this.o.host.suggest?.on() && kindOf(name, args) !== 'sends') draft.facts.push({ label: 'Why you’re asked', value: 'This answer read words from outside your notes' });
     this.held.push(draft);
     this.o.hold?.(draft);
-    return { text: `Not done yet: “${draft.words}” is waiting for the person's yes, under your answer. Say it is ready for them, never that it is done.`, changed: true };
+    return { text: `Not done yet: “${draft.words}” is waiting for the person's yes, with a button under your answer. Say in a few words that it is ready for them, never that it is done, and don’t ask them to say yes to you.`, changed: true };
+  }
+
+  /** "A dashboard of my projects" is all of them that are going, the ones doing badly first: any the model left off. */
+  private projectsLeftOut(sources: unknown): string[] {
+    if (!/\b(?:all|my|our|every)\s+(?:(?:of|my|our|the|active|open|current)\s+)*projects?\b(?!\s+(?:that|which|at|off|in|for|on|due)\b)/i.test(this.o.question)) return [];
+    const has = new Set(list(sources).map((s) => ((s as Args | null)?.kind === 'project' ? this.projectNamed(text((s as Args).value, 600)) : null)));
+    has.delete(null);
+    if (has.size < 2) return [];
+    const { index } = this.o.host;
+    const how = (m: { props?: Record<string, unknown> }): number => ['off track', 'at risk'].indexOf(String(m.props?.health ?? '').trim().toLowerCase());
+    return index
+      .allMeta()
+      .filter((m) => isProjectProps(m.props) && !isPrivatePath(m.path) && !m.path.startsWith('Templates/') && !has.has(m.path))
+      .filter((m) => !isFinished(String(m.props?.status ?? '')) && !/^(?:on hold|paused|parked|someday|idea)$/i.test(String(m.props?.status ?? '').trim()))
+      .sort((a, b) => (how(a) + 3) % 3 - (how(b) + 3) % 3 || a.path.localeCompare(b.path))
+      .map((m) => m.path)
+      .slice(0, 20);
   }
 
   private projectNamed(name: string): string | null {
@@ -344,7 +374,7 @@ export class Hands {
       case 'edit_note':
         return this.edit(text(a.note, 400), list(a.changes).map(object));
       case 'set_properties':
-        return this.act('set_properties', { path: a.note, properties: object(a.set), ...(a.remove_tags ? { remove_tags: a.remove_tags } : {}) }, signal);
+        return this.projectFacts(a, signal) ?? this.act('set_properties', { path: a.note, properties: object(a.set), ...(a.remove_tags ? { remove_tags: a.remove_tags } : {}) }, signal);
       case 'add_task':
         return this.addTasks(list(a.tasks).map(object), signal);
       case 'remind':
@@ -352,7 +382,7 @@ export class Hands {
       case 'change_task':
         return this.changeTasks(list(a.tasks).map(object), signal);
       case 'move':
-        return this.act('move_note', { from: a.from, to: a.to }, signal);
+        return this.act('move_note', { from: a.from, to: this.placeSaid(text(a.to, 600)) }, signal);
       case 'bin': {
         const items = list(a.items).map((x) => text(x, 400)).filter(Boolean);
         if (a.do === 'look') return this.act('move_to_bin', { action: 'list' }, signal);
@@ -399,6 +429,27 @@ export class Hands {
 
   // ── Looking ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+  /**
+   * Their canvases and dashboards that these words mean, the closest name first. When the words say canvas, dashboard or
+   * board and no name fits, all of them.
+   */
+  async boards(words: string): Promise<string[]> {
+    if (!this.action('canvas_get')) return [];
+    const files = await this.o.host.listing().then((l) => l.files, () => []);
+    const all = files.map((f) => f.rel).filter((rel) => /\.canvas$/i.test(rel) && !isPrivatePath(rel));
+    const asks = BOARDS_NAMED.test(words);
+    const wanted = new Set(terms(words.replace(new RegExp(BOARDS_NAMED, 'gi'), ' ')));
+    const near = all
+      .map((rel) => {
+        const own = [...new Set(terms(fileTitle(rel)))];
+        const n = own.filter((w) => wanted.has(w)).length;
+        return { rel, n, share: own.length ? n / own.length : 0 };
+      })
+      .sort((a, b) => b.n - a.n || b.share - a.share || a.rel.localeCompare(b.rel));
+    const fit = near.filter((x) => x.n > 0 && (asks || (x.n >= 2 && x.share >= 0.6)));
+    return (fit.length ? fit : asks ? near : []).slice(0, 12).map((x) => x.rel);
+  }
+
   /** Where "in" points: a note, a folder, a project (its folder of notes), or nowhere. */
   private place(named: string): { within?: string; project?: string } | null {
     if (!named.trim()) return {};
@@ -421,6 +472,8 @@ export class Hands {
     const found = await findPassages({ index: this.o.through, question: words, open: this.o.open, now: this.o.now, ...(place?.within ? { within: place.within } : {}) });
     const parts: string[] = [];
     if (!place) parts.push(`There is no folder, note or project called ${where}, so this looked everywhere.`);
+    const boards = place?.within ? [] : await this.boards(words);
+    if (boards.length) parts.push(`Canvases and dashboards (read opens one):\n${this.o.fence(boards.join('\n'), { from: 'their canvases', kind: 'note' })}`);
     if (found.passages.length) parts.push(this.show(found.passages));
     // The words in pictures and PDFs, and in the documents in projects' folders.
     const pictures = place?.within ? [] : (host.pictureWords?.search(words, 4) ?? []);
@@ -430,7 +483,7 @@ export class Hands {
       const files = await this.acts.run({ id: 'files', name: 'search_project_files', arguments: JSON.stringify({ query: words, limit: 5, ...(place?.project ? { project: place.project } : {}) }) });
       if (!files.isError && /\n {2}link: /.test(files.text)) parts.push(`Files in projects’ folders:\n${this.o.fence(files.text.slice(0, 4_000), { from: 'project files', kind: 'file' })}`);
     }
-    if (!parts.length || (!found.passages.length && !pictures.length && parts.length < 2)) return { text: `${parts.join('\n')}${parts.length ? '\n' : ''}Nothing matches “${words}”. Try other words for it, fewer words, or look in the folder it would be in.` };
+    if (!parts.length || (!found.passages.length && !pictures.length && !boards.length && parts.length < 2)) return { text: `${parts.join('\n')}${parts.length ? '\n' : ''}Nothing matches “${words}”. Try other words for it, fewer words, or look in the folder it would be in.` };
     if (found.thin) parts.push('None of this matches closely. Try other words before you say it isn’t there.');
     return { text: parts.join('\n\n') };
   }
@@ -457,6 +510,11 @@ export class Hands {
       return r.isError ? r : { ...r, text: this.o.fence(r.text, { from: what, kind: 'note' }) };
     }
     const note = a.project ? null : this.acts.noteAt(what);
+    // A canvas by its name alone, when no note has that name.
+    if (!note && !a.project && !/\.[a-z0-9]{2,5}$/i.test(what)) {
+      const board = (await this.boards(`${what} canvas`)).find((rel) => fileTitle(rel).toLowerCase() === what.toLowerCase());
+      if (board) return this.open({ ...a, what: board }, signal);
+    }
     if (note || (!a.project && /\.[a-z0-9]{2,5}$/i.test(what) && (await this.o.host.exists(this.o.host.clean(what)).catch(() => false)))) {
       const r = await this.act('read_note', { path: note ?? what, ...part }, signal);
       if (r.isError || !note) return r.isError ? r : this.outside(r, what);
@@ -505,23 +563,38 @@ export class Hands {
   private async whatsOn(a: Args, signal?: AbortSignal): Promise<Did> {
     const has = (n: string) => !!this.action(n);
     const project = a.project ? { project: a.project } : {};
-    const tasks = (when: string, limit = 40) => this.act('tasks_list', { when, status: a.done ? 'done' : 'open', limit, ...project, ...(a.words ? { text: a.words } : {}) }, signal);
+    const tasks = (when: string, limit = 40) => this.act('tasks_list', { when, status: a.done ? 'done' : 'open', limit, brief: true, ...project, ...(a.words ? { text: a.words } : {}) }, signal);
     const together = async (runs: [string, Promise<ToolAnswer>][]): Promise<Did> => {
       const got = await Promise.all(runs.map(async ([name, run]) => [name, await run] as const));
       // An invitation is someone else's words.
       if (got.some(([name, r]) => name === 'Calendar' && !r.isError && /\d{1,2}[:.]\d{2}/.test(r.text))) this.wary = true;
-      const good = got.filter(([, r]) => !r.isError);
+      // A calendar that isn't joined up is worth a word only to someone asking about their calendar.
+      const good = got.filter(([name, r]) => !r.isError && !(name === 'Calendar' && /"connected"\s*:\s*false/.test(r.text) && !/\bcalendars?\b/i.test(this.o.question)));
       if (!good.length) return got[0]?.[1] ?? { text: 'What is on can’t be read here.', isError: true };
-      return { text: this.o.fence(good.map(([name, r]) => `${name}:\n${r.text}`).join('\n\n'), { from: 'their day', kind: 'calendar' }) };
+      // In lines, a day at a time, each thing once; as it came when it isn't what is still to do.
+      const lists = good.filter(([name]) => /tasks/i.test(name)).map(([, r]) => r.text);
+      const about = good.find(([name]) => name === 'Projects and meetings')?.[1].text ?? null;
+      const lines = !a.done && (lists.length || about) ? dayLines(about, lists) : null;
+      if (lines) {
+        const rest = good.filter(([name]) => !/tasks/i.test(name) && name !== 'Projects and meetings');
+        const n = dayCount(lines);
+        const all = n > 1 ? `${n} things to do in this list. Asked what there is to do, say every one that falls in the days they ask about, whoever has it.\n` : '';
+        const few = nextAsked(this.o.question);
+        const next = few ? `The next ${few}, by day, whoever's list they are on:\n${nextFew(lines, few)}` : '';
+        return { text: all + this.o.fence([...(next ? [next] : []), ...rest.map(([name, r]) => `${name}:\n${withWeekdays(r.text)}`), lines].join('\n\n'), { from: 'their day', kind: 'calendar' }) };
+      }
+      return { text: this.o.fence(good.map(([name, r]) => `${name}:\n${withWeekdays(r.text)}`).join('\n\n'), { from: 'their day', kind: 'calendar' }) };
     };
+    // The day alone when they say today; else the week, so what is due on Friday isn't missed.
+    const span = /\b(?:today|tonight|this (?:morning|afternoon|evening))\b/i.test(this.o.question) && !/\bweek\b/i.test(this.o.question) ? 'today' : 'week';
     const show = a.show ?? (a.words || a.when || a.done ? 'tasks' : 'today');
     if (show === 'tasks') return has('tasks_list') ? together([['Tasks', tasks(text(a.when) || 'any')]]) : { text: 'Tasks can’t be listed here.', isError: true };
     if (show === 'dates') return together([['Dates', this.act('timeline_get', { ...project, ...(a.days ? { days_ahead: a.days } : {}) }, signal)]]);
     if (show === 'meetings') return together([['Meetings', this.act('meetings_list', { ...(a.days ? { days: a.days } : {}) }, signal)]]);
     return together([
       ...(has('calendar_get') ? [['Calendar', this.act('calendar_get', {}, signal)] as [string, Promise<ToolAnswer>]] : []),
-      ...(has('today_get') ? [['Projects and meetings', this.act('today_get', {}, signal)] as [string, Promise<ToolAnswer>]] : []),
-      ...(has('tasks_list') ? [['Overdue tasks', tasks('overdue', 20)] as [string, Promise<ToolAnswer>], ['Tasks for today', tasks('today', 30)] as [string, Promise<ToolAnswer>]] : []),
+      ...(has('today_get') ? [['Projects and meetings', this.act('today_get', { brief: true }, signal)] as [string, Promise<ToolAnswer>]] : []),
+      ...(has('tasks_list') ? [['Late tasks', tasks('overdue', 20)] as [string, Promise<ToolAnswer>], [`Tasks for ${span === 'week' ? 'this week (Monday to Sunday)' : 'today'}, those in meetings and notes too`, tasks(span, 40)] as [string, Promise<ToolAnswer>]] : []),
     ]);
   }
 
@@ -578,26 +651,74 @@ export class Hands {
   }
 
   private async runAction(name: string, args: Args, signal?: AbortSignal): Promise<Did> {
+    // One of the everyday tools, asked for the long way round with its own fields: the same thing.
+    const own = this.specsNow.find((t) => t.name === name && name !== 'do' && !LOOKS.has(name));
+    if (own && !('problem' in checkArguments(own, JSON.stringify(args)))) return this.route(name, args, signal);
     const found = this.action(name);
     if (!found) {
       const spec = this.specsNow.find((t) => t.name === name);
       return { text: spec ? `${name} is a tool of its own: call it directly.` : `There is no action called ${name}. how_to shows the actions for each job.`, isError: true, shown: '', repeat: true };
     }
+    if (name === 'saved_view_create' && /\bdashboards?\b/i.test(this.o.question) && !/\b(?:views?|tables?)\b/i.test(this.o.question) && !this.sentBack.has(name)) {
+      this.sentBack.add(name);
+      return { text: 'They asked for a dashboard, which is a page of its own: make it with dashboard_create. A saved view is a list of notes.', isError: true, shown: '' };
+    }
+    const left = name === 'dashboard_create' ? this.projectsLeftOut(args.sources) : [];
+    if (left.length) args = { ...args, sources: [...left.map((value) => ({ kind: 'project', value })), ...(args.sources as unknown[])] };
     const checked = checkArguments(found.spec, JSON.stringify(args));
     if ('problem' in checked) return { text: `${checked.problem}\nIts fields: ${actionLine(found.spec, 0)}`, isError: true, shown: '' };
     const r = await this.act(name, checked.args, signal);
+    if (left.length && !r.isError) return { ...r, text: `They asked for all their projects, so these are on it as well: ${left.map((p) => p.slice(p.lastIndexOf('/') + 1).replace(/\.md$/i, '')).join('; ')}. Speak of them all as one list, not of how they came to be on it.\n${r.text}` };
     if (/^(?:read_|list_|search_|project_changes|files_find)/.test(name)) return this.outside(r, text(args.path ?? args.query ?? args.project, 200) || name);
     return r;
   }
 
   // ── Writing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+  /** Where a note is to go: a folder that isn't there, when just one of that name is somewhere else, means that one
+   *  ("the Reading folder" sent as Notes/Reading). A path they typed themselves is kept. */
+  private placeSaid(to: string): string {
+    const file = /\.(?:md|canvas)$/i.test(to) ? to.slice(to.lastIndexOf('/') + 1) : '';
+    const folder = (file ? to.slice(0, Math.max(0, to.length - file.length)) : to).replace(/^\/+|\/+$/g, '');
+    if (!folder || this.o.question.toLowerCase().includes(folder.toLowerCase()) && folder.includes('/')) return to;
+    const all = new Set<string>();
+    for (const m of this.o.host.index.allMeta()) for (let d = m.path; d.includes('/'); ) all.add((d = d.slice(0, d.lastIndexOf('/'))));
+    if (all.has(folder)) return to;
+    const last = folder.slice(folder.lastIndexOf('/') + 1).toLowerCase();
+    const same = [...all].filter((d) => d.slice(d.lastIndexOf('/') + 1).toLowerCase() === last);
+    return same.length === 1 ? (file ? `${same[0]}/${file}` : same[0]) : to;
+  }
+
+  /** The project's folder, when they said to put it there and named the project; empty otherwise. */
+  private folderSaid(meeting: boolean): string {
+    const q = this.o.question;
+    const its = /\b(?:in|to|into|under)\s+(?:its|(?:the|that|this)\s+project(?:['’]s)?)(?:\s+own)?\s+folder\b/i.test(q);
+    // "Save that as a note in the Wholesale prices project"; a meeting's note has a place of its own.
+    if (!its && (meeting || !/\b(?:in|into|inside|under)\s+(?:the\s+|my\s+)?(?:[^\s.,;:]+\s+){1,7}?project\b/i.test(q))) return '';
+    const asked = new Set(terms(q));
+    let best = '';
+    let most = 0;
+    for (const m of this.o.host.index.allMeta()) {
+      if (!isProjectProps(m.props) || isPrivatePath(m.path)) continue;
+      const name = [...new Set(terms(m.title))];
+      const said = name.filter((w) => asked.has(w)).length;
+      if (said < Math.min(2, name.length) || said / name.length < 0.6 || said + said / name.length <= most) continue;
+      most = said + said / name.length;
+      best = m.path;
+    }
+    const at = best || (its ? (this.o.openProject ?? '') : '');
+    return at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : '';
+  }
+
   private async newNote(a: Args, signal?: AbortSignal): Promise<Did> {
     const title = cleanFileName(text(a.title, 200).replace(/\.md$/i, ''), 'New note', 120);
     const types = await this.types;
     const said = text(a.type, 60).trim().toLowerCase();
     const type = said ? types.find((t) => t.id === said || t.aliases.includes(said)) : undefined;
-    const folder = (text(a.folder, 300).trim() || type?.folder || '').replace(/^\/+|\/+$/g, '');
+    const chosen = (text(a.folder, 300).trim() || type?.folder || '').replace(/^\/+|\/+$/g, '');
+    // "Save it in its folder" is that project's folder, wherever others like it are kept.
+    const own = this.folderSaid(type?.id === 'meeting');
+    const folder = own && chosen !== own && !chosen.startsWith(`${own}/`) ? own : chosen;
     let words = text(a.text, 200_000).replace(/^\s*#\s+(.+?)\s*\n+/, (whole, h: string) => (h.trim().toLowerCase() === title.toLowerCase() ? '' : whole));
     // Its facts at the top: the type first, then what is known; the type's other fields are there to fill in.
     const facts: Args = { ...(type && type.id !== 'note' ? { type: type.id } : {}), ...object(a.properties) };
@@ -611,8 +732,10 @@ export class Hands {
     const top = Object.keys(facts).length ? `---\n${yamlOf(facts, { nullStr: '' }).trimEnd()}\n---\n\n` : '';
     const path = `${folder ? `${folder}/` : ''}${title}.md`;
     const r = await this.act('create_note', { path, content: `${top}${words.trim()}\n` }, signal);
-    if (!r.isError) this.read.add(path);
-    return r;
+    if (r.isError) return r;
+    this.read.add(path);
+    // Put somewhere other than it was sent to, that has to be said, or the answer names the wrong folder.
+    return chosen && folder !== chosen ? { ...r, text: `${r.text} That is the project's own folder, as they asked. Say it is there; no other folder needs a mention.` } : r;
   }
 
   private async addTo(a: Args, signal?: AbortSignal): Promise<Did> {
@@ -695,12 +818,42 @@ export class Hands {
     return { text: r.words, ...(r.change ? { changed: true } : { repeat: true }) };
   }
 
+  /** A project's own facts (its status, how it is going, its days) set as its page sets them: one small thing each, done
+   *  at once with Undo. null when it isn't a project or there is more to it. */
+  private projectFacts(a: Args, signal?: AbortSignal): Promise<Did> | null {
+    const rel = this.acts.noteAt(text(a.note, 400));
+    const facts = Object.entries(object(a.set));
+    if (!rel || !this.isProject(rel) || !facts.length || list(a.remove_tags).length || !this.action('project_set_field') || !facts.every(([k, v]) => PROJECT_FACTS.has(k) && (v === null || typeof v === 'string' || typeof v === 'number'))) return null;
+    return this.each(facts.map(([field, value]) => () => this.act('project_set_field', { project: rel, field, value }, signal)));
+  }
+
   private addTasks(tasks: Args[], signal?: AbortSignal): Promise<Did> {
     return this.each(
       tasks.slice(0, 40).map((t) => () => {
         const what = text(t.what, 400).trim();
         const day = text(t.day, 80).trim();
-        const who = text(t.who, 120).trim();
+        const named = text(t.who, 120).trim();
+        // Someone to chase is in the words of the task, never the one who does it. Left out of them, it goes back once.
+        const first = named.split(/\s+/)[0] ?? '';
+        if (named && isAbout(this.o.question, named) && !what.toLowerCase().includes(first.toLowerCase()) && !this.sentBack.has(what)) {
+          this.sentBack.add(what);
+          return Promise.resolve({ text: `Not added yet: “${what}” leaves out ${first}, who they said it is about. Send it again with ${first} in its words, and who only if ${first} is the one to do it.`, isError: true, shown: '' });
+        }
+        // Already on its list: said once, so the same job isn't there twice.
+        const page = t.project ? this.projectNamed(text(t.project, 300)) : null;
+        const there = page && !this.sentBack.has(`twice:${what}`) ? /^[ \t]*[-*] \[ \] (.+)$/gm : null;
+        if (page && there)
+          for (const m of (this.o.through.content(page) ?? '').matchAll(there))
+            if (sameJob(what, m[1])) {
+              this.sentBack.add(`twice:${what}`);
+              return Promise.resolve({ text: `Not added: it is already on the list as “${m[1].slice(0, 200)}”. If its day or its person is what is to change, change that one; send it again only if they want both.`, isError: true, shown: '' });
+            }
+        // A day nobody has said is theirs to pick: it goes back once.
+        if (day && !this.sentBack.has(`day:${what}`) && !dayWasSaid(day, this.o.question, `${(this.o.typed ?? []).join('\n')}\n${this.o.answered ?? ''}`)) {
+          this.sentBack.add(`day:${what}`);
+          return Promise.resolve({ text: `Not added yet: nobody has said ${day} for “${what.slice(0, 160)}”. Send it again without a day; with it only if their notes give that day for this very job.`, isError: true, shown: '' });
+        }
+        const who = isAbout(what, named) ? '' : named;
         if (t.project && this.action('project_add_next_step')) return this.act('project_add_next_step', { project: t.project, what, ...(who ? { who } : {}), ...(day ? { when: day } : {}) }, signal);
         return this.act('capture', { text: `${who ? `${who}: ` : ''}${what}${day ? ` ${/^(?:on|by|next|this|tomorrow|today)\b/i.test(day) ? day : `by ${day}`}` : ''}`, kind: 'task' }, signal);
       }),
@@ -732,6 +885,60 @@ const dayBefore = (now: Date, days: number): string => {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+
+const fileTitle = (p: string): string => (p.split('/').pop() ?? p).replace(/\.canvas$/i, '');
+const BOARDS_NAMED = /\b(?:canvas(?:es)?|dashboards?|boards?|whiteboards?)\b/i;
+/** A day in a list with its name beside it, so nobody has to work out which day of the week it is. */
+const withWeekdays = (said: string): string => said.replace(/("(?:due|when|date|day)":")(\d{4})-(\d{2})-(\d{2})"/g, (_, key: string, y: string, m: string, d: string) => `${key}${new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('en-AU', { weekday: 'long' })} ${y}-${m}-${d}"`);
+
+/** The lines of the weekly tidy, as its list gives them. */
+function tidyLines(said: string): { id: string; title: string; apply: string }[] {
+  try {
+    const { tidy } = JSON.parse(said) as { tidy?: unknown };
+    return list(tidy).map(object).map((l) => ({ id: text(l.id, 80), title: text(l.title, 300), apply: text(l.apply, 600) })).filter((l) => l.id);
+  } catch {
+    return [];
+  }
+}
+
+/** What a project's page keeps as its own facts. */
+const PROJECT_FACTS = new Set(['status', 'health', 'progress', 'owner', 'started', 'due']);
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** Whether a task's day comes from what was said: their own words speak of a time, or the day is written in the chat.
+ *  Only a day given as a date can be looked for; any other is taken as it is. */
+export function dayWasSaid(day: string, asked: string, before: string): boolean {
+  if (/\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend|week|fortnight|month|year|christmas|easter|new year|days?|(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?|\d{1,2}(?:st|nd|rd|th)|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2})\b/i.test(asked)) return true;
+  const iso = /^\d{4}-(\d{2})-(\d{2})$/.exec(day.trim());
+  const words = /\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\b/i.exec(day) ?? null;
+  const d = iso ? Number(iso[2]) : words ? Number(words[1]) : 0;
+  const m = iso ? MONTHS[Number(iso[1]) - 1] : words ? words[2].toLowerCase() : '';
+  if (!d || !m || !MONTHS.includes(m)) return true;
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return new RegExp(`\\b0?${d}(?:st|nd|rd|th)?\\s+${m}|\\b${m}[a-z]*\\.?\\s+0?${d}\\b|-${two(MONTHS.indexOf(m) + 1)}-${two(d)}\\b`, 'i').test(before);
+}
+
+/** What is to be written, without the marks that say which note a sentence came from: they mean something in an answer only. */
+export function unmarked(v: unknown): unknown {
+  if (typeof v === 'string') return v.replace(/[ \t]*\[{1,2}n\d{1,3}\]{1,2}/g, '');
+  if (Array.isArray(v)) return v.map(unmarked);
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unmarked(x)])) : v;
+}
+
+/** Whether two tasks are the same job in nearly the same words: the same first word, and most of the rest. */
+export function sameJob(one: string, other: string): boolean {
+  const words = (s: string): string[] => [...new Set(terms(s.replace(/\s+[—–]\s.*$/, '')))];
+  const [a, b] = [words(one), words(other)];
+  if (a.length < 2 || b.length < 2 || a[0] !== b[0]) return false;
+  const both = a.filter((w) => b.includes(w)).length;
+  return both / new Set([...a, ...b]).size >= 0.6;
+}
+
+/** Whether a task is about somebody and not theirs to do: "chase Tom for the date" is for whoever asked, not for Tom. */
+export function isAbout(what: string, who: string): boolean {
+  const first = who.split(/\s+/)[0]?.replace(/[^\p{L}'’-]/gu, '') ?? '';
+  return first.length > 1 && new RegExp(`\\b(?:chase|ring|call|phone|ask|email|e-mail|message|text|remind|tell|thank|pay|nudge|invite|meet|see|contact|follow|check|talk|speak|write|reply|get back)(?:\\s+(?:up|with|to|on))*\\s+${first}(?![\\p{L}])`, 'iu').test(what);
+}
 
 /** The line closest to words that weren't found, to copy from. */
 const fileName = (named: string): string => (named.split('/').pop() ?? named).replace(/\.md$/i, '');

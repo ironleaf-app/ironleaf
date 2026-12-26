@@ -16,9 +16,10 @@ export interface Guide {
 }
 
 const BOARDS = `A board is a dashboard or a canvas: cards on a page, kept as a .canvas file. A project's own sits beside its note, as "<project>/<project>.canvas". Dashboards are in Dashboards/.
-- A new one: dashboard_create, once, for the one thing asked for. A project as its source brings its status, next steps, dates and risks, kept live.
+- A new one: dashboard_create, once, for the one thing asked for. Asked for a dashboard, that is what they get: a saved view is only for when they ask for a view or a table. A project as its source brings its status, next steps, dates and risks, kept live.
 - One they already have ("the canvas", "add to it", "make it better"): change that one, never make another. Find it with find or look, read it, read the notes it shows, then change it. If several fit the words, take the closest by name, do it, and name the others in one line.
 - Live panels are always up to date. To refresh a board, bring its text cards up to date with the latest facts from the notes, then add what is missing: dashboard_add_sources for live panels, canvas_add for cards. A card is a short bold heading with real detail under it (dates, names, money): never filler, never what a live panel shows already.
+- When they say what a card is to say, it says that and no more.
 - Leave x and y out unless they ask where a card goes.
 - A saved view shows notes as a table, a board, a gallery or a calendar. The property types go in the view and the values in the notes. Check it with saved_view_get when you have made or changed one.
 - What these actions say was saved is saved. Say in a line or two what is on the board now.`;
@@ -43,6 +44,9 @@ measure: Amount
 
 const PROJECTS = `Work with an outcome and an end is a project: one project note, written with save_project, never loose notes.
 - Change one line with its own action: project_set_field, project_add_next_step, project_tick_next_step, project_add_item, project_change_item, project_move_item, project_log_update. Read project_get first for the line numbers. Never rewrite the whole project for one line.
+- Asked to suggest next steps: say in a line what is on its list already, then suggest only what isn't.
+- Do the one thing they asked: a decision logged needs no update beside it.
+- Something written for a project (a weekly update, a plan, an email) is a new_note in the folder its project note is in. An update is one or two sentences of news.
 - A meeting's actions are its project's tasks already: never copy them across.
 - Setting up from a folder of projects: each folder in it is a project (a folder of loose files may be one or none). Take them one at a time. List its folder, read what shows where it really is (the newest reports, plans and emails first, by their dates; check a README or a summary against the newest documents), then save_project for it before you go on to the next. Give a plain name, a summary a manager would want, an honest status and health, dates, next steps with who and by when, people, risks, decisions with why, the latest updates with the document each came from, and the documents that matter. Leave out caches, logs and build output. Finish with a short table, any folder you left out and why, and what you would do first.
 - Bringing one up to date: project_changes gives the files changed since its last update. Read the ones that matter, then save_project with only what the files support, and an update naming the files it came from. If nothing changed, say so in one line.
@@ -72,6 +76,7 @@ const CLIENTS = `A client is a note of type client, with its entities, services,
 - Never ask for, write or repeat a tax file number.`;
 
 const TIDY = `First see how they keep things (look with nothing in it), and follow it: their folders, properties, tags and names.
+- "What could I tidy", "broken links": tidy_list says, and tidy_apply does the ones they choose, by the ids it gave. Each line is about one note: when they choose a fix that several lines share, apply every one of those lines, and say how many.
 - One note for each thing: a project, a client, a decision. Useful properties are type, status, created, and links to related notes.
 - Every note belongs to an area of life, which is its top folder (Work, Home, Family…) or its area property. Put a note in an area by moving it there.
 - Do the whole job, one thing at a time, saving each before you start the next.
@@ -102,7 +107,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'projects',
     about: 'set up, change or catch up a project',
-    meant: /\b(?:set ?up|new|start|create|archive|catch|bring|update)\b.{0,60}\bprojects?\b|\bprojects?\b.{0,40}\b(?:up to date|next steps?|risks?|status)\b/i,
+    meant: /\b(?:set ?up|new|start|create|archive|catch|bring|update)\b.{0,60}\bprojects?\b|\bprojects?\b.{0,40}\b(?:up to date|next steps?|risks?|status)\b|\bnext steps\b/i,
     how: PROJECTS,
     actions: ['project_get', 'save_project', 'project_set_field', 'project_set_details', 'project_add_next_step', 'project_tick_next_step', 'project_add_item', 'project_change_item', 'project_move_item', 'project_remove_item', 'project_log_update', 'project_changes', 'project_pin_file', 'project_archive', 'projects_list'],
   },

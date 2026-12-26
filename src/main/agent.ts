@@ -1,3 +1,4 @@
+import { plainText } from '../shared/plain-text';
 import { cardLines } from '../shared/canvas-text';
 import { notePage } from '../shared/note-passage';
 // What can be done with a person's notes, projects and files, one action each: looked through, made, changed, moved, put
@@ -2904,7 +2905,9 @@ export class AgentTools {
   /** A task named by its words: the note it is in, its line (from 0) and the line's box text the write matches. A note
    *  named scans that note (open and done alike); unnamed scans every note with open tasks. */
   private async resolveTask(note: unknown, words: string): Promise<{ path: string; line: number; text: string; words: string; done: boolean }> {
-    const want = words.toLowerCase().replace(/\s+/g, ' ').trim();
+    // As it is written, or as a list shows it: plain, and with its end left off when it is long.
+    const want = words.toLowerCase().replace(/\s+/g, ' ').trim().replace(/\s*…$/, '');
+    const plain = plainText(want).toLowerCase();
     if (!want) throw new Error('Give the task’s words.');
     const named = str(note, 400).trim();
     const paths = named ? [this.resolveNote(named)] : this.host.index.tasks().map((t) => t.path);
@@ -2914,7 +2917,7 @@ export class AgentTools {
       if (content === undefined) continue;
       for (const t of findAllTasks(content)) {
         const norm = t.words.toLowerCase().replace(/\s+/g, ' ').trim();
-        if (norm === want || norm.includes(want)) found.push({ path: p, line: t.line, text: t.text, words: t.words, done: t.done, norm });
+        if (norm === want || norm.includes(want) || (plain.length > 5 && plainText(t.words).toLowerCase().includes(plain))) found.push({ path: p, line: t.line, text: t.text, words: t.words, done: t.done, norm });
       }
     }
     const exact = found.filter((f) => f.norm === want);

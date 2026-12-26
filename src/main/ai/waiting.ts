@@ -15,7 +15,7 @@ const LISTS: Record<string, string> = { next: 'next steps', dates: 'key dates', 
 const QUIET = new Set(['project', 'path', 'mode', 'before', 'after', 'id', 'canvas', 'note']);
 
 /** What their one line already says in full. */
-const SAID = new Set(['move_note', 'move_to_bin', 'edit_note', 'remember', 'folder_delete', 'project_archive']);
+const SAID = new Set(['move_note', 'move_to_bin', 'edit_note', 'remember', 'folder_delete', 'project_archive', 'tidy_apply']);
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
 const fileTitle = (p: string) => (p.split('/').pop() ?? p).replace(/\.(?:md|canvas)$/i, '');
@@ -51,7 +51,7 @@ function changed(before: string, after: string): { was: string; now: string } {
   return { was: short(was.filter((l) => l.trim() && !has.has(l)).join(' ')), now: short(now.filter((l) => l.trim() && !had.has(l)).join(' ')) };
 }
 
-export function waitingWords(o: { name: string; title: string; args: Args; asked: string; index: Pick<VaultIndex, 'get'>; noteAt(p: string): string | null }): WaitingDraft {
+export function waitingWords(o: { name: string; title: string; args: Args; asked: string; /** The line of the weekly tidy it is about. */ tidy?: { title: string; apply: string }; index: Pick<VaultIndex, 'get'>; noteAt(p: string): string | null }): WaitingDraft {
   const { name, args } = o;
   const titleOf = (p: string) => {
     const rel = o.noteAt(p);
@@ -91,6 +91,13 @@ export function waitingWords(o: { name: string; title: string; args: Args; asked
       const d = changed(str(args.before), str(args.after));
       facts = [...(d.was ? [{ label: 'Was', value: d.was }] : []), ...(d.now ? [{ label: 'Now', value: d.now }] : [])];
       paths = [at(path)];
+      break;
+    }
+    case 'tidy_apply': {
+      const [first, ...rest] = (o.tidy?.apply ?? '').split(/(?<=\.)\s+/);
+      const fix = first?.replace(/\.$/, '') ?? '';
+      words = o.tidy?.title ? `${o.tidy.title}${fix ? `: ${fix.charAt(0).toLowerCase()}${fix.slice(1)}` : ''}` : 'Apply a tidy fix';
+      facts = rest.length ? [{ label: 'Also', value: value(rest.join(' ')) }] : [];
       break;
     }
     case 'project_archive':

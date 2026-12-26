@@ -13,7 +13,7 @@ import { addUsage } from '../providers/usage';
 import { MarkStream, type Seen } from './cite';
 import { tokens } from './history';
 import type { Did, Hands } from './tools';
-import { announcesWork, asksAgain, asksForJob, claimsWork, saysGo } from './words';
+import { announcesWork, asksAgain, asksForJob, calledLateTooSoon, claimsWork, offersToLook, saysGo } from './words';
 
 export interface Limits {
   /** Turns of the model. */
@@ -35,6 +35,8 @@ export const SMALL_LIMITS: Limits = { steps: 8, looks: 5, calls: 14, ms: 15 * 60
 
 /** The most of one tool's answer that goes to the model, in characters. */
 const ANSWER_CHARS = 18_000;
+/** Words before a tool this long are part of an answer, not "I'll have a look". */
+const SUBSTANCE = 240;
 /** Words left for the reply when the room is worked out. */
 const SPARE = 1_500;
 
@@ -58,6 +60,8 @@ export interface RunOptions {
   onStep(step: ChatStep, clearText: boolean): void;
   /** A small model: calls it wrote out as words are read as calls. */
   small?: boolean;
+  /** Today, for the days an answer speaks of. */
+  today?: Date;
   now?(): number;
 }
 
@@ -77,7 +81,10 @@ const FEW_LEFT = 'Three turns are left in this answer. Finish the job with what 
 const FINISH = 'This answer has to end now, so no more tools will run. Write it with what you have: what you found, what you did, and what is still to do, if anything.';
 const NOT_TRUE_YET = 'Nothing has been made or changed in this answer, so that isn’t true yet. Do it now with your tools, then say what you did. If you can’t, say plainly that it isn’t done.';
 const DO_IT = 'They are waiting for the result, not a plan. Do it now, then say what you did.';
-const ALREADY_SAID_GO = 'They have already said to go ahead. Do what you last offered now. Ask only if two different things could be meant and nothing here tells you which.';
+const ALREADY_SAID_GO = 'Their yes is to your last answer. Do what it offered or, if it listed things missing or wrong, put right each one their notes let you, and name what only they know. Ask only if two different things could be meant and nothing here tells you which.';
+const NOT_SEEN = 'Carry on until all of it is done. They can’t see what you wrote before using a tool, so whatever in it answers them goes in your last message too.';
+const ASKED_FOR = 'They asked you to do it, not to offer it. Do it now, then say what you did. Ask only if two different things could be meant and nothing here tells you which.';
+const LOOK_NOW = 'Don’t offer to look: look now, with your tools, then give the whole answer.';
 const SAY_SOMETHING = 'You haven’t written an answer. Write it now, with what you have.';
 
 /** What to say when no more can be asked of the model. */
@@ -102,6 +109,7 @@ export async function run(o: RunOptions): Promise<Ran> {
   let stuck = 0;
   let nudged = false;
   let warned = false;
+  let unseen = false;
   let used = 0;
   const out = (text: string, end: Ran['end'], more: Partial<Ran> = {}): Ran => ({ text: text.trim(), end, ...(usage ? { usage } : {}), ...more });
 
@@ -179,12 +187,22 @@ export async function run(o: RunOptions): Promise<Ran> {
           continue;
         }
         if (idle() && (go || asksForJob(o.asked))) {
-          const words = claimsWork(reply) ? NOT_TRUE_YET : announcesWork(reply) ? DO_IT : go && asksAgain(reply) ? ALREADY_SAID_GO : '';
+          const words = claimsWork(reply) ? NOT_TRUE_YET : announcesWork(reply) ? DO_IT : asksAgain(reply) ? (go ? ALREADY_SAID_GO : ASKED_FOR) : '';
           if (words) {
             sendBack(reply, r.replay, words);
             continue;
           }
         }
+      }
+      if (o.hands && !nudged && !o.small && steps < o.limits.looks - 1 && idle() && offersToLook(reply)) {
+        sendBack(reply, r.replay, LOOK_NOW);
+        continue;
+      }
+      // It knows today's date and still gets this wrong now and then; here it can be checked.
+      const soon = o.today && !nudged ? calledLateTooSoon(reply, o.today) : '';
+      if (soon) {
+        sendBack(reply, r.replay, `${soon} is still to come, so nothing due then is late or past. Give the whole answer again with that right, and change nothing else.`);
+        continue;
       }
       const words = marks.end();
       if (words.trim()) return out(words, 'answered');
@@ -239,9 +257,15 @@ export async function run(o: RunOptions): Promise<Ran> {
       used += tokens(text);
       messages.push({ role: 'tool', callId: call.id, name: call.name, text, ...(did.isError ? { isError: true } : {}) });
     }
+    const tell: string[] = [];
+    if (!unseen && reply.trim().length >= SUBSTANCE && asked.some((c) => !o.hands!.looks(c))) {
+      unseen = true;
+      tell.push(NOT_SEEN);
+    }
     if (!o.small && !warned && most - steps === 3) {
       warned = true;
-      messages.push({ role: 'app', text: FEW_LEFT });
+      tell.push(FEW_LEFT);
     }
+    if (tell.length) messages.push({ role: 'app', text: tell.join(' ') });
   }
 }

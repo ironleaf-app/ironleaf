@@ -34,6 +34,8 @@ export interface Found {
   passages: Passage[];
   /** Few of the question's words are in what was found: worth another look before saying the notes don't have it. */
   thin: boolean;
+  /** Of those notes, the ones the question calls by name, the plainest first. */
+  named: string[];
 }
 
 export interface FindRequest {
@@ -59,6 +61,9 @@ const NOTES = 36;
 /** A note this short goes whole. */
 const WHOLE = 1_400;
 const PER_NOTE = 3;
+/** A note asked about by its name goes whole up to this long; a longer one gives more of itself than the others do. */
+const NAMED_WHOLE = 5_000;
+const PER_NAMED = 8;
 
 /** Words of a question that say how it is asked, not what about. */
 const ASKING = new Set(
@@ -101,6 +106,17 @@ function dayOf(meta: NoteMeta): number | undefined {
   const named = /(\d{4})-(\d{2})-(\d{2})/.exec(String(meta.props?.date ?? '')) ?? /(\d{4})-(\d{2})-(\d{2})/.exec(meta.path);
   if (named) return new Date(Number(named[1]), Number(named[2]) - 1, Number(named[3])).getTime();
   return meta.mtime;
+}
+
+/** The parts of a project's page that say how it is going. */
+const STANDING = /\b(?:status|updates?|risks?|summary|progress|health)\b/i;
+
+/** Whether two passages say the same thing: nearly all the words of each are in the other. */
+function sameWords(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {
+  if (Math.min(a.size, b.size) < Math.max(a.size, b.size) * 0.85) return false;
+  let both = 0;
+  for (const w of a.keys()) if (b.has(w)) both++;
+  return both / (a.size + b.size - both) >= 0.85;
 }
 
 /** A note's properties as a passage of their own ("status: active", "due: …"): often the very answer. */
@@ -168,6 +184,9 @@ export async function findPassages(req: FindRequest): Promise<Found> {
   }
 
   const metas = index.allMeta().filter((m) => may(m.path));
+  // The notes it calls by name ("the Harbour Street planning meeting"), a day in the name aside: most of the name's
+  // words are in the question, and there are at least two of them.
+  const called = new Map<string, number>();
   if (wanted.length) {
     // By name: the title, other names, the folder. A rare word in a name says more than a common one.
     const names = metas.map((m) => ({ m, words: new Set(terms(`${m.title} ${m.label ?? ''} ${(m.aliases ?? []).join(' ')}`)), folder: new Set(terms(m.path.split('/').slice(0, -1).join(' '))) }));
@@ -182,6 +201,11 @@ export async function findPassages(req: FindRequest): Promise<Found> {
         }
         // Every word of its name asked for: this is the note meant.
         if (own.size && [...own].every((w) => wanted.some((x) => x === w))) s += 1;
+        const name = [...own].filter((w) => !/^\d+$/.test(w));
+        const said = name.filter((w) => asked.includes(w)).length;
+        // A project is often called by the first words of its name ("the Roaster service project").
+        const enough = String(m.props?.type ?? '').toLowerCase() === 'project' && /\bprojects?\b/i.test(req.question) ? 0.6 : 0.75;
+        if (said >= 2 && said / name.length >= enough) called.set(m.path, said + said / name.length);
         return { path: m.path, s };
       })
       .filter((x) => x.s > 0)
@@ -191,6 +215,7 @@ export async function findPassages(req: FindRequest): Promise<Found> {
 
   // The days it asks about bring the notes of those days up.
   const days = daysMeant(req.question, now);
+  const ofDay: string[] = [];
   if (days) {
     const then = metas
       .map((m) => ({ path: m.path, day: dayOf(m) }))
@@ -201,6 +226,8 @@ export async function findPassages(req: FindRequest): Promise<Found> {
     const ofKind = (p: string) => kinds.has(String(index.get(p)?.props?.type ?? '').toLowerCase()) || terms(p.split('/').slice(0, -1).join(' ')).some((w) => kinds.has(w.replace(/s$/, '')));
     const right = then.filter((x) => ofKind(x.path));
     rank([...right, ...then.filter((x) => !right.includes(x))].slice(0, 30).map((x) => x.path), wanted.length > 2 ? 0.9 : 2.2);
+    // Asked about a day and little else ("what happened yesterday"): that day's own page and meetings are the answer.
+    if (days.to - days.from <= DAY && wanted.length <= 2) for (const x of then) if (/\d{4}-\d{2}-\d{2}/.test(x.path) && ofDay.length < 4) ofDay.push(x.path);
   }
 
   // What the two best notes link to, and what links to them, often holds the rest of the answer.
@@ -212,7 +239,34 @@ export async function findPassages(req: FindRequest): Promise<Found> {
   const openPath = req.open && may(req.open.path) ? req.open.path : undefined;
   const notes = [...score].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, NOTES);
   if (openPath && !notes.some(([p]) => p === openPath)) notes.push([openPath, 0]);
-  if (!notes.length) return { passages: [], thin: true };
+  // Of a meeting held again and again, the last one held; one still to come is only its agenda.
+  const tonight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  const held = (m: NoteMeta | null | undefined): number => {
+    const day = (m && dayOf(m)) || 0;
+    return day < tonight ? day : -day;
+  };
+  const named = new Set([...called].filter(([p]) => notes.some(([x]) => x === p)).sort((a, b) => b[1] - a[1] || held(index.get(b[0])) - held(index.get(a[0])) || (score.get(b[0]) ?? 0) - (score.get(a[0]) ?? 0)).slice(0, 2).map(([p]) => p));
+  // Asked which projects are in trouble: the notes of those that are.
+  const trouble = /\bprojects?\b/i.test(req.question) && /\b(?:at risk|off track|behind|in trouble|slipping|struggling|stuck|worr(?:y|ied))\b/i.test(req.question);
+  const poorly = trouble ? metas.filter((m) => String(m.props?.type ?? '').toLowerCase() === 'project' && /^(?:at risk|off track)$/i.test(String(m.props?.health ?? '')) && !/^(?:done|finished|archived|cancelled)$/i.test(String(m.props?.status ?? ''))).map((m) => m.path).slice(0, 5) : [];
+  for (const p of poorly) if (!notes.some(([x]) => x === p)) notes.push([p, 0]);
+  const meant = new Set([...named, ...ofDay, ...poorly]);
+  // Asked how a project is going, or for a part of its page by name ("the risks on the refit"): the project it is, by the
+  // words of its name.
+  const howItIs = /\b(?:up to|status|progress|how(?:['’]s| is| are)|going|holding|held up|latest|update on|where (?:is|are|do))\b/i.test(req.question);
+  let going: string | undefined;
+  let most = 1;
+  for (const [p] of notes) {
+    const meta = index.get(p);
+    if (!meta || String(meta.props?.type ?? '').toLowerCase() !== 'project') continue;
+    const own = new Set(terms(meta.title));
+    const said = asked.filter((w) => own.has(w)).length;
+    if (said > most) [going, most] = [p, said];
+  }
+  const itsName = new Set(terms(going ? (index.get(going)?.title ?? '') : ''));
+  const partAsked = (heading = ''): boolean => (howItIs && STANDING.test(heading)) || terms(heading).some((w) => asked.includes(w) && !itsName.has(w));
+  if (!notes.length) return { passages: [], thin: true, named: [] };
+
 
   // The notes cut into passages, each weighed by the words asked for, the rarer the better.
   const top = Math.max(...notes.map(([, s]) => s), 0.0001);
@@ -224,7 +278,7 @@ export async function findPassages(req: FindRequest): Promise<Found> {
     const meta = index.get(path);
     const title = meta?.title ?? path.split('/').pop()!.replace(/\.md$/i, '');
     const name = new Set(terms(title));
-    const short = text.length <= WHOLE;
+    const short = text.length <= (meant.has(path) ? NAMED_WHOLE : WHOLE);
     const props = short ? null : propsChunk(path, title, text);
     const chunks: Chunk[] = short ? [{ key: `${path}#0`, path, title, kind: 'note', line: 0, endLine: text.split('\n').length - 1, text: text.trim() }] : [...(props ? [props] : []), ...chunkNote(path, title, text)];
     for (const chunk of chunks) {
@@ -234,7 +288,7 @@ export async function findPassages(req: FindRequest): Promise<Found> {
       pieces.push({ chunk, meta, note: s / top, whole: short, words: count, length: list.length, name });
     }
   }
-  if (!pieces.length) return { passages: [], thin: true };
+  if (!pieces.length) return { passages: [], thin: true, named: [] };
   const usual = pieces.reduce((n, p) => n + p.length, 0) / pieces.length || 1;
   const rarity = new Map(
     wanted.map((w) => {
@@ -253,21 +307,50 @@ export async function findPassages(req: FindRequest): Promise<Found> {
         // In the note's name counts for each of its passages, a little.
         else if (inWords(p.name, w)) s += weight * 0.45;
       }
+      // Several of its words in one short line say more than the same words here and there, or in a table's long row.
+      let line = 0;
+      for (const l of p.chunk.text.split('\n')) {
+        const own = new Set(terms(l));
+        const here = wanted.filter((w) => own.has(w));
+        if (here.length < 2) continue;
+        line = Math.max(line, here.reduce((n, w) => n + rarity.get(w)!, 0) * Math.min(1, 14 / own.size));
+      }
       const close = meaning.has(p.chunk.path) ? lineScore(p.chunk.text, bag) : 0;
-      return { ...p, at, s: (s / full) * 0.62 + p.note * 0.5 + Math.min(1, close / 4) * 0.25 + (p.chunk.path === openPath ? 0.12 : 0) };
+      return { ...p, at, s: (s / full) * 0.62 + (line / full) * 0.45 + p.note * 0.5 + Math.min(1, close / 4) * 0.25 + (p.chunk.path === openPath ? 0.12 : 0) + (meant.has(p.chunk.path) ? (p.whole ? 0.8 : 0.25) : 0) };
     })
     .sort((a, b) => b.s - a.s || a.at - b.at);
+
+  // A meeting held every fortnight carries the same words from note to note. They are said once, by the newest, so the
+  // copies don't take the places of whatever else there is.
+  const once: typeof weighed = [];
+  const copies = new Set<number>();
+  for (const [i, p] of weighed.entries()) {
+    if (copies.has(p.at)) continue;
+    const same = i < 80 && p.length >= 8 && !meant.has(p.chunk.path) ? weighed.slice(i + 1, i + 120).filter((x) => x.chunk.path !== p.chunk.path && !meant.has(x.chunk.path) && !copies.has(x.at) && sameWords(p.words, x.words)) : [];
+    for (const x of same) copies.add(x.at);
+    once.push({ ...same.reduce((a, b) => (held(b.meta) > held(a.meta) ? b : a), p), s: p.s });
+  }
 
   // Taken best first, a few from each note, within the room there is.
   const taken = new Map<string, typeof weighed>();
   let used = 0;
   let count = 0;
-  for (const p of weighed) {
+  // The parts of its page that were asked for go along whatever else does, on top of the rest.
+  const standing = meant.has(going ?? '') ? [] : weighed.filter((p) => p.chunk.path === going && partAsked(p.chunk.heading)).sort((a, b) => a.chunk.text.length - b.chunk.text.length).slice(0, 6);
+  let spare = 5_200;
+  for (const p of standing) {
+    if (p.chunk.text.length > spare) continue;
+    spare -= p.chunk.text.length;
+    taken.set(p.chunk.path, [...(taken.get(p.chunk.path) ?? []), p]);
+  }
+  const extra = taken.get(going ?? '')?.length ?? 0;
+  for (const p of once) {
     if (count >= limit) break;
     const mine = taken.get(p.chunk.path) ?? [];
-    if (mine.length >= PER_NOTE || used + p.chunk.text.length > room) continue;
+    if (mine.some((x) => x.at === p.at)) continue;
+    if (mine.length - (p.chunk.path === going ? extra : 0) >= (meant.has(p.chunk.path) ? PER_NAMED : PER_NOTE) || used + p.chunk.text.length > room) continue;
     // Far behind the best: it only fills room.
-    if (count >= 3 && p.s < weighed[0].s * 0.3) break;
+    if (count >= 3 && p.s < once[0].s * 0.3) break;
     taken.set(p.chunk.path, [...mine, p]);
     used += p.chunk.text.length;
     count++;
@@ -290,7 +373,7 @@ export async function findPassages(req: FindRequest): Promise<Found> {
   }
   const has = new Set(passages.flatMap((p) => terms(`${p.title} ${p.heading ?? ''} ${p.text}`)));
   const covered = wanted.filter((w) => inWords(has, w)).length / (wanted.length || 1);
-  return { passages, thin: !passages.length || (covered < 0.5 && !passages.some((p) => meaning.has(p.path))) };
+  return { passages, named: [...named], thin: !passages.length || (covered < 0.5 && !passages.some((p) => meaning.has(p.path))) };
 }
 
 /** Properties that file a note away and say nothing about what is in it. */
