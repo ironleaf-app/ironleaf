@@ -10,6 +10,7 @@ import { meetingTimeWords } from '../../../../../shared/work-meetings';
 import * as A from '../../../state/actions';
 import { Meter } from '../../kit/parts';
 import { saidTitle } from '../../work/notes';
+import { briefly } from '../../kit/words';
 
 /** "Fri 24 Oct", with its time when one is written. */
 export function dayOf(v: unknown): string | null {
@@ -97,5 +98,5 @@ export function standing(value: unknown, field: string, formula?: string): React
   const share = detectProgressCell(value, field, formula);
   if (share !== null) return <Meter done={share} of={100} say={`${share}%`} />;
   const s = detectStatusCell(value, field, !!formula);
-  return s && <span className="d-state" data-tone={SQUARE[s.tone]}>{s.label.charAt(0).toUpperCase() + s.label.slice(1)}</span>;
+  return s && <span className="d-state" data-tone={SQUARE[s.tone]} title={s.label.length > 48 ? s.label : undefined}>{((w) => w.charAt(0).toUpperCase() + w.slice(1))(briefly(s.label, 48))}</span>;
 }

@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Po
 import { MONTHS } from '../../../../../shared/days';
 import { openMenu } from '../../../components/Menu';
 import { Btn, None, PickOne } from '../../kit/parts';
+import { briefly } from '../../kit/words';
 import type { Book, Group } from './book';
 import { setHint } from './drag';
 import { useStep } from './Lines';
@@ -41,7 +42,7 @@ export function Span<T>({ book, groups, col, endCol, none }: { book: Book<T>; gr
           const b = end ? Math.max(a, dayNo(end)) : a;
           first = Math.min(first, a);
           // Its name is written from its first day, and has to fit on the page.
-          last = Math.max(last, b, a + Math.ceil((64 + book.name(t).length * 7.8) / scale.px));
+          last = Math.max(last, b, a + Math.ceil((64 + briefly(book.name(t), 72).length * 7.8) / scale.px));
           return [{ t, a, b }];
         })
         .sort((x, y) => x.a - y.a),
@@ -127,7 +128,7 @@ export function Span<T>({ book, groups, col, endCol, none }: { book: Book<T>; gr
         <PickOne<Zoom> name="How close" value={zoom} onChange={setZoom} of={[{ id: 'week', label: 'Weeks' }, { id: 'month', label: 'Months' }, { id: 'quarter', label: 'Quarters' }]} />
         <Btn kind="quiet" onClick={() => toToday()}>Today</Btn>
       </div>
-      <div ref={scroller} className="rc-time-scroll">
+      <div ref={scroller} className="rc-time-scroll" data-sideways="">
         <div className="rc-time-in" style={{ width: x(to) }}>
           <div className="rc-ticks" aria-hidden="true">{ticks.map((t) => <span key={t.day} style={{ left: x(t.day) }}>{t.words}</span>)}</div>
           <i className="rc-now" style={{ left: x(today) }}><span>Today</span></i>
@@ -154,7 +155,7 @@ export function Span<T>({ book, groups, col, endCol, none }: { book: Book<T>; gr
                       onKeyDown={keys(t)}
                       onContextMenu={(e) => (e.preventDefault(), openMenu(e, book.menu(t)))}
                     >
-                      {book.name(t)}
+                      {briefly(book.name(t), 72)}
                       <small>{new Date(a * DAY).getUTCDate()} {MONTHS[new Date(a * DAY).getUTCMonth()]}</small>
                     </button>
                   </div>
@@ -166,7 +167,7 @@ export function Span<T>({ book, groups, col, endCol, none }: { book: Book<T>; gr
       </div>
       {foot}
       {none !== undefined && undated.length > 0 && (
-        <Tray say={none} items={undated} plan={() => null} item={(t) => <button key={book.id(t)} type="button" className="rc-on-day" onClick={(e) => book.open(t, e)} onContextMenu={(e) => (e.preventDefault(), openMenu(e, book.menu(t)))}>{book.name(t)}</button>} />
+        <Tray say={none} items={undated} plan={() => null} item={(t) => <button key={book.id(t)} type="button" className="rc-on-day" onClick={(e) => book.open(t, e)} onContextMenu={(e) => (e.preventDefault(), openMenu(e, book.menu(t)))}>{briefly(book.name(t), 64)}</button>} />
       )}
     </div>
   );

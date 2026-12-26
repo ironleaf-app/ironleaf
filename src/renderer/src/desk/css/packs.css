@@ -33,6 +33,9 @@
 .pk-ledger .d-row[data-sum] > .d-row-main > b { font: 400 var(--f-1)/1.45 var(--fact); letter-spacing: 0; color: var(--ink-2); }
 .pk-ledger .d-row[data-sum] > .g-cell { color: var(--ink); }
 .g-cell > :is(.pw-change, .ph-set) { font: inherit; }
+/* What can be pressed in a row of facts is as easy to hit as it is to read. */
+:where(.g-cell, .pk-line, .rv-notes, .ps-next-few) > a { display: inline-block; }
+:where(.g-cell, .pk-line, .rv-notes, .ps-next-few) > :is(button, a) { min-width: 24px; min-height: 24px; }
 /* A quiet button in a column starts where the column's name does. */
 .pk-ledger .g-cell:not([data-end]):has(+ .g-cell) > .d-btn[data-kind='quiet']:first-child { margin-inline-start: calc(-1 * var(--s-3)); }
 .pk-dayline > .d-count { margin: calc(-1 * var(--s-2)) 0 var(--s-3); }
@@ -59,6 +62,7 @@
 .pk-thing h3 { font: 600 var(--f-4)/1.28 var(--head); letter-spacing: -.014em; text-wrap: balance; overflow-wrap: anywhere; }
 .pk-thing h3 > button { font: inherit; letter-spacing: inherit; text-align: start; border-radius: var(--r-s); }
 .pk-thing h3 > button:hover { color: var(--leaf); }
+.pk-thing > header .d-count { white-space: normal; text-align: start; overflow-wrap: anywhere; }
 .pk-thing > header small { font: 400 var(--f-2)/1.4 var(--prose); color: var(--ink-2); }
 .pk-thing > .d-table { margin: var(--s-3) 0 0; }
 .pk-thing > .d-table, .pk-thing > .d-table tr:last-child > td { border-block-end: 0; }
@@ -95,6 +99,8 @@
 .ph-help { display: block; margin-top: 2px; font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); text-wrap: pretty; }
 .ph-ledger { border-top: 0; }
 .ph-ledger .ph-set { overflow-wrap: break-word; }
+.ph-ledger td:first-child { min-width: 9em; }
+.ph-ledger td:nth-child(2) > .ph-set { white-space: nowrap; }
 .ph-ledger td:last-child:has(> .d-tool) { width: 34px; padding-block: 6px; }
 .ph-ledger td > .d-tool { opacity: 0; }
 .ph-ledger tr:is(:hover, :focus-within) > td > .d-tool, .ph-ledger td > .d-tool:is(:focus-visible, .menu-open) { opacity: 1; }
@@ -175,7 +181,7 @@ span.ph-thumb { background: none; }
 @container sheet (width < 1300px) { .ph-strip > button { padding-inline: var(--s-2); } .ph-strip > button > span { gap: var(--s-0); } }
 .ph-strip > button:hover { background: var(--sheet-2); }
 .ph-strip > button[aria-pressed='true'] { background: var(--wash); }
-.ph-strip > button[aria-pressed='true'] b { color: var(--ink); }
+.ph-strip > button[aria-pressed='true'] :is(b, small) { color: var(--ink); }
 .ph-strip > button[aria-pressed='true']::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--leaf); }
 .ph-shapes, .ph-means { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
 .ph-means { gap: var(--s-1) var(--s-4); font: 400 var(--f-1)/1.4 var(--fact); }
@@ -190,7 +196,7 @@ span.ph-thumb { background: none; }
 .ph-lines > .d-link { font-size: var(--f-2); }
 .ph-lines > ul > .ph-hint::before { background: var(--pencil); }
 .ph-lines > ul > .ph-hint { display: flex; align-items: flex-start; gap: var(--s-0); }
-.ph-hint > .d-pencil { flex: 1; }
+.ph-hint > .d-pencil { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ph-lines li.ph-hint > .d-tool { position: static; opacity: 1; color: var(--pencil); }
 .ph-parts > .d-part + .d-part { margin-top: var(--s-6); }
 .ph-parts + .ps-two { margin-top: var(--s-6); }
@@ -547,7 +553,7 @@ p.ps-over { margin: 0 0 var(--s-3); }
 .sy-been li { display: flex; align-items: center; gap: var(--s-2); font: 400 var(--f-2)/1.4 var(--fact); color: var(--ink-2); }
 .sy-been li b { min-width: 1.6em; font: 600 var(--f-3)/1.4 var(--head); color: var(--ink); text-align: end; }
 .sy-inside:has(+ footer) > li:last-child { border-bottom: 0; }
-.sy-drop { display: grid; border-radius: var(--r); }
+.sy-drop { display: grid; grid-template-columns: minmax(0, 1fr); border-radius: var(--r); }
 .sy-drop .pk-thing > p { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
 .sy-drop footer { align-items: center; }
 .sy-drop footer > .d-btn { margin-inline: auto calc(-1 * var(--s-3)); }

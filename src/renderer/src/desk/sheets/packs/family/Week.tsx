@@ -9,6 +9,7 @@ import { toast, useApp } from '../../../../state/store';
 import { dayShort as dayFig, Ways, Who } from '../../../kit/figures';
 import { Numbers, PackStart } from '../../../kit/pack';
 import { Btn, Part, Pick, Row, Rows, Tool } from '../../../kit/parts';
+import { briefly } from '../../../kit/words';
 import { DayLine } from '../dayline';
 import { cap } from '../../today/Line';
 import { many } from '../../today/say';
@@ -58,7 +59,7 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
   const ahead = daysFrom(state.calendar, state.members, today, 60);
   const now = ahead[0]?.items ?? [];
   const next = ahead.slice(1).find((d) => d.items.length);
-  const said = (h: Happening, on = '') => `${h.what || 'Something'}${on && `, ${on}`}${h.time ? ` at ${timeWords(h.time)}` : ''}`;
+  const said = (h: Happening, on = '') => `${briefly(h.what, 64) || 'Something'}${on && `, ${on}`}${h.time ? ` at ${timeWords(h.time)}` : ''}`;
   const lede = [
     now.length ? `${cap(now.slice(0, 2).map((h) => said(h)).join(', and '))}${now.length > 2 ? `, with ${many(now.length - 2)} more,` : ''} today.` : 'Nothing is on today.',
     next && `${now.length ? 'Then' : 'Next is'} ${said(next.items[0], next.day <= addDays(today, 6) && next.day > addDays(today, 1) ? dayLong(next.day).split(' ')[0] : whenSaid(next.day))}.`,
@@ -94,7 +95,7 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
   const nextFor = (m: Member) => {
     const d = ahead.find((x) => forPerson(x.items, m.name).length);
     const h = d && forPerson(d.items, m.name)[0];
-    return h && { day: d.day, words: `${h.what}, ${d.day === today ? 'today' : d.day <= addDays(today, 6) ? dayLong(d.day).split(' ')[0] : dayFig(d.day)}` };
+    return h && { day: d.day, words: `${briefly(h.what, 40)}, ${d.day === today ? 'today' : d.day <= addDays(today, 6) ? dayLong(d.day).split(' ')[0] : dayFig(d.day)}` };
   };
   const earned = state.rewards.filter((r) => r.earned);
   // What is further on than this week: one-off days, birthdays and milestones, on a line. Only the first can be moved.

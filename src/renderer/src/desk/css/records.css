@@ -118,6 +118,9 @@
 .rc-grid tbody .rc-end > .d-tool { opacity: 0; }
 .rc-grid tbody tr:is(:hover, :focus-within) .rc-end > .d-tool, .rc-end > .d-tool.menu-open { opacity: 1; }
 
+/* A day with its time folds under itself in a narrow column, never into the next one. */
+.rc-grid .d-when { white-space: normal; }
+
 .rc-name { display: flex; align-items: flex-start; gap: 11px; min-width: 0; font: 550 var(--f-3)/1.42 var(--head); letter-spacing: -.01em; }
 .rc-name > .d-tick { margin-top: 2px; }
 .rc-name > button:not(.d-tick) { min-width: 0; text-align: start; overflow-wrap: anywhere; border-radius: var(--r-s); }
@@ -158,13 +161,14 @@
 .rc-board > .d-lane { flex: 1 0 264px; max-width: 520px; }
 .rc-board > .d-lane[data-bare] { flex: .4 0 auto; min-width: 150px; max-width: 264px; }
 .d-lane[data-folded] { flex: 0 0 auto; min-width: 150px; opacity: .8; }
-.rc-lane-name { display: flex; align-items: baseline; gap: 9px; min-width: 0; font: 650 var(--f-3)/1.35 var(--head); letter-spacing: -.012em; text-align: start; border-radius: var(--r-s); }
+.rc-lane-name { min-height: 24px; display: flex; align-items: baseline; gap: 9px; min-width: 0; font: 650 var(--f-3)/1.35 var(--head); letter-spacing: -.012em; text-align: start; border-radius: var(--r-s); }
 .rc-lane-name > b { font-weight: inherit; overflow-wrap: anywhere; }
 .d-lane > header > .d-tool { margin: -5px -4px -5px auto; opacity: 0; }
 .d-lane:is(:hover, :focus-within) > header > .d-tool, .d-lane > header > .d-tool.menu-open { opacity: 1; }
 .rc-lane-add { width: 100%; justify-content: flex-start; color: var(--ink-3); }
 .rc-ticket { position: relative; gap: 7px; font: 400 var(--f-3)/1.5 var(--prose); }
 .rc-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.rc-open { min-height: 24px; }
 .rc-open:focus-visible { outline: none; }
 :is(.rc-ticket, .rc-card):has(.rc-open:focus-visible) { outline: 2px solid var(--leaf); outline-offset: 2px; }
 :is(.rc-ticket, .rc-card) :is(.d-tick, .ln-link, .d-link, .rc-go) { position: relative; z-index: 1; }

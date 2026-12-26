@@ -15,6 +15,7 @@ import { newNoteOfType } from '../../../state/noteTypes';
 import { showError, toast } from '../../../state/store';
 import { Beat, Bricks, dayShort, type Time } from '../../kit/figures';
 import { Btn } from '../../kit/parts';
+import { briefly } from '../../kit/words';
 import { useJobs, type Job, type JobsApi, whenWords } from '../../work/jobs';
 import { bare, dayWords, listWords, midDay, shortDay } from '../meeting/say';
 import { StepLine } from '../projects/bits';
@@ -58,8 +59,8 @@ export function Owes({ items, late, today }: { items: readonly PersonAction[]; l
 /** The first of what is owed, ticked where it stands when it is a task. */
 export function First({ item, owed }: { item: PersonAction; owed: Owed }) {
   const job = owed.at(item);
-  if (job) return <StepLine job={job} api={owed.api} day={false} />;
-  return <span className="pj-step pp-untick"><span><button type="button" className="g-press" title="Open it where it is written" onClick={(e) => A.openPath(item.path, { line: item.line, where: A.whereOf(e) })}>{doing(item)}</button></span></span>;
+  if (job) return <StepLine job={job} api={owed.api} day={false} brief />;
+  return <span className="pj-step pp-untick"><span><button type="button" className="g-press" title="Open it where it is written" onClick={(e) => A.openPath(item.path, { line: item.line, where: A.whereOf(e) })}>{briefly(doing(item), 90)}</button></span></span>;
 }
 export const dayOwed = (item: PersonAction, owed: Owed): string => ((job) => (job ? whenWords(job, owed.api.today) : item.date ? shortDay(item.date, owed.api.today) : ''))(owed.at(item));
 

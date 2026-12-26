@@ -111,7 +111,7 @@ export function Rewards({ of, state }: { of: Reward[]; state?: FamilyState }) {
             menu={() => [{ label: 'Open its note', icon: 'notes', run: () => void A.openPath(r.path, { where: 'beside' }) }, { separator: true }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(r.path) }]}
             foot={<>{by(r.streak.current ? plural(r.streak.current, 'day') : 'None', 'in a row now')}{by(r.streak.best ? plural(r.streak.best, 'day') : 'None yet', 'the best run')}{by(given, given === 1 ? 'reward given' : 'rewards given')}</>}
           >
-            <Squares row size={22} name={`${r.habit}, the last fortnight`} today={today} of={r.streak.days.map((d) => ({ iso: d.day, is: d.yes === null ? 'none' : d.yes ? 'yes' : 'no' }))} onPick={canEdit ? mark(r) : undefined} />
+            <Squares row size={24} name={`${r.habit}, the last fortnight`} today={today} of={r.streak.days.map((d) => ({ iso: d.day, is: d.yes === null ? 'none' : d.yes ? 'yes' : 'no' }))} onPick={canEdit ? mark(r) : undefined} />
             <table className="d-table ps-table" aria-label={`What ${r.habit} earns`}>
               <thead><tr><th>What it earns</th><th data-n>Days in a row</th><th>Now</th><th aria-label="Take out" /></tr></thead>
               <tbody>

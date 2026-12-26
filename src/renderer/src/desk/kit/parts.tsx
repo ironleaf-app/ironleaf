@@ -1,6 +1,7 @@
 // The small parts every sheet is made of. Styles in css/kit.css.
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { bared, briefly } from './words';
 import { Icon, type IconName } from '../../components/Icon';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import { formatHotkey } from '../../lib/hotkeys';
@@ -70,7 +71,7 @@ export function SheetPage({ tab, title, lede, acts, tools, menu, crumb, room, ch
             <header className="d-page-top">
               <div>
                 <h1 className="d-title" tabIndex={-1}>{title}</h1>
-                {lede && <p className="d-lede">{lede}</p>}
+                {lede && <p className="d-lede">{bared(lede)}</p>}
               </div>
               {acts && <div className="d-page-acts">{acts}</div>}
             </header>
@@ -164,7 +165,7 @@ export function Ledger({ name, cols, order, onOrder, bare, short, children }: { 
 
 /** One fact of a row in a `Ledger`. `stack` puts what is in it one under the other. */
 export function Cell({ from, end, late, stack, children }: { from?: Col['from']; end?: boolean; late?: boolean; stack?: boolean; children?: ReactNode }) {
-  return <span className="g-cell" data-from={from} data-end={end || undefined} data-tone={late ? 'late' : undefined} data-stack={stack || undefined}>{children}</span>;
+  return <span className="g-cell" data-from={from} data-end={end || undefined} data-tone={late ? 'late' : undefined} data-stack={stack || undefined}>{bared(children)}</span>;
 }
 
 /** The keys that work on a page, in one line at its foot. */
@@ -193,9 +194,9 @@ export function useMore(total: number, of: unknown, step = 60): [number, ReactNo
 export function Row({ name, say, facts, aside, late, tick, done, on, title, onOpen, onNear, menu, acts, always, lead, drag, data, cells }: { name: ReactNode; say?: ReactNode; facts?: ReactNode; aside?: ReactNode; late?: boolean; tick?: ReactNode; done?: boolean; on?: boolean; title?: string; onOpen?(e: MouseEvent): void; onNear?(): void; menu?: () => MenuItem[]; acts?: ReactNode; always?: boolean; lead?: ReactNode; cells?: ReactNode; drag?(e: React.DragEvent): void; data?: Record<`data-${string}`, string | undefined> }) {
   const words = (
     <>
-      <b>{name}</b>
-      {say && <span className="d-say">{say}</span>}
-      {facts && <span className="d-facts">{facts}</span>}
+      <b>{bared(name)}</b>
+      {say && <span className="d-say">{bared(say)}</span>}
+      {facts && <span className="d-facts">{bared(facts)}</span>}
     </>
   );
   return (
@@ -225,7 +226,7 @@ export function Row({ name, say, facts, aside, late, tick, done, on, title, onOp
           <div className="d-row-main" title={title}>{words}</div>
         )}
         {cells}
-        {aside && <span className="d-aside" data-tone={late ? 'late' : undefined}>{aside}</span>}
+        {aside && <span className="d-aside" data-tone={late ? 'late' : undefined} title={typeof aside === 'string' && aside.length > 48 ? aside : undefined}>{typeof aside === 'string' && aside.length > 48 ? briefly(aside, 48) : bared(aside)}</span>}
         {(acts || menu) && (
           <span className="d-row-acts" data-always={always || undefined}>
             {acts}

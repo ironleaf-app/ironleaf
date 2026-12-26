@@ -14,6 +14,7 @@ import { openRecordForm, valueWords } from '../../../../views/modules/RecordForm
 import { type Stands, State as Shown } from '../../../kit/figures';
 import { PackSheet } from '../../../kit/pack';
 import { Btn, Tick, Tool, Wait } from '../../../kit/parts';
+import { bared, briefly } from '../../../kit/words';
 import { useFlat } from '../ledger';
 
 export { type Col, Ledger } from '../ledger';
@@ -121,7 +122,8 @@ export function Change({ name, value, shown, kind = 'text', of, own, none = 'Add
     if (document.activeElement === document.body) button.current?.focus();
   }, [text]);
   const [held, hold] = useHold(value, () => setText(null));
-  if (!canEdit) return <>{value ? (shown ?? value) : ''}</>;
+  const briefed = (x: ReactNode) => (typeof x === 'string' && x.length > 64 ? <span title={x}>{briefly(x, 64)}</span> : bared(x));
+  if (!canEdit) return <>{value ? briefed(shown ?? value) : ''}</>;
   const write = (from: string) => (hold(false), setText(from));
   const keep = async (next: string) => {
     if (busy.current || held) return;
@@ -138,7 +140,7 @@ export function Change({ name, value, shown, kind = 'text', of, own, none = 'Add
     ];
     return (
       <button ref={button} type="button" className="pw-change" data-empty={!value || undefined} title={`Change ${name.toLocaleLowerCase('en-AU')}`} aria-label={`${name}: ${value || 'not set'}. Change it`} aria-haspopup={of ? 'menu' : undefined} onClick={(e) => (of?.length ? openMenu(e.currentTarget, others()) : write(value))}>
-        {value ? (shown ?? value) : none}
+        {value ? briefed(shown ?? value) : none}
       </button>
     );
   }

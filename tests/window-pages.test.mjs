@@ -31,14 +31,19 @@ async function look(name) {
 test('every page opens from the line by its own name, with nothing wrong on it', { timeout: 280000 }, async () => {
   const wrong = [];
   for (const [id, name] of places) {
+    const before = await w.title();
     await w.go(name, 700);
     const errors = await w.errors();
     if (errors.length) wrong.push(`${name}: ${errors[0].slice(0, 300)}`);
     // What is in front is that page: its own title, or a slip of its own (Find asks what to look for).
     const said = `${await w.title()} ${await w.ev(`document.querySelector('.d-slip, [role=dialog]')?.innerText?.slice(0, 80) ?? ''`)}`;
     if (!said.trim()) wrong.push(`${name} (${id}): opened with no title`);
+    const slip = await w.ev(`!!document.querySelector('.d-slip, [role=dialog]')`);
+    if (!slip && (await w.title()) === before && !said.includes(name)) wrong.push(`${name} (${id}): never opened, ${before} is still in front`);
     wrong.push(...(await look(name)));
     await w.key('Escape');
+    // With the assistant in front the line asks it, so it is put away before the next page is asked for.
+    if (id === 'ask') await w.key('Control+w');
   }
   assert.deepEqual(wrong, []);
 });

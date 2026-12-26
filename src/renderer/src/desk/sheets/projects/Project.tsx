@@ -50,7 +50,7 @@ import { addFact, Facts, Files, folderHere, Money, newBill, Notes, People, useHe
 import { Log } from './Log';
 import { alike, Found, Stage, StageLine } from './Moment';
 import { dayWords, standSays, stands } from './say';
-import { Section } from './Section';
+import { Section, wordyTable } from './Section';
 import { OnePlan } from '../timeline/One';
 import { useRestingJobs } from './resting';
 import { useProject } from './useProject';
@@ -84,6 +84,8 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
   const [naming, setNaming] = useState(false);
   /** The stage whose checks are open, pressed on the line at the top. */
   const [looking, setLooking] = useState<At | null>(null);
+  /** Which column each part of its own was put in. */
+  const [putAt] = useState(() => new Map<string, boolean>());
   const kept = useKeptFor(path);
   /** Its dates laid out over time, in place of the page. */
   const [over, setOver] = useState(false);
@@ -268,7 +270,7 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     },
     ...sections.map((x, i) => {
       const ticks = all.of(x.heading);
-      return { id: `section:${i}`, has: true, draw: () => <Section heading={x.heading} body={x.body} path={path} api={api} ticks={ticks.length ? <Jobs jobs={ticks} api={tasks} name={x.heading} where={false} limit={12} /> : undefined} adding={adding === `section:${i}`} onAdding={(on) => setAdding(on ? `section:${i}` : '')} /> };
+      return { id: `section:${i}`, has: true, under: wordyTable(x.body), draw: () => <Section heading={x.heading} body={x.body} path={path} api={api} ticks={ticks.length ? <Jobs jobs={ticks} api={tasks} name={x.heading} where={false} limit={12} /> : undefined} adding={adding === `section:${i}`} onAdding={(on) => setAdding(on ? `section:${i}` : '')} /> };
     }),
     { id: 'meetings', has: meetings.length > 0, draw: () => <Meetings api={api} path={path} meetings={meetings} tasks={tasks} jobs={jobs} /> },
     { id: 'log', has: view.logs.length > 0, draw: () => <Log logs={view.logs} project={p.name} path={path} today={today} canEdit={canEdit} /> },
@@ -284,6 +286,20 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     { id: 'facts', side: true, has: true, draw: () => <Facts api={api} path={path} /> },
     { id: 'files', under: true, has: true, draw: () => <Files {...parts('files')} rows={held.files} /> },
   ];
+  // The parts of its own go where there is room, so neither column runs on beside an empty one. Once placed, a part stays
+  // while the page is open: writing in it moves nothing.
+  const tall: Record<string, number> = { 'whats-next': Math.min(10, p.next.filter((x) => !x.done).length) * 2.4, meetings: Math.min(5, meetings.length) * 2.4, 'key-dates': hub.milestones.length * 2, updates: Math.min(4, p.updates.length) * 3, about: about.length / 52, decisions: Math.min(5, p.decisions.length) * 3.6, risks: Math.min(5, p.risks.length) * 3, people: hub.people.length * 2, notes: Math.min(6, held.notes.length) * 1.6, words: p.notes.length / 52, facts: 9 };
+  const sum = (side: boolean) => body.reduce((n, b) => n + (b.has && !b.under && !!b.side === side && !b.id.startsWith('section:') ? 3 + (tall[b.id] ?? 3) : 0), 0);
+  const height = { left: sum(false), right: sum(true) };
+  for (const b of body) {
+    if (!b.id.startsWith('section:') || b.under) continue;
+    const x = sections[Number(b.id.slice(8))];
+    const lines = 3 + x.body.split('\n').reduce((n, l) => n + (l.trim() ? 0.35 + Math.ceil(l.length / 78) : 0), 0);
+    const side = putAt.get(`${path} ${x.heading}`) ?? height.right + lines * 1.5 < height.left + lines;
+    putAt.set(`${path} ${x.heading}`, side);
+    b.side = side;
+    height[side ? 'right' : 'left'] += side ? lines * 1.5 : lines;
+  }
   const missing = (id: string, label: string, icon: IconName): MenuItem[] => (body.find((b) => b.id === id)?.has || adding === id ? [] : [{ label, icon, run: () => setAdding(id) }]);
   const addMenu = (): MenuItem[] => [
     ...missing('about', 'What it is about', 'quote'),

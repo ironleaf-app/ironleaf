@@ -18,6 +18,7 @@ import type { TabState } from '../../state/workspace';
 import { setBare, setGlance, setWhole } from '../glance';
 import { type Sum, Tally, Ways, Weeks } from '../kit/figures';
 import { Btn, Find, Keys, None, type Order, Pick, SheetPage, Wait } from '../kit/parts';
+import { briefly } from '../kit/words';
 import { Board, BoardPicks, useBoard } from '../work/Board';
 import { useJobs, useUndoKey, whenWords, type Job } from '../work/jobs';
 import { PRESSING, pressingOf } from '../work/marks';
@@ -261,7 +262,7 @@ export function TasksSheet({ tab, focused }: { tab: TabState; focused: boolean }
 
 /** What the numbers don't say: the one that has waited longest, or what comes next. */
 function leadSays(open: readonly Job[], today: string, within: string): string {
-  const said = (j: Job) => `“${nameOf(j).replace(/[.!?]+$/, '')}”`;
+  const said = (j: Job) => `“${briefly(nameOf(j), 80).replace(/[.!?]+$/, '')}”`;
   const put = inOrderOf(open.filter((j) => j.t.due), { by: 'when' });
   const late = put.filter((j) => partOf(datedOf(j), today) === 'late');
   const next = put.find((j) => partOf(datedOf(j), today) === 'today') ?? put.find((j) => j.t.due! > today);

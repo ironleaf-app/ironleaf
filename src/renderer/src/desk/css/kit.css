@@ -75,6 +75,8 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-facts { display: flex; flex-wrap: wrap; gap: 2px var(--s-4); font: 400 var(--f-1)/1.6 var(--fact); color: var(--ink-3); }
 .d-hr { height: 0; border: 0; border-top: 1px solid var(--rule-2); }
 .d-count { font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* As wide as the page gives it, whatever is in it: something wider than that scrolls in its own box. */
+:where(.d-part, .d-table-box, .d-rows, .d-row) { min-width: 0; }
 /* A part of a page: its name over a rule. */
 .d-part { margin-top: var(--s-6); }
 .d-part:first-child { margin-top: 0; }
@@ -103,6 +105,7 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-row > .d-aside :is(button, a, select, input) { pointer-events: auto; }
 .d-row-main > b, .d-row-main > .d-name { display: block; font: 550 var(--f-3)/1.42 var(--head); letter-spacing: -.01em; overflow-wrap: anywhere; color: var(--ink); }
 .d-row-main > p, .d-row-main > .d-say { display: block; max-height: 2lh; overflow: hidden; margin-top: 2px; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.d-row-main > :is(small, .d-facts) > * { min-width: 0; overflow-wrap: anywhere; }
 .d-row-main > small, .d-row-main > .d-facts { display: flex; margin-top: 3px; font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-3); }
 .d-row[data-done] .d-row-main > :is(b, .d-name) { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--ink-4); }
 .d-aside { flex: none; max-width: 42%; font: 400 var(--f-1)/22px var(--fact); color: var(--ink-3); text-align: end; text-wrap: balance; overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
@@ -116,7 +119,8 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-row:is([aria-selected='true'], [data-on]) > .d-row-acts { background: var(--wash); }
 .d-row:is(:hover, :focus-within) > .d-row-acts, .d-row-acts:has(.menu-open) { opacity: 1; pointer-events: auto; }
 .d-row-acts .d-btn { min-height: 30px; padding-block: 3px 4px; }
-/* A list that is there for its buttons shows them. */
+/* A list that is there for its buttons shows them, under the words when both don’t fit. */
+.d-row:has(> .d-row-acts[data-always]) { flex-wrap: wrap; & > .d-row-main { flex-basis: min(100%, 200px); } }
 .d-row > .d-row-acts[data-always] { position: static; opacity: 1; pointer-events: auto; margin-block: -4px; padding: 0; background: none; }
 /* The end of a long list, watched for: more of it is drawn as this comes near. */
 .d-foot { height: 1px; }
@@ -139,7 +143,7 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 
 /* ── States, days, people and progress, in words ── */
 .d-state { display: inline-flex; align-items: baseline; gap: 7px; }
-.d-state::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 1px; background: var(--ink-4); align-self: center; }
+.d-state::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 1px; background: var(--ink-4); align-self: start; margin-top: calc(.5lh - var(--s-1)); }
 .d-state:is([data-tone='ok'], [data-tone='good'])::before { background: var(--leaf); }
 .d-state[data-tone='warn']::before { background: var(--amber); }
 .d-state[data-tone='bad'] { color: var(--red); }

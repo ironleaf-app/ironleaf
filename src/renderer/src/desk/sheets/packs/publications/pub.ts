@@ -76,7 +76,7 @@ export function useStages(rel: string): Record<string, Assignment> {
   const [who, setWho] = useState<Record<string, Assignment>>({});
   useEffect(() => {
     let live = true;
-    window.nv.pub.production(rel).then((b) => live && setWho(Object.fromEntries((b[0]?.pieces ?? []).map((p) => [p.id, p]))), () => undefined);
+    window.nv.pub.production(rel).then((b) => live && setWho(Object.fromEntries((b?.[0]?.pieces ?? []).map((p) => [p.id, p]))), () => undefined);
     return () => void (live = false);
   }, [rel, tick, revision]);
   return who;

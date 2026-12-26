@@ -7,6 +7,7 @@ import { addDays, timeWords } from '../../../../../../shared/health';
 import { openMenu, type MenuItem } from '../../../../components/Menu';
 import { useApp } from '../../../../state/store';
 import { dayShort as dayFig, Whos } from '../../../kit/figures';
+import { briefly } from '../../../kit/words';
 import { dayLong } from '../self/days';
 import { activityForm, eventForm } from './forms';
 import { same, type FamilyProps } from './Sheet';
@@ -81,8 +82,8 @@ export function Seven({ days, state, today }: { days: readonly Day[]; state: Fam
             const inside: ReactNode = (
               <>
                 {(h.time || born) && <small>{h.time ? timeWords(h.time) : `turns ${ageOn(born || undefined, day)}`}</small>}
-                <b>{born ? `${h.who[0]}’s birthday` : h.what || 'Something'}</b>
-                {h.where && <span>{h.where}</span>}
+                <b>{born ? `${h.who[0]}’s birthday` : briefly(h.what, 64) || 'Something'}</b>
+                {h.where && <span>{briefly(h.where, 48)}</span>}
                 {who.length > 0 && <Whos of={who} most={4} />}
               </>
             );

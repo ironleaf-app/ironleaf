@@ -7,6 +7,7 @@ import { Icon } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { isEnterKey } from '../../../lib/enterKey';
 import { Tick, Tool } from '../../kit/parts';
+import { bared } from '../../kit/words';
 import { keep, kept, NUMERIC, ofAll, type Book, type Group, type Kind } from './book';
 import { CellBox, type Go } from './CellBox';
 import { ontoAny, useDrop } from './drag';
@@ -343,7 +344,7 @@ export function Grid<T>({ book, name, groups: live, cols, sort, heads, total, to
   const over = room > 0 && plan.sum - HANG > room + 1;
 
   return (
-    <div ref={box} className="rc-grid-box" data-over={over || undefined} style={{ '--hang': `${HANG}px` } as CSSProperties}>
+    <div ref={box} className="rc-grid-box" data-sideways="" data-over={over || undefined} style={{ '--hang': `${HANG}px` } as CSSProperties}>
       <table
         ref={table}
         role="grid"
@@ -528,7 +529,7 @@ const GridRow = memo(function GridRow<T>({ row, t, book, cols, col, editing, see
             ) : (
               <span className="rc-name">
                 {book.lead?.(t)}
-                <button type="button" tabIndex={-1} onClick={(e) => (e.shiftKey && canPick ? onPick(row, true) : book.open(t, e))} onAuxClick={(e) => e.button === 1 && book.open(t, e)}>{name}</button>
+                <button type="button" tabIndex={-1} onClick={(e) => (e.shiftKey && canPick ? onPick(row, true) : book.open(t, e))} onAuxClick={(e) => e.button === 1 && book.open(t, e)}>{bared(name)}</button>
               </span>
             )}
           </Cell>

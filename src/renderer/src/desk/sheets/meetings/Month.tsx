@@ -8,6 +8,7 @@ import * as A from '../../../state/actions';
 import { clockOf } from '../../kit/figures';
 import { keysFree } from '../../kit/keys';
 import { Tool } from '../../kit/parts';
+import { briefly } from '../../kit/words';
 import { listWords } from '../meeting/say';
 import { useDrop } from '../view/drag';
 import type { CalendarPart } from './Calendar';
@@ -62,7 +63,7 @@ export function Month({ meetings, days, today, acts, onNew, near, go, month }: C
       onFocus={() => near(m)}
       onContextMenu={(e) => (e.preventDefault(), openMenu(e, acts.menu(m)))}
     >
-      {m.at && <><small>{clockOf(m.at.from)}</small> </>}{m.name}
+      {m.at && <><small>{clockOf(m.at.from)}</small> </>}{briefly(m.name, 64)}
     </button>
   );
   return (

@@ -6,6 +6,7 @@ import { longDay } from '../../../../../shared/hub';
 import { isoDay, PX_PER_DAY, span, ticks, ZOOMS, type TimelineProject, type Zoom } from '../../../../../shared/timeline';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { Run } from '../../kit/figures';
+import { briefly } from '../../kit/words';
 import { away } from '../projects/say';
 
 export interface PlanMark {
@@ -258,7 +259,7 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
               >
                 {lane !== undefined && lane > 0 && !beside && <s style={{ height: lane * LANE + 6 }} />}
                 <i />
-                {lane !== undefined && <span style={beside ? undefined : { top: 24 + lane * LANE }}>{m.words}</span>}
+                {lane !== undefined && <span style={beside ? undefined : { top: 24 + lane * LANE }}>{m.words && briefly(m.words)}</span>}
               </button>
             );
           })}
@@ -269,7 +270,7 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
 
   return (
     <div className="pj-plan-box" data-fill={fill || undefined}>
-      <div ref={box} className="pj-plan" role="group" aria-label={name} onKeyDown={keys} onKeyUp={(e) => e.key === 'Alt' && drag?.keys && void drop()} data-dragging={!!drag || undefined}>
+      <div ref={box} className="pj-plan" data-sideways="" role="group" aria-label={name} onKeyDown={keys} onKeyUp={(e) => e.key === 'Alt' && drag?.keys && void drop()} data-dragging={!!drag || undefined}>
         <div className="pj-plan-in" style={{ '--track': `${width}px` } as React.CSSProperties}>
           <div className="pj-plan-top" aria-hidden="true">
             <div className="pj-plan-corner" />

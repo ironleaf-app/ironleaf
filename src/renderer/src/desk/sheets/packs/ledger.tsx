@@ -7,6 +7,7 @@ import type { MenuItem } from '../../../components/Menu';
 import { useWidth } from '../../kit/figures';
 import { useNear } from '../../kit/pack';
 import { Btn, Cell, Ledger as Ruled, type Order, Row } from '../../kit/parts';
+import { bared } from '../../kit/words';
 import { keep, kept } from '../view/book';
 
 /** Under a name there are only words: what can be changed in its column reads as itself there. */
@@ -134,7 +135,7 @@ export function Ledger<T>({ name, first, of, id, title, by, say, tick, lead, don
               tick={tick && (tick(x) ?? <span />)}
               lead={lead && (lead(x) ?? <span />)}
               name={title(x)}
-              facts={(said.length > 0 || under.length > 0) && <Flat value={true}>{said.map((s, i) => <span key={i}>{s}</span>)}{under.map((c) => <span key={c.name} data-below={folded.includes(c.name) ? undefined : c.from}>{typeof c.under === 'function' ? c.under(x) : <>{c.under && `${c.under} `}{c.cell(x)}</>}</span>)}</Flat>}
+              facts={(said.length > 0 || under.length > 0) && <Flat value={true}>{said.map((s, i) => <span key={i}>{bared(s)}</span>)}{under.map((c) => <span key={c.name} data-below={folded.includes(c.name) ? undefined : c.from}>{typeof c.under === 'function' ? bared(c.under(x)) : <>{c.under && `${c.under} `}{c.cell(x)}</>}</span>)}</Flat>}
               done={done?.(x)}
               onOpen={open && ((e) => open(x, e))}
               onNear={near && (() => show(near(x)))}

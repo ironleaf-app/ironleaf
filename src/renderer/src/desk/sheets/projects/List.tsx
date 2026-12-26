@@ -23,6 +23,7 @@ import type { TabState } from '../../../state/workspace';
 import { setGlance, setWhole } from '../../glance';
 import { Tally, Ways, Weeks, Whos } from '../../kit/figures';
 import { Btn, Cell, type Col, Find, Keys, Ledger, None, type Order, Part, Pick, Row, Rows, SheetPage, Wait } from '../../kit/parts';
+import { briefly } from '../../kit/words';
 import { useJobs } from '../../work/jobs';
 import { usePast } from '../../work/past';
 import { Many, partsOf, useEntries } from '../timeline/Many';
@@ -148,7 +149,7 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
         key={c.path}
         lead={<Far c={c} today={today} />}
         name={c.name}
-        say={c.line?.words || next ? <>{c.line?.words && <span className="pj-line" data-tone={c.line.tone}>{c.line.words}</span>}{next && <span data-below="l">Next: {next}</span>}</> : undefined}
+        say={c.line?.words || next ? <>{c.line?.words && <span className="pj-line" data-tone={c.line.tone}>{c.line.words}</span>}{next && <span data-below="l">Next: {briefly(next, 80)}</span>}</> : undefined}
         facts={<span data-below="m">{stand.words}{c.openNext > 0 && `, ${c.openNext} to do${c.late ? `, ${c.late} late` : ''}`}</span>}
         cells={
           <>

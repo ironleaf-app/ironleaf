@@ -17,6 +17,8 @@ import { isDrawnFile } from './drawnFile';
 import { COLOUR_CLOSE, COLOUR_OPEN } from './highlights';
 import { fileUrl, isAudio, isImage, isPdf, isVideo, resolveAny, resolveFile } from './resolve';
 import { BLOCKED_REMOTE_FILE, isRemoteFileSource } from '../../../shared/remote-file';
+import { plainText } from '../../../shared/plain-text';
+import { isWordy, longColumns } from '../../../shared/table-room';
 import { isViewPath } from '../../../shared/views';
 import { dayWords } from '../desk/words';
 
@@ -313,6 +315,33 @@ function cellRule(state: StateCore): void {
   });
 }
 
+/** A table with more to say than a page is wide says so, and each cell carries its column's name for when its row is
+ *  shown as a thing with its facts under it. */
+function wordyRule(state: StateCore): void {
+  const { tokens } = state;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== 'table_open') continue;
+    const rows: { open: (typeof tokens)[number]; words: string }[][] = [];
+    let end = i + 1;
+    for (; end < tokens.length && tokens[end].type !== 'table_close'; end++) {
+      if (tokens[end].type === 'tr_open') rows.push([]);
+      else if (/^t[hd]_open$/.test(tokens[end].type)) rows[rows.length - 1]?.push({ open: tokens[end], words: plainText(tokens[end + 1]?.content ?? '') });
+    }
+    const head = (rows[0] ?? []).map((c) => c.words);
+    const said = rows.slice(1).map((r) => r.map((c) => c.words));
+    if (tokens[end] && isWordy(head, said)) {
+      const long = longColumns(said);
+      tokens[i].meta = tokens[end].meta = { wordy: true };
+      for (const row of rows.slice(1))
+        row.forEach((c, col) => {
+          if (col) c.open.attrSet('data-name', head[col] ?? '');
+          if (long[col]) c.open.attrSet('data-long', '');
+        });
+    }
+    i = end;
+  }
+}
+
 function taskRule(state: StateCore): void {
   const tokens = state.tokens;
   const lines = state.src.split('\n');
@@ -463,9 +492,12 @@ function makeRenderer(): MarkdownIt {
   md.core.ruler.push('nv_callouts', calloutRule);
   md.core.ruler.push('nv_tasks', taskRule);
   md.core.ruler.push('nv_cells', cellRule);
+  md.core.ruler.push('nv_wordy', wordyRule);
   md.core.ruler.push('nv_lines', lineRule);
 
   const rules = md.renderer.rules;
+  rules.table_open = (tokens, idx, o, _env, self) => `${tokens[idx].meta?.wordy ? '<div class="nv-wordy">' : ''}${self.renderToken(tokens, idx, o)}`;
+  rules.table_close = (tokens, idx, o, _env, self) => `${self.renderToken(tokens, idx, o)}${tokens[idx].meta?.wordy ? '</div>' : ''}`;
   rules.nv_wikilink = (tokens, idx, _o, envIn) => {
     const env = envIn as RenderEnv;
     const { target, heading, alias } = tokens[idx].meta as { target: string; heading?: string; alias?: string };

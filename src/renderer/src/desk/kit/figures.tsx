@@ -3,6 +3,7 @@
 // now and isn't, an outline is still to come. Styles in css/figures.css, the sums in src/shared/pace.ts.
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { briefly } from './words';
 import { memberTone, personInitials } from '../../../../shared/biz-team-helpers';
 import { freeTimes, howLong, namesUnder, sideBySide } from '../../../../shared/day-hours';
 import { addDays, dateOf, daysApart, dueDayWords, isoOf, longDay, weekOf } from '../../../../shared/hub';
@@ -112,7 +113,8 @@ export const Shape = ({ of }: { of: Stands }) => <svg className="g-shape" data-t
 
 /** How something stands, by shape and word; with a `menu` it is pressed to change it. */
 export function State({ of, children, menu, name }: { of: Stands; children: ReactNode; menu?: () => MenuItem[]; name?: string }) {
-  const words = <><Shape of={of} /><span>{children}</span></>;
+  const long = typeof children === 'string' && children.length > 48;
+  const words = <><Shape of={of} /><span title={long ? children : undefined}>{long ? briefly(children, 48) : children}</span></>;
   return menu ? <button type="button" className="g-state" data-tone={of} title={name} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); openMenu(e.currentTarget, menu()); }}>{words}</button> : <span className="g-state" data-tone={of}>{words}</span>;
 }
 
@@ -270,7 +272,7 @@ export function Load({ of, name, value, onPick, people = true }: { of: readonly 
     <div className="g-load" role="group" aria-label={name}>
       {of.map((x) => {
         const say = x.say ?? (x.late ? `${x.open + x.late} to do, ${x.late} late` : x.open ? `${x.open} to do` : 'Nothing to do');
-        const line = <>{people && <Who name={x.name} />}<b>{x.name}</b><Bricks late={x.late} open={x.open} done={x.done} /><span data-late={x.late || undefined}>{say}</span></>;
+        const line = <>{people && <Who name={x.name} />}<b title={x.name.length > 24 ? x.name : undefined}>{x.name}</b><Bricks late={x.late} open={x.open} done={x.done} /><span data-late={x.late || undefined}>{say}</span></>;
         return onPick ? <button key={x.id} type="button" aria-pressed={value === undefined ? undefined : value === x.id} onClick={() => onPick(x.id)}>{line}</button> : <div key={x.id}>{line}</div>;
       })}
     </div>
@@ -443,7 +445,7 @@ export function Days({ of, before = [], after = [], today, value, onPick, onDrop
       {seen && !held && (
         <div className="g-tip g-days-tip" data-end={tip.end || undefined} style={{ left: tip.left }}>
           <b>{seen.name}</b>
-          {seen.things!.slice(Math.max(0, first), Math.max(0, first) + 6).map((t, i) => <span key={t.id} data-on={(at === seen.id && picked === Math.max(0, first) + i) || undefined}>{t.name}</span>)}
+          {seen.things!.slice(Math.max(0, first), Math.max(0, first) + 6).map((t, i) => <span key={t.id} data-on={(at === seen.id && picked === Math.max(0, first) + i) || undefined}>{briefly(t.name, 72)}</span>)}
           {seen.things!.length > 6 && <small>{seen.things!.length - 6} more</small>}
         </div>
       )}
@@ -489,14 +491,15 @@ export function Hours({ of, now, from = 7 * 60, to = 19 * 60, held, onOpen, menu
     return [`550 14px ${at.getPropertyValue('--head')}`, `400 12px ${at.getPropertyValue('--fact')}`];
   }, [width, box]);
   const names = slots.map((s, i) => {
-    const words = s.name.split(' ');
-    const long = wideAs(s.name, fonts[0]) + 12;
+    const label = briefly(s.name);
+    const words = label.split(' ');
+    const long = wideAs(label, fonts[0]) + 12;
     const least = Math.max(wideAs(`${clockOf(s.from)}   ${s.say ?? ''}`, fonts[1]) + 12, 60);
     // On two lines, the best place to turn it: taken when that keeps it clear of the next one, or on the page.
     const two = words.slice(1).reduce((best, _, n) => Math.min(best, Math.max(wideAs(words.slice(0, n + 1).join(' '), fonts[0]), wideAs(words.slice(n + 1).join(' '), fonts[0])) + 12), long);
     const room = (slots[i + 1] ? x(slots[i + 1].from) - NAME_GAP : width) - x(s.from);
     const wide = Math.max(least, Math.min(NAME_MOST, long > room && two <= room ? room : long));
-    return { ...s, at: x(s.from), wide, lines: long > wide ? 2 : 1 };
+    return { ...s, label, at: x(s.from), wide, lines: long > wide ? 2 : 1 };
   });
   const put = namesUnder(names, width, NAME_GAP);
   // A row with a name on two lines in it is that much deeper.
@@ -561,7 +564,7 @@ export function Hours({ of, now, from = 7 * 60, to = 19 * 60, held, onOpen, menu
           onContextMenu={menu && ((e) => (e.preventDefault(), openMenu(e, menu(s.id))))}
         >
           <i />
-          <b>{s.name}</b>
+          <b>{s.label}</b>
           <span><time>{clockOf(s.from)}</time>{s.say}</span>
         </button>
       ),
@@ -635,8 +638,9 @@ export function Dates({ of, today, start, onOpen, onMove, name }: { of: readonly
   const spots = all.map((d) => {
     const iso = held?.id === d.id ? held.iso : d.iso;
     const at = x(iso);
-    const wide = Math.min(250, Math.max(56, wideAs(d.name, font) + 8));
-    return { ...d, iso, at, wide, left: Math.max(0, Math.min(width - wide, at - 8)) };
+    const label = briefly(d.name, 64);
+    const wide = Math.min(250, Math.max(56, wideAs(label, font) + 8));
+    return { ...d, label, iso, at, wide, left: Math.max(0, Math.min(width - wide, at - 8)) };
   });
   const rows = inRows(spots.map((d) => ({ ...d, last: d.is === 'end' || held?.id === d.id ? -1 : Math.abs(daysApart(today, d.iso)) + (d.is === 'done' ? 1e6 : 0) })));
   const placed = spots.map((d, i) => ({ ...d, row: rows[i] }));
@@ -692,7 +696,7 @@ export function Dates({ of, today, start, onOpen, onMove, name }: { of: readonly
               }}
             >
               <i />
-              <b>{d.name}</b>
+              <b>{d.label}</b>
               <span>{dayYear(d.iso, today)}</span>
             </button>
           ))}
@@ -851,8 +855,9 @@ export function Lines({ of, name, value, onPick, marks }: { of: readonly Line[];
   return (
     <div className="g-lines" role="group" aria-label={name}>
       {of.map((x) => {
-        const line = <><b>{x.name}</b><i data-tone={x.tone} data-nought={!x.n || undefined} style={vars({ '--part': Math.max(0, x.n) / most, '--mark': (x.mark ?? 0) / most })} data-mark={x.mark !== undefined || undefined} aria-hidden="true" /><span>{x.say}</span></>;
-        return onPick ? <button key={x.id} type="button" title={x.title} aria-pressed={value === undefined ? undefined : value === x.id} onClick={() => onPick(x.id)}>{line}</button> : <div key={x.id} title={x.title}>{line}</div>;
+        const line = <><b>{typeof x.name === 'string' ? briefly(x.name, 48) : x.name}</b><i data-tone={x.tone} data-nought={!x.n || undefined} style={vars({ '--part': Math.max(0, x.n) / most, '--mark': (x.mark ?? 0) / most })} data-mark={x.mark !== undefined || undefined} aria-hidden="true" /><span>{x.say}</span></>;
+        const title = x.title ?? (typeof x.name === 'string' && x.name.length > 48 ? x.name : undefined);
+        return onPick ? <button key={x.id} type="button" title={title} aria-pressed={value === undefined ? undefined : value === x.id} onClick={() => onPick(x.id)}>{line}</button> : <div key={x.id} title={title}>{line}</div>;
       })}
       {marks && of.some((x) => x.mark !== undefined) && <p className="g-means"><i aria-hidden="true" />{marks}</p>}
     </div>
