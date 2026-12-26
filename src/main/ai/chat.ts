@@ -11,6 +11,8 @@ import { memoryWords } from '../../shared/assistant-memory';
 import { IRONLEAF_AI_ID } from '../../shared/ironleaf-ai';
 import { isPrivatePath } from '../../shared/private';
 import { isProjectProps } from '../../shared/project-file';
+import { isPersonNote } from '../../shared/tasks';
+import { periodName } from '../../shared/periodic';
 import type { ChatOptions, ChatSource, ChatStep, ChatTurn } from '../../shared/types';
 import { webToolsOffered, WEB_OFF_WORDS, type AgentHost } from '../agent';
 import { gateIndex, goesTo, type Gate } from '../agent-gate';
@@ -28,7 +30,7 @@ import { LIMITS, PAID_LIMITS, run, SMALL_LIMITS, type Ran } from './loop';
 import { plainRules, rules, shortRules } from './rules';
 import { fromOutside, Hands } from './tools';
 import type { WaitingDraft } from './waiting';
-import { asksForJob, saysGo } from './words';
+import { asksForJob, leansBack, saysGo } from './words';
 
 export interface Question {
   /** The conversation, the question last. */
@@ -72,7 +74,22 @@ export interface Answer {
 const SMALL_WINDOW = 24_000;
 /** The open note goes whole up to this many characters; a longer one goes as the pieces that fit. */
 const OPEN_WHOLE = 40_000;
-const DAY = /\b(?:today|tonight|tomorrow|this (?:week|morning|afternoon|evening)|due|overdue|to-?dos?|calendar|agenda|schedule|what(?:'|’)?s on|my (?:day|tasks|week))\b/i;
+/** Asks what is open with somebody. */
+const WITH_THEM = /\b(?:waiting (?:on|for)|wait(?:ing)? .{1,40} for|owes?|outstanding|working on|on .{1,40}\b(?:plate|list)|still (?:to do|open)|open (?:items|tasks|with)|promised|chase)\b/i;
+
+/** The one person a question names, by their whole name or a first name only one of them has. */
+export function personMeant(question: string, notes: readonly { path: string; title: string; props?: Record<string, unknown> }[]): string | null {
+  // "In June", "by May" are months, not people.
+  const plain = question.replace(/['’]s\b/g, '').replace(/\b(?:in|by|for|since|until|till|this|next|last|of|from|before|after)\s+(?:April|May|June|August)\b/g, '');
+  const said = new Set(plain.match(/[\p{L}-]{2,}/gu) ?? []);
+  const people = notes.filter((m) => isPersonNote(m.path, m.props) && !m.path.startsWith('Templates/'));
+  const whole = people.filter((m) => question.toLowerCase().includes(m.title.toLowerCase()));
+  if (whole.length) return whole.length === 1 ? whole[0].title : null;
+  const first = people.filter((m) => said.has(m.title.split(/\s+/)[0]));
+  return first.length === 1 ? first[0].title : null;
+}
+
+const DAY = /\b(?:on my plate|(?:left|still|yet) to do|outstanding|next (?:few |two |three |four |five |\d+ )?(?:actions?|steps?|tasks?|jobs?)|what(?:'|’)?s next|today|tonight|tomorrow|this (?:week|morning|afternoon|evening)|due|overdue|to-?dos?|calendar|agenda|schedule|what(?:'|’)?s on|my (?:day|tasks|week))\b/i;
 
 /** The most one turn's words are asked to be, in tokens. Thinking has its own room on top. */
 const ANSWER = 16_000;
@@ -117,6 +134,8 @@ export async function answer(q: Question): Promise<Answer> {
   const go = saysGo(words) && q.turns.length > 1;
   const chatting = isGreetingOnly(words) && !question.attachments?.length;
   const job = go || asksForJob(words);
+  // "Add those as tasks": what it is about is in the question and the answer before it, so that is what is looked up.
+  const back = !go && q.turns.length > 1 && !!previous && leansBack(words);
   const wholeNote = !!openMeta && (options.scope === 'note' || questionRefersToOpenNote(words, openMeta.title));
 
   /** One try: everything the model is sent, and what came of it. `half`: it held less than it said. */
@@ -142,6 +161,7 @@ export async function answer(q: Question): Promise<Answer> {
       skills: q.skills,
       question: words,
       previous,
+      answered: q.turns.filter((t) => t.role === 'assistant').at(-1)?.content,
       seen,
       through,
       shown: (path) => gate?.note(path, 'read', 'for a question in the chat'),
@@ -168,7 +188,7 @@ export async function answer(q: Question): Promise<Answer> {
         ? ` They have the note “${cleanName(openMeta.title, to)}” (${cleanName(open!, to)}) open${options.scope === 'note' ? ', and are asking about it' : ''}.`
         : '';
     said.push(
-      `${APP_SAYS} it is ${host.today()}.${place}${q.folders.length ? ` Folders on this PC they let you into: ${q.folders.join(', ')}.` : ''}${q.held ? ` ${q.held.trim()}` : ''}${host.web && !webToolsOffered(host) ? ` ${WEB_OFF_WORDS}` : ''}${options.answerOnly ? ' This is a look only: nothing can be made or changed here.' : ''}`,
+      `${APP_SAYS} it is ${host.today()}. ${weekWords(now)}${place}${q.folders.length ? ` Folders on this PC they let you into: ${q.folders.join(', ')}.` : ''}${q.held ? ` ${q.held.trim()}` : ''}${host.web && !webToolsOffered(host) ? ` ${WEB_OFF_WORDS}` : ''}${options.answerOnly ? ' This is a look only: nothing can be made or changed here.' : ''}`,
     );
     if (project && o.tools && !small) {
       const { place: where, says } = q.projectWords(project);
@@ -179,6 +199,7 @@ export async function answer(q: Question): Promise<Answer> {
     // Characters of notes that may go along: a quarter of what the model holds, never more than is useful.
     const letters = Math.max(2_000, Math.min(paid ? 14_000 : 20_000, Math.floor(window * 0.25 * 3)));
     const passages: Passage[] = [];
+    let onProject = '';
     if (!chatting && !go) {
       if (wholeNote && open && openMeta) {
         const text = options.noteText ?? through.content(open) ?? '';
@@ -188,30 +209,45 @@ export async function answer(q: Question): Promise<Answer> {
       const inHand = new Set(passages.map((p) => p.path));
       const found = await findPassages({
         index: through,
-        question: words,
+        question: back ? `${previous} ${words}` : words,
         previous,
         ...(open && openMeta ? { open: { path: open, ...(options.noteText ? { text: options.noteText } : {}) } } : {}),
         now,
         passages: job ? 5 : options.scope === 'note' ? 4 : small ? 5 : 10,
         chars: job ? Math.min(6_000, letters) : options.scope === 'note' ? Math.min(5_000, letters) : letters,
       });
+      const about = found.named.map((p) => through.get(p)).find((m) => m && isProjectProps(m.props));
+      if (about) onProject = about.title;
       // For something to be done, words from outside stay out unless it looks for them: they could be asking for things.
       for (const p of found.passages) if (!inHand.has(p.path) && !(job && fromOutside(p.path, through.get(p.path)?.props))) passages.push(p);
     }
     if (passages.length) said.push(`From their notes, the pieces that seem to fit:\n\n${hands.show(passages)}`);
     else if (!chatting && !go) said.push(o.tools ? 'Nothing in their notes plainly fits these words.' : 'Nothing in their notes fits these words.');
 
+    // A canvas or a dashboard they mean by name: its words aren't in the index, so it is named here.
+    const boards = chatting ? [] : await hands.boards(go ? (previous ?? '') : back ? `${previous} ${words}` : words);
+    if (boards.length) said.push(`Their canvases and dashboards that fit (read opens one):\n${fence(boards.join('\n'), { from: 'their canvases', kind: 'note' })}`);
+
     // What is on, when that is what they ask: read here, so it costs no turn.
     if (DAY.test(words) && !go) {
-      const day = await hands.run({ id: 'day', name: 'whats_on', arguments: JSON.stringify(/\btasks?\b|to-?dos?/i.test(words) && !/calendar|meeting|schedule|agenda/i.test(words) ? { show: 'tasks', when: /overdue/i.test(words) ? 'overdue' : /today/i.test(words) ? 'today' : 'any' } : { show: 'today' }) }, q.signal);
-      if (!day.isError && day.text) said.push(`What is on:\n${small ? day.text.slice(0, 4_000) : day.text.slice(0, 9_000)}`);
+      const day = await hands.run({ id: 'day', name: 'whats_on', arguments: JSON.stringify(onProject ? { show: 'tasks', when: 'any', project: onProject } : /\btasks?\b|to-?dos?/i.test(words) && !/calendar|meeting|schedule|agenda/i.test(words) ? { show: 'tasks', when: /overdue/i.test(words) ? 'overdue' : /today/i.test(words) ? 'today' : 'any' } : { show: 'today' }) }, q.signal);
+      if (!day.isError && day.text) said.push(`What is on:\n${small ? day.text.slice(0, 4_000) : day.text.slice(0, 12_000)}`);
+    }
+    // Somebody named, and what is open with them: every task with their name on it, wherever it is written.
+    const who = o.tools && !small && !go && !job && WITH_THEM.test(words) ? personMeant(words, through.allMeta()) : null;
+    if (who) {
+      const open = await hands.run({ id: 'who', name: 'about', arguments: JSON.stringify({ name: who, only: 'open items' }) }, q.signal);
+      if (!open.isError && open.text) said.push(`Every open task and wait with ${who}'s name on it. A task of somebody else's that waits on them counts the same as one of their own. Asked what they are waited on for, say every one in one list:\n${open.text.slice(0, 6_000)}`);
     }
     if (host.snapshot && !small && !chatting) {
       const stands = await host.snapshot((p) => !isPrivatePath(p) && (!gate || gate.sees(p))).catch(() => '');
       if (stands) said.push(`Where things stand:\n${fence(stands, { from: 'their projects and calendar', kind: 'note' })}`);
     }
     // How to do the jobs it plainly asks for (or that the go-ahead is for).
-    if (o.tools && !small && !options.answerOnly) for (const g of guidesMeant(go ? `${previous ?? ''}\n${lastAnswer(q.turns)}` : words)) said.push(hands.guide(g.id) ?? '');
+    if (o.tools && !small && !options.answerOnly) for (const g of guidesMeant(go ? `${previous ?? ''}\n${lastAnswer(q.turns)}` : back ? `${words}\n${previous}` : words)) said.push(hands.guide(g.id) ?? '');
+
+    if (go) said.push('What they say next is a yes to your last answer, above: do what it offered or, if it listed things missing or wrong, put right each one their notes let you, and name what only they know.');
+    if (back) said.push('What they say next points at your last answer, above: “that”, “those”, “it” and “the first two” are the things you said there.');
 
     // ── The conversation ──
     const past = pastFor(q.turns.slice(0, -1), Math.min(paid ? 12_000 : 40_000, Math.floor(window * 0.25)));
@@ -238,6 +274,7 @@ export async function answer(q: Question): Promise<Answer> {
       onText: q.onText,
       onStep,
       small,
+      today: now,
     });
     const a = hands.acts;
     const cited = seen.sources(ran.text);
@@ -256,6 +293,12 @@ export async function answer(q: Question): Promise<Answer> {
   if (done.ran.again === 'shorter' && !q.signal.aborted) done = await attempt({ tools: true, half: true });
   if (done.ran.again === 'without-tools' && !q.signal.aborted) done = await attempt({ tools: false });
   return done;
+}
+
+/** This week by its number, and it and next in days, so "this week" is the whole of it and "Monday" is the right one. */
+function weekWords(now: Date): string {
+  const day = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + n).toLocaleDateString('en-AU', { day: 'numeric', month: 'long' });
+  return `This week is ${periodName('week', now, 'GGGG-[W]ww')}, Monday ${day(0)} to Sunday ${day(6)}, next week Monday ${day(7)} to Sunday ${day(13)}.`;
 }
 
 const lastAnswer = (turns: ChatTurn[]): string => turns.filter((t) => t.role === 'assistant').at(-1)?.content.slice(-1_500) ?? '';

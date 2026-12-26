@@ -154,6 +154,28 @@ function cutLong(text: string): string[] {
   return out;
 }
 
+/** A long run of a note's lines cut between lines, so a list keeps each of its items whole and every piece knows its own
+ *  lines. Only a line too long by itself is cut inside. */
+function cutAtLines(p: { line: number; endLine: number; text: string }): { line: number; endLine: number; text: string }[] {
+  const lines = p.text.split('\n');
+  if (p.text.length <= MAX || lines.length !== p.endLine - p.line + 1) return cutLong(p.text).map((text) => ({ line: p.line, endLine: p.endLine, text }));
+  const out: { line: number; endLine: number; text: string }[] = [];
+  let from = 0;
+  let size = 0;
+  const upTo = (to: number) => {
+    const text = lines.slice(from, to).join('\n').trim();
+    if (text) for (const piece of cutLong(text)) out.push({ line: p.line + from, endLine: p.line + to - 1, text: piece });
+    from = to;
+    size = 0;
+  };
+  lines.forEach((l, i) => {
+    if (size && size + l.length > MAX) upTo(i);
+    size += l.length + 1;
+  });
+  upTo(lines.length);
+  return out;
+}
+
 /** A note cut into passages: its paragraphs under each heading, small ones joined, long ones cut (code blocks kept whole). */
 export function chunkNote(path: string, title: string, text: string): Chunk[] {
   const lines = text.split(/\r?\n/);
@@ -195,7 +217,7 @@ export function chunkNote(path: string, title: string, text: string): Chunk[] {
   const out: Chunk[] = [];
   let joined: { heading?: string; line: number; endLine: number; text: string } | null = null;
   const push = (p: { heading?: string; line: number; endLine: number; text: string }) => {
-    for (const piece of cutLong(p.text)) out.push({ key: `${path}#${out.length}`, path, title, kind: 'note', ...(p.heading ? { heading: p.heading } : {}), line: p.line, endLine: p.endLine, text: piece });
+    for (const piece of cutAtLines(p)) out.push({ key: `${path}#${out.length}`, path, title, kind: 'note', ...(p.heading ? { heading: p.heading } : {}), ...piece });
   };
   for (const p of paras) {
     if (joined && joined.heading === p.heading && joined.text.length + p.text.length < TARGET) {

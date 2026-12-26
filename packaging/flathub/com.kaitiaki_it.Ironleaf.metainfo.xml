@@ -73,6 +73,17 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="7.2.2" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.2</url>
+      <description>
+        <p>The assistant is better at everyday jobs, after being tried on a real AI:</p>
+        <ul>
+          <li>What is due this week runs to the end of the week, and a dashboard of your projects has every one that is going</li>
+          <li>What it writes for a project goes in the project's own folder, and a task nobody gave a day is left without one</li>
+          <li>Closing no longer leaves your notes marked as open</li>
+        </ul>
+      </description>
+    </release>
     <release version="7.2.1" date="2026-12-26">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.1</url>
       <description>

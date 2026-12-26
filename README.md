@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 7.2.1. Free, open source, and every update is free.
+  Version 7.2.2. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -229,8 +229,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.2.1.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-7.2.1.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-7.2.2.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-7.2.2.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

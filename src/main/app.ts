@@ -83,6 +83,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { AiService } from './ai';
 import { asksOn, makeJobs } from './ai/jobs';
+import { projectsByHealth } from './ai/words';
 import { stickyThemes } from './sticky-themes';
 import type { Sticky } from '../shared/sticky-themes';
 import { suggestLinks } from './suggest-links';
@@ -2910,14 +2911,15 @@ reminders. */
       const dueToday = t.due.today.filter((d) => sees(d.project)).length;
       const active = projects.list().filter((p) => sees(p.path) && !/^(?:done|complete|completed|finished|archived|cancelled|canceled|closed|shelved)$/i.test(p.status ?? ''));
       const lines: string[] = [];
-      if (active.length) lines.push(`Active projects (${active.length}): ${active.slice(0, 12).map((p) => `${p.name}${p.status ? ` (${p.status}${p.health ? `, ${p.health}` : ''})` : ''}`).join('; ')}${active.length > 12 ? `; and ${active.length - 12} more` : ''}.`);
-      lines.push(`Overdue: ${overdue}. Due today: ${dueToday}.`);
+      // Sorted by how they are going, with each count said, so nobody has to count along a line to say which are at risk.
+      if (active.length) lines.push(projectsByHealth(active.map((p) => ({ name: p.name, status: p.status ?? '', health: p.health ?? '' }))));
+      lines.push(`Steps and dates on project pages: ${overdue} late, ${dueToday} due today.`);
       const cal = await (waveDCalendar ? waveDCalendar().catch(() => null) : Promise.resolve(null));
       const ahead = cal && cal.connected ? cal.events.filter((e) => !e.allDay && !e.free && Date.parse(e.end) > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0] : undefined;
       const meeting = t.meetings.find((m) => m.time && sees(m.path));
       if (ahead) lines.push(`Next on the calendar: ${ahead.title.slice(0, 80)} at ${formatDate('h:mm a', new Date(ahead.start))}.`);
       else if (meeting) lines.push(`Next meeting today: ${meeting.title.slice(0, 80)} at ${meeting.time}.`);
-      return lines.join('\n').slice(0, 1400);
+      return lines.join('\n').slice(0, 2400);
     },
     // A Word, Excel, PowerPoint or PDF file in a folder they let the assistant into, read as an attached one is.
     readDocument: (file: string) => documentWords(file, { pdf: pdfReader, ...(host.readDocument ? { bridge: (abs: string) => host.readDocument!(abs) } : {}) }),

@@ -8,6 +8,7 @@
 // passwords, keys and the licence are never reachable: no tool reads them, and note paths in the Private notes folder are
 // refused. Kept in Ironleaf's own data (agents.json for Connect an AI's choice, agent-activity.json), never in the notes.
 
+import { brief } from './ai/day';
 import { moduleToolDef, type ModuleToolResult } from '../shared/module-tools';
 import { workflowGuide } from './workflow-guide';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -1474,7 +1475,7 @@ export class AgentAccess {
     return json({
       today: view.today,
       count: list.length,
-      tasks: list.slice(0, limit).map((t) => ({ what: t.words, done: t.done || undefined, due: t.due, time: t.time, overdue: !t.done && !!t.due && t.due < view.today ? true : undefined, reminder: t.reminder || undefined, note: t.path, project: t.projectName })),
+      tasks: list.slice(0, limit).map((t) => ({ what: a.brief === true ? brief(t.words) : t.words, done: t.done || undefined, due: t.due, time: t.time, overdue: !t.done && !!t.due && t.due < view.today ? true : undefined, reminder: t.reminder || undefined, note: t.path, project: t.projectName })),
       ...(list.length > limit ? { more: list.length - limit } : {}),
     });
   }
@@ -1592,7 +1593,9 @@ export class AgentAccess {
       }
       case 'today_get': {
         const t = this.host.today();
-        const due = (x: TodayData['due']['today'][number]) => ({ project: x.projectName, what: x.what, who: x.who, when: x.when, kind: x.kind === 'step' ? 'next step' : x.kind === 'date' ? 'key date' : 'project due', ...(x.kind === 'step' && x.index !== undefined ? { n: x.index + 1 } : {}) });
+        // `brief`: for the assistant's own list of the day, which wants the first words of each (src/main/ai/day.ts).
+        const short = (s: string | undefined): string | undefined => (a.brief === true && s ? brief(s) : s);
+        const due = (x: TodayData['due']['today'][number]) => ({ project: x.projectName, what: short(x.what), who: x.who, when: x.when, kind: x.kind === 'step' ? 'next step' : x.kind === 'date' ? 'key date' : 'project due', ...(x.kind === 'step' && x.index !== undefined ? { n: x.index + 1 } : {}) });
         return {
           text: json({
             date: t.date,
@@ -1605,9 +1608,9 @@ export class AgentAccess {
             // ask the person whether they happened; never call them overdue work (29 Oct 2026).
             comingUp: (t.due.later ?? []).slice(0, 15).map(due),
             datesToConfirm: (t.due.passed ?? []).slice(0, 15).map(due),
-            atRisk: t.atRisk.slice(0, 20).map((x) => ({ project: x.projectName, health: x.health, progress: x.progress, due: x.due, risks: x.risks.slice(0, 3).map((r) => `${r.level}: ${r.what}`), next: x.next })),
-            waitingOn: t.waiting.slice(0, 25).map((x) => ({ project: x.projectName, who: x.who, what: x.what, when: x.when })),
-            changedSinceYesterday: t.changed.slice(0, 15).map((g) => ({ project: g.projectName, lines: g.lines.slice(0, 3).map((l) => l.what) })),
+            atRisk: t.atRisk.slice(0, 20).map((x) => ({ project: x.projectName, health: x.health, progress: x.progress, due: x.due, risks: x.risks.slice(0, 3).map((r) => `${r.level}: ${short(r.what)}`), next: short(x.next) })),
+            waitingOn: t.waiting.slice(0, 25).map((x) => ({ project: x.projectName, who: x.who, what: short(x.what), when: x.when })),
+            changedSinceYesterday: t.changed.slice(0, 15).map((g) => ({ project: g.projectName, lines: g.lines.slice(0, 3).map((l) => short(l.what)) })),
             meetings: t.meetings.map((m) => ({ title: m.title, path: m.path, time: m.time, with: m.attendees.length ? m.attendees : undefined })),
             allClear: t.clear || undefined,
           }),
@@ -1714,8 +1717,11 @@ export class AgentAccess {
       case 'project_set_field': {
         const card = this.findProject(a.project);
         const fields = ['status', 'health', 'progress', 'owner', 'started', 'due', 'summary'] as const;
-        const field = fields.find((f) => f === a.field);
-        if (!field) throw new Error(`field is one of ${fields.join(', ')}.`);
+        const asked = fields.find((f) => f === a.field);
+        if (!asked) throw new Error(`field is one of ${fields.join(', ')}.`);
+        // "Set it to off track" is how it is going, whichever of the two it was sent as; "on hold" is where it is up to.
+        const word = typeof a.value === 'string' ? a.value.trim() : '';
+        const field = asked === 'status' && /^(on track|at risk|off track)$/i.test(word) ? 'health' : asked === 'health' && /^(idea|planning|active|on hold|done)$/i.test(word) ? 'status' : asked;
         const value = a.value === null || a.value === undefined ? null : typeof a.value === 'number' ? a.value : str(a.value, field === 'summary' ? 20000 : 300);
         if (field === 'status' && value && !/^(idea|planning|active|on hold|done)$/i.test(String(value))) throw new Error('status is idea, planning, active, on hold or done.');
         if (field === 'health' && value && !/^(on track|at risk|off track)$/i.test(String(value))) throw new Error('health is on track, at risk or off track.');

@@ -261,6 +261,11 @@ test('an edit goes through the project’s own edit: in its history with the age
   assert.match(files.get(STUDIO), /— Speaker fitting booked \*From:\* Email from Priya/);
   assert.ok(!(await callAs(access, a, 'project_tick_next_step', { project: 'Studio Upgrade', step: 1 })).isError);
   assert.match(files.get(STUDIO), /- \[x\] Send the reconciliation v4/);
+  // "Set it to off track" sent as its status: it is how it is going, so that is what is set, and its status stays.
+  assert.ok(!(await callAs(access, a, 'project_set_field', { project: 'Studio Upgrade', field: 'status', value: 'off track' })).isError);
+  const facts = JSON.parse((await callAs(access, a, 'project_get', { project: 'Studio Upgrade' })).content[0].text);
+  assert.equal(facts.health, 'off track');
+  assert.notEqual(facts.status, 'off track');
   const bad = await callAs(access, a, 'project_set_field', { project: 'Studio Upgrade', field: 'folder', value: 'C:\\Users' });
   assert.equal(bad.isError, true, 'a project’s folder on the PC can’t be pointed elsewhere by an agent');
   // A note made, added to, and a project file refused through the note tools.

@@ -19,10 +19,13 @@ interface Shown {
   text: string;
 }
 
-/** One id, or a few in one pair of brackets, as models write them: [n3], [n3, n5], [n3][n5]. */
-const MARK = /\[\s*(n\d+(?:\s*[,;]\s*n?\d+)*)\s*\]/gi;
+/** One id, or a few in one pair of brackets, as models write them: [n3], [n3, n5], [n3][n5]; or an id with a few words
+ *  after it, [n3 the lease], whose words are dropped with it. Two brackets a side, as a link to a note has, are read the
+ *  same way. */
+const IDS = String.raw`\s*(n\d+(?:\s*[,;]\s*n?\d+)*)(?:\s*|(\s*[:,;]?\s+[^\]\n]{1,90}))`;
+const MARK = new RegExp(String.raw`\[\[${IDS}\]\]|\[${IDS}\]`, 'gi');
 /** How a bracket may go on and still turn out to be a mark (the stream waits for it). */
-const PART_OF_MARK = /\[\s*(?:n(?:\d+(?:\s*[,;]?\s*n?\d*)*\s*)?)?$/i;
+const PART_OF_MARK = /^\[{1,2}\s*(?:n(?:\d+(?:\s*[,;]?\s*n?\d*)*(?:\s*[:,;]?\s+[^\]\n]{0,90}|\s*))?)?$|^\[\[\s*n\d[^\]\n]{0,110}\]$/i;
 
 export class Seen {
   private shown: Shown[] = [];
@@ -86,11 +89,14 @@ export class Seen {
     let at = 0;
     let out = '';
     for (const m of text.matchAll(MARK)) {
+      const ids = m[1] ?? m[3];
+      // Words in brackets that only look like an id ("[n95 masks]") are theirs, not a mark; so is a link to a note.
+      if ((m[1] || m[4]) && !this.shown.some((s) => s.id === `n${/\d+/.exec(ids)![0]}`)) continue;
       const lead = text.slice(at, m.index);
       out += lead;
       const sentence = lastSentence(before + out);
       const ns: number[] = [];
-      for (const part of m[1].split(/[,;]/)) {
+      for (const part of ids.split(/[,;]/)) {
         const n = this.mark(`n${part.trim().replace(/^n/i, '')}`, sentence);
         if (n && !ns.includes(n)) ns.push(n);
       }
@@ -195,7 +201,8 @@ export class MarkStream {
 
   write(words: string): void {
     this.held += words;
-    const open = this.held.lastIndexOf('[');
+    let open = this.held.lastIndexOf('[');
+    if (open > 0 && this.held[open - 1] === '[') open--;
     const waits = open >= 0 && PART_OF_MARK.test(this.held.slice(open)) ? open : this.held.length;
     this.pass(waits);
   }
@@ -215,7 +222,7 @@ export class MarkStream {
   /** The last words out, and all of them back. */
   end(): string {
     this.pass(this.held.length);
-    return this.out;
+    return linkedOnce(this.out);
   }
 
   /** Thinking aloud before a step: it isn't the answer. Its words back, without their marks. */
@@ -225,4 +232,35 @@ export class MarkStream {
     this.seen.restart();
     return was;
   }
+}
+
+/**
+ * A link tacked on after its own name ("the Bakery partnership is on hold [[Bakery partnership]]") reads twice: the name
+ * in the sentence becomes the link, and the second one goes. A link that is the only mention stays where it is.
+ */
+export function linkedOnce(text: string): string {
+  if (!text.includes('[[')) return text;
+  return text
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(?:\||```)/.test(line)) return line;
+      let out = line;
+      for (const m of [...line.matchAll(/[ \t]*\[\[([^\]|\n]+)\]\](?=[ \t]*(?:[.,;:!?)]|\[\^|$))/g)].reverse()) {
+        const at = m.index!;
+        const before = out.slice(0, at);
+        const from = Math.max(before.lastIndexOf('. '), before.lastIndexOf('? '), before.lastIndexOf('! '), before.lastIndexOf(': ')) + 1;
+        const name = m[1].replace(/\.(?:md|canvas)$/i, '').split('/').pop()!.trim();
+        const near = before.slice(from);
+        const had = near.toLowerCase().lastIndexOf(name.toLowerCase());
+        if (name.length < 3 || had < 0) continue;
+        // Already part of a link, or of a longer word: left as it is.
+        const start = from + had;
+        const stop = start + name.length;
+        if (before.slice(0, start).lastIndexOf('[[') > before.slice(0, start).lastIndexOf(']]') || /[\p{L}\p{N}]/u.test(before[start - 1] ?? '') || /[\p{L}\p{N}./]/u.test(before[stop] ?? '')) continue;
+        const words = before.slice(start, stop);
+        out = `${before.slice(0, start)}[[${words === m[1] ? m[1] : `${m[1]}|${words}`}]]${before.slice(stop)}${out.slice(at + m[0].length)}`;
+      }
+      return out;
+    })
+    .join('\n');
 }

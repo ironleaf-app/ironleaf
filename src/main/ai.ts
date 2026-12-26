@@ -13,6 +13,7 @@ import type { ChatOptions, ChatResult, ChatStep, ChatTurn, ChatWaiting } from '.
 import { AgentTools, forPerson, namedPaths, summarise, undoChanges, type AgentHost, type CatalogueCaller, type Change, type ModuleCaller, type Proposal } from './agent';
 import { gateNotes, goesTo, type Gate } from './agent-gate';
 import { answer } from './ai/chat';
+import { asksForFiles } from './ai/words';
 import { journalStore, waitingStore, type Waiting } from './ai/keep';
 import type { WaitingDraft } from './ai/waiting';
 import type { VaultIndex } from './indexer';
@@ -190,7 +191,8 @@ export class AiService {
       if (changeSetId) for (const p of acts.proposals) this.proposals.delete(p.id);
     }
     const proposals = acts.proposals.map((p) => ({ id: p.id, path: p.path, name: p.name, changes: p.changes }));
-    const folders = acts.cards();
+    // A folder it only looked through on its way to something else isn't part of the answer.
+    const folders = acts.cards().filter((c) => c.kind === 'made' || asksForFiles(turns.filter((t) => t.role === 'user').slice(-2).map((t) => t.content).join('\n')));
     const suggested = [...acts.suggested].map(([path, count]) => ({ path, count }));
     return {
       text: ran.text,

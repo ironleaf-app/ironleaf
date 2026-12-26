@@ -285,7 +285,7 @@ function findBrokenLinks(notes: TidyNote[], ctx: TidyPlanContext): TidyItem[] {
           key,
           kind: 'broken-link',
           title: `A link in ${shortName(n.path)} points nowhere`,
-          detail: `Point ${baseOf(target) || target} at ${shortName(to)}. Every link in the note that says the same is fixed together.`,
+          detail: `Point “${baseOf(target) || target}” at the note ${shortName(to)}. Every link in the note that says the same is fixed together.`,
           paths: [n.path, to],
           action: { op: 'relink', path: n.path, from: target, to },
         });

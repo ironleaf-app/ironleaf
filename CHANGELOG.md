@@ -6,6 +6,21 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 7.2.2 — 2026-12-26
+
+- The assistant has been tried on a real AI with everyday jobs, on tidy notes and on long, messy ones, and what it got wrong is put right.
+- Fixed: asked what is due this week, its list could stop before Friday. The whole week is there now, a day at a time, with what is late first.
+- Fixed: “yes, fix that” and “add those as tasks”, said after it had offered, could be refused. It does them, and bigger changes still wait for your yes.
+- Fixed: something written for a project could be saved beside the project. It goes in the project’s own folder.
+- Fixed: it could put a day on a task that nobody had given one, or add a task that was already there.
+- Fixed: a dashboard of your projects could leave out the one doing worst. It has every project that is going, worst first.
+- Fixed: the same words copied from meeting to meeting could crowd out the line with the answer. They are read once, from the latest meeting.
+- Fixed: “off track”, said about a project, could be refused. How it is going and how far along it is are set in one go.
+- Asked how a project is going, it always has the project’s status, latest updates and risks to hand.
+- Asked what you are waiting on somebody for, it goes through every open task with their name on it.
+- A name or a day is linked once in an answer, and the marks for where an answer came from are never written into a note or onto a card.
+- Fixed: closing could leave your notes marked as open, so the next start waited about ten seconds.
+
 ## 7.2.1 — 2026-12-26
 
 - Fixed: on a project’s page, a table with whole sentences in it could run underneath the part beside it, so words were printed over each other and the page slid sideways. A table like that has the full width of the page now, and when its columns still don’t fit, each row is shown as a thing with its facts under its name.
