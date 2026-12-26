@@ -232,7 +232,7 @@ function emailWords(title: string, html: string): string {
 }
 
 /** Email it: the mail program with the branded PDF attached. Opening the draft is all it does; sending stays the person's. */
-export async function emailShare(path: string): Promise<void> {
+export async function emailShare(path: string, letter?: { subject: string; words: string; to: string[] }): Promise<void> {
   const src = await shareSource(path).catch((err) => (showError(err), null));
   if (!src) return;
   const body = shareBody(src.text, await shareOpts(path));
@@ -243,16 +243,17 @@ export async function emailShare(path: string): Promise<void> {
   void nudgeWords(path, src.text).catch(() => undefined);
   try {
     const { renderMarkdown } = await import('../lib/markdownRender');
-    const words = emailWords(src.title, renderMarkdown(body, { from: path }));
+    const words = letter?.words ?? emailWords(src.title, renderMarkdown(body, { from: path }));
+    const subject = letter?.subject.trim() || src.title;
     const printed = await brandHtmlAndKit(path, src.title, src.text);
-    const sent = await window.nv.exports.shareEmail(src.title, src.title, words, printed.html);
+    const sent = await window.nv.exports.shareEmail(src.title, subject, words, printed.html, letter?.to);
     const draft = printed.multi ? `Your mail program has the draft ${kitWords(printed.kit)}.` : 'Your mail program has the draft.';
     if (sent.opened) {
       if (isKeepNote(path, src.text)) toast(draft, { label: 'Keep with this note', run: () => void keepWithNote(path, sent.pdf) });
       else toast(draft);
     } else {
       // The draft file wouldn't open: the mail program with the words, the PDF named to attach.
-      window.open(mailtoFallback({ subject: src.title, body: `${words}\n\n(Attach the PDF: ${sent.pdf})` }));
+      window.open(mailtoFallback({ subject, body: `${words}\n\n(Attach the PDF: ${sent.pdf})` }));
       toast(`Saved ${savedName(sent.pdf)}. Attach it to the email.`, { label: 'Show', run: () => void window.nv.exports.reveal(sent.pdf) });
     }
   } catch (err) {

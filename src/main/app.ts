@@ -133,6 +133,8 @@ import { hereProject, ProjectPlaces, setProjectPlaces } from './project-places';
 import { ownFilesFolder } from '../shared/agent-files';
 import { changedFiles, todayData as readToday } from './today';
 import { sidebarTodayCount } from '../shared/today';
+import { MeetingJobs } from './meeting-job';
+import { registerMeetingJobs } from './meeting-job-ipc';
 import { Reviews } from './reviews';
 import { previewVault, tidyCopyTo } from './vault-tidy';
 import { planNextAdds, plannedEdits, plannedWords, writeNoteUpdates } from './task-write';
@@ -3232,6 +3234,24 @@ reminders. */
     undoProject: (rel) => projectStep(rel, false),
     templatesFolder: () => settings.raw.prefs.templatesFolder ?? 'Templates',
   });
+  /** What came of a meeting, from its notes to one Keep (src/main/meeting-job.ts). */
+  const meetingJobs = new MeetingJobs({
+    index,
+    context: (rel) => reviews.meetingContext(rel),
+    tasks: () => tasks.view().tasks,
+    jobs,
+    edit: (project, edits, words) => editProject(project, edits, undefined, 'you', words),
+    step: (project) => projectHistory.peek(project),
+    undoProject: (project) => projectStep(project, false),
+    tick: (rel, line, text) => tasks.tick(rel, line, text, true),
+    setDue: (rel, line, text, day) => tasks.setDue(rel, line, text, day, null),
+    // The project is told by its own edits, never by a link written back into its properties.
+    write: (rel, text) => writeNote(rel, text, undefined, undefined, { relationSync: false }),
+    load: async () => (vault ? state.load(vault.root, 'meeting-jobs') : null),
+    save: async (value) => {
+      if (vault) await state.save(vault.root, 'meeting-jobs', value);
+    },
+  });
   /**
    * A change made by hand to a project (its page, Quick capture's next step): one way in for every fact
    * (src/shared/project-file.ts applyProjectEdit), refused when the file changed since the page showed it, written back
@@ -3689,6 +3709,7 @@ reminders. */
       await after('carry its project history', () => projectHistory.renamed(oldRel, newRel));
       await after('carry its suggestions', () => suggestions.renamed(oldRel, newRel));
       await after('carry its change sets', () => changeSets.renamed(oldRel, newRel));
+      await after('carry what its meeting changed', () => meetingJobs.moved(oldRel, newRel));
     }
     await after('read the file list again', () => refreshFiles(v));
     let linksUpdated = 0;
@@ -4637,7 +4658,7 @@ reminders. */
     // PDF prints) laid out in a window nobody sees; the PDF goes into a draft (.eml) the person's mail program opens,
     // with the subject and words. Opening the draft is all this side does: it never sends. The draft and the PDF sit
     // in temp files.
-    handle('export:share-email', async (name: unknown, subject: unknown, body: unknown, html: unknown) => {
+    handle('export:share-email', async (name: unknown, subject: unknown, body: unknown, html: unknown, to: unknown) => {
       if (typeof html !== 'string' || !html.includes('<html')) throw new Error('Nothing to share.');
       const base = cleanFileName(name, 'Note');
       const { pdf } = await brandPrinter.pdf(String(html).slice(0, 60_000_000));
@@ -4648,7 +4669,7 @@ reminders. */
       const pdfFile = path.join(dir, testDir ? `${base}.pdf` : `nv-share-${stamp}.pdf`);
       const emlFile = path.join(dir, testDir ? `${base}.eml` : `nv-share-${stamp}.eml`);
       await fsp.writeFile(pdfFile, pdf);
-      await fsp.writeFile(emlFile, emlDraft({ subject: typeof subject === 'string' && subject.trim() ? subject.slice(0, 200) : base, body: typeof body === 'string' ? body.slice(0, 4000) : '', pdfName: `${base}.pdf`, pdfBase64: pdf.toString('base64') }), 'utf8');
+      await fsp.writeFile(emlFile, emlDraft({ subject: typeof subject === 'string' && subject.trim() ? subject.slice(0, 200) : base, body: typeof body === 'string' ? body.slice(0, 60_000) : '', to: (Array.isArray(to) ? to : []).filter((a): a is string => typeof a === 'string' && /^[^\s@<>,;"]+@[^\s@<>,;"]+$/.test(a)).slice(0, 60), pdfName: `${base}.pdf`, pdfBase64: pdf.toString('base64') }), 'utf8');
       if (testDir) return { pdf: pdfFile, eml: emlFile, opened: true };
       const failed = await shell.openPath(emlFile);
       return failed ? { pdf: pdfFile, eml: emlFile, opened: false as const, words: failed } : { pdf: pdfFile, eml: emlFile, opened: true as const };
@@ -5844,6 +5865,7 @@ reminders. */
       await requireCreate();
       return reviews.findMore(cleanRel(rel), typeof text === 'string' ? text.slice(0, 200_000) : '');
     });
+    registerMeetingJobs(handle, meetingJobs, cleanRel, requireCreate);
     handle('reviews:status', () => reviews.status());
     handle('reviews:put-off', () => reviews.putOff());
     handle('reviews:draft', () => reviews.draft());

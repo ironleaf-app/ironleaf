@@ -6,6 +6,23 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 8.0.0 — 2026-12-26
+
+- A meeting finishes itself. Record it, press Write it up, and the notes, the tasks, the project and a follow-up email are all waiting in pencil. Keep it all, or leave out any line first.
+- In the project it ticks off what was finished, moves the days that changed, sets how it stands and how far along it is, adds what could go wrong, and writes a line for its log.
+- Every change to the project shows the words it came from and when they were said. Press the time to hear them.
+- A change is only made for something really said. The words are looked for in the recording, and the days are worked out by the app, not by the AI.
+- The follow-up email says what is finished and what moved, what was decided and who is doing what. Read it, change it, then open it in your mail or copy it. Ironleaf never sends it for you.
+- One Undo takes back everything a Keep wrote, in the notes and in the project.
+- Notes you typed yourself can do it too: choose Work out what it changes.
+- When a meeting doesn’t name its project, the likely one is picked from what was said. Another project is one press away.
+- Meetings shows which ones are waiting for you to keep.
+- A job the project had already, given out again with a new day, moves that day and is still one task.
+- Fixed: a task nobody took could be given to a person called “not assigned”. It says it needs a name.
+- Fixed: written-up notes could put a month on a day when nobody had said one.
+- Fixed: writing up a meeting could add a line to the note of somebody named in it.
+- Fixed: a page could stay blank after jumping to its top or its end.
+
 ## 7.2.2 — 2026-12-26
 
 - The assistant has been tried on a real AI with everyday jobs, on tidy notes and on long, messy ones, and what it got wrong is put right.

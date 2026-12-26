@@ -25,6 +25,8 @@ import type { MeetingAction } from '../shared/meetings';
 import type { TidyReport } from '../shared/vault-tidy';
 import type { ReviewDraft, ReviewOutcome } from '../shared/weekly-review';
 import type { MeetingContext } from '../main/reviews';
+import type { JobPatch } from '../main/meeting-job';
+import type { MeetingJobNow } from '../main/meeting-job-ipc';
 import type { IronleafAiView, WarnLevel } from '../shared/ironleaf-ai';
 import type { CaptureContext, CaptureSaved, CaptureStatus, SnipResult } from '../shared/capture';
 import type { ClipperStatus } from '../main/clipper';
@@ -307,7 +309,7 @@ const api = {
     /** Share › Save as Markdown (8.8): the file, or a zip with its attachments when it has any. */
     shareMd: (name: string, text: string, attachments: string[]) => invoke<string | null>('export:share-md', name, text, attachments),
     /** Share › Email it (8.8): the branded document printed, drafted with the PDF attached, opened in the mail program. */
-    shareEmail: (name: string, subject: string, body: string, html: string) => invoke<{ pdf: string; eml: string; opened: boolean; words?: string }>('export:share-email', name, subject, body, html),
+    shareEmail: (name: string, subject: string, body: string, html: string, to?: string[]) => invoke<{ pdf: string; eml: string; opened: boolean; words?: string }>('export:share-email', name, subject, body, html, to),
   },
   /** Markdown files from outside the vault (src/main/loose-files.ts; 21 Oct 2026, gap G26), read and saved by the number
    *  Ironleaf gave them when they were opened. A file inside the vault comes back as its note. */
@@ -1096,6 +1098,15 @@ PC). */
   meetings: {
     context: (note: string) => invoke<MeetingContext | null>('meetings:context', note),
     findMore: (note: string, text: string) => invoke<{ actions: MeetingAction[]; error?: string; left?: LeftOut }>('meetings:find-more', note, text),
+    /** What came of one (src/main/meeting-job.ts): worked out, changed, kept all at once, taken back. */
+    job: (note: string) => invoke<MeetingJobNow | null>('meeting-job:get', note),
+    makeJob: (note: string, o?: { project?: string | null; me?: string }) => invoke<MeetingJobNow>('meeting-job:make', note, o ?? {}),
+    stopJob: (note: string) => invoke<void>('meeting-job:stop', note),
+    setJob: (note: string, patch: JobPatch) => invoke<MeetingJobNow | null>('meeting-job:set', note, patch),
+    keepJob: (note: string, letter: { subject: string; text: string }) => invoke<{ words: string; job: MeetingJobNow }>('meeting-job:keep', note, letter),
+    undoJob: (note: string) => invoke<{ words: string; job: MeetingJobNow | null }>('meeting-job:undo', note),
+    dropJob: (note: string) => invoke<void>('meeting-job:drop', note),
+    waitingJobs: () => invoke<{ path: string; at: number; changes: number; project: string }[]>('meeting-job:waiting'),
   },
   /** The weekly review: its draft, the assistant's look-over, the person's choices applied, Undo, the Friday notice. */
   reviews: {

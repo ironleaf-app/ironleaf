@@ -3,24 +3,31 @@
 
 import { useMemo, useState } from 'react';
 import type { DeliveryRow } from '../../../../../main/work/meeting-follow-up';
+import { letterFor } from '../../../../../shared/meeting-job';
 import { readMinutesExisting } from '../../../../../shared/meeting-minutes';
 import { applyCorrection, isPersonName, type UncertainWord } from '../../../../../shared/meeting-words';
 import { followUpDraft } from '../../../../../shared/work-meetings';
 import { docs } from '../../../state/docs';
+import { useMeetingJob, workOut } from '../../../state/meetingJob';
 import { emailShare } from '../../../state/share';
 import { showError, toast } from '../../../state/store';
 import { forgetFix, rememberFix } from '../../../state/wordFixes';
 import { useWork, workCall, workDid } from '../../../state/workModules';
 import { Btn, Field, Slip } from '../../kit/parts';
+import { useLetter } from './After';
+import { listWords } from './say';
 import { put, type MeetingNote } from './note';
 import { pencilIn } from './pencil';
 import { play } from './sound';
 
 export function FollowUp({ m, onClose }: { m: MeetingNote; onClose(): void }) {
-  const draft = useMemo(() => followUpDraft(m.rec), [m.rec]);
+  // The one drafted with the meeting's notes, as the person left it; a meeting without one gets its notes as a list.
+  const { job } = useMeetingJob(m.path);
+  const drafted = useLetter(m, job);
+  const draft = useMemo(() => (job ? drafted : followUpDraft(m.rec)), [job, drafted, m.rec]);
   const [subject, setSubject] = useState(draft.subject);
   const [words, setWords] = useState(draft.text);
-  const [to, setTo] = useState('');
+  const [to, setTo] = useState(() => Object.values(job?.emails ?? {}).join(', '));
   const [sent, setSent] = useState<DeliveryRow[]>([]);
   const [busy, setBusy] = useState(false);
   const { data: canSend } = useWork<boolean>('meetings', 'can-send-follow-up');
@@ -38,13 +45,15 @@ export function FollowUp({ m, onClose }: { m: MeetingNote; onClose(): void }) {
     }
     setBusy(false);
   };
+  const nowhere = job ? letterFor({ rec: m.rec, opening: '', me: m.about?.me ?? null, today: m.today }).to.filter((p) => !job.emails[p]) : [];
+  const inMail = <Btn kind="main" disabled={!words.trim()} title="Your mail opens with this message, and the minutes attached as a PDF" onClick={() => void emailShare(m.path, { subject, words, to: people })}>Open in your mail</Btn>;
   return (
     <Slip wide name="Follow-up email" onClose={onClose}>
       <div className="d-slip-in">
         <h2>Follow-up email</h2>
         <Field name="Subject"><input className="d-box" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
         <Field name="Message"><textarea className="d-box" rows={12} autoFocus value={words} onChange={(e) => setWords(e.target.value)} /></Field>
-        <Field name="To" help="Leave it empty to copy the message, or to open it in your mail."><input className="d-box" value={to} placeholder="Email addresses" onChange={(e) => setTo(e.target.value)} /></Field>
+        <Field name="To" help={`${nowhere.length && nowhere.length < 9 ? `Your notes have no address for ${listWords(nowhere)}. ` : ''}Your mail opens with the message in it and the minutes attached as a PDF. You send it.`}><input className="d-box" value={to} placeholder="Email addresses" onChange={(e) => setTo(e.target.value)} /></Field>
         {sent.length > 0 && <ul className="pp-sent" role="status">{sent.map((r) => <li key={r.address}>{r.address}: {r.status}{r.detail ? `, ${r.detail}` : ''}</li>)}</ul>}
         <div className="d-slip-acts">
           {summary && !words.includes(summary) && <Btn kind="quiet" onClick={() => setWords(`${words}\n\n${summary}`)}>Put the summary in</Btn>}
@@ -52,13 +61,14 @@ export function FollowUp({ m, onClose }: { m: MeetingNote; onClose(): void }) {
           <Btn kind="quiet" onClick={onClose}>Close</Btn>
           {people.length ? (
             <>
-              <Btn kind={canSend ? undefined : 'main'} disabled={busy || !words.trim()} onClick={() => void deliver('draft')}>Save as {people.length === 1 ? 'a draft' : `${people.length} drafts`}</Btn>
+              <Btn kind={canSend ? 'quiet' : undefined} disabled={busy || !words.trim()} onClick={() => void deliver('draft')}>Save as {people.length === 1 ? 'a draft' : `${people.length} drafts`}</Btn>
+              {!canSend && inMail}
               {canSend && <Btn kind="main" disabled={busy || !words.trim()} onClick={() => void deliver('send')}>Send to {people.length === 1 ? people[0] : `${people.length} people`}</Btn>}
             </>
           ) : (
             <>
-              <Btn title="Your mail opens with the minutes attached as a PDF" onClick={() => void emailShare(m.path)}>Open in your mail</Btn>
-              <Btn kind="main" onClick={() => void navigator.clipboard.writeText(`Subject: ${subject}\n\n${words}`).then(() => (toast('Copied the email.'), onClose()), showError)}>Copy it</Btn>
+              <Btn onClick={() => void navigator.clipboard.writeText(`Subject: ${subject}\n\n${words}`).then(() => (toast('Copied the email.'), onClose()), showError)}>Copy it</Btn>
+              {inMail}
             </>
           )}
         </div>
@@ -134,6 +144,7 @@ export function BringIn({ path, onClose }: { path: string; onClose(): void }) {
     setBusy(false);
     if (!done) return;
     pencilIn(path, before, await docs.readThrough(path));
+    void workOut(path);
     onClose();
   };
   return (

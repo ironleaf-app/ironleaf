@@ -18,6 +18,7 @@ import { resolveFile } from '../../../lib/resolve';
 import { vaultSpeechNames } from '../../../lib/speechNames';
 import * as A from '../../../state/actions';
 import { docs } from '../../../state/docs';
+import { dropJob, stopWorkingOut, workOut } from '../../../state/meetingJob';
 import { getPerson } from '../../../state/person';
 import { getState, toast } from '../../../state/store';
 import { gapsOffered, markGapsOffered } from '../../../state/wordFixes';
@@ -85,8 +86,13 @@ export async function writeUp({ path, about }: MeetingNote): Promise<void> {
     const names = getState().notes.filter((n) => n.path !== path && !isPrivatePath(n.path)).map((n) => (n.label || n.title).trim()).filter(Boolean);
     const made = applyMeetingMinutes(now, r.minutes, { ...who, docs: names, ...(existing ? { merged: true } : {}), ...(rel ? { timeLink: (t: number) => writeLink(rel, path, { heading: stamp(t), alias: stamp(t) }) } : {}) });
     const words = [r.partial ? minutesFallbackWords() : minutesWords(r.minutes, made.added), !r.partial && made.tidied ? tidiedWords(made.tidied) : '', r.left?.words].filter(Boolean).join(' ');
-    await put(path, made.text, words);
+    // On its own page the pencil says it all, with one way to take it back. It is said where something was changed that
+    // was there before, or didn't come back whole, and wherever else the person has gone.
+    const say = existing || r.partial || !!r.left || A.activePath() !== path;
+    await put(path, made.text, say ? words : undefined, () => (stopWorkingOut(path), void dropJob(path)));
     pencilIn(path, now, made.text);
+    // Then what it means for its project, and the email: it goes on by itself, and waits in pencil beside the notes.
+    void workOut(path);
   }, true);
 }
 

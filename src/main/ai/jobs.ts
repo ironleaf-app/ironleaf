@@ -26,6 +26,7 @@ const JOBS = {
   prep: { what: 'a meeting’s prep sheet', small: true },
   transcript: { what: 'a meeting’s notes', small: false },
   minutes: { what: 'a meeting’s minutes', small: false },
+  'meeting-job': { what: 'what a meeting changed', small: false },
   'live-meeting': { what: 'help during a meeting', small: false },
   areas: { what: 'sorting notes into areas', small: true },
   summary: { what: 'a file’s summary', small: true },

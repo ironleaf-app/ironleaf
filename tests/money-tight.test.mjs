@@ -88,7 +88,7 @@ test('tight with a balance known: the sentence, the week, the biggest bill to op
   const said = F.tightMonthWords(F.financeForecast(m, { days: 30, income: [] }), 'AUD', TODAY);
   assert.deepEqual(said, {
     title: 'The next 30 days look tight',
-    detail: '$2,657 going out against $0.00 coming in. That would leave the balance at -$2,157 around Mon 23 Nov.',
+    detail: '$2,657 going out against $0.00 coming in. That would leave the balance at −$2,157 around Mon 23 Nov.',
     week: '2026-11-23',
     path: 'Me/Finance/Bills/Credit Card.md',
   });

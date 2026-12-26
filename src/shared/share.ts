@@ -352,6 +352,8 @@ export interface EmlDraft {
   /** The PDF's bytes, base64. */
   pdfBase64: string;
   date?: string;
+  /** Who it is for: addresses only. */
+  to?: string[];
 }
 
 /**
@@ -364,7 +366,7 @@ export function emlDraft(d: EmlDraft): string {
   const pdf = String(d.pdfBase64 ?? '').replace(/\s+/g, '');
   const wrapped = pdf.replace(/.{1,76}/g, '$&\r\n');
   return (
-    `Date: ${date}\r\nSubject: ${mimeWord(d.subject) || '(no subject)'}\r\nX-Unsent: 1\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n` +
+    `Date: ${date}\r\n${d.to?.length ? `To: ${d.to.join(', ')}\r\n` : ''}Subject: ${mimeWord(d.subject) || '(no subject)'}\r\nX-Unsent: 1\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n` +
     `--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${String(d.body ?? '')}\r\n\r\n` +
     `--${boundary}\r\nContent-Type: application/pdf; name="${mimeWord(d.pdfName)}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${mimeWord(d.pdfName)}"\r\n\r\n${wrapped}--${boundary}--\r\n`
   );

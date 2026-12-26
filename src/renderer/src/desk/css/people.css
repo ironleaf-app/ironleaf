@@ -34,6 +34,39 @@
 .pp-beside-one { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 34px; padding-inline: var(--s-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-2); border-radius: var(--r); }
 .pp-beside-one:hover { background: var(--sheet-3); color: var(--ink); }
 
+/* What a meeting changes: its project moved along and the follow-up email, in pencil under one Keep that stays in sight. */
+.pa { display: grid; gap: var(--s-5); margin-top: var(--s-2); }
+.pa-bar { position: sticky; z-index: 3; top: 0; }
+.pa-part { display: grid; gap: var(--s-3); }
+.pa-part > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
+.pa-part > header > .pp-change { padding-inline: 0; }
+.pa-part > header > h2 { min-width: 0; overflow-wrap: anywhere; }
+.pa-note { font: 400 var(--f-2)/1.55 var(--prose); color: var(--ink-3); text-wrap: pretty; }
+.pa-far { display: grid; gap: var(--s-2); }
+.pa-far > p { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.pa-changes { border-top: 1px solid var(--rule-2); }
+.pa-change { display: flex; gap: var(--s-3); min-height: var(--row); padding-block: var(--s-3); border-bottom: 1px solid var(--rule-2); }
+.pa-change > .d-tick { margin-top: var(--s-1); }
+.pa-change > div { flex: 1; min-width: 0; display: grid; gap: var(--s-1); }
+.pa-what { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-4); font: 550 var(--f-3)/1.5 var(--head); color: var(--ink); }
+.pa-what > b { flex: 0 1 auto; min-width: 0; font-weight: inherit; overflow-wrap: anywhere; }
+.pa-to { flex: none; font: 400 var(--f-2)/1.6 var(--fact); color: var(--pencil); }
+.pa-to s { margin-inline-end: var(--s-1); color: var(--ink-3); }
+.pa-to :is(.g-press, span) { font-weight: 700; }
+.pa-said { font: 400 var(--f-2)/1.55 var(--prose); color: var(--ink-3); text-wrap: pretty; }
+.pa-said > q { font-style: italic; }
+.pa-said > :is(.d-link, span) { font: 400 var(--f-1)/1.5 var(--fact); }
+.pa-change[data-off] > div { opacity: .5; }
+.pa-change[data-off] .pa-what > b { text-decoration: line-through; }
+.pa-words { display: block; width: calc(100% + 2 * var(--s-2)); margin-inline: calc(-1 * var(--s-2)); padding: var(--s-0) var(--s-2); field-sizing: content; resize: none; background: none; border-radius: var(--r-s); font: 400 var(--f-2)/1.7 var(--fact); color: var(--pencil); caret-color: var(--leaf); }
+.pa-words:hover { background: var(--sheet-2); }
+.pa-words:focus { background: var(--sheet); outline: 2px solid var(--leaf); outline-offset: -2px; }
+.pa-letter { padding: var(--s-3) var(--s-4) var(--s-4); background: var(--pencil-wash); border-radius: var(--r); }
+.pa-letter > :is(p, div) { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: baseline; padding-block: var(--s-1); border-bottom: 1px solid var(--rule); font: 400 var(--f-2)/1.7 var(--fact); color: var(--pencil); overflow-wrap: anywhere; }
+.pa-letter > :is(p, div) > span { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.pa-letter .pa-body { margin-top: var(--s-3); }
+.pa-letter:not([data-whole]) .pa-body { max-height: 12lh; overflow: hidden; }
+
 /* What the assistant wrote, and when it was said. */
 .pp-pencil, .cm-line.pp-pencil { font-family: var(--fact); font-size: .9em; color: var(--pencil); }
 /* A question: its mark stands where the bullet would, and who asked it is quieter. */
@@ -187,6 +220,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-when b { font-weight: 400; color: var(--ink); }
 .g-cell > .g-press[data-empty] { color: var(--ink-3); opacity: 0; }
 .d-row:is(:hover, :focus-within) .g-press[data-empty] { opacity: 1; }
+.pp-waits { color: var(--leaf); }
 .pp-needs { justify-content: flex-end; }
 .pp-needs > .d-btn { white-space: nowrap; }
 .pp-needs > .d-btn[data-kind='quiet'] { display: none; }

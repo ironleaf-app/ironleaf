@@ -14,7 +14,7 @@ import type { Wrap } from './ai-jobs';
 import { changeProps, frontMatterRange, isMap, isSeq, readProps, asStrings } from './frontmatter';
 import { ACTION_HEADING, DECISION_HEADING, FILED_MARK, readAction, sameJob, sameWhat, voiceMark } from './meetings';
 import { ownerCompatible } from './today-count';
-import { dueSupported, dueWords, figureSupported, findSection, isPlaceholderLine, isRecorderLabel, linkPeople, matchPerson, meetingHead, oneline, ownerRoster, personLink, replyOwner, replyPerson, replyVoice, resolveAttendees, resolveDueWords, resolveName, speakersPresent, timeSupported, transcriptSupport, wholeSentences, withDateAndType, withMe, type TranscriptSupport } from './meeting-notes';
+import { dueSupported, dueWords, figureSupported, findSection, knownThere, monthSupported, isPlaceholderLine, isRecorderLabel, linkPeople, matchPerson, meetingHead, oneline, ownerRoster, personLink, replyOwner, replyPerson, replyVoice, resolveAttendees, resolveDueWords, resolveName, speakersPresent, timeSupported, transcriptSupport, wholeSentences, withDateAndType, withMe, type TranscriptSupport, rightDays } from './meeting-notes';
 import { QUESTION_HEADING, questionLine, splitQuestionTails } from './questions';
 import { figuresFromProps } from './brand-document';
 import { reminderLine } from './reminders';
@@ -69,7 +69,7 @@ export interface MeetingMinutes {
 
 export const MINUTES_SYSTEM = `You write minutes for Ironleaf, a notes app. You are given the meeting's title, its date, the people the person keeps notes on, the people at the meeting, and the transcript of the recording, each line starting with its time.
 
-Lines say who spoke: "You" is the person keeping these notes (named below when known), "Others" are the other people on the call, and "Speaker N" a voice told apart by how it sounds (who each voice is follows when known). You and Others may carry the same words (both sides heard the same room or playback): the same words on both sides means the speaker is unclear. Minutes never say "You": write the person's own name wherever the transcript's "You" spoke, decided or took an action, and never call anyone "Others". A voice label alone is not proof of who spoke (one labelled stretch can hold several people, and a voice can be labelled wrong): give a statement or a job to a named person only when the words show it was theirs, else write it without a name ("The roster needs doing by the 20th"), never "Speaker N will…" and never invent a name for it.
+Lines say who spoke: "You" is the person keeping these notes (named below when known), "Others" are the other people on the call, and "Speaker N" a voice told apart by how it sounds (who each voice is follows when known). You and Others may carry the same words (both sides heard the same room or playback): the same words on both sides means the speaker is unclear. Minutes never say "You": write the person's own name wherever the transcript's "You" spoke, decided or took an action (when no name is given, say what was agreed without who: "The desk is collected on Saturday", never "the person"), and never call anyone "Others". A voice label alone is not proof of who spoke (one labelled stretch can hold several people, and a voice can be labelled wrong): give a statement or a job to a named person only when the words show it was theirs, else write it without a name ("The roster needs doing by the 20th"), never "Speaker N will…" and never invent a name for it.
 
 Write:
 - present: who was there: the speakers (each voice told apart, named where the names are given), anyone the transcript says was there, and the people at the meeting (its own list below): they were there unless the transcript says one of them could not come, was only an optional invitee, or never joined. absent: who was not there: someone the transcript says could not come, sent apologies, was missing, or was only invited or optional and never spoke; else empty. named: anyone else the meeting discussed who was not there (a point about them, with a reason; never a passing mention such as an alternative contact or a source). When a name matches someone in the People list, spell every name exactly as the People list spells them, everywhere.
@@ -178,15 +178,16 @@ export function readMinutesReply(reply: unknown, opts?: { me?: string; attendees
   const names = (v: unknown) => [...new Set(list(v).map((p) => plain(clean(p, 80))).filter((p) => p && p.split(/\s+/).length <= 5))];
   const support = opts?.transcript?.length ? transcriptSupport(opts.transcript) : null;
   const namedVoices = opts?.speakerNames;
-  const relabel = (s: string) => (namedVoices ? relabelSpeakerMentions(s, namedVoices) : s);
+  const relabel = (s: string) => rightDays(namedVoices ? relabelSpeakerMentions(s, namedVoices) : s, support, opts?.date);
   const sum = cut(r.summary, 2400);
   const saidSummary = relabel(sum.cut ? wholeSentences(plain(oneline(r.summary)), 2400) : plain(sum.text));
   const summary = isPlaceholderLine(saidSummary) ? '' : saidSummary;
   const saidPerson = (n: string) => replyPerson(resolveName(n, opts?.me), namedVoices);
   const away = (n: string) => !isRecorderLabel(n);
-  const presentSaid = names(r.present).slice(0, 30).map(saidPerson).filter((n): n is string => !!n);
-  const absent = names(r.absent).slice(0, 30).filter(away).map(saidPerson).filter((n): n is string => !!n);
-  const namedSaid = names(r.named ?? r.also ?? r.mentioned).slice(0, 30).filter(away).map(saidPerson).filter((n): n is string => !!n);
+  const known = knownThere(support, opts?.attendees, namedVoices, opts?.me);
+  const presentSaid = names(r.present).slice(0, 30).map(saidPerson).filter((n): n is string => !!n && known(n));
+  const absent = names(r.absent).slice(0, 30).filter(away).map(saidPerson).filter((n): n is string => !!n && known(n));
+  const namedSaid = names(r.named ?? r.also ?? r.mentioned).slice(0, 30).filter(away).map(saidPerson).filter((n): n is string => !!n && known(n));
   const spoken = speakersPresent(opts?.transcript, namedVoices, opts?.me);
   const placed = resolveAttendees(presentSaid, absent, namedSaid, [...(opts?.attendees ?? []).map(saidPerson).filter((n): n is string => !!n), ...spoken]);
   const roster = ownerRoster(opts?.attendees, placed.present, namedVoices, opts?.me);
@@ -195,7 +196,7 @@ export function readMinutesReply(reply: unknown, opts?: { me?: string; attendees
     const o = f && typeof f === 'object' && !Array.isArray(f) ? (f as Record<string, unknown>) : null;
     const value = plain(clean(o ? o.value : '', 60));
     const label = relabel(plain(clean(o ? o.label : '', 80)));
-    if (value && label && !isPlaceholderLine(label) && (!support || (figureSupported(value, support) && figureLabelSupported(label, support)))) validFigures.push({ value, label });
+    if (value && label && !isPlaceholderLine(label) && (!support || (figureSupported(value, support) && monthSupported(value, support, opts?.date) && figureLabelSupported(label, support)))) validFigures.push({ value, label });
   }
   const validDecisions: { text: string; at: number | null }[] = [];
   for (const d of list(r.decisions)) {
@@ -210,7 +211,8 @@ export function readMinutesReply(reply: unknown, opts?: { me?: string; attendees
     const what = relabel(plain(clean(a.what, 300))).replace(/^./, (c) => c.toUpperCase());
     if (!what || isPlaceholderLine(what)) continue;
     const whoSaid = plain(clean(a.who, 80));
-    const who = replyOwner(whoSaid, { ...(opts?.me ? { me: opts.me } : {}), speakerNames: namedVoices, roster });
+    const owner = replyOwner(whoSaid, { ...(opts?.me ? { me: opts.me } : {}), speakerNames: namedVoices, roster });
+    const who = owner && known(owner) ? owner : '';
     const voice = replyVoice(whoSaid, { speakerNames: namedVoices, voices: opts?.voices, transcript: opts?.transcript });
     const due = clean(a.due, 10);
     const time = clean(a.time, 5);
@@ -241,7 +243,8 @@ export function readMinutesReply(reply: unknown, opts?: { me?: string; attendees
     // never asks in the meeting). With no roster known, the answer's word stands, as it always did.
     const askedBy = replyOwner(plain(clean(q.askedBy ?? q.asked_by ?? q.from, 80)), { ...(opts?.me ? { me: opts.me } : {}), speakerNames: namedVoices, roster });
     const owner = replyOwner(plain(clean(q.owner ?? q.for ?? q.ownedBy ?? q.owned_by ?? q.to, 80)), { ...(opts?.me ? { me: opts.me } : {}), speakerNames: namedVoices, roster });
-    const answer = relabel(plain(clean(q.answer, 300)));
+    // "Others" is a side of the recording, never somebody's name.
+    const answer = relabel(plain(clean(q.answer, 300))).replace(/^Others (?=(?:will|said|asked|agreed|has|wants?|offered|suggested|can)\b)/, 'Somebody else ');
     validQuestions.push({ what, ...(askedBy && !UNASSIGNED.test(askedBy) ? { askedBy } : {}), ...(owner && !UNASSIGNED.test(owner) ? { owner } : {}), ...(answer ? { answer } : {}) });
   }
   const validTopics: MinutesTopic[] = [];

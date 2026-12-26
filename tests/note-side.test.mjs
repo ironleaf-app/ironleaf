@@ -18,6 +18,7 @@ test('a link to nothing is a note to write, but a file, a secret or a web addres
 });
 
 test('a note named among another’s facts is told so in plain words', () => {
+  assert.deepEqual(['also', 'absent'].map((k) => namedAs(k)), ['Named in it', 'Wasn’t there'], 'what a written-up meeting says of somebody');
   assert.deepEqual(['project', 'people', 'Suppliers', 'payg_summary', 'made_from', 'address'].map((k) => namedAs(k)), ['Its project', 'In its people', 'In its suppliers', 'Its PAYG summary', 'Made from this', 'Its address']);
   // A day's note is told what happened on it, not the name of a field.
   assert.deepEqual(['as_of', 'last_done', 'date', 'bas_due'].map((k) => namedAs(k, '2026-12-09')), ['As of this day', 'Last done this day', 'On this day', 'BAS due this day']);

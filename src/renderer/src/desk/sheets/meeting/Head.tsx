@@ -9,11 +9,13 @@ import { parseMeetingJoinUrl } from '../../../../../shared/meeting-join';
 import { isBusy, jobsForNote, type TranscriptLine } from '../../../../../shared/recorder';
 import { meetingTimeWords } from '../../../../../shared/work-meetings';
 import type { RecorderStatus } from '../../../../../main/meeting-recorder';
+import { aiReadyOrSay } from '../../../components/AiSetup';
 import type { MenuItem } from '../../../components/Menu';
 import { openMenu } from '../../../components/Menu';
 import { joinAndRecordMeetingNote } from '../../../lib/joinAndRecord';
 import * as A from '../../../state/actions';
 import { calendarName, connectedOf, putOnCalendar, useConnections } from '../../../state/connections';
+import { dropJob, keepJob, putAway, stopWorkingOut, undoJob, useMeetingJob, workOut } from '../../../state/meetingJob';
 import { usePartOn, useModuleOn } from '../../../state/modules';
 import { openPersonByName } from '../../../state/openRef';
 import { discardJob, dismissAutoTitle, dismissJob, finishJob, jobFor, panelShown, retryJob, startRecording, switchMic, undoAutoTitle, useAutoTitleUndo, useMics, useRecorder, type JobView } from '../../../state/recorder';
@@ -22,6 +24,7 @@ import { savePrefs, showError, toast, usePrefs } from '../../../state/store';
 import { fixesFor, loadWordFixes, minutesCheckSkipped, skipMinutesCheck, transcriptFingerprint, unskipMinutesCheck } from '../../../state/wordFixes';
 import { workCall, workDid } from '../../../state/workModules';
 import { Btn, Meter } from '../../kit/parts';
+import { After } from './After';
 import { Band } from './Band';
 import { useInk, useReadingInk, type Ink } from './ink';
 import { Live, micItems } from './Live';
@@ -111,13 +114,14 @@ function Job({ job, canEdit }: { job: JobView; canEdit: boolean }) {
 }
 
 export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId: string; live: boolean; onFacts?(): void }) {
-  const { path, parts, rec, canEdit, written, today } = m;
+  const { path, parts, rec, canEdit, written, typed, today } = m;
   const recorder = useRecorder();
   const here = recorder.live.note === path && isBusy(recorder.live);
   const elsewhere = !here && isBusy(recorder.live);
   const status = useRecorderStatus();
   const pencil = usePencil(path);
   const doing = useDoing(path);
+  const came = useMeetingJob(path);
   const autoTitle = useAutoTitleUndo(path);
   const sound = useSound(parts.map((p) => p.rel));
   const calendars = connectedOf(useConnections());
@@ -167,6 +171,7 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
   const hear = useCallback((at: number) => rel && play(rel, at), [rel]);
   useInk(tabId, useMemo((): Ink | null => (live ? { pencil, names: allSpeakerNames(m.text), moments: said, play: hear } : null), [live, pencil, m.text, said, hear]));
   const top = useRef<HTMLElement>(null);
+  const pencilBack = useRef<(() => void) | null>(null);
   useReadingInk(top, m.text, pencil, !live);
 
   const job = jobFor(recorder, path);
@@ -179,7 +184,34 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
   // A task noted before a meeting starts doesn't make it one that has been.
   const ahead = rec.dated && !past && !rec.summary && !parts.length;
   const record = () => void startRecording(path).catch(showError);
+  const waits = !!came.job && !came.job.kept;
+  const kept = () => {
+    dismissAutoTitle(path);
+    if (job?.phase === 'done') dismissJob(job.id);
+  };
+  const keepAll = async (letter: { subject: string; text: string }) => {
+    if (!(await keepJob(path, letter))) return;
+    pencilBack.current = keepPencil(path);
+    kept();
+    // The page is shorter now: back to its top, where what was done is said.
+    requestAnimationFrame(() => top.current?.closest('.n-head')?.scrollIntoView({ block: 'start' }));
+  };
+  const takeBack = async () => {
+    const words = await undoJob(path);
+    if (!words) return;
+    pencilBack.current?.();
+    pencilBack.current = null;
+    toast(words);
+  };
+  const rubAll = async () => {
+    await dropJob(path);
+    const back = () => void undoJob(path);
+    if (pencilled) await rubOut(path, back);
+    else toast('Rubbed out.', { label: 'Undo', run: back });
+  };
   const gaps = written ? thinStretches(m) : [];
+  const canWork = (written || typed) && canEdit && !waits && !came.making;
+  const work = () => void (aiReadyOrSay() && workOut(path));
   const recap = async (at: HTMLElement) => {
     const rooms = await window.nv.teamChannels.list();
     const post = (channelId: string) => void window.nv.teamChannels.postRecap({ channelId, meetingPath: path }).then(() => toast('Posted what was agreed to the team.', { label: 'Open', run: () => A.openTeam(`channels:${channelId}`) }), showError);
@@ -188,6 +220,7 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
   };
   const more = (at: HTMLElement): MenuItem[] => [
     ...(lines.length && canEdit ? [{ label: written ? 'Write it up again' : 'Write it up', icon: 'sparkle' as const, run: () => void writeUp(m) }, { label: 'Find tasks it missed', icon: 'sparkle' as const, run: () => void findTasks(m) }] : []),
+    ...(canWork ? [{ label: 'Work out what it changes', icon: 'sparkle' as const, run: work }] : []),
     ...(gaps.length && canEdit ? [{ label: 'Hear the short stretches again', icon: 'refresh' as const, run: () => void hearAgain(m, gaps) }] : []),
     ...(doubts.length && canEdit ? [{ label: `Check ${doubts.length === 1 ? 'a word' : `${doubts.length} words`}`, icon: 'pencil' as const, run: () => setSlip('words') }] : []),
     { separator: true },
@@ -211,13 +244,35 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
           <Btn kind="quiet" onClick={() => stop(path)}>{doing.error ? 'Leave it' : 'Stop'}</Btn>
         </div>
       )}
+      {came.making && (
+        <div className="pp-job" role="status">
+          <p>Working out what it changes in its project, and drafting the follow-up email.</p>
+          <Btn kind="quiet" onClick={() => stopWorkingOut(path)}>Stop</Btn>
+        </div>
+      )}
+      {came.error && (
+        <div className="pp-job" data-tone="late" role="status">
+          <p>{came.error}</p>
+          <Btn onClick={() => void workOut(path)}>Try again</Btn>
+          <Btn kind="quiet" onClick={() => putAway(path)}>Leave it</Btn>
+        </div>
+      )}
+      {came.fresh && came.job?.kept && (
+        <div className="pp-job pa-kept" role="status">
+          <p>{came.job.kept.words} The email is ready to send.</p>
+          <Btn kind="main" onClick={() => setSlip('email')}>Open the email</Btn>
+          {came.job.canUndo && <Btn onClick={() => void takeBack()}>Undo</Btn>}
+          <Btn kind="quiet" onClick={() => putAway(path)}>Done</Btn>
+        </div>
+      )}
       {!unfinished.length && (
         <div className="pp-do">
-          {rel && (written || !lines.length) ? <Btn kind={pencilled ? undefined : 'main'} onClick={() => toggle(sound?.rel ?? rel)}>{sound?.playing ? 'Pause' : 'Play'}</Btn>
+          {rel && (written || !lines.length) ? <Btn kind={pencilled || waits || came.fresh ? undefined : 'main'} onClick={() => toggle(sound?.rel ?? rel)}>{sound?.playing ? 'Pause' : 'Play'}</Btn>
             : lines.length && !written ? !told.some((j) => j.canRetry) && <Btn kind="main" disabled={!canEdit || !!doing} onClick={() => void writeUp(m)}>Write it up</Btn>
             : (!written || ahead) && canEdit && !elsewhere ? (
               join && !past ? <><Btn kind="main" onClick={() => void joinAndRecordMeetingNote({ path, where: rec.where }).catch(showError)}>Join and record</Btn><Btn onClick={record}>Record</Btn></> : <Btn kind={past ? undefined : 'main'} onClick={record}>Record</Btn>
             ) : null}
+          {typed && canWork && (!rec.dated || rec.date <= today) && <Btn kind={past ? 'main' : undefined} onClick={work}>Work out what it changes</Btn>}
           {(written || lines.length > 0) && (
             <>
               <Btn kind="quiet" onClick={() => setSlip('email')}>Follow-up email</Btn>
@@ -231,12 +286,13 @@ export function MeetingHead({ m, tabId, live, onFacts }: { m: MeetingNote; tabId
       {elsewhere && !written && <p className="pp-aside">Another meeting is being recorded: <button type="button" className="d-link" onClick={() => A.openPath(recorder.live.note!, { where: 'current' })}>{bare(A.displayName(recorder.live.note!))}</button>.</p>}
       {!written && !parts.length && !past && !elsewhere && status?.transcriber && !status.transcriber.ready && <p className="pp-aside">The sound will be kept, but nothing is set up to write it down. <button type="button" className="d-link" onClick={() => A.openSettings('models')}>Set it up</button></p>}
       <Band m={m} />
-      {(pencilled > 0 || autoTitle) && (
+      {waits && !came.making && <After m={m} now={came} title={!!autoTitle} onKeep={(letter) => void keepAll(letter)} onRub={() => void rubAll().catch(showError)} onOldName={() => void undoAutoTitle(path)} />}
+      {(pencilled > 0 || autoTitle) && (!waits || came.making) && (
         <div className="n-bar pp-bar" data-pencil role="region" aria-label="What the assistant wrote">
           <p>{pencilled ? `${job?.phase === 'done' && job.words ? job.words : 'What the assistant wrote is in pencil.'} Change any line to make it yours.` : 'The assistant named this from what was said.'}</p>
           {autoTitle && <Btn kind="quiet" onClick={() => void undoAutoTitle(path)}>Put the old name back</Btn>}
           {pencilled > 0 && canEdit && <Btn kind="quiet" onClick={() => void rubOut(path).catch(showError)}>Rub it out</Btn>}
-          <Btn kind="main" onClick={() => { keepPencil(path); dismissAutoTitle(path); if (job?.phase === 'done') dismissJob(job.id); }}>Keep it</Btn>
+          <Btn kind="main" onClick={() => (keepPencil(path), kept())}>Keep it</Btn>
         </div>
       )}
       {!past && !written && !parts.length && <Prep path={path} today={today} />}

@@ -10,6 +10,7 @@ import type { MenuItem } from '../../components/Menu';
 import * as A from '../../state/actions';
 import { runCommand } from '../../state/commands';
 import { setWorkspace } from '../../state/layout';
+import { useWaitingMeetings } from '../../state/meetingJob';
 import { setModule } from '../../state/modules';
 import { openNotesFolder, openTypePage } from '../../state/noteTypes';
 import { showError, useApp } from '../../state/store';
@@ -57,6 +58,7 @@ function peopleIn(meetings: readonly Meeting[]): { name: string; n: number }[] {
 export function MeetingsSheet({ tab, focused }: { tab: TabState; focused: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
   const { view, error, coming, were, lately } = useMeetings();
+  const toKeep = useWaitingMeetings();
   const api = useJobs();
   const part = tab.section ?? tab.path?.split('#')[1];
   const at = (VIEWS.find((v) => v.id === part)?.id ?? 'meetings') as View;
@@ -199,7 +201,12 @@ export function MeetingsSheet({ tab, focused }: { tab: TabState; focused: boolea
       room="wide"
       className="pp-page"
       title="Meetings"
-      lede={!view ? ' ' : first ? <>Next is {first.name}, {midDay(dayWords(first.day, today))}{first.time && ` at ${first.time}`}.</> : anything ? 'Nothing is coming up.' : undefined}
+      lede={!view ? ' ' : first || anything ? (
+        <>
+          {first ? <>Next is {first.name}, {midDay(dayWords(first.day, today))}{first.time && ` at ${first.time}`}.</> : 'Nothing is coming up.'}
+          {toKeep.length > 0 && <> {toKeep.length === 1 ? 'One is written up and waiting for you to keep it.' : `${toKeep.length} are written up and waiting for you to keep them.`} <button type="button" className="d-link" title={A.titleOf(toKeep[0])} onClick={(e) => A.openPath(toKeep[0], { where: A.whereOf(e) })}>{toKeep.length === 1 ? 'Open it' : 'Open the latest'}</button></>}
+        </>
+      ) : undefined}
       acts={canEdit ? <><Btn onClick={() => setMaking({})} disabled={!view}>New meeting</Btn><Btn kind="main" onClick={() => runCommand('record-meeting')}>Record</Btn></> : undefined}
       menu={pageMenu}
       scroll={page}
@@ -230,6 +237,7 @@ export function MeetingsSheet({ tab, focused }: { tab: TabState; focused: boolea
                     today={today}
                     acts={acts}
                     words={words}
+                    waiting={toKeep}
                     order={order}
                     onOrder={setOrder}
                     near={glance}

@@ -42,8 +42,13 @@ export interface MeetingNote {
   length: string;
   /** Something came of it: a summary, decisions or tasks. */
   written: boolean;
+  /** No recording and no headings, but words typed at it all the same: what it changes can be worked out from those. */
+  typed: boolean;
   today: string;
 }
+
+/** How many words somebody typed in a note: not its fields, headings, or a list's empty lines. */
+export const typedWords = (text: string): number => text.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '').split('\n').filter((l) => !/^\s*(?:#|>|!\[)/.test(l)).join(' ').split(/[^\p{L}\p{N}’']+/u).filter(Boolean).length;
 
 export function useMeetingNote(path: string, text: string | null, canEdit: boolean): MeetingNote | null {
   const props = useApp((s) => s.byPath.get(path)?.props);
@@ -78,6 +83,7 @@ export function useMeetingNote(path: string, text: string | null, canEdit: boole
   return useMemo(() => {
     if (!meeting) return null;
     const rec = readMeeting({ path, title: displayTitle(path, props), props: props ?? {}, content: text });
+    const written = !!rec.summary || rec.decisions.length > 0 || rec.actions.length > 0 || /(^|\n)##\s+(open|discussion)\b/i.test(text);
     const ran = parts.reduce((sum, p) => sum + (lengthMs(p.length) ?? 0), 0);
     return {
       path,
@@ -88,7 +94,8 @@ export function useMeetingNote(path: string, text: string | null, canEdit: boole
       parts,
       known: speakerSuggestions(notePeople(text, props ?? {}), about?.people ?? []),
       length: ran ? lengthWords(ran) : '',
-      written: !!rec.summary || rec.decisions.length > 0 || rec.actions.length > 0 || /(^|\n)##\s+(open|discussion)\b/i.test(text),
+      written,
+      typed: !written && !parts.length && typedWords(text) >= 6,
       today: isoDay(new Date()),
     };
   }, [meeting, path, props, text, canEdit, about, parts]);

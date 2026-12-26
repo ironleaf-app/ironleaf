@@ -73,6 +73,17 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="8.0.0" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v8.0.0</url>
+      <description>
+        <p>A meeting finishes itself. Record it, and the notes, the tasks, the project and a follow-up email are all waiting in pencil:</p>
+        <ul>
+          <li>What was finished is ticked off its project, days that changed are moved, and new risks are added</li>
+          <li>Each change shows the words it came from, and when they were said</li>
+          <li>Keep it all with one press, or take it all back with one Undo. The email is never sent for you</li>
+        </ul>
+      </description>
+    </release>
     <release version="7.2.2" date="2026-12-26">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.2</url>
       <description>
