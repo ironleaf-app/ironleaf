@@ -65,6 +65,8 @@ export function roomFor(tab: Pick<TabState, 'type' | 'path' | 'mode'>): Room {
   if (tab.type === 'ask') return TALK;
   if (PAIRS.has(tab.type)) return PAIR;
   // The small windows and the pages stand in rows of three or more, and still leave the page they change in sight.
+  // The parts of a page on a board, and what can be done with them.
+  if (tab.type === 'arrange') return { min: 780, ideal: 1400, whole: true };
   if (tab.type === 'look' || tab.type === 'design') return { min: 620, ideal: 1000 };
   if (tab.type === 'empty') return { min: 420, ideal: 640 };
   if (WHOLE_DESK.has(tab.type)) return WHOLE;

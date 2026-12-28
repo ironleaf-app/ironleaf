@@ -3,6 +3,7 @@
 import { partMenus } from '../parts/note';
 import { templateFor } from '../../../shared/folder-templates';
 import { openDesign } from '../desk/sheets/design/tab';
+import { openArrange } from '../desk/sheets/arrange/tab';
 import { POPOUT, canPopOut, popOut } from '../lib/popout';
 import { isDocPath } from '../lib/docPath';
 import { addQuietFolder, isQuietFolder, isQuietPath, removeQuietFolder } from '../../../shared/fewer-folders';
@@ -120,7 +121,7 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
     ...(isNote && !isPrivatePath(path) ? [{ label: isQuietFolder(prefs().quietFolders ?? [], path) ? 'Bring back into view' : 'Keep out of view', icon: 'eye', run: () => toggleQuietFolder(path) } as MenuItem] : []),
     ...(canEdit && !isPrivatePath(path) ? [levelMenuEntry(path)] : []),
     ...(isNote ? [{ label: 'Export to PDF', icon: 'download', run: () => void exportPdf(path) } as MenuItem] : []),
-    ...(isNote && !isPrivatePath(path) ? [{ label: 'Design something from it…', ai: true, icon: 'palette', run: () => openDesign(path) } as MenuItem] : []),
+    ...(isNote && !isPrivatePath(path) ? [{ label: 'Arrange its parts…', icon: 'layers', run: () => openArrange(path) } as MenuItem, { label: 'Design something from it…', icon: 'palette', run: () => openDesign(path) } as MenuItem] : []),
     { separator: true },
     { label: 'Copy its path', icon: 'copy', run: () => void A.copyPath(path) },
     { label: A.REVEAL, icon: 'reveal', run: () => void A.revealInSystem(path) },

@@ -1,7 +1,7 @@
 // Which full-window panel is open (the quick switcher, commands, Settings, file recovery, slides).
 
+import type { FigureKind } from '../../../shared/figure';
 import type { ButtonSpec } from '../../../shared/buttons';
-import type { DesignKind } from '../../../shared/design-doc';
 import { useSyncExternalStore } from 'react';
 import type { SiteSource } from '../../../shared/site-publish';
 import { focusLine } from '../desk/lineFocus';
@@ -15,6 +15,8 @@ export type Modal =
   | { kind: 'dashboard-action'; request: DashboardActionRequest }
   | { kind: 'switcher' }
   | { kind: 'palette' }
+  /** Every kind of drawing, to put one in a note (parts/figure/Gallery.tsx). */
+  | { kind: 'figures'; done(kind: FigureKind): void }
   | { kind: 'settings'; section?: string; row?: string }
   | { kind: 'recovery'; path?: string }
   | { kind: 'slides'; path: string }
@@ -44,8 +46,6 @@ export type Modal =
   | { kind: 'button'; path: string; button?: ButtonSpec; done(button: ButtonSpec | null): void }
   /** Find and replace across the notes (3.1, components/FindReplacePanel.tsx): each change shown, one Undo. */
   | { kind: 'replace' }
-  /** A note made into a finished page (components/DesignDialog.tsx), as the kind and in the style chosen on the Design page. */
-  | { kind: 'design'; path: string; as: DesignKind; look: string }
   /** Find assistant work (components/AssistantWork.tsx): read what an assistant saved and bring in what the person ticks. */
   | { kind: 'assistant-work' }
   /** Put an email in a client's file (4.0, components/MailToFileDialog.tsx): recent Outlook mail into a folder. */

@@ -45,8 +45,6 @@ const ALLOW_JS = [
   ['shared/assistant-memory.ts', 'FACT_CHARS'],
   ['shared/task-write.ts', 'already there'],
   ['shared/site-publish.ts', 'p.x.slice'],
-  // Document design passes labelled source excerpts to the model within its input budget.
-  ['shared/design-doc.ts', 'plain.slice(0, half)'],
   ['shared/snippet.ts', "…'"],
   ['main/agent-access.ts', 'p.summary.slice'],
   ['main/agent-full.ts', 'slice(0, 599)'],

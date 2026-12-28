@@ -8,6 +8,7 @@ import { fillSend } from './send/fill';
 import { fillDays } from './days/fill';
 import { fillTrial } from './trial/fill';
 import { fillMake } from './make/fill';
+import { fillFigure } from './figure/fill';
 
 /** Resolves when what paper has to wait for is drawn. */
 export function fillParts(root: HTMLElement, depth: number): Promise<void> {
@@ -19,5 +20,5 @@ export function fillParts(root: HTMLElement, depth: number): Promise<void> {
   fillDays(root, depth);
   fillTrial(root, depth);
   fillMake(root, depth);
-  return drawn;
+  return Promise.all([drawn, fillFigure(root, depth)]).then(() => undefined);
 }

@@ -23,10 +23,12 @@
 @import './map.css';
 @import './ask.css';
 @import './look.css';
+@import './arrange.css';
 @import './design.css';
 @import './find.css';
 @import './overs.css';
 @import './readers.css';
+@import './files.css';
 @import './paper.css';
 @import './part-lean.css';
 @import './part-sums.css';
@@ -35,5 +37,6 @@
 @import './part-send.css';
 @import './part-days.css';
 @import './part-trial.css';
+@import './part-figure.css';
 @import './part-make.css';
 @import './part-new.css';

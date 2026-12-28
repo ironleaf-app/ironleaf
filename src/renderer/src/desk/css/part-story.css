@@ -85,6 +85,7 @@
 .x-story-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .x-story-over { display: none; }
 .x-story-over > span { padding: var(--s-3) 0 var(--s-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-story-alone > * + * { margin-top: var(--s-6); }
 .x-story-two { display: none; }
 .x-story-woven { max-width: 42rem; padding-top: var(--s-4); }
 .x-story-pages [data-none] { visibility: hidden; }

@@ -11,7 +11,7 @@ import { showError } from '../../../state/store';
 import { insertIntoNote, noteTarget } from '../../../views/assets/insert';
 import { Btn, Cell, type Col, Ledger, type Order, Part, Row } from '../../kit/parts';
 import { called, opens } from '../places/parts';
-import { Art, bareName, dragAsset, KINDS } from './Art';
+import { Art, saidName, dragAsset, KINDS } from './Art';
 import { labelMenu, saveFile } from './facts';
 import { type FileGroup, places } from './Wall';
 
@@ -52,7 +52,7 @@ export function Kept({ groups, chosen, tags, order, onOrder, canEdit, menu, onOp
       data={{ 'data-id': a.path }}
       on={a === chosen}
       lead={<Art a={a} />}
-      name={bareName(a.name)}
+      name={saidName(a.name)}
       title={a.name}
       say={a.description}
       facts={<><span data-below="m">{wordOf(a)}</span><span data-below="m">{sizeWords(a.size)}</span>{a.uses > 0 && <span data-below="m">{places(a.uses)}</span>}{a.tags.length > 0 && <span data-below="l">{a.tags.join(', ')}</span>}</>}

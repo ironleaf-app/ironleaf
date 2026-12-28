@@ -584,3 +584,31 @@ test('several kits: a note prints in its area’s kit, or clean with no brand', 
   const loose = await printed('Notes/Oven service.md');
   assert.ok(loose.includes('--accent:#b3261e') && loose.includes('Redline Co'), 'a note with no area takes the default');
 });
+
+test('a note becomes a designed document for an agent: real Word and Excel files, kept with the note', async () => {
+  const { load } = await import('./desk-load.mjs');
+  const { PressStudio } = await load('src/main/press/studio.ts');
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const studio = new PressStudio({ turns: async () => ({ error: 'no AI' }), printer: { pdf: async () => ({ pdf: Buffer.from('%PDF-1.7\n') }), picture: async () => dot }, fontDirs: () => [], picture: async () => null });
+  const t = await setup();
+  const asked = [];
+  t.host.design = async (input, format, brief) => {
+    asked.push({ recipe: input.recipe, format, brief });
+    const made = await studio.make(input, format);
+    return { data: made.data, ext: made.ext, pages: made.pages, problems: [] };
+  };
+  const rel = 'Meetings/Harbour site meeting.md';
+  await t.access.setLocalMcp({ on: true, level: 'edit' });
+  for (const [kind, style, format, size] of [['minutes', 'quiet', 'docx', 8000], ['report', 'blueprint', 'docx', 8000], ['workbook', 'swiss', 'xlsx', 5000]]) {
+    const r = await t.access.asLocalMcp('design_document', { note: rel, kind, style, format, brief: 'For the board' });
+    assert.ok(!r.isError, said(r));
+    assert.deepEqual({ kind: asked.at(-1).recipe.kind, style: asked.at(-1).recipe.style, format: asked.at(-1).format, brief: asked.at(-1).brief }, { kind, style, format, brief: 'For the board' });
+    const made = readdirSync(t.vaultRoot, { recursive: true }).map(String).filter((f) => f.endsWith(`.${format}`));
+    assert.ok(made.length, said(r));
+    const data = readFileSync(path.join(t.vaultRoot, made.at(-1)));
+    assert.equal(data.toString('latin1', 0, 2), 'PK');
+    assert.ok(data.length > size, `${format} ${data.length}`);
+  }
+  const wrong = await t.access.asLocalMcp('design_document', { note: rel, kind: 'slides', format: 'docx' });
+  assert.ok(wrong.isError && /saves as/.test(said(wrong)), said(wrong));
+});

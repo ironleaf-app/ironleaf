@@ -82,7 +82,7 @@ export interface ReadOpts {
   live?: readonly string[];
 }
 
-const LIVE = ['tasks', 'query', 'journal', 'button', 'buttons', 'chart', 'mermaid', 'calc', 'dataview', 'dataviewjs', 'sketch', 'drawing', 'math', 'base'];
+const LIVE = ['tasks', 'query', 'journal', 'button', 'buttons', 'chart', 'mermaid', 'figure', 'calc', 'dataview', 'dataviewjs', 'sketch', 'drawing', 'math', 'base'];
 const DETAILS = /^\uFEFF?---[ \t]*\n[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/;
 const LIST = /^(\s*)([-*+]|\d{1,9}[.)])(?:\s+|$)/;
 const TICK = /^\[([^\]\n])\](?=\s|$)\s*/;

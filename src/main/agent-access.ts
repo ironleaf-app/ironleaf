@@ -8,6 +8,7 @@
 // passwords, keys and the licence are never reachable: no tool reads them, and note paths in the Private notes folder are
 // refused. Kept in Ironleaf's own data (agents.json for Connect an AI's choice, agent-activity.json), never in the notes.
 
+import { arranged } from '../shared/mould/told';
 import { brief } from './ai/day';
 import { moduleToolDef, type ModuleToolResult } from '../shared/module-tools';
 import { workflowGuide } from './workflow-guide';
@@ -59,8 +60,8 @@ import { isPrivatePath } from '../shared/private';
 import type { Area } from '../shared/areas';
 import type { BrandKit } from '../shared/assets';
 import { brandContent, brandDocument } from '../shared/brand-document';
-import { DESIGN_FORMATS, isDesignFormat, kindInfo as designKindInfo, type DesignFormat } from '../shared/design-doc';
-import type { DesignStart } from './design-studio';
+import { FILES as DESIGN_FILES, isFileKind, KINDS as DESIGN_KINDS, savesAs, storyOf, STYLES as DESIGN_STYLES, type FileKind } from '../shared/press';
+import type { PressIn } from './press/studio';
 import { kitForNote } from '../shared/brand-kits';
 import { readProps } from '../shared/frontmatter';
 import { keepPropsReadable } from '../shared/props-repair';
@@ -145,8 +146,8 @@ export interface AgentAccessHost {
   /** A branded document printed to a PDF (note_to_pdf): the same hidden window Export to PDF prints through
    *  (src/main/brand-print.ts) — its bytes and its true page count. */
   brandPrint?(html: string): Promise<{ pdf: Buffer; pages: number }>;
-  /** A note designed by the person's AI into a finished PDF (design_document; src/main/design-studio.ts). */
-  design?(input: DesignStart, format: DesignFormat): Promise<{ data: Buffer; ext: string; pages: number; problems: string[] }>;
+  /** A note designed by the person's AI into a finished PDF (design_document; src/main/press/studio.ts). */
+  design?(input: PressIn, format: FileKind, brief: string): Promise<{ data: Buffer; ext: string; pages: number; problems: string[] }>;
   /** Connect an AI or What agents did changed: the window reads them again. */
   changed(): void;
   log?(message: string): void;
@@ -1209,12 +1210,6 @@ export class AgentAccess {
     return { level, brand, palette };
   }
 
-  /**
-   * design_document (22 Nov 2026, the Design studio): a note designed by the person's own AI into a finished PDF in its
-   * brand kit — a report, one-pager, proposal, handout, poster or slides — laid out, printed, measured and fixed by
-   * src/main/design-studio.ts, then kept in the note's Files as note_to_pdf keeps its PDF. The note's words reach the
-   * AI as the branded document reads them (secrets, private paths and the transcript left out), through this call's gate.
-   */
   /** A new Word, Excel or PowerPoint file straight from what the AI wrote (24 Nov 2026, src/main/office-make.ts), in the
    *  brand kit of the note or project it is for, placed as files agents save are (the card, the record, Undo). */
   private async officeMake(rec: Caller, a: Record<string, unknown>): Promise<{ text: string; done?: Done }> {
@@ -1351,7 +1346,7 @@ export class AgentAccess {
   private async designDocument(rec: Caller, a: Record<string, unknown>): Promise<{ text: string; done?: Done }> {
     const files = this.host.files;
     const design = this.host.design;
-    if (!files || !design) throw new Error('Designing needs the Ironleaf app with an AI chosen in Settings › AI.');
+    if (!files || !design) throw new Error('Designing needs the Ironleaf app open.');
     const rel = this.pdfNote(a.note);
     if (!/\.md$/i.test(rel)) throw new Error('Designs are made from notes (.md).');
     const body = this.host.index.content(rel) ?? (await this.host.notes.read(rel));
@@ -1368,12 +1363,20 @@ export class AgentAccess {
     };
     const me = this.person();
     const content = brandContent({ title, text: body ?? '', path: rel, kit: brand, level, url, resolve: (t) => this.host.index.resolveAny(t, rel) ?? t, ...(me ? { me } : {}) });
-    const format: DesignFormat = isDesignFormat(a.format) ? a.format : 'pdf';
-    // PowerPoint is a deck's file; Word is every other kind's.
-    const kind = designKindInfo(format === 'pptx' ? 'slides' : a.kind);
-    if (format === 'docx' && kind.id === 'slides') throw new Error('Slides save as PowerPoint (pptx) or PDF; Word is for a report, one-pager, proposal, handout or poster.');
+    const story = storyOf(content);
+    const kind = DESIGN_KINDS.find((k) => k.id === a.kind) ?? DESIGN_KINDS[0];
+    const can = savesAs(kind, story);
+    if (!can.length) throw new Error('There is no table or number in this note to put in a workbook. Make it a report, or another kind.');
+    if (a.format !== undefined && !(isFileKind(a.format) && can.includes(a.format))) throw new Error(`A ${kind.name.toLowerCase()} of this note saves as ${can.map((f) => `${f} (${DESIGN_FILES[f].name})`).join(', ')}.`);
+    const format: FileKind = isFileKind(a.format) ? a.format : can.includes('pdf') ? 'pdf' : can[0];
+    const style = DESIGN_STYLES.find((x) => x.id === a.style)?.id;
+    const accent = officeBrand(brand)?.accent;
     const logo = (r?: string) => (r ? url(r) || undefined : undefined);
-    const made = await design({ path: rel, kind: kind.id, brief: str(a.brief, 2000), title, content, kit: brand, logos: { primary: logo(brand?.logos?.primary), onDark: logo(brand?.logos?.onDark) }, brandName: brand?.name?.trim() ?? '' }, format);
+    const made = await design(
+      { path: rel, title, content, recipe: { kind: kind.id, style: style ?? (kind.shelf === 'Technical' ? 'blueprint' : 'boardroom'), ...(accent ? { brand: true } : {}) }, accent: accent ?? null, logos: { primary: logo(brand?.logos?.primary), onDark: logo(brand?.logos?.onDark) }, brandName: brand?.name?.trim() ?? '' },
+      format,
+      str(a.brief, 2000),
+    );
     const name = `${title} – ${kind.name}.${made.ext}`;
     const temp = path.join(this.host.dataDir, 'agent-uploads', `design_${randomBytes(9).toString('base64url')}.part`);
     await fsp.mkdir(path.dirname(temp), { recursive: true });
@@ -1385,11 +1388,11 @@ export class AgentAccess {
       if (!d.version) await files.recorded?.(d.path, { by: who, how: 'agent', what, record: rel }).catch(() => undefined);
       const pageWords = `${made.pages} ${made.pages === 1 ? 'page' : 'pages'}`;
       const lines = [
-        `Designed ${d.name} (${format === 'xlsx' ? 'an Excel workbook of its tables and key figures' : pageWords}) from ${quote(title)}: a ${kind.name.toLowerCase()}${brand ? ' in the brand kit' : ''}, printed and checked page by page${format === 'pdf' ? '' : `, saved as ${DESIGN_FORMATS[format].name}`}.`,
+        `Designed ${d.name} (${made.pages ? pageWords : DESIGN_FILES[format].name}) from ${quote(title)}: a ${kind.name.toLowerCase()}${brand ? ' in the brand kit' : ''}${format === 'pdf' ? '' : `, saved as ${DESIGN_FILES[format].name}`}.`,
         `Kept in the note’s Files as ${d.path}${d.version ? `, version ${d.version} (the one before is kept)` : ''}.`,
-        `Whole path on this PC: ${d.abs}. Hand it to the person from there — link it ([[${d.path}|${d.name}]]) — and say its pages in a line. To change it, they can open Design with AI on the note and ask for the change in words.`,
+        `Whole path on this PC: ${d.abs}. Hand it to the person from there — link it ([[${d.path}|${d.name}]]) — and say its pages in a line. To change it, they can open Design on the note, where every part, chart and style can be changed by hand.`,
         ...(made.problems.length ? [`Still not right on the pages: ${made.problems.slice(0, 3).join('; ')}. Say so in a line.`] : []),
-        ...(brand ? [] : ['There is no brand kit yet: it came out in a plain neutral style, and a brand kit would put their logo and colours on it.']),
+        ...(brand ? [] : ['There is no brand kit yet: a brand kit would put their logo and colours on it.']),
       ];
       return { text: lines.join(' '), done: { words: `Designed ${quote(d.name, 90)} from the note ${quote(title)}.`, file: { name: d.name, size: d.size, place: d.place, path: d.path, abs: d.abs, mtime: d.mtime, what }, note: rel, undo: { kind: 'file-saved', abs: d.abs, size: d.size, mtime: d.mtime, library: d.path } as FileSavedUndo } };
     } finally {
@@ -1939,6 +1942,16 @@ export class AgentAccess {
         const guarded = guardBillFreeText(before, wrote);
         await this.host.writeNote(rel, guarded.text);
         return { text: `Changed ${rel}.${guarded.note ? ` ${guarded.note}` : ''}`, done: { words: `Changed words in the note ${quote(titleOf(rel))}.`, note: rel, undo: { kind: 'note-edited', path: rel, before, after: guarded.text } } };
+      }
+      case 'note_arrange': {
+        const rel = this.existingNote(a.path);
+        this.writableNote(rel);
+        const before = index.content(rel) ?? (await this.host.notes.read(rel));
+        const told = arranged(rel, before, a.steps);
+        if (told.text === before) return { text: `Nothing in ${rel} was changed.${told.not}` };
+        keepPropsReadable(before, told.text);
+        await this.host.writeNote(rel, told.text);
+        return { text: `Set out ${rel} again: ${told.did}.${told.not}`, done: { words: `Set out the note ${quote(titleOf(rel))} differently.`, note: rel, undo: { kind: 'note-edited', path: rel, before, after: told.text } } };
       }
       case 'note_delete': {
         const rel = this.existingNote(a.path);

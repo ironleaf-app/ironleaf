@@ -7,10 +7,9 @@
 // note, "Keep with this note" files it in the note's Files and links it in the note.
 
 import { sendShare } from '../parts/send/open';
-import { drawings } from '../lib/drawings';
+import { drawings, withFigures } from '../lib/drawings';
 import type { AssetListing, NamedBrandKit } from '../../../shared/assets';
-import { brandContent, brandDocument } from '../../../shared/brand-document';
-import type { DesignKind, DesignStartIn } from '../../../shared/design-doc';
+import { brandContent, brandDocument, type BrandContent } from '../../../shared/brand-document';
 import { kitForNote, kitWords } from '../../../shared/brand-kits';
 import { readProps } from '../../../shared/frontmatter';
 import { isMeetingNote } from '../../../shared/meetings';
@@ -102,14 +101,24 @@ export async function brandHtmlAndKit(path: string, title: string, text: string)
  * What the Design studio designs from (22 Nov 2026): the note read the way its branded document reads it (secrets,
  * private paths, front matter and the transcript left out), its kit and its logos' file addresses. Private notes refuse.
  */
-export async function designInputFor(path: string, kind: DesignKind, brief: string): Promise<DesignStartIn | null> {
+export interface DesignFrom {
+  path: string;
+  title: string;
+  content: BrandContent;
+  kit: NamedBrandKit | null;
+  logos: { primary?: string; onDark?: string };
+  brandName: string;
+}
+/** A note as a design is made from it: its cleaned words, and the brand it goes out in. */
+export async function designInputFor(path: string): Promise<DesignFrom | null> {
   const src = await shareSource(path);
   if (!src) return null;
   const { kit, level } = await noteKit(path, src.text);
   const opts = await shareOpts(path);
-  const content = brandContent({ title: src.title, text: src.text, path, kit, level, drawings: await drawings(src.text), url: (rel) => fileUrl(rel), resolve: opts.resolve, ...(opts.me ? { me: opts.me } : {}) });
+  const text = await withFigures(src.text);
+  const content = brandContent({ title: src.title, text, path, kit, level, drawings: await drawings(text, true), url: (rel) => fileUrl(rel), resolve: opts.resolve, ...(opts.me ? { me: opts.me } : {}) });
   const logo = (rel?: string) => (rel ? fileUrl(rel) || undefined : undefined);
-  return { path, kind, brief, title: src.title, content, kit, logos: { primary: logo(kit?.logos?.primary), onDark: logo(kit?.logos?.onDark) }, brandName: kit?.name?.trim() ?? '' };
+  return { path, title: src.title, content, kit, logos: { primary: logo(kit?.logos?.primary), onDark: logo(kit?.logos?.onDark) }, brandName: kit?.name?.trim() ?? '' };
 }
 
 /** A meeting or project note (its properties, or its words when they haven't been read yet): its PDF may be kept with it. */

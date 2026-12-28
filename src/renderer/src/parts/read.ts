@@ -10,8 +10,9 @@ import { sendRead } from './send/read';
 import { daysRead } from './days/read';
 import { trialRead } from './trial/read';
 import { makeRead } from './make/read';
+import { figureRead } from './figure/read';
 
-const READS: readonly ReadPart[] = [leanRead, sumsRead, penRead, storyRead, sendRead, daysRead, trialRead, makeRead];
+const READS: readonly ReadPart[] = [leanRead, sumsRead, penRead, storyRead, sendRead, daysRead, trialRead, makeRead, figureRead];
 
 export const PART_FENCES: NonNullable<ReadPart['fences']> = Object.assign({}, ...READS.map((r) => r.fences ?? {}));
 export const partWordRules = (md: MarkdownIt): void => READS.forEach((r) => r.words?.(md));

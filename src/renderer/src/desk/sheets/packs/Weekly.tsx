@@ -14,6 +14,7 @@ import { useApp } from '../../../state/store';
 import { useWork, workDid } from '../../../state/workModules';
 import { openRecordForm, valueWords } from '../../../views/modules/RecordForm';
 import { Shape, State } from '../../kit/figures';
+import { Lately } from '../../kit/Begin';
 import { LIST_KEYS, Numbers, PackSheet, PackStart } from '../../kit/pack';
 import { Btn, None, Row, Rows, Tool, Word } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
@@ -132,15 +133,18 @@ export function WeeklyPack({ tab }: SheetProps) {
         </Rows>
       )}
       {u ? <Update key={u.path} view={view} u={u} rubbed={rubbed} rub={rub} only={only} /> : empty ? (
-        <PackStart
-          id="weekly"
-          title="The update you owe someone each week"
-          line="A part for each piece of work: how it is going, what moved, what is next, what is in the way and its numbers. Next week starts from this one, so only what changed is left to write. It is what you send to someone else; your own look back at the week is in Goals."
-          starters={[
-            { title: 'Start this week’s', line: view.projects.length ? 'What your projects’ notes say is offered in pencil.' : 'A clean page, with a part for each piece of work.', run: () => void start(view, week, false) },
-            { title: 'Say who it goes to', line: `And the day it is due, which is ${WEEKDAYS[view.settings.dueDay]} for now.`, run: () => askWho(view) },
-          ]}
-        />
+        <>
+          <PackStart
+            id="weekly"
+            title="The update you owe someone each week"
+            line="A part for each piece of work: how it is going, what moved, what is next, what is in the way and its numbers. Next week starts from this one, so only what changed is left to write. It is what you send to someone else; your own look back at the week is in Goals."
+            starters={[
+              { title: 'Start this week’s', line: view.projects.length ? 'What your projects’ notes say is offered in pencil.' : 'A clean page, with a part for each piece of work.', run: () => void start(view, week, false) },
+              { title: 'Say who it goes to', line: `And the day it is due, which is ${WEEKDAYS[view.settings.dueDay]} for now.`, run: () => askWho(view) },
+            ]}
+          />
+          <Lately name="What you worked on last" most={8} />
+        </>
       ) : <StartWeek view={view} week={week} name={name} start={(fromLast) => void start(view, week, fromLast)} />}
       {sending && u && <SendSlip view={view} u={u} onClose={() => setSending(false)} />}
       {slip}

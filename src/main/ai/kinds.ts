@@ -34,7 +34,7 @@ const KINDS: Record<Exclude<Kind, 'reads'>, string> = {
   arranges: 'canvas_change canvas_remove dashboard_configure_actions saved_view_configure',
   changes: `edit_note set_properties move_note save_doc save_project set_layout reorganise_project
     project_set_details project_archive asset_update brand_kit_set
-    note_write note_replace note_move note_set_properties review_apply tidy_apply finance_csv_import`,
+    note_write note_replace note_arrange note_move note_set_properties review_apply tidy_apply finance_csv_import`,
   removes: 'move_to_bin project_remove_item note_delete folder_delete',
   sends: 'weekly_update_send publication_edition_deliver business_site_check system_check_now hand_to_neuralspark',
 };

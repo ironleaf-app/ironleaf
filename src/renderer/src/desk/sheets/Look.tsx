@@ -1,8 +1,8 @@
-// Look: how the whole window is dressed. Twelve looks to start from and the person's own, then every part of the one being
+// Look: how the whole window is dressed. Twenty-eight looks to start from and the person's own, then every part of the one being
 // worn, each changed where it stands. Nothing here has a sample to imagine from: the window is the sample.
 
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { ACCENTS, CORNERS, COVERS, DESKS, EDGES, INKS, LETTERS, LOOKS, PAPERS, ROOMS, drawnAs, type Colours, type Look } from '../../../../shared/looks';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ACCENTS, CORNERS, COVERS, DESKS, EDGES, INKS, LETTERS, LOOKS, PAPERS, ROOMS, SHELVES, drawnAs, type Colours, type Look } from '../../../../shared/looks';
 import { INTERFACE_SIZES, nearestSize, sizeWords } from '../../../../shared/interface-size';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import { Icon } from '../../components/Icon';
@@ -11,6 +11,7 @@ import { usePrefs } from '../../state/store';
 import { Btn, Part, PickOne, SheetPage, Tool, Word } from '../kit/parts';
 import type { SheetProps } from '../sheet';
 import { Small } from './look/Small';
+import { Jump } from './projects/Jump';
 import { changeLook, keepAsOwn, keepInOwn, mixColour, openLookFile, pickColour, putBack, removeOwn, renameOwn, saveAsFile, useDark, useLook, wearLook } from './look/worn';
 import { Choice, set, Setting } from './settings/parts';
 
@@ -97,6 +98,10 @@ export function LookSheet({ tab }: SheetProps) {
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, run: () => removeOwn(l.id) },
   ];
+  // The shelf with the look that is on comes first when the page opens, and stays put while others are tried.
+  const [shelves] = useState(() => SHELVES.toSorted((a, b) => Number(b.id === (base.shelf ?? 'paper')) - Number(a.id === (base.shelf ?? 'paper'))));
+  const on = (id: string) => LOOKS.filter((l) => (l.shelf ?? 'paper') === id);
+  const to = [...shelves.map((s) => ({ ...s, n: on(s.id).length })), ...(looks.length ? [{ id: 'yours', name: 'Yours', n: looks.length }] : []), { id: 'make', name: 'Make it yours' }];
   const says = (l: Look, words: string) => (l.id !== look ? words : changed ? 'On now, with your changes.' : 'On now.');
   return (
     <SheetPage
@@ -107,18 +112,23 @@ export function LookSheet({ tab }: SheetProps) {
       menu={() => files}
       acts={<PickOne name="Light or dark" value={prefs.theme} of={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'Match this PC' }]} onChange={(theme) => set({ theme })} />}
     >
-      <div className="lk-looks" role="radiogroup" aria-label="Looks" onKeyDown={walk}>
-        {LOOKS.map((l) => <Card key={l.id} look={l} on={l.id === look} say={says(l, l.say)} dark={dark} />)}
-      </div>
+      <Jump to={to} onGo={(id) => document.getElementById(`look-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })} />
+      {shelves.map((shelf) => (
+        <Part key={shelf.id} id={`look-${shelf.id}`} name={shelf.name} count={on(shelf.id).length}>
+          <div className="lk-looks" role="radiogroup" aria-label={shelf.name} onKeyDown={walk}>
+            {on(shelf.id).map((l) => <Card key={l.id} look={l} on={l.id === look} say={says(l, l.say)} dark={dark} />)}
+          </div>
+        </Part>
+      ))}
       {looks.length > 0 && (
-        <Part name="Yours" count={looks.length}>
+        <Part id="look-yours" name="Yours" count={looks.length}>
           <div className="lk-looks" role="radiogroup" aria-label="Your looks" onKeyDown={walk}>
             {looks.map((l) => <Card key={l.id} look={l} on={l.id === look} say={says(l, l.say)} dark={dark} menu={() => ownMenu(l)} />)}
           </div>
         </Part>
       )}
 
-      <Part name="Make it yours">
+      <Part id="look-make" name="Make it yours">
         {COLOURS.map((c) => (
           <Setting key={c.role} name={c.name} say={c.say}>
             <Swatches {...c} dark={dark} />

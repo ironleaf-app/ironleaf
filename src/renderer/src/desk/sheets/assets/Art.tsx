@@ -17,7 +17,7 @@ export const KINDS: readonly { id: AssetKind; many: string; one: string }[] = [
   { id: 'other', many: 'Everything else', one: 'Something else' },
 ];
 
-export const bareName = (name: string): string => name.replace(/\.[^.]+$/, '');
+export { bareName, saidName } from '../../../lib/fileNames';
 /** Drawn to its edges like a print; a logo or a drawing sits whole inside its frame. */
 const isPrint = (a: AssetEntry) => a.kind === 'image' && /\.(jpe?g|webp|avif|heic|heif|bmp|png)$/i.test(a.name);
 const light = (hex: string) => {

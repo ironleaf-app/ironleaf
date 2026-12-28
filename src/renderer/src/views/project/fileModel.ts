@@ -22,7 +22,7 @@ const CALLED: Record<string, string> = {
   xlsx: 'Excel workbook', xlsm: 'Excel workbook', xls: 'Excel workbook', xlsb: 'Excel workbook',
   pptx: 'PowerPoint slides', ppt: 'PowerPoint slides', pptm: 'PowerPoint slides',
   odt: 'Document', rtf: 'Document', ods: 'Spreadsheet', odp: 'Slides',
-  pdf: 'PDF', csv: 'CSV table', md: 'Markdown note', markdown: 'Markdown note', msg: 'Email', eml: 'Email',
+  canvas: 'Canvas', base: 'Table of notes', pdf: 'PDF', csv: 'CSV table', md: 'Markdown note', markdown: 'Markdown note', msg: 'Email', eml: 'Email',
   zip: 'Compressed folder', '7z': 'Compressed folder', rar: 'Compressed folder',
 };
 const SHOWN: Partial<Record<FileViewer, string>> = { image: 'Picture', video: 'Video', audio: 'Recording' };

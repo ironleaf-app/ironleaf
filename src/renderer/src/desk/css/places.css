@@ -10,7 +10,6 @@
   .pl-beside[data-stay] { grid-template-columns: minmax(0, 1fr) clamp(330px, 32cqi, 480px); }
 }
 @container sheet (width >= 1700px) { .pl-beside { grid-template-columns: minmax(0, 1fr) clamp(480px, 30cqi, 680px); } }
-/* A file on its own page takes the room, and what is known about it comes after on a narrow sheet. */
 @container sheet (width < 980px) { .pl-beside[data-stay] > .pl-look { display: block; overflow: visible; margin-top: var(--s-6); } }
 .pl-look:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }
 .pl-look > .pl-acts:first-child { margin-top: 0; }
@@ -64,7 +63,7 @@
 .pl-slice > rect { fill: none; stroke: var(--rule); }
 .pl-slice > rect[data-in] { fill: var(--ink-3); stroke: none; }
 [aria-pressed='true'] > .pl-slice > rect[data-in] { fill: var(--leaf); }
-.d-page:is(.tl-page, :has(.pl-hung, .pl-kept)) { max-width: 2240px; }
+.d-page:is(.tl-page, :has(.pl-hung, .pl-kept)) { max-width: max(2240px, 90cqi); }
 .pl-hung { display: flex; flex-wrap: wrap; column-gap: var(--s-7); }
 .pl-hung > div { flex: var(--wide) 1 0; min-width: 0; margin-bottom: var(--s-5); }
 .pl-hang { display: flex; flex-wrap: wrap; column-gap: var(--s-4); padding-top: var(--s-2); }
@@ -121,17 +120,6 @@ video.pl-large { width: 100%; }
 .pl-hi[data-colour='orange'] { --c: var(--hi-orange); }
 .pl-hi[data-colour='purple'] { --c: var(--hi-purple); }
 
-/* A file as itself. */
-.pl-picture { display: block; max-width: 100%; border-radius: var(--r-s); cursor: zoom-in; }
-.pl-picture > span { position: relative; display: block; width: fit-content; box-shadow: var(--lift-0); border-radius: var(--r-s); background: light-dark(transparent, var(--ink)); }
-.pl-picture img { max-width: 100%; max-height: calc(100vh - 250px); border-radius: var(--r-s); }
-.pl-picture[data-full] { overflow: auto; max-height: calc(100vh - 210px); cursor: zoom-out; }
-.pl-picture[data-full] img { max-width: none; max-height: none; }
-.pl-picture i { position: absolute; margin: calc(-1 * var(--s-0)); background: var(--hi); mix-blend-mode: multiply; border-radius: var(--r-s); }
-.pl-film { clip-path: inset(0 1px 1px 0 round var(--r-s)); width: 100%; max-height: calc(100vh - 250px); border-radius: var(--r-s); background: light-dark(var(--ink), var(--desk-2)); }
-.pl-words { max-width: 70ch; }
-.pl-words mark { background: var(--hi); color: inherit; border-radius: var(--r-s); }
-.pl-plain { font: 400 var(--f-2)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* A PDF: its pages on the desk of the sheet, what goes with them at its sides. */
 .pl-pdf { flex: 1; display: flex; flex-direction: column; min-height: 0; outline: none; }

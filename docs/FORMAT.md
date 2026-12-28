@@ -79,6 +79,20 @@ Cropping or drawing on a picture writes a new file beside it, such as `shopfront
 A page of a PDF stands in a note as a picture as wide as the words: `![[Floor plan.pdf#page=2]]`, on a line of its own. Without
 `#page=` the PDF stands in its frame, to be read. The PDF is never changed.
 
+## Drawings
+
+A drawing is a `figure` block. Its first word is the kind, and what is in it is an ordinary table or a list:
+
+    ```figure bars
+    title: Hours lost by branch
+    | Branch | Hours |
+    | --- | --- |
+    | Orchard Lane | 62 |
+    | Northfield | 44 |
+    ```
+
+Another app shows the words as they stand. The kinds, and what each of them reads, are in [Documents and drawings](DOCUMENTS.md).
+
 ## Parts of a page
 
 | In Ironleaf | In the file |

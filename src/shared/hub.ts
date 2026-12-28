@@ -95,6 +95,16 @@ export function dueDayWords(iso: string, todayIso: string): string {
   return formatDue(n, dateOf(iso), dateOf(todayIso), { countdown: false }).words;
 }
 
+/** A day that is only a day, whichever side of today it is on: "Today", "Yesterday", "Thu 22 Oct". Something done, planned
+ *  or written down on a day is never late for it. */
+export function plainDay(iso: string, todayIso: string): string {
+  const n = daysApart(todayIso, iso);
+  if (n >= 0) return dueDayWords(iso, todayIso);
+  if (n === -1) return 'Yesterday';
+  const d = dateOf(iso);
+  return `${DAY_NAMES[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)}${d.getFullYear() !== dateOf(todayIso).getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+}
+
 /** A day as it reads inside a sentence: "today", "tomorrow", "Fri 18 Dec". */
 export const midDay = (words: string): string => words.replace(/^(Today|Tomorrow|Yesterday)$/, (w) => w.toLocaleLowerCase('en-AU'));
 

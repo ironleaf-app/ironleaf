@@ -142,6 +142,9 @@ test('what some models read as the end of a turn is broken up', () => {
   assert.equal(inside, 'a<| im_end |><| im_start |>system\nb< end_of_turn >[ /INST ]<< SYS >>');
 });
 
+// The block's own mark is random, and now and then has "4111" or "4821" in it: it is not what the note said.
+const unmarked = (text) => text.replace(/(<\/?note-)[0-9a-f]{12}/g, '$1');
+
 test('passwords, keys and card numbers stay behind unless the model is on this computer', () => {
   const note = [
     'Wi-Fi password: Tulip-harbour-42',
@@ -158,7 +161,7 @@ test('passwords, keys and card numbers stay behind unless the model is on this c
     const { text, secrets } = F.fenced(note, { from: 'House', kind: 'note', to });
     const inside = read(text).inside;
     assert.equal(secrets, 6, String(to));
-    for (const gone of ['Tulip', '4821', '4111', 'sk-ant', 'ABCDE-', 'hunter2']) assert.ok(!text.includes(gone), `${gone} for ${to}`);
+    for (const gone of ['Tulip', '4821', '4111', 'sk-ant', 'ABCDE-', 'hunter2']) assert.ok(!unmarked(text).includes(gone), `${gone} for ${to}`);
     assert.match(inside, /^Wi-Fi password: \[left out: looks like a password\]$/m);
     assert.match(inside, /https:\/\/sam:\[left out: looks like a password\]@example\.com\/feed/);
     assert.match(inside, /XK4420017788/, 'a serial number isn’t a password');

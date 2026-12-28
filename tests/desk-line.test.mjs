@@ -176,3 +176,9 @@ test('a day goes to the next line whole', async () => {
   assert.equal(wholeDays('Store, order printer, Mon 7 Dec 2026'), 'Store, order printer, Mon\u00a07\u00a0Dec\u00a02026');
   assert.equal(wholeDays('from 18 Nov, 3 bags'), 'from 18\u00a0Nov, 3 bags');
 });
+test('a command with a long name is found by it, and a long sentence is still a sentence', () => {
+  const commands = [{ id: 'design-note', name: 'Make a report, slides or a poster of this note' }];
+  assert.equal(first('Make a report, slides or a poster of this note', { commands }).command, 'design-note');
+  assert.ok(readLine('make a report, slides or a poster', ctx({ commands })).some((i) => i.kind === 'do'));
+  assert.ok(!readLine('make a report of what the roofers said on the phone this morning', ctx({ commands })).some((i) => i.kind === 'do'));
+});

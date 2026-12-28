@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { isLocalConnection, LOCAL_PRIVACY_LINE, localRoomWords, PLACE_WORDS } from '../../../../../shared/biz-local-ai';
-import { dueDayWords, isoOf } from '../../../../../shared/hub';
+import { isoOf, plainDay } from '../../../../../shared/hub';
 import { aiCan, IRONLEAF_AI_ID, PLANS_LINE, remainingPlainWords } from '../../../../../shared/ironleaf-ai';
 import { skillText } from '../../../../../shared/skills';
 import { megabytes, SPEECH_HERE, SPEECH_HERE_MODEL } from '../../../../../shared/speech-here';
@@ -258,7 +258,7 @@ function Remembers() {
   return (
     <>
       {view.facts.length ? (
-        <Rows name="What it remembers">{view.facts.map((f) => <Row key={f.fact} name={f.fact} aside={dueDayWords(f.updated, today)} acts={<Btn kind="quiet" onClick={() => drop(f.fact)}>Forget</Btn>} />)}</Rows>
+        <Rows name="What it remembers">{view.facts.map((f) => <Row key={f.fact} name={f.fact} aside={plainDay(f.updated, today)} acts={<Btn kind="quiet" onClick={() => drop(f.fact)}>Forget</Btn>} />)}</Rows>
       ) : (
         <p className="d-said">Nothing yet. Tell it something in the chat, such as “remember I work Tuesdays”, and it is kept here, on this PC.</p>
       )}

@@ -2,6 +2,7 @@
 // empty pack starts, the facts of a record, and what links to it.
 
 import { openDesign } from '../sheets/design/tab';
+import { openArrange } from '../sheets/arrange/tab';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { moduleInfo, partOn } from '../../../../shared/life-modules';
 import { moduleById, moduleFolder } from '../../../../shared/module-records';
@@ -77,7 +78,8 @@ export function PackSheet({ tab, title, lede, acts, tools, menu, parts, here, re
       ...(path
         ? [
             { label: 'Open its note', icon: 'notes', run: () => A.openPath(path, { where: 'tab' }) } as const,
-            { label: 'Design something from it…', ai: true, icon: 'palette', run: () => openDesign(path) } as const,
+            { label: 'Arrange its parts…', icon: 'layers', run: () => openArrange(path) } as const,
+            { label: 'Design something from it…', icon: 'palette', run: () => openDesign(path) } as const,
             { separator: true } as const,
             { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(path).then((gone) => gone && openModule(id, record!.from)) } as const,
           ]

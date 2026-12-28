@@ -10,6 +10,9 @@ import type { SheetProps } from '../sheet';
 import { NEW_THINGS, SMALL_THINGS, type NewId } from './new/things';
 
 const TRIES = {
+  design: lazy(() => import('./design/Try').then((m) => ({ default: m.DesignTry }))),
+  arrange: lazy(() => import('./arrange/Try').then((m) => ({ default: m.ArrangeTry }))),
+  draw: lazy(() => import('../../parts/figure/Try').then((m) => ({ default: m.DrawTry }))),
   lean: lazy(() => import('../../parts/lean/Try').then((m) => ({ default: m.LeanTry }))),
   sums: lazy(() => import('../../parts/sums/Try').then((m) => ({ default: m.SumsTry }))),
   story: lazy(() => import('../../parts/story/Try').then((m) => ({ default: m.StoryTry }))),
@@ -40,7 +43,7 @@ export function NewSheet({ tab }: SheetProps) {
       tab={tab}
       title="New in 10"
       room="wide"
-      lede="Eight things your notes couldn’t do last week. Each is here to play with, on made-up lines: nothing you do on this page touches your notes."
+      lede="Things your notes couldn’t do before, the newest first. Each is here to play with, on made-up lines: nothing you do on this page touches your notes."
       acts={<Btn kind="quiet" onClick={() => openAboutPage({ focus: 'whats-new' })}>Everything that changed</Btn>}
     >
       <ol className="x-new">

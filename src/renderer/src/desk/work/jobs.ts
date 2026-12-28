@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as Pressed } from 'react';
 import type { TasksView } from '../../../../main/tasks';
 import { dayInWords } from '../../../../shared/day-in-words';
-import { addDays, dueDayWords, isIsoDay, isoOf, midDay, weekOf } from '../../../../shared/hub';
+import { addDays, dueDayWords, isIsoDay, isoOf, midDay, plainDay, weekOf } from '../../../../shared/hub';
 import { ensureTaskId, keepDepMarks, setTaskIds, setWaitsOn, stripDepMarks, taskIdsOf, waitChain, waitingOn, waitsOnIds } from '../../../../shared/task-deps';
 import { whoAndWait } from '../../../../shared/task-days';
 import { plannedBy } from '../../../../shared/task-plan';
@@ -176,7 +176,7 @@ export function clock(time: string): string {
 /** When a task is due, as its line says it. */
 export function whenWords(job: Job, today: string): string {
   const { t, info } = job;
-  if (t.done) return t.due ? dueDayWords(t.due, today) : '';
+  if (t.done) return t.due ? plainDay(t.due, today) : '';
   if (info.offset !== null && info.offset < 0) return info.offset === -1 ? '1 day late' : `${-info.offset} days late`;
   if (info.offset === 0) return t.time ? clock(t.time) : 'Today';
   if (!t.due) return '';
@@ -281,7 +281,7 @@ export function useJobs(filter: TaskFilter = DEFAULT_FILTER) {
   const setDue = (list: readonly VaultTask[], iso: string | null, time?: string | null) => {
     const can = list.filter((t) => !t.reminder);
     if (!can.length) return toast('A reminder keeps its own time. Change it where it is written.');
-    const day = iso ? dueDayWords(iso, today) : '';
+    const day = iso ? plainDay(iso, today) : '';
     const said = (n: number) => (iso ? `${n === 1 ? 'Due' : `${n} tasks due`} ${midDay(day)}${time ? ` at ${clock(time)}` : ''}.` : n === 1 ? 'No day on it now.' : `No day on ${n} tasks now.`);
     void change(can, (t) => ({ due: iso, time: time !== undefined ? time : iso === t.due ? t.time : null, ...(iso && iso > today && plannedBy(t.text, today) && { unplan: true }) }), said);
   };
@@ -422,7 +422,7 @@ export function useJobs(filter: TaskFilter = DEFAULT_FILTER) {
       { separator: true },
       { label: 'Open its note', icon: 'forward', run: () => A.openAtLine(t.path, t.line) },
       { label: 'Open beside', icon: 'splitRight', run: () => A.openAtLine(t.path, t.line, 'beside') },
-      ...(t.due && isIsoDay(t.due) && t.due !== today ? [{ label: `Open ${dueDayWords(t.due, today)}`, icon: 'calendar' as const, run: () => A.openDay(t.due!) }] : []),
+      ...(t.due && isIsoDay(t.due) && t.due !== today ? [{ label: `Open ${midDay(plainDay(t.due, today))}`, icon: 'calendar' as const, run: () => A.openDay(t.due!) }] : []),
       ...(t.project ? [{ label: `All tasks in ${t.projectName ?? 'its project'}`, icon: 'layers' as const, run: () => A.openTasks('current', { project: t.project! }) }] : []),
     ];
   };

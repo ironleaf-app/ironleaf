@@ -1,0 +1,80 @@
+/* Arrange: a note as the parts it is made of, each a card on the board. Class names start with ar-. */
+
+.ar-board { min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); grid-auto-rows: 4px; align-content: start; gap: 0 var(--s-4); padding: var(--s-5); background: var(--sheet-2); outline: none; }
+.ar-board > .d-wait, .ar-none { grid-column: 1 / -1; }
+.ar-none { font: 400 var(--f-4)/1.6 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+.ar-board > :is(.d-wait, .ar-none) { grid-row-end: span 40; }
+.ar-slot { display: grid; align-items: start; min-width: 0; }
+.ar-slot:has(> [data-all]) { grid-column: 1 / -1; }
+.ar-card { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-l); background: var(--sheet); box-shadow: var(--lift-0); }
+.ar-card[data-held] { opacity: .45; }
+.ar-card[data-fresh] { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.ar-card[data-over]::after { content: ''; position: absolute; inset-block: 0; width: var(--s-1); border-radius: var(--r); background: var(--leaf); }
+.ar-card[data-over='before']::after { inset-inline-start: calc(-1 * var(--s-3)); }
+.ar-card[data-over='after']::after { inset-inline-end: calc(-1 * var(--s-3)); }
+
+.ar-card > header { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-2) var(--s-4); border-bottom: 1px solid var(--rule); cursor: grab; }
+.ar-card[data-top] > header { cursor: default; }
+.ar-card > header > * { flex: none; }
+.ar-n { min-width: 1.4em; padding-top: var(--s-1); font: 400 var(--f-2)/1.45 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ar-card > header > .ar-name { flex: 1; min-width: 0; padding: var(--s-0) var(--s-1); border-radius: var(--r); field-sizing: content; resize: none; font: 600 var(--f-4)/1.4 var(--head); letter-spacing: -.012em; color: var(--ink); background: none; overflow-wrap: anywhere; }
+textarea.ar-name { cursor: text; }
+textarea.ar-name:hover { background: var(--sheet-2); }
+textarea.ar-name:focus { outline: 2px solid var(--leaf); background: var(--sheet); }
+.ar-card > header > .d-pick { margin: var(--s-0) 0 0; font-size: var(--f-2); }
+
+.ar-body { overflow: hidden; max-height: 340px; padding: var(--s-3) var(--s-4) var(--s-4); }
+.ar-card[data-all] > .ar-body { max-height: none; }
+.ar-body[data-more] { mask-image: linear-gradient(black calc(100% - 56px), transparent); }
+.ar-body .markdown { font-size: var(--f-3); }
+.ar-body :is(a, button, input, summary, .fig-tools) { pointer-events: none; }
+.ar-more { margin-top: auto; padding: var(--s-2) var(--s-4) var(--s-3); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); text-align: start; }
+.ar-more:is(:hover, :focus-visible) { color: var(--leaf); }
+.ar-write { display: grid; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); }
+.ar-write textarea { field-sizing: content; min-height: 8lh; max-height: 60vh; resize: vertical; font: 400 var(--f-3)/1.6 var(--fact); }
+.ar-write > p { display: flex; gap: var(--s-2); }
+
+/* A wide window has the height to show more of each part. */
+@container bench (width >= 1700px) {
+  .ar-board:not([data-lines]) { grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); }
+  .ar-body { max-height: 66cqh; }
+}
+
+/* Only the headings: one to a line, quick to put in order. */
+.ar-board[data-lines] { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; padding: var(--s-4) var(--s-5); }
+.ar-board[data-lines] .ar-card { border-radius: 0; box-shadow: none; background: none; }
+.ar-board[data-lines] .ar-slot + .ar-slot { border-top: 1px solid var(--rule); }
+.ar-board[data-lines] .ar-card > header { align-items: center; padding: var(--s-2) var(--s-1); border: 0; }
+.ar-board[data-lines] .ar-n { padding-top: 0; }
+.ar-holds { width: 30%; font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); }
+.ar-board[data-lines] .ar-card > header > .d-pick { width: 11em; margin: 0; text-align: start; }
+.ar-board[data-lines] .ar-card[data-over]::after { inset-inline: 0; width: auto; height: var(--s-0); }
+.ar-board[data-lines] .ar-card[data-over='before']::after { inset-block: -2px auto; }
+.ar-board[data-lines] .ar-card[data-over='after']::after { inset-block: auto -2px; }
+
+/* What can be added, and what the whole of it can be made into. */
+.ar-ready { display: grid; gap: var(--s-4); }
+.ar-ready > section { display: grid; }
+.ar-ready h3 { padding-bottom: var(--s-1); font: 600 var(--f-3)/1.45 var(--head); color: var(--ink); }
+.ar-part { display: grid; gap: 0; margin-inline: calc(-1 * var(--s-2)); padding: var(--s-2); border-radius: var(--r); text-align: start; }
+.ar-part[draggable] { cursor: grab; }
+.ar-part:is(:hover, :focus-visible) { background: var(--sheet-2); }
+.ar-part > b { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); font: 550 var(--f-3)/1.45 var(--head); color: var(--ink); overflow-wrap: anywhere; }
+.ar-part > b > small, .ar-part > small { font: 400 var(--f-1)/1.6 var(--fact); color: var(--ink-3); }
+.ar-part > span { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+
+@container sheet (width < 900px) {
+  .ar-board { grid-template-columns: minmax(0, 1fr); max-height: 62cqb; padding: var(--s-3); }
+  .ar-holds { display: none; }
+}
+
+/* What's new: a small page as its parts. */
+.ar-try { display: grid; gap: var(--s-4); }
+.ar-try > ol { display: grid; margin: 0; padding: 0; list-style: none; }
+.ar-try li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); padding-block: var(--s-2); border-bottom: 1px solid var(--rule); }
+.ar-try b { font: 600 var(--f-3)/1.35 var(--head); }
+.ar-try li > span, .ar-try-into > span { font: 400 var(--f-2)/1.4 var(--prose); color: var(--ink-3); }
+.ar-try-into { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.ar-finds { display: grid; gap: var(--s-4); }
+.ar-finds > li { display: grid; justify-items: start; gap: var(--s-2); padding-bottom: var(--s-4); border-bottom: 1px solid var(--rule); }
+.ar-finds > li > .d-link { padding-block: var(--s-1); font: 500 var(--f-3)/1.45 var(--head); color: var(--ink); text-decoration-color: var(--rule-2); text-align: start; text-wrap: pretty; }

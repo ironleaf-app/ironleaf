@@ -54,7 +54,7 @@ export interface Found {
   menu?(): MenuItem[];
 }
 export interface FoundPart {
-  id: 'people' | 'notes' | 'near' | 'files' | 'pictures' | 'boards' | 'comments' | 'does';
+  id: 'people' | 'notes' | 'near' | 'files' | 'named' | 'pictures' | 'boards' | 'comments' | 'does';
   name: string;
   say?: string;
   list: Found[];
@@ -123,6 +123,13 @@ async function withRows(hits: SearchHit[], q: string): Promise<SearchHit[]> {
   ]);
 }
 
+/** Every word looked for, or the start of one, is in the name. */
+const hasWords = (name: string, q: string): boolean => {
+  const all = name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const asked = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return asked.length > 0 && asked.every((w) => all.some((x) => x.startsWith(w)));
+};
+
 export type Order = 'best' | 'name' | 'lately';
 export interface Looking {
   query: string;
@@ -159,6 +166,7 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
   const round = meaning ? `${meaning.mode}:${meaning.embedded}:${meaning.busy ? Math.floor(meaning.done / 25) : ''}` : '';
   const [raw, setRaw] = useState<{ q: string; hits: SearchHit[] }>({ q: '', hits: [] });
   const [omni, setOmni] = useState<OmniHit[]>([]);
+  const [named, setNamed] = useState<OmniHit[]>([]);
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState('');
   const asked = capitals && q ? `match-case:(${q})` : q;
@@ -168,6 +176,7 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
     if (!q) {
       setRaw({ q, hits: [] });
       setOmni([]);
+      setNamed([]);
       setBusy(false);
       return setWrong('');
     }
@@ -177,6 +186,7 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
     const timer = setTimeout(() => {
       void window.nv.state.save('search', { query: q }).catch(() => undefined);
       void omniSearch(q, { kinds: ['canvas', 'comment', 'person', 'client'], limit: 15 }).then((r) => live && setOmni(r), () => live && setOmni([]));
+      void omniSearch(q, { kinds: ['file', 'pdf'], limit: 60 }).then((r) => live && setNamed(r.filter((h) => hasWords(h.title, q))), () => live && setNamed([]));
       // Notes with the words in them come at once; the ones close in meaning follow when they have been worked out.
       let whole = false;
       void window.nv.index.search(asked, true).then((r) => withRows(r, q)).then((hits) => live && !whole && setRaw({ q, hits }), () => undefined);
@@ -268,6 +278,10 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
     const root = getState().vault?.path ?? '';
     const inProjects = new Set(files.map((h) => onDisk(h.folder, h.rel)));
 
+    // Files called that, wherever they are kept. One already listed for the words in it isn't listed again.
+    const read = new Set([...inProjects, ...(every ? pictures.hits.map((h) => onDisk(root, h.path)) : [])]);
+    const calls = every || filters.kind === 'files' ? sorted(named.filter((h) => h.ref.path && !read.has(onDisk(root, h.ref.path))), (h) => h.title, () => 0) : [];
+
     const all: FoundPart[] = [
       ...(exact ? [actions] : []),
       { id: 'people', name: 'People and organisations', list: people.map(fromThing) },
@@ -291,6 +305,7 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
           ],
         })),
       },
+      { id: 'named', name: 'Files with that name', list: calls.map((h) => ({ ...fromThing(h), name: saidTitle(h.title), lines: [], title: h.ref.path, menu: () => fileMenu(h.ref.path!) })) },
       {
         id: 'pictures',
         name: 'Pictures and PDFs',
@@ -311,12 +326,12 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
     ];
     return all.filter((p) => p.list.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- typeOf and metaOf read the notes beside the hits
-  }, [q, raw, omni, fileHits.hits, pictures.hits, filters, order, library, areas, area, byPath, fileNodes, words]);
+  }, [q, raw, omni, named, fileHits.hits, pictures.hits, filters, order, library, areas, area, byPath, fileNodes, words]);
 
   return {
     parts,
     hits: raw.hits,
-    files: fileHits.hits.length,
+    files: fileHits.hits.length + named.filter((h) => !h.ref.path || !fileHits.hits.some((f) => onDisk(f.folder, f.rel) === onDisk(getState().vault?.path ?? '', h.ref.path!))).length,
     metaOf,
     typeOf,
     leftOut: library ? 0 : raw.hits.filter((h) => quietPath(h.path)).length,

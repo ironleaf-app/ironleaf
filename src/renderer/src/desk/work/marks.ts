@@ -1,7 +1,7 @@
 // What is marked on a task, in words: how far along it is, that it repeats, how pressing it is, what it waits on, when
 // it may start.
 
-import { dueDayWords, isoOf, midDay } from '../../../../shared/hub';
+import { dueDayWords, isoOf, midDay, plainDay } from '../../../../shared/hub';
 import { waitingOn } from '../../../../shared/task-deps';
 import { readTaskRepeat, repeatBadge } from '../../../../shared/task-plan';
 import { itsWords, type Priority, type VaultTask } from '../../../../shared/tasks';
@@ -26,6 +26,6 @@ export function repeatWords(t: VaultTask): string[] {
     on.length ? `Waits on ${on.length === 1 ? `“${itsWords(on[0].words)}”` : plural(on.length, 'task')}` : '',
     t.someday ? 'Some day' : '',
     t.start && t.start > today ? `Starts ${midDay(dueDayWords(t.start, today))}` : '',
-    t.scheduled && t.scheduled !== t.due ? `Planned ${midDay(dueDayWords(t.scheduled, today))}` : '',
+    t.scheduled && t.scheduled !== t.due ? `Planned ${midDay(plainDay(t.scheduled, today))}` : '',
   ].filter(Boolean);
 }

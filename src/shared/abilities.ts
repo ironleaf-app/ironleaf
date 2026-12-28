@@ -238,14 +238,16 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'pages-pdf', group: 'spark', title: 'The pages as a PDF', words: 'Your note exactly as its pages look, saved where you say.', target: cmd('pages-pdf') },
   { id: 'save-word', group: 'spark', title: 'Save as a Word file', words: 'Colours, tables, pictures, pages and page numbers go across, ready to change in Word.', target: cmd('save-word') },
   { id: 'export-pdf', group: 'spark', title: 'Export to PDF', words: 'A note laid out as pages, saved where you say.', target: cmd('export-pdf') },
-  { id: 'design-note', group: 'spark', title: 'Design', words: 'A note made into a report, one-pager, proposal, handout, poster or slides in your own brand, written to fit by your AI and checked page by page.', target: cmd('design') },
+  { id: 'design-note', group: 'spark', title: 'Design', words: 'A note made into a finished report, proposal, plan, technical design, dashboard, poster, slides and more, in fifteen styles or your own colours, saved as PDF, Word, PowerPoint or Excel.', target: cmd('design') },
+  { id: 'arrange', group: 'write', title: 'Arrange', words: 'A note as its parts: look it over for what is doubled, empty or too long, move them, turn a list into a table or a drawing, send one to another note, or make the whole page into a project, a report or a checklist. Nothing is lost.', target: cmd('arrange') },
+  { id: 'figures', group: 'write', title: 'Drawings from a table', words: 'Thirty-nine kinds of chart, plan and diagram that stand in a note as a small table and draw themselves.', target: cmd('figure:add') },
   { id: 'present', group: 'spark', title: 'Present as slides', words: 'A note as slides, straight from the page.', target: cmd('present') },
   { id: 'publish-site', group: 'spark', title: 'Publish as a website', words: 'Chosen pages as a finished site, in a folder or on your own host.', target: cmd('publish') },
   /* wave B */
   { id: 'journal', group: 'write', title: 'Journal with a prompt a day', words: 'A rotating prompt for the day note, a writing streak and a year of days as a heatmap. Kept on this PC.', target: cmd('journal') },
   /* end wave B */
   /* wave B2 */
-  { id: 'look', group: 'organise', title: 'Your own look', words: 'Twelve looks to start from, by day and by night, then your own colours, letters, corners and space. Keep it, or give it to someone as a file.', target: cmd('look') },
+  { id: 'look', group: 'organise', title: 'Your own look', words: 'Twenty-eight looks to start from, by day and by night, then your own colours, letters, corners and space. Keep it, or give it to someone as a file.', target: cmd('look') },
   { id: 'query-blocks', group: 'organise', title: 'Query blocks', words: 'A live table, list, board or calendar of notes, tasks or typed lines inside any note, from a few plain rules.', target: cmd('insert-query') },
   { id: 'typed-lines', group: 'write', title: 'Typed lines', words: 'Any line can be a small record: “idea:: a herb shelf [cost:: 40]”, listed by query blocks across your notes.', target: cmd('insert-typed-line') },
   { id: 'ai-fields', group: 'spark', title: 'AI fields', words: 'A query column your AI fills from each note, like a 12-word summary or a category, only when you press Fill. Kept in the note.', target: cmd('insert-ai-field') },
@@ -297,7 +299,7 @@ const wordsOf = (a: Ability): string => {
 
 /** The abilities matching plain words (every word must appear in the title, line or group). */
 /** What the AI does, or what is only about it: not in the Index while the AI is switched off (Settings › AI). */
-const BY_AI = new Set(['client-get-ready', 'ask-help', 'chat-notes', 'notebooks', 'flashcards', 'privacy-levels', 'agents-page', 'other-ai-apps', 'design-note', 'ai-fields']);
+const BY_AI = new Set(['client-get-ready', 'ask-help', 'chat-notes', 'notebooks', 'flashcards', 'privacy-levels', 'agents-page', 'other-ai-apps', 'writing-rules', 'ai-fields']);
 export const abilitiesHere = (ai: boolean): Ability[] => (ai ? [...ABILITIES] : ABILITIES.filter((a) => !BY_AI.has(a.id)));
 
 export function searchAbilities(query: string, ai = true): Ability[] {
@@ -354,6 +356,8 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'files-move-attachments',
   // Design for the open note (the Design entry covers it)
   'design-note',
+  // Arrange for the open note (the Arrange entry covers it)
+  'arrange-note',
   // Find tasks on the open note (the Find tasks entry covers it with pasted text)
   'find-tasks',
   // A helper of an ability above (the Synced blocks entry covers it; the palette still runs it on a selection)
@@ -391,5 +395,5 @@ export const NON_FEATURE_PAGES: string[] = [
   'abilities',
   // The desk's own: the conversation, this list A to Z, and what a search found.
   'ask', 'index', 'find',
-  'look', 'design', // each opened through its command, which the registry covers
+  'look', 'design', 'arrange', // each opened through its command, which the registry covers
 ];

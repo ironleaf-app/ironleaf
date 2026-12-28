@@ -347,15 +347,19 @@ function actionCells(a: MeetingAction, ref: Date, now: Date): { what: string; wh
     const due = dueWords(d, rem.timeGiven ? shortTime(rem.due) : null, now);
     return { what: read?.what ?? rem.text, who: ownerAsWritten(rem.text) || read?.who || '', due };
   }
-  const words = a.raw
+  const line = a.raw
     .replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '')
     .replace(FILED_MARK, '')
     .trim();
+  // "Finish the survey (Priya, by 26 Jan)": who and when in brackets at its end, read as the written form.
+  const held = /^(.*\S)\s*\((\p{Lu}[\p{L}'\u2019-]+(?:\s+\p{Lu}[\p{L}'\u2019-]+){0,2})\s*,\s*([^()]+)\)\s*$/u.exec(line);
+  const inside = held && !readDay(held[2]) && (/^(?:by|due|on|before|after)\s/i.test(held[3]) || !!readDay(held[3], ref)) ? held : null;
+  const words = inside ? `${inside[1]} \u2014 ${inside[2]} \u00b7 ${inside[3]}` : line;
   const writtenOwner = ownerAsWritten(words);
   const who = writtenOwner || a.who || '';
   const tail = dueAsWritten(words, writtenOwner, ref, now);
   // Tails the reader left in the what (an owner it didn't recognise, a due it didn't read) leave it now.
-  let what = a.what;
+  let what = inside ? inside[1] : a.what;
   for (const t of [tail.tail, writtenOwner]) {
     if (!t) continue;
     for (const dash of [' — ', ' – ', ' -- ']) {
@@ -383,8 +387,8 @@ function actionCells(a: MeetingAction, ref: Date, now: Date): { what: string; wh
 // ── The note's words as blocks ───────────────────────────────────────────────────────────────────────────────────────
 
 /** A note's diagrams and charts, drawn beforehand by the window: a picture for each, by the words it was written in. */
-export type Drawings = Record<string, { src: string; w: number; alt: string }>;
-export const DRAWN_BLOCK = /^[ \t]*(```|~~~)[ \t]*(mermaid|chart)\b[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm;
+export type Drawings = Record<string, { src: string; w: number; alt: string; /** A figure: as wide as the words, with its title over it and its small print under. */ over?: string; under?: string }>;
+export const DRAWN_BLOCK = /^[ \t]*(```|~~~)[ \t]*(mermaid|chart|figure)\b([^\n]*)\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm;
 export const drawingKey = (source: string): string => source.replace(/\s+/g, ' ').trim();
 
 export interface ParseOpts {
@@ -403,8 +407,8 @@ const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
 const CALLOUT_RE = /^\[!([\w-]+)\]([+-]?)\s*(.*)$/;
 const FIGURE_HEADING = /^key[\s-]*(figures?|dates?|numbers?|facts?)$/i;
 const TRANSCRIPT_HEADING = /^transcript$/i;
-/** The template's empty tick box and its example action line: our own hint text, never printed. */
-const EMPTY_BOX = /^\s*[-*+]\s+\[ \]\s*$/;
+/** A point with nothing in it, ticked or not, and the template's example action line: nothing to print. */
+const EMPTY_BOX = /^\s*(?:[-*+]|\d{1,3}[.)])(?:\s+\[[ xX]?\])?\s*$/;
 const PLACEHOLDER_ACTION = /^what needs doing\s*[—–-]+\s*who\s*[—–-]+\s*by when$/i;
 /** Our own reminder mark left in prose (an action's became its Due): never printed raw. */
 const MARK_LEFT = /⏰\uFE0F?\s*\d{4}-\d{1,2}-\d{1,2}(?:\s+\d{1,2}:\d{2})?/g;
@@ -435,6 +439,9 @@ export const SHAPED_MATHS = 'mfrac,msup,msub,msubsup,msqrt,mroot,munder,mover,mu
 /** `$…$` as the editor reads it: nothing blank just inside the marks, and no figure straight after, so money is money. */
 const INLINE_MATHS = /(?<![\\$])\$(?![\s$])((?:\\.|[^$\\\n])*?[^\s$\\])\$(?![\d$])/g;
 
+/** Words that were made safe for a page, as they were written: an address or a name is made safe once, never twice. */
+const written = (s: string) => s.replace(/&(amp|lt|gt|quot|#39);/g, (_e, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]!);
+
 /** One line's own marks: pictures, links (web links kept, files linked, notes as words), bold, italics, code. */
 function inline(s: string, o: ParseOpts): string {
   const codes: string[] = [];
@@ -442,11 +449,11 @@ function inline(s: string, o: ParseOpts): string {
   const aside = (html: string) => (html.startsWith('<') ? `\u0000${codes.push(html) - 1}\u0000` : html);
   let t = esc(s).replace(/%%[^%\n]*%%/g, '').replace(MARK_LEFT, '');
   t = t.replace(/`([^`\n]+)`/g, (_, c: string) => `\u0000${codes.push(`<code>${c}</code>`) - 1}\u0000`);
-  t = t.replace(INLINE_MATHS, (_, tex: string) => `\u0000${codes.push(maths(tex.replace(/&(amp|lt|gt|quot|#39);/g, (_e, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]!), false)) - 1}\u0000`);
-  const img = (written: string, target: string): string => {
-    const p = givenPicture(written);
+  t = t.replace(INLINE_MATHS, (_, tex: string) => `\u0000${codes.push(maths(written(tex), false)) - 1}\u0000`);
+  const img = (given: string, target: string): string => {
+    const p = givenPicture(written(given));
     const alt = p.words;
-    const clean = safeDecode(target).replace(/^<|>$/g, '').trim();
+    const clean = safeDecode(written(target)).replace(/^<|>$/g, '').trim();
     if (!clean || /^secret:/i.test(clean)) return '';
     if (/^data:image\//i.test(clean)) return `<img src="${esc(clean)}" alt="${esc(alt)}" loading="eager">`;
     // A remote picture fetches (and tells its host the document was opened) at print: its words, never the fetch.
@@ -460,19 +467,21 @@ function inline(s: string, o: ParseOpts): string {
   };
   t = t.replace(/!\[([^[\]\n]*(?:\[[^[\]\n]*){0,8})\]\(\s*(<[^<>\n]+>|(?=[^)\s])[^()\s]*(?:\([^()\s]*){0,8})(?:\s+"[^"]*")?\s*\)/g, (_, alt: string, href: string) => aside(img(alt, href)));
   t = t.replace(/!\[\[([^\[\]\n]+?)\]\]/g, (_all: string, inner: string) => {
-    const { target, alias } = wikiTarget(inner);
+    const { target, alias } = wikiTarget(written(inner));
     // A file's address would name this PC in the bytes: files read as words, never links.
     if (!IMG_EXT.test(target) && /\.[a-z0-9]{1,8}$/i.test(target)) return esc(alias || baseName(target));
     return aside(img(alias || baseName(target), target));
   });
   t = t.replace(/\[\[([^\[\]\n]+?)\]\]/g, (_all: string, inner: string) => {
-    const { target, alias } = wikiTarget(inner);
+    const { target, alias } = wikiTarget(written(inner));
     if (alias) return esc(alias);
     if (target && !okVaultRel(safeDecode(target))) return '';
-    return esc(linkWords(`[[${inner}]]`));
+    return esc(linkWords(`[[${written(inner)}]]`));
   });
+  // An address in angle brackets is that address, without them.
+  t = t.replace(/&lt;(https?:\/\/[^\s<>"]+?)&gt;/g, (_all: string, href: string) => `${aside(`<a href="${href}">`)}${href}</a>`);
   t = t.replace(/\[([^[\]\n]*(?:\[[^[\]\n]*){0,8})\]\(\s*(<[^<>\n]+>|(?=[^)\s])[^()\s]*(?:\([^()\s]*){0,8})(?:\s+"[^"]*")?\s*\)/g, (_all: string, label: string, href: string) => {
-    const clean = safeDecode(href.replace(/^<|>$/g, '').trim());
+    const clean = safeDecode(written(href).replace(/^<|>$/g, '').trim());
     if (EXTERNAL.test(clean)) return `${aside(`<a href="${esc(clean)}">`)}${label || esc(clean)}</a>`;
     if (label) return label;
     return okVaultRel(clean) ? esc(baseName(clean)) : '';
@@ -571,7 +580,7 @@ function readQuote(lines: string[], i: number, o: ParseOpts): { html: string; ne
     .map((p) => p.replace(/\n/g, ' ').trim())
     .filter(Boolean);
   if (!words.length && !title) return { html: '', next: i - 1 };
-  return { html: `<aside class="blk note" dir="auto">${title ? `<p><b>${inline(title, o)}.</b>${words.length ? ` ${inline(words[0], o)}` : ''}</p>` : ''}${(title ? words.slice(1) : words).map((p) => `<p>${inline(p, o)}</p>`).join('')}</aside>`, next: i - 1 };
+  return { html: `<aside class="blk note"${callout ? ` data-callout="${esc(callout[1].toLowerCase())}" data-said="${esc(title)}"` : ''} dir="auto">${title ? `<p><b>${inline(title, o)}.</b>${words.length ? ` ${inline(words[0], o)}` : ''}</p>` : ''}${(title ? words.slice(1) : words).map((p) => `<p>${inline(p, o)}</p>`).join('')}</aside>`, next: i - 1 };
 }
 
 /** A line that is only a picture (or a file's embed) as a figure block, else null. */
@@ -799,9 +808,10 @@ function parseBody(body: string, facts: DocFacts, title: string, o: ParseOpts): 
     if (fenceM) {
       flush();
       const code: string[] = [];
+      const lang = l.slice(fenceM[0].length).replace(/^[`~]*\s*/, '').trim().slice(0, 40);
       for (i++; i < lines.length && !lines[i]!.startsWith(fenceM[1] + fenceM[2]); i++) code.push(lines[i]!);
       const pic = o.drawings?.[drawingKey(code.join('\n'))];
-      push(pic ? `<figure class="blk"><img src="${esc(pic.src)}" alt="${esc(pic.alt)}" width="${pic.w}" loading="eager"></figure>` : `<pre class="blk"><code>${esc(code.join('\n'))}</code></pre>`);
+      push(pic ? `<figure class="blk">${pic.over ? `<h4>${esc(pic.over)}</h4>` : ''}<img${pic.over !== undefined ? ' style="width:100%"' : ''} src="${esc(pic.src)}" alt="${esc(pic.alt)}" width="${pic.w}" loading="eager">${pic.under ? `<figcaption>${esc(pic.under)}</figcaption>` : ''}</figure>` : `<pre class="blk"${lang ? ` data-lang="${esc(lang)}"` : ''}><code>${esc(code.join('\n'))}</code></pre>`);
       continue;
     }
     if (/^\s{0,3}\$\$/.test(l)) {
@@ -1263,7 +1273,7 @@ export interface BrandLaidOut {
 }
 
 /** The note read for print: its title, what it knows (facts) and its blocks of finished, cleaned HTML. One reading for
- *  the branded document and the designed one (src/shared/design-doc.ts), so both print the same cleaned words. */
+ *  the branded document and the designed one (src/shared/press), so both print the same cleaned words. */
 function readNote(d: BrandDocInput): { title: string; facts: DocFacts; parsed: ParsedBody } {
   const props = readProps(d.text) as Record<string, unknown>;
   const kept = typeof props.title === 'string' ? props.title.replace(/\s+/g, ' ').trim() : '';

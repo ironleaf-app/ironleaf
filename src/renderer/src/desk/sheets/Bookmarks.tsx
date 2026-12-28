@@ -14,6 +14,7 @@ import { toast, useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { setBare, setGlance } from '../glance';
 import { type Sum, Tally } from '../kit/figures';
+import { Begin, Lately } from '../kit/Begin';
 import { Btn, Cell, type Col, Find, Keys, Ledger, None, Row, SheetPage, Tool } from '../kit/parts';
 import { PATHS } from '../Sheets';
 import { fileName, type Kept, nameOf, pathOf, useStands } from './bookmarks/stands';
@@ -206,7 +207,11 @@ export function BookmarksSheet({ tab }: { tab: TabState; focused: boolean }) {
             {of.length ? <Ledger name={g.title} cols={COLS} bare>{lines(of, g.id)}</Ledger> : <p className="d-said">Nothing in it yet. Drag a bookmark here.</p>}
           </section>
         ))}
-        {!total && !groups.length && <None title="No bookmarks yet." act={<Btn kind="main" disabled={!canEdit} onClick={() => void add()}>Choose a note</Btn>}>Bookmark a page from its menu and it waits here, or drag notes in from the list.</None>}
+        {!total && !groups.length && (
+          <Begin title="No bookmarks yet." act={<Btn kind="main" disabled={!canEdit} onClick={() => void add()}>Choose a note</Btn>} say="Bookmark a page from its menu and it waits here, or drag notes in from the list. A folder, a file, a heading and a search can be kept the same way.">
+            <Lately name="What you worked on last" does={{ label: 'Bookmark', run: (path) => keep([path], null) }} />
+          </Begin>
+        )}
         {total > 5 && <Keys of={[...(total > 8 ? [['/', 'find'] as const] : []), ['↑ ↓', 'move'], ['Enter', 'open'], ['Alt ↑ ↓', 'change the order'], ['Delete', 'take it off'], ['Right click', 'everything else']]} />}
       </div>
     </SheetPage>

@@ -27,7 +27,7 @@ import { useGlance } from './glance';
 import { LOOKS } from './looks';
 import { withoutProps } from './sheets/note/changes';
 import { Side } from './sheets/note/Side';
-import { dayWords, plainLine } from './words';
+import { daysSaid, dayWords, plainLine } from './words';
 import { saidName, saidTitle, useNoteRows, usePackNotes } from './work/notes';
 
 const LISTS = new Set<TabState['type']>(['tasks', 'type', 'tag', 'bookmarks', 'find', 'highlights', 'inbox', 'meetings', 'tidy']);
@@ -54,7 +54,7 @@ function Cards({ cards }: { cards: Card[] }) {
   return cards.map((c) => (
     <button key={c.path} type="button" className="d-card" onClick={(e) => A.openPath(c.path, { where: where(e) })}>
       <b>{c.title}</b>
-      {c.say && <span>{c.say}</span>}
+      {c.say && <span>{daysSaid(c.say)}</span>}
       <small>{c.why}</small>
     </button>
   ));

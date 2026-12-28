@@ -1,5 +1,5 @@
-// A picture, a document, sound or video from among the notes, with what is known about it on the page beside it. A PDF
-// opens in the reader (views/pdf).
+// A picture, a document, sound or video from among the notes, filling its page, with what is known about it in a column
+// beside it. A PDF opens in the reader (views/pdf).
 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AssetEntry } from '../../../../shared/assets';
@@ -16,13 +16,14 @@ import { takeWaiting } from '../../state/playback';
 import { useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { setAssets } from '../../views/assets/store';
-import { csvRows, viewerFor } from '../../views/project/fileModel';
+import { kindWords, viewerFor } from '../../views/project/fileModel';
 import { PdfView } from '../../views/pdf/PdfView';
-import { Btn, None, SheetPage, Wait } from '../kit/parts';
-import { bareName } from './assets/Art';
+import { Btn, None, Wait } from '../kit/parts';
+import { saidName } from './assets/Art';
 import { Details } from './assets/Details';
-import { Beside, called, Fact, Facts } from './places/parts';
-import { Cells, Office, Picture } from './places/Shown';
+import { FileFrame } from './doc/Frame';
+import { Film, fontFile, Office, Picture, PlainFile, Sound, Specimen, Unshown } from './doc/Kinds';
+import { called, Fact, Facts } from './places/parts';
 
 /** Opened from search: where the words looked for stand in the picture. */
 function useFound(path: string): OcrBox[] | undefined {
@@ -54,9 +55,9 @@ function Plain({ path, stamp, open }: { path: string; stamp: number; open: React
     void fetch(fileUrl(path)).then((r) => r.text()).then((t) => live && setText(t), () => live && setText(null));
     return () => void (live = false);
   }, [path, stamp]);
-  if (text === null) return <None title="It couldn’t be read here." act={open} />;
+  if (text === null) return <div className="d-fill d-page"><None title="It couldn’t be read here." act={open} /></div>;
   if (text === undefined) return <Wait name="Reading it" />;
-  return /\.[ct]sv$/i.test(path) ? <Cells rows={csvRows(text, 400)} name={A.nameOf(path)} /> : <pre className="pl-plain">{text}</pre>;
+  return <PlainFile id={path} name={path} text={text} />;
 }
 
 /** What is known of a file kept outside Files and pictures: where it is and what shows it. */
@@ -71,10 +72,8 @@ function Plainly({ path }: { path: string }) {
   );
 }
 
-function Other({ tab }: { tab: TabState }) {
-  const path = tab.path!;
-  const name = A.nameOf(path);
-  const marks = useFound(path);
+/** What is known about a file, for the column beside it. */
+function useKnown(path: string): { known: AssetEntry | null | undefined; look: ReactNode } {
   const stamp = useApp((s) => s.filesRevision);
   const [known, setKnown] = useState<AssetEntry | null>();
   useEffect(() => {
@@ -82,44 +81,56 @@ function Other({ tab }: { tab: TabState }) {
     void window.nv.assets.details(path).then((d) => live && setKnown(d), () => live && setKnown(null));
     return () => void (live = false);
   }, [path, stamp]);
+  return { known, look: known ? <Details a={known} page /> : known === null ? <Plainly path={path} /> : null };
+}
+
+function Other({ tab }: { tab: TabState }) {
+  const path = tab.path!;
+  const name = A.nameOf(path);
+  const marks = useFound(path);
+  const stamp = useApp((s) => s.filesRevision);
+  const { known, look } = useKnown(path);
+  const ext = path.split('.').pop()!.toLowerCase();
+  const src = fileUrl(path);
   const open = <Btn onClick={() => void A.openInDefaultApp(path)}>Open in its program</Btn>;
+  const shown = isImage(path) ? (
+    <Picture src={`${src}?v=${stamp}`} alt={known?.alt ?? saidName(name)} marks={marks} />
+  ) : isVideo(path) ? (
+    <Film src={src} />
+  ) : isAudio(path) ? (
+    // Opened from a moment of a meeting's recording, it plays from there.
+    <Sound src={src} name={saidName(name)} from={() => takeWaiting(path)} />
+  ) : canPreviewOffice(path) ? (
+    <Office file={path} stamp={known?.mtime} />
+  ) : fontFile.test(path) ? (
+    <Specimen id={`${path} ${stamp}`} name={saidName(name)} load={() => fetch(src).then((r) => r.arrayBuffer())} />
+  ) : ['text', 'csv'].includes(viewerFor(ext)) ? (
+    <Plain path={path} stamp={stamp} open={open} />
+  ) : (
+    <Unshown name={saidName(name)} kind={kindWords(ext)} act={open} look={look} />
+  );
   return (
-    <SheetPage
+    <FileFrame
       tab={tab}
-      room="wide"
-      title={bareName(name)}
+      name={saidName(name)}
       acts={open}
       menu={() => [
         { label: 'Show it among your files', icon: 'assets', run: () => (setAssets({ section: { kind: 'all' }, kind: 'all', selected: path, query: '' }), A.openAssets()) },
         { separator: true },
         ...fileMenu(path),
       ]}
+      look={shown.type === Unshown ? null : look}
     >
-      <Beside stay name="What is known about it" look={known ? <Details a={known} page /> : known === null && <Plainly path={path} />}>
-        {isImage(path) ? (
-          <Picture src={`${fileUrl(path)}?v=${stamp}`} alt={known?.alt ?? name} marks={marks} />
-        ) : isVideo(path) ? (
-          <video className="pl-film" controls src={fileUrl(path)} />
-        ) : isAudio(path) ? (
-          // Opened from a moment of a meeting's recording, it plays from there.
-          <audio className="pl-sound" controls src={fileUrl(path)} onLoadedMetadata={(e) => {
-            const at = takeWaiting(path);
-            if (at === null) return;
-            e.currentTarget.currentTime = at;
-            void e.currentTarget.play().catch(() => undefined);
-          }} />
-        ) : canPreviewOffice(path) ? (
-          <Office file={path} />
-        ) : ['text', 'csv'].includes(viewerFor(path.split('.').pop()!)) ? (
-          <Plain path={path} stamp={stamp} open={open} />
-        ) : (
-          <None title="It opens in its own program." act={open}>Ironleaf keeps this kind of file but can’t show what is in it.</None>
-        )}
-      </Beside>
-    </SheetPage>
+      {shown}
+    </FileFrame>
   );
 }
 
+function Pdf({ tab }: { tab: TabState }) {
+  const { look } = useKnown(tab.path!);
+  return <PdfView tab={tab} look={look} />;
+}
+
 export function MediaSheet({ tab }: { tab: TabState; focused: boolean }) {
-  return isPdf(tab.path!) ? <PdfView tab={tab} /> : <Other key={tab.path} tab={tab} />;
+  return isPdf(tab.path!) ? <Pdf key={tab.path} tab={tab} /> : <Other key={tab.path} tab={tab} />;
 }

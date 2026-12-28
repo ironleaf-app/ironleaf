@@ -8,9 +8,9 @@ import * as A from '../../state/actions';
 import { saidTitle } from './notes';
 
 /** A press on a link in it is for the page to follow (wikilinkFromClick). */
-export function Marked({ text, from = '' }: { text: string; from?: string }) {
+export function Marked({ text, from = '', piece }: { text: string; from?: string; /** Part of a page: a rule at its top is a rule, not properties. */ piece?: true }) {
   const ref = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => renderMarkdown(text, { from }), [text, from]);
+  const html = useMemo(() => renderMarkdown(text, { from, ...(piece ? { propertiesAsText: true } : {}) }), [text, from, piece]);
   useEffect(() => void (ref.current && html && hydrate(ref.current, 1)), [html]);
   return <div ref={ref} className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
 }

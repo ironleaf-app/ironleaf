@@ -59,10 +59,15 @@ export function inOrderOf(of: readonly Known[], { by, up }: Order): Known[] {
   });
 }
 
+/** Which way anything is owed on this page. A side with nothing in it has no column, and the other has its room. */
+interface Sides { mine: boolean; theirs: boolean }
+const colsFor = (sides: Sides): Col[] =>
+  COLS.filter((c) => (c.id === 'owe' ? sides.mine : c.id === 'owed' ? sides.theirs : true)).map((c) => ((c.id === 'owe' || c.id === 'owed') && sides.mine !== sides.theirs ? { ...c, w: 'minmax(240px, 1.6fr)' } : c));
+
 /** "You owe 3 things, 1 late." */
 const inWords = (side: string, n: number, late: number) => `${side} ${things(n)}${late ? `, ${n === 1 ? 'late' : `${late} late`}` : ''}.`;
 
-function One({ k, letter, under, today, canEdit, owed, weeks, near }: Shown & { k: Known; letter?: string; /** The organisation they stand under, which needn't be said again. */ under?: string }) {
+function One({ k, letter, under, today, canEdit, owed, weeks, near, sides }: Shown & { sides: Sides; k: Known; letter?: string; /** The organisation they stand under, which needn't be said again. */ under?: string }) {
   const { c } = k;
   const [mine, theirs] = [c.youOweItems, c.owesYouItems];
   return (
@@ -74,8 +79,8 @@ function One({ k, letter, under, today, canEdit, owed, weeks, near }: Shown & { 
       facts={<>{what(c).filter((w) => w !== under).map((w) => <span key={w}>{w}</span>)}{k.rhythm.since !== null && <span data-below="xl">{k.quiet ? `Quiet for ${longWords(k.rhythm.since)}` : `Last met ${agoWords(k.rhythm.since)}`}</span>}</>}
       cells={
         <>
-          <Cell from="l" stack>{mine.length > 0 && <><Owes items={mine} late={k.owe.late} today={today} /><First item={mine[0]} owed={owed} /></>}</Cell>
-          <Cell from="l" stack>{theirs.length > 0 && <><Owes items={theirs} late={k.owed.late} today={today} /><First item={theirs[0]} owed={owed} /></>}</Cell>
+          {sides.mine && <Cell from="l" stack>{mine.length > 0 && <><Owes items={mine} late={k.owe.late} today={today} /><First item={mine[0]} owed={owed} /></>}</Cell>}
+          {sides.theirs && <Cell from="l" stack>{theirs.length > 0 && <><Owes items={theirs} late={k.owed.late} today={today} /><First item={theirs[0]} owed={owed} /></>}</Cell>}
           <Cell from="xl"><Often k={k} today={today} weeks={weeks} /></Cell>
           <Cell from="xl"><LastMet k={k} /></Cell>
           <Cell end><NextMeet k={k} today={today} canEdit={canEdit} /></Cell>
@@ -105,20 +110,21 @@ export function Listed({ groups, order, onOrder, ...at }: Shown & { groups: read
   const flat = order ? inOrderOf(all, order) : [];
   const [most, foot] = useMore(flat.length, JSON.stringify(order), 80);
   const walk = useWalk((id) => all.find((k) => k.c.id === id), at.canEdit);
+  const sides = { mine: all.some((k) => k.c.youOweItems.length), theirs: all.some((k) => k.c.owesYouItems.length) };
   return (
     <div className="pp-list" {...walk}>
-      <Ledger name="People" cols={COLS} order={order} onOrder={onOrder}>{order && flat.slice(0, most).map((k) => <One key={k.c.id} k={k} {...at} />)}</Ledger>
-      {order ? foot : groups.map((g) => <Grouped key={g.id} g={g} {...at} />)}
+      <Ledger name="People" cols={colsFor(sides)} order={order} onOrder={onOrder}>{order && flat.slice(0, most).map((k) => <One key={k.c.id} k={k} sides={sides} {...at} />)}</Ledger>
+      {order ? foot : groups.map((g) => <Grouped key={g.id} g={g} sides={sides} {...at} />)}
     </div>
   );
 }
-function Grouped({ g, ...at }: Shown & { g: Group }) {
+function Grouped({ g, sides, ...at }: Shown & { g: Group; sides: Sides }) {
   const [most, foot] = useMore(g.of.length, g.id, 80);
   const initial = (k: Known) => k.c.name[0]?.toLocaleUpperCase('en-AU') ?? '';
   return (
     <section className="pp-group" data-letters={g.letters || undefined}>
       {g.label && <h2 className="d-sub">{g.label}</h2>}
-      <Ledger name={typeof g.label === 'string' ? g.label : g.id} cols={COLS} bare>{g.of.slice(0, most).map((k, i) => <One key={k.c.id} k={k} under={g.org} letter={g.letters && initial(k) !== (g.of[i - 1] ? initial(g.of[i - 1]) : '') ? initial(k) : undefined} {...at} />)}</Ledger>
+      <Ledger name={typeof g.label === 'string' ? g.label : g.id} cols={colsFor(sides)} bare>{g.of.slice(0, most).map((k, i) => <One key={k.c.id} k={k} sides={sides} under={g.org} letter={g.letters && initial(k) !== (g.of[i - 1] ? initial(g.of[i - 1]) : '') ? initial(k) : undefined} {...at} />)}</Ledger>
       {foot}
       {g.after}
     </section>

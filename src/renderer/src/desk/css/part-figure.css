@@ -1,0 +1,34 @@
+/* Figures in a note (parts/figure): plans, charts, diagrams and matrices, drawn from the words of their own block. */
+.x-fig { position: relative; display: block; margin: var(--s-4) 0; padding: 0; break-inside: avoid; }
+.x-fig-name { margin: 0 0 var(--s-2); font: 600 var(--f-3)/1.35 var(--head); color: var(--ink); text-wrap: balance; }
+.x-fig-name:empty, .x-fig-foot:empty { display: none; }
+.x-fig-draw { min-width: 0; }
+.x-fig-svg { display: block; max-width: 100%; height: auto; }
+.x-fig-foot { margin: var(--s-2) 0 0; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-fig-why { margin: 0; padding: var(--s-3) var(--s-4); border: 1px dashed var(--rule); border-radius: var(--r); font: 400 var(--f-2)/1.5 var(--fact); color: var(--ink-2); }
+.x-fig-tools { position: absolute; top: 0; inset-inline-end: 0; display: flex; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); opacity: 0; transition: opacity 120ms; }
+.x-fig:hover > .x-fig-tools, .x-fig:focus-within > .x-fig-tools { opacity: 1; }
+@media (hover: none) { .x-fig-tools { opacity: 1; } }
+@media print { .x-fig-tools { display: none; } }
+.x-fig.is-under { margin-top: var(--s-2); padding: var(--s-3) var(--s-4); border: 1px solid var(--rule); border-radius: var(--r); }
+.paper-ink .x-fig-tools { display: none; }
+
+/* Every kind of drawing, to choose one */
+.d-slip.x-fig-gallery { width: min(1320px, calc(100vw - 40px)); }
+.x-fig-gallery header { display: flex; align-items: center; gap: var(--s-4); }
+.x-fig-gallery header > h2 { margin: 0; flex: 1; font: 650 var(--f-5)/1.25 var(--head); letter-spacing: -.018em; }
+.x-fig-gallery header > :nth-child(2) { flex: 0 1 420px; }
+.x-fig-shelves { overflow: auto; max-height: calc(100vh - 260px); padding-inline-end: var(--s-2); }
+.x-fig-shelves h3 { margin: var(--s-4) 0 var(--s-2); font: 600 var(--f-3)/1.3 var(--head); }
+.x-fig-shelves section:first-child h3 { margin-top: 0; }
+.x-fig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: var(--s-3); }
+.x-fig-card { display: grid; align-content: start; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); text-align: start; font: 400 var(--f-1)/1.45 var(--fact); color: var(--ink-3); cursor: pointer; }
+.x-fig-card:hover, .x-fig-card:focus-visible { border-color: var(--leaf); background: var(--wash); }
+.x-fig-card > b { font: 600 var(--f-2)/1.35 var(--head); color: var(--ink); }
+.x-fig-chip { display: grid; place-items: center; height: 128px; margin-bottom: var(--s-1); overflow: hidden; }
+.x-fig-chip > svg { width: 100%; height: 100%; }
+.x-fig-hint { margin: 0; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+
+/* What's new: a table shown as what is pressed. */
+.x-fig-try { display: grid; gap: var(--s-4); }
+.x-fig-try .x-fig { margin: 0; }

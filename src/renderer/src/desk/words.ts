@@ -56,3 +56,6 @@ export const sentence = (s: string): string => s.charAt(0).toLocaleUpperCase('en
 const A_DAY = /\b(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: \d{4}\b)?/g;
 /** A day in the middle of a line, "Mon 7 Dec", goes to the next line whole. */
 export const wholeDays = (s: string): string => s.replace(A_DAY, (d) => d.replaceAll(' ', '\u00a0'));
+
+/** Words shown as they will read, with a day a line opens with said as a day: "2026-12-02: Trial two" in a list or alone. */
+export const linesSaid = (s: string): string => s.replace(/^(\s*(?:[-*+]\s+)?(?:\*\*)?)(\d{4}-\d{2}-\d{2})(?=(?:\*\*)?\s*[:,\u2013\u2014-]|\s)/gm, (_, lead: string, iso: string) => lead + dayWords(iso));

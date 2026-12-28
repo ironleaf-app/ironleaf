@@ -6,12 +6,10 @@
 // The window runs only that document's own script: no preload, sandboxed, no way out to other pages; it is closed as
 // soon as the pages are printed, and the document's file (in Ironleaf's own data folder, never the vault) goes with it.
 
-import { BrowserWindow, session } from 'electron';
+import { BrowserWindow, nativeImage, session } from 'electron';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { withLetters, type BrandLaidOut, type DesignFonts } from '../shared/brand-document';
-import { WORD_READ_JS } from '../shared/design-doc';
-import { SLIDE_READ_JS, type SlidePage } from '../shared/design-slides';
 import { fileUrlPath } from './file-url-guard';
 
 export interface BrandPrinter {
@@ -20,11 +18,9 @@ export interface BrandPrinter {
   /** The document laid out and looked at (the Design studio, 22 Nov 2026): what its own script measured, and its pages
    *  as pictures (JPEG), from the boxes the script reported, at most `max` of them. The window is the page's width. */
   look(html: string, o: { width: number; height: number; max: number; start?: number; png?: boolean }): Promise<{ report: BrandLaidOut & Record<string, unknown>; shots: Buffer[] }>;
-  /** The composed document sections, with inline graphics captured for editable Word output. */
-  wordPages(html: string): Promise<string[]>;
-  /** A designed deck read back for PowerPoint (phase 2): each page's words and boxes, then its picture without the
-   *  words, at twice the resolution (src/shared/design-slides.ts). */
-  slides(html: string, o: { width: number; height: number }): Promise<{ page: SlidePage; background: Buffer }[]>;
+  /** The first `width` by `height` of a document as one picture (PNG), `scale` times as fine, however small the screen is.
+   *  `clear`: what the document leaves unpainted is see-through, not white. */
+  picture(html: string, o: { width: number; height: number; scale: number; clear?: boolean }): Promise<Buffer>;
 }
 
 const LAYOUT_MS = 45_000;
@@ -77,13 +73,13 @@ export function createBrandPrinter(o: { dir: string; fonts?: () => Promise<Desig
     ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   };
   /** The document opened in a sealed window nobody sees, laid out by its own script; `use` runs once its report is in. */
-  const open = async <T>(html: string, size: { width: number; height: number }, use: (w: BrowserWindow, r: BrandLaidOut & Record<string, unknown>) => Promise<T>): Promise<T> => {
+  const open = async <T>(html: string, size: { width: number; height: number; zoom?: number; clear?: boolean }, use: (w: BrowserWindow, r: BrandLaidOut & Record<string, unknown>) => Promise<T>): Promise<T> => {
     await fsp.mkdir(o.dir, { recursive: true });
     await sweepBrandDir(o.dir).catch(() => {});
     seal();
     const file = path.join(o.dir, `brand-${process.pid}-${Date.now()}-${++n}.html`);
     await fsp.writeFile(file, html, 'utf8');
-    const w = new BrowserWindow({ show: false, width: size.width, height: size.height, useContentSize: true, webPreferences: { partition: 'brand-print', sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, backgroundThrottling: false, spellcheck: false, webviewTag: false } });
+    const w = new BrowserWindow({ show: false, width: size.width, height: size.height, useContentSize: true, ...(size.clear ? { transparent: true, frame: false, backgroundColor: '#00000000' } : {}), webPreferences: { ...(size.zoom ? { offscreen: { deviceScaleFactor: 1 }, zoomFactor: size.zoom } : {}), partition: 'brand-print', sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, backgroundThrottling: false, spellcheck: false, webviewTag: false } });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
     try {
@@ -122,48 +118,28 @@ export function createBrandPrinter(o: { dir: string; fonts?: () => Promise<Desig
         }
         return { report: r, shots };
       }),
-    wordPages: (html) => open(html, { width: 1000, height: 1300 }, async (w) => {
-      // Capture charts with their actual fonts, paint and labels. The remaining Word content stays editable.
-      const charts = await w.webContents.executeJavaScript("Array.from(document.querySelectorAll('#doc > section svg'), (_, index) => index)") as number[];
-      for (const index of charts) {
-        const box = await w.webContents.executeJavaScript(`(async () => {
-          const svg = document.querySelectorAll('#doc > section svg')[${index}];
-          svg.scrollIntoView({block:'center'});
-          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const r = svg.getBoundingClientRect();
-          return { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) };
-        })()`) as Electron.Rectangle;
-        if (box.width < 1 || box.height < 1 || box.x < 0 || box.y < 0 || box.x + box.width > 1000 || box.y + box.height > 1300) continue;
-        const picture = await w.webContents.capturePage(box);
-        if (!picture.isEmpty()) await w.webContents.executeJavaScript(`document.querySelectorAll('#doc > section svg')[${index}].dataset.wordImage = ${JSON.stringify(picture.toDataURL())}; void 0`);
-      }
-      return w.webContents.executeJavaScript(WORD_READ_JS, true);
-    }),
-    slides: (html, size) =>
-      open(html, { width: Math.max(200, Math.min(2400, Math.ceil(size.width))), height: Math.max(200, Math.min(2400, Math.ceil(size.height))) }, async (w) => {
-        const pages = (await w.webContents.executeJavaScript(SLIDE_READ_JS, true)) as SlidePage[];
-        // Twice the pixels for the pictures, the layout unchanged: the window doubled and the page zoomed to 2, so the
-        // page is still as many CSS pixels wide (Electron's device emulation doesn't change what capturePage returns).
-        const [cw, ch] = [Math.ceil(size.width), Math.ceil(size.height)];
-        w.setContentSize(cw * 2, ch * 2);
-        w.webContents.setZoomFactor(2);
-        // Until the page is drawn at the new zoom (its pixel ratio 2, its width the same CSS pixels), or about 3 s.
-        for (let i = 0; i < 60; i++) {
-          const [iw, dpr] = ((await w.webContents.executeJavaScript('new Promise((r) => requestAnimationFrame(() => r([window.innerWidth, window.devicePixelRatio])))', true)) as number[]) ?? [0, 0];
-          if (dpr >= 1.99 && Math.abs(iw - cw) <= 2) break;
-          await new Promise((res) => setTimeout(res, 50));
-        }
-        const out: { page: SlidePage; background: Buffer }[] = [];
-        for (const page of (Array.isArray(pages) ? pages : []).slice(0, MAX_SLIDES)) {
-          if (![page.x, page.y, page.w, page.h].every((v) => typeof v === 'number' && Number.isFinite(v)) || page.w < 10 || page.h < 10) continue;
-          const sy = Number(await w.webContents.executeJavaScript(`(window.scrollTo(0, ${Math.max(0, Math.floor(page.y))}), new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(window.scrollY)))))`, true)) || 0;
-          const img = await w.webContents.capturePage({ x: Math.max(0, Math.round(page.x * 2)), y: Math.max(0, Math.round((page.y - sy) * 2)), width: Math.round(page.w * 2), height: Math.round(Math.min(page.h, ch) * 2) });
-          if (!img.isEmpty()) out.push({ page, background: img.toPNG() });
-        }
-        return out;
-      }),
+    // A window can be no larger than the screen it is on, so a large page is taken a piece at a time and put together.
+    picture: (html, o2) => {
+      const zoom = Math.max(1, Math.round(o2.scale * 4) / 4);
+      const step = Math.floor(600 / zoom / 4) * 4;
+      return open(html, { width: 600, height: 600, zoom, clear: o2.clear }, async (w, r) => {
+        const own = Array.isArray(r.boxes) ? (r.boxes[0] as { w: number; h: number } | undefined) : undefined;
+        const side = (given: number, is?: number) => Math.max(1, Math.round(Math.min(given, is ?? given) * zoom));
+        const [width, height] = [side(o2.width, own?.w), side(o2.height, own?.h)];
+        await w.webContents.executeJavaScript(`(() => { const s = document.documentElement.style; s.overflow = 'hidden'; s.width = '${width + 1200}px'; s.height = '${height + 1200}px'; })()`, true);
+        const all = Buffer.alloc(width * height * 4);
+        const t = step * zoom;
+        for (let y = 0; y < height; y += t)
+          for (let x = 0; x < width; x += t) {
+            await w.webContents.executeJavaScript(`(window.scrollTo(${x / zoom}, ${y / zoom}), new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))))`, true);
+            const piece = await w.webContents.capturePage({ x: 0, y: 0, width: t, height: t });
+            const got = piece.getSize();
+            if (got.width < t || got.height < t) throw new Error('That page couldn’t be drawn as a picture.');
+            const bits = piece.toBitmap();
+            for (let row = 0; row < Math.min(t, height - y); row++) bits.copy(all, ((y + row) * width + x) * 4, row * got.width * 4, (row * got.width + Math.min(t, width - x)) * 4);
+          }
+        return nativeImage.createFromBitmap(all, { width, height }).toPNG();
+      });
+    },
   };
 }
-
-/** The most slides a deck is read back for (a deck longer than this is a document). */
-const MAX_SLIDES = 40;

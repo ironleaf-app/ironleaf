@@ -246,6 +246,10 @@ test('the other marks on a line are said in words, and a machine’s own mark is
   assert.deepEqual(says('- [ ] Paint the back wall 🆔 wall1 ⏫ ⏳ 2026-10-30'), [['🆔 wall1', ''], ['⏫', 'pressing'], ['⏳ 2026-10-30', 'planned tomorrow']]);
   assert.deepEqual(says('- [ ] Clean the grinder 🔁 every week on Friday 📅 2026-10-30'), [['🔁 every week on Friday', 'every Fri']]);
   assert.deepEqual(says('- [ ] Water the plants 🔁 every day 🛫 2026-11-12 #home'), [['🔁 every day', 'daily'], ['🛫 2026-11-12', 'starts Thu 12 Nov']]);
+  // Done or planned on a day gone by is that day, never so many days late.
+  assert.deepEqual(says('- [x] Draw the floor plan — Tom ✅ 2026-09-10'), [['✅ 2026-09-10', 'done Thu 10 Sep']]);
+  assert.deepEqual(says('- [x] Get three quotes ✅ 2026-10-28'), [['✅ 2026-10-28', 'done yesterday']]);
+  assert.deepEqual(says('- [ ] Paint the wall ⏳ 2025-12-30'), [['⏳ 2025-12-30', 'planned Tue 30 Dec 2025']]);
   assert.deepEqual(says('- [ ] Just words'), []);
   assert.deepEqual(says('Not a task ⏫ ✅ 2026-10-29'), []);
 });

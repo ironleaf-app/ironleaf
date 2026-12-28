@@ -1,11 +1,14 @@
 // The conversation before anything is asked: what it is for, what is waiting for a yes, something to begin with from the
 // day as it stands, and the conversations from before.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { moduleInfo, resolveModule } from '../../../../../shared/life-modules';
 import { MODULE_TOOLS } from '../../../../../shared/module-tools';
+import { lookOver, readPage } from '../../../../../shared/mould';
+import { isPrivatePath } from '../../../../../shared/private';
 import { isProjectProps } from '../../../../../shared/project-file';
 import { suggestQuestions } from '../../../../../shared/search-ask-87';
+import { plural } from '../../../../../shared/words';
 import { AiSetup } from '../../../components/AiSetup';
 import { confirm } from '../../../components/Dialogs';
 import * as A from '../../../state/actions';
@@ -14,6 +17,8 @@ import { useApp, usePrefs } from '../../../state/store';
 import { begin } from '../../asks';
 import { focusLine } from '../../lineFocus';
 import { Btn, Part, Row, Rows } from '../../kit/parts';
+import { openArrange } from '../arrange/tab';
+import { openDesign } from '../design/tab';
 import { Waiting } from './Cards';
 import { Starters } from './Starters';
 
@@ -32,7 +37,7 @@ function InPack({ id }: { id: string }) {
   const jobs = MODULE_TOOLS.filter((t) => resolveModule(t.module) === pack.id && (canEdit || t.readOnly));
   const words = (title: string) => `${pack.name}: ${title.charAt(0).toLocaleLowerCase('en-AU')}${title.slice(1)}`;
   const rows = (list: typeof jobs) => (
-    <Rows name={pack.name}>
+    <Rows name={pack.name} choices={2}>
       {list.map((t) => <Row key={t.name} name={t.title} onOpen={() => (t.readOnly && !t.required?.length ? askInChat(words(t.title)) : focusLine(`${words(t.title)} `))} />)}
     </Rows>
   );
@@ -56,7 +61,7 @@ function Earlier() {
   };
   return (
     <Part name="Earlier" acts={<Btn kind="quiet" onClick={() => void forget()}>Forget them all</Btn>}>
-      <Rows name="Earlier conversations">
+      <Rows name="Earlier conversations" choices={2}>
         {(all ? list : list.slice(0, 8)).map((c) => (
           <Row key={c.id} name={c.title} aside={pastWhen(c.at)} onOpen={() => openPastChat(c.id)} menu={() => [{ label: 'Open', run: () => openPastChat(c.id) }, { separator: true }, { label: 'Forget it', danger: true, run: () => forgetPastChats(c.id) }]} />
         ))}
@@ -64,6 +69,19 @@ function Earlier() {
       {!all && list.length > 8 && <p className="d-rows-more"><Btn kind="quiet" onClick={() => setAll(true)}>Show all {list.length}</Btn></p>}
     </Part>
   );
+}
+
+/** How many things a look over the note would put right; null until it is read. */
+function useSeen(note?: string): number | null {
+  const [seen, setSeen] = useState<number | null>(null);
+  const at = useApp((s) => (note ? s.byPath.get(note)?.mtime : undefined));
+  useEffect(() => {
+    let on = true;
+    setSeen(null);
+    if (note && /\.md$/i.test(note)) void window.nv.notes.read(note).then((text) => on && setSeen(lookOver(readPage(text)).length), () => undefined);
+    return () => void (on = false);
+  }, [note, at]);
+  return seen;
 }
 
 export function Start({ note }: { note?: string }) {
@@ -75,6 +93,7 @@ export function Start({ note }: { note?: string }) {
   const hasProjects = useApp((s) => s.notes.some((n) => isProjectProps(n.props)));
   const ready = ai?.ready !== false;
   const suggest = ready && !!prefs.chatSuggestions && !chat.pack;
+  const seen = useSeen(note);
   const jobs = JOBS.filter((j) => canEdit && !prefs.skillsOff.includes(j.ability) && (!j.needs || (j.needs === 'note' ? note : hasProjects)));
   return (
     <>
@@ -85,17 +104,34 @@ export function Start({ note }: { note?: string }) {
         </div>
       </header>
       {!ready && <AiSetup why={ai?.note} />}
+      {!ready && (
+        <Part name="Then you could ask it">
+          <Rows name="Things to ask" choices={2}>
+            {suggestQuestions({ hasProjects }).map((s) => <Row key={s} name={s} />)}
+            {JOBS.filter((j) => !j.needs || hasProjects).map((j) => <Row key={j.ability} name={j.name} say={j.say} />)}
+          </Rows>
+        </Part>
+      )}
       {chat.waiting.length > 0 && <Part name="Waiting for your yes"><Waiting cards={chat.waiting} /></Part>}
       {ready && chat.pack && <InPack id={chat.pack} />}
       {suggest && !note && <Starters hasProjects={hasProjects} />}
       {suggest && note && (
         <Part name={`About “${A.titleOf(note)}”`}>
-          <Rows name="Questions to start with">{suggestQuestions({ title: A.titleOf(note), type: typeof kind === 'string' ? kind : undefined, hasProjects }).map((s) => <Row key={s} name={s} onOpen={() => begin(s, note)} />)}</Rows>
+          <Rows name="Questions to start with" choices={2}>{suggestQuestions({ title: A.titleOf(note), type: typeof kind === 'string' ? kind : undefined, hasProjects }).map((s) => <Row key={s} name={s} onOpen={() => begin(s, note)} />)}</Rows>
+        </Part>
+      )}
+      {note && canEdit && /\.md$/i.test(note) && !isPrivatePath(note) && (
+        <Part name="Or change what it is">
+          <Rows name="What can be made of this note" choices={3}>
+            <Row name="Look it over" say={seen === null ? 'What would make it easier to read and to work from.' : seen ? `${plural(seen, 'thing')} could be better, each with a button that puts it right.` : 'Nothing to put right: filled in, in order and easy to read.'} onOpen={() => openArrange(note, 'beside', 'look')} />
+            <Row name="Rearrange it" say="Move its parts, show a list as a timeline, or make the whole of it a project." onOpen={() => openArrange(note, 'beside', 'add')} />
+            <Row name="Make a document of it" say="A report, slides, a poster or a workbook, laid out for you." onOpen={() => openDesign(note)} />
+          </Rows>
         </Part>
       )}
       {suggest && jobs.length > 0 && (
         <Part name="Bigger jobs">
-          <Rows name="Bigger jobs">{jobs.map((j) => <Row key={j.ability} name={j.name} say={j.say} onOpen={() => askInChat(j.ask, note)} />)}</Rows>
+          <Rows name="Bigger jobs" choices={3}>{jobs.map((j) => <Row key={j.ability} name={j.name} say={j.say} onOpen={() => askInChat(j.ask, note)} />)}</Rows>
         </Part>
       )}
       <Earlier />

@@ -6,6 +6,44 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 10.3.0 — 2026-12-29
+
+- Design is made again. One note becomes any of eighteen kinds of document: a report, proposal, brief, handout, newsletter, slides, one-pager, poster, dashboard, status report, project plan, minutes, decision record, technical design, runbook, data sheet, drawing sheet or workbook.
+- Design has fifteen styles, from Blueprint, Drafting table and Schematic to Boardroom, Swiss, Editorial and Broadsheet. Any style works with any kind, in your own brand’s colours, fonts and logo.
+- A design saves as PDF, Word, PowerPoint or Excel. The Word file has real headings and tables, the PowerPoint has charts you can edit, and the workbook has working sums.
+- Every part of a design can be moved, hidden, retitled or drawn another way, and Design says what is still wrong with the pages before you save.
+- Designs are laid out on your own PC with no AI at all. With an AI connected, say who it is for and what to lead with, and it edits the document to suit.
+- Arrange opens any note or project as its parts. Drag them, add one of 41 ready-made parts, take one off, put one inside another, or make its sections parts of their own.
+- In Arrange, a part can turn into something else: a list into a table, a board, a plan on a calendar, steps or a chart, and back again.
+- In Arrange, a part can go to another note, or become a note or a project of its own, with a link left behind if you like.
+- Arrange makes a whole page into a project, meeting notes, a report, a decision, a how-to or a technical design, with every word kept.
+- Look over finds what makes a page hard to read: two parts with one name, an empty part, bold lines standing in for headings, a paragraph too long to take in, a table that would be clearer drawn. Each has a one-press fix.
+- With an AI connected, tell Arrange what the page should become, and it is set out that way for you to look at first.
+- Nothing in Arrange is written until you keep it. You see what would change first, and one press takes it back.
+- Notes can hold thirty-nine kinds of chart and drawing, made from a table or a few typed lines: numbers, plans, risks, flow charts, swimlanes, system drawings and more. They go into Word and PDF with the page.
+- A logo or drawing saved without a size of its own (most SVG logos) is whole in Word, PowerPoint and Excel files, keeps what it leaves clear, and shows in a note where nothing did.
+- Sixteen new looks for anyone who likes the blue grid: Cyanotype, Whiteprint, Site plan, Isometric, Cutting mat, Brownprint, Hectograph, Redline, Night shift, Lab book, Survey, Sea chart, Mainboard, Honeycomb, Ledger and Pinstripe.
+- The Look page has a line that jumps to each family of looks, and opens with the family of the one you have on.
+- Eight new covers for the desk behind your pages, such as graph paper, contours and circuit, in your own colours.
+- AI apps you connect can design a document and rearrange a note, if you let them change things.
+- A Word file opens as its pages: its own fonts, colours, tables, pictures, headers and page numbers, two pages side by side where there is room.
+- Charts inside a Word, Excel or PowerPoint file are drawn where they stand, in their own colours, from the figures the file keeps with them.
+- PowerPoint slides are drawn as slides, with small ones down the side to turn to and what to say under them.
+- An Excel workbook opens as its sheets, with its colours, widths, merged cells and figures as Excel writes them. A CSV fits the page.
+- Plain text, recordings, pictures, fonts and compressed folders each fill their page too.
+- Any file is found by its name from the line and in Search: a Word document, a workbook, slides, a recording, or a picture you named. Type the whole name and Enter opens it, also when it was added a moment ago.
+- What is known about a file stands beside it when there is room, and only what is known: empty questions wait behind one button.
+- Resting on a link to a file says what it is and how large.
+- Pages use the whole of a wide window, and Rewind, Weekly, Settings, Design and the packs use the space beside their lists.
+- Bookmarks, Reading list, Put down, Changes, Files and Recently deleted no longer open to a blank page: they show what you could start with.
+- Long file names read whole in the list at the side.
+- A day written like 2027-01-12 reads as a day in lists, cards and a project’s next step, and is never taken for the step’s name.
+- A finished task says the day it was done, and a planned one the day it was planned for, never how many days late.
+- A command with a long name is found by typing its name.
+- A Word file turned into a note no longer shows stars around a bold name.
+- Marks for days close together on a project’s line no longer lie on one another.
+- With AI switched off, the page about rules for AI apps goes too.
+
 ## 10.2.0 — 2026-12-28
 
 - A project page shows every table in a part, in the order you wrote it. A second table was never shown, and words written above a table came out under it.

@@ -2,6 +2,7 @@
 // tables read when the chart counts a table, the figures worked out and drawn in the page's own inks, with a line saying
 // what they came from. Drawn each time the note is drawn, so it is always the notes as they are now.
 
+import type { FigureSpec } from '../../../shared/figure';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import { DataZoomComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent } from 'echarts/components';
@@ -66,6 +67,15 @@ export function releaseChart(box: HTMLElement): void {
       l.chart.dispose();
     } catch {}
   }
+}
+
+/** What a chart counted, as a figure a design can draw. */
+export async function chartFigure(source: string): Promise<FigureSpec | null> {
+  const { worked } = await drawChart(source).catch(() => ({ worked: undefined }));
+  if (!worked?.points.length) return null;
+  const { chart, points } = worked;
+  const over = chart.type === 'line' || !!chart.bucket;
+  return { kind: chart.type === 'pie' ? 'share' : chart.type === 'line' ? 'line' : over && points.length <= 14 ? 'columns' : 'bars', ...(chart.title ? { title: chart.title } : {}), columns: [chart.title ?? 'Amount'], rows: points.map((p) => ({ label: p.label, values: [p.value] })) } as FigureSpec;
 }
 
 /** A chart as a picture, in the inks of `paper`. */

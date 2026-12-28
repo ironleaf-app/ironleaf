@@ -43,3 +43,9 @@ test('a sentence with a dash of its own can still end in who has it', () => {
   assert.equal(withItemParts('Keep it — keep the old one warm', { who: 'Priya' }), 'Keep it — keep the old one warm — Priya');
   assert.equal(withItemParts(line, { what: 'Ring them' }), 'Ring them — Sam · by Friday');
 });
+test('the day a line opens with is not its work', () => {
+  for (const day of ['2027-01-12', '12 Jan', 'Tue 12 Jan 2027', '3 March']) {
+    assert.equal(taskTail(`${day} — Pay the roofer`), null, day);
+    assert.equal(taskTail(`${day} — Pay the roofer — Sam`)?.[1], 'Sam', day);
+  }
+});

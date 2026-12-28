@@ -1,4 +1,4 @@
-// The line that jumps to the parts of a project's page. It is one line at any width: what doesn't fit is behind More.
+// The line that jumps to the parts of a page (a project, Look). It is one line at any width: what doesn't fit is behind More.
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { openMenu } from '../../../components/Menu';

@@ -8,7 +8,7 @@
 import { MARK } from './step-marks';
 import { DAY_PHRASE, PART_OF_DAY_RE, isoDay, looseDayWords, readDay } from './days';
 import { TASK_LINE } from './markdown';
-import { dueDayWords, isoOf, midDay, timeOfDay } from './hub';
+import { isoOf, midDay, plainDay, timeOfDay } from './hub';
 import { readTaskRepeat, repeatBadge } from './task-plan';
 import { shortTime } from './task-said';
 import { parseTaskLine } from './tasks';
@@ -117,7 +117,7 @@ export function marksIn(text: string, ref: Date = new Date()): TaskMark[] {
   const today = isoOf(ref);
   return [...text.matchAll(MARK)].map((m) => {
     const raw = m[0].trimEnd();
-    const words = m[1] ? `${SAYS[m[1]]} ${midDay(dueDayWords(m[2], today))}` : m[3] ? SAYS[m[3]] : /^\s*🔁/u.test(raw) ? ((r) => (r ? repeatBadge(r).toLowerCase().replace(/\b(sun|mon|tue|wed|thu|fri|sat)\b/g, (d) => d[0].toUpperCase() + d.slice(1)) : 'repeats'))(readTaskRepeat(raw)) : '';
+    const words = m[1] ? `${SAYS[m[1]]} ${midDay(plainDay(m[2], today))}` : m[3] ? SAYS[m[3]] : /^\s*🔁/u.test(raw) ? ((r) => (r ? repeatBadge(r).toLowerCase().replace(/\b(sun|mon|tue|wed|thu|fri|sat)\b/g, (d) => d[0].toUpperCase() + d.slice(1)) : 'repeats'))(readTaskRepeat(raw)) : '';
     return { at: m.index, end: m.index + raw.length, words };
   });
 }

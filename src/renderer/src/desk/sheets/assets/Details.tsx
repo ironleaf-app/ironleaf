@@ -89,6 +89,10 @@ export function Details({ a: listed, page }: { a: AssetEntry; page?: boolean }) 
   const folder = a.path.slice(0, a.path.lastIndexOf('/'));
   const kind = KINDS.find((k) => k.id === a.kind)!;
   const picture = isPicture(a.path);
+  // Beside the file itself only what is known is said; what could be is one press away.
+  const [all, setAll] = useState(!page);
+  const says = (v: unknown) => all || !!(Array.isArray(v) ? v.length : v);
+  const quiet = !all && canEdit && !(a.description && a.tags.length && a.collections.length && (!picture || a.alt));
   return (
     <>
       {!page && <Large a={a} />}
@@ -105,12 +109,12 @@ export function Details({ a: listed, page }: { a: AssetEntry; page?: boolean }) 
         <Tool icon="more" name="More" onClick={(e) => openMenu(e.currentTarget, assetMenu(a))} />
       </div>
       <Facts>
-        <Fact name="What it is"><Saved lines name="What it is" value={a.description ?? ''} placeholder={canEdit ? 'And when to use it' : ''} disabled={!canEdit} onSave={(v) => void save({ description: v || null })} /></Fact>
-        {picture && <Fact name="What it shows"><Saved name="What it shows, for people who can’t see it" value={a.alt ?? ''} placeholder={canEdit ? 'For people who can’t see it' : ''} disabled={!canEdit} onSave={(v) => void save({ alt: v || null })} /></Fact>}
-        <Fact name="Tags">{labels('tags', listing?.tags.map((t) => t.tag) ?? [])}</Fact>
-        <Fact name="Collections">{labels('collections', listing?.collections ?? [])}</Fact>
+        {says(a.description) && <Fact name="What it is"><Saved lines name="What it is" value={a.description ?? ''} placeholder={canEdit ? 'And when to use it' : ''} disabled={!canEdit} onSave={(v) => void save({ description: v || null })} /></Fact>}
+        {picture && says(a.alt) && <Fact name="What it shows"><Saved name="What it shows, for people who can’t see it" value={a.alt ?? ''} placeholder={canEdit ? 'For people who can’t see it' : ''} disabled={!canEdit} onSave={(v) => void save({ alt: v || null })} /></Fact>}
+        {says(a.tags) && <Fact name="Tags">{labels('tags', listing?.tags.map((t) => t.tag) ?? [])}</Fact>}
+        {says(a.collections) && <Fact name="Collections">{labels('collections', listing?.collections ?? [])}</Fact>}
         <Fact name="Kind"><Pick name="Kind" disabled={!canEdit} menu={() => KINDS.map((k) => ({ label: k.one, hint: k.id === a.inferred ? 'By its name' : undefined, checked: k.id === a.kind, run: () => void save({ kind: k.id }) }))}>{kind.one}</Pick></Fact>
-        {picture && <Fact name="In the brand kit"><Pick name="In the brand kit" disabled={!canEdit} menu={() => [{ label: 'Not in it', checked: !a.role, run: () => void save({ role: null }) }, ...BRAND_ROLES.map((r) => ({ label: r.label, hint: r.hint, checked: a.role === r.id, run: () => void save({ role: r.id }) }))]}>{BRAND_ROLES.find((r) => r.id === a.role)?.label ?? 'Not in it'}</Pick></Fact>}
+        {picture && says(a.role) && <Fact name="In the brand kit"><Pick name="In the brand kit" disabled={!canEdit} menu={() => [{ label: 'Not in it', checked: !a.role, run: () => void save({ role: null }) }, ...BRAND_ROLES.map((r) => ({ label: r.label, hint: r.hint, checked: a.role === r.id, run: () => void save({ role: r.id }) }))]}>{BRAND_ROLES.find((r) => r.id === a.role)?.label ?? 'Not in it'}</Pick></Fact>}
         <Fact name="Who may read it">
           <button type="button" className="d-pick" aria-haspopup="menu" disabled={!canEdit} onClick={(e) => pickLevel(e.currentTarget, a.path)}>{levelLabel(level.level)}{level.from === 'folder' && level.folder ? `, as ${level.folder} says` : ''}</button>
           <small>{readersOf(level.level)}{a.protected ? '. You are asked each time it is used' : ''}.</small>
@@ -134,6 +138,7 @@ export function Details({ a: listed, page }: { a: AssetEntry; page?: boolean }) 
           ) : more ? 'Nothing yet. Drag it into a note to show it there.' : ''}
         </Fact>
       </Facts>
+      {quiet && <Btn kind="quiet" onClick={() => setAll(true)}>Say more about it</Btn>}
     </>
   );
 }

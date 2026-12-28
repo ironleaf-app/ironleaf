@@ -2,6 +2,7 @@
 // them can be pressed. What the ink means is in docs/DESIGN.md, part 7: solid is done, a hatch is what should be done by
 // now and isn't, an outline is still to come. Styles in css/figures.css, the sums in src/shared/pace.ts.
 
+import { apart } from './apart';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { briefly } from './words';
 import { memberTone, personInitials } from '../../../../shared/biz-team-helpers';
@@ -643,11 +644,13 @@ export function Dates({ of, today, start, onOpen, onMove, name }: { of: readonly
   const lo = addDays(first, -Math.ceil(span * 0.02));
   const long = span * 1.06;
   const x = (iso: string) => (daysApart(lo, iso) / long) * width;
+  // On a line of many months, days next to each other would lie on one another: each mark keeps clear of the one before.
+  const clear = apart(all.map((d) => x(held?.id === d.id ? held.iso : d.iso)), 16, width);
   // Each name in the first row that has room for it: above the line, below it, then a row further out.
   const font = useMemo(() => (width ? `550 14px ${getComputedStyle(box.current!).getPropertyValue('--head')}` : ''), [width, box]);
-  const spots = all.map((d) => {
+  const spots = all.map((d, i) => {
     const iso = held?.id === d.id ? held.iso : d.iso;
-    const at = x(iso);
+    const at = held ? x(iso) : clear[i];
     const label = briefly(d.name, 80);
     const long = wideAs(label, font) + 8;
     const wide = Math.min(width, long <= 250 ? Math.max(56, long) : onTwoLines(label, font, 250));

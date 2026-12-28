@@ -1,7 +1,7 @@
-// A file in a project's own folder, on this PC or another one, read where it is: the file on the left, its standing and
-// its versions on the right.
+// A file in a project's own folder, on this PC or another one, read where it is: the file filling its page, its standing
+// and its versions in a column beside it.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isoDay, readDay } from '../../../../shared/days';
 import { DOC_STATUSES, docChain, docFactsToMore, readDocFactsMore, STATUS_WORDS, type DocFacts, type DocNode, type DocStatus } from '../../../../shared/doc-versions';
 import type { FileTextState } from '../../../../shared/file-index';
@@ -17,12 +17,14 @@ import * as A from '../../state/actions';
 import { takeFoundBy, type FoundBy } from '../../state/fileSearch';
 import { getState, showError, toast, useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
-import { csvRows, folderFileUrl, kindWords, relKey, viewerFor } from '../../views/project/fileModel';
+import { folderFileUrl, kindWords, relKey, viewerFor } from '../../views/project/fileModel';
 import { Crumbs } from '../../views/ViewHeader';
-import { Btn, None, Pick, SheetPage, Wait } from '../kit/parts';
-import { bareName } from './assets/Art';
-import { Beside, Fact, Facts } from './places/parts';
-import { Cells, FoundWords, Office, PdfPages, Picture, Written } from './places/Shown';
+import { Btn, None, Pick, Wait } from '../kit/parts';
+import { saidName } from './assets/Art';
+import { FileFrame, useSpare } from './doc/Frame';
+import { Film, fontFile, Office, Picture, PlainFile, Sound, Specimen, Unshown } from './doc/Kinds';
+import { Fact, Facts } from './places/parts';
+import { FoundWords, PdfPages, Written } from './places/Shown';
 
 /** The tab's path is the project's note, a new line, and the file's place in its folder. */
 function split(path = ''): { project: string; rel: string } {
@@ -45,9 +47,17 @@ function Words({ project, file, query, plain }: { project: string; file: Project
     window.nv.fileIndex.read(project, file.rel).then((r) => live && (r ? setGot(r) : setWrong('It couldn’t be read just now.')), (e) => live && setWrong(errorMessage(e)));
     return () => void (live = false);
   }, [project, file.rel, file.modified]);
-  if (wrong || (got && got.state !== 'text')) return <None title="It can’t be shown here.">{wrong || NO_WORDS[got!.state] || 'Ironleaf finds this kind of file by its name.'}</None>;
+  if (wrong || (got && got.state !== 'text')) return <Said title="It can’t be shown here.">{wrong || NO_WORDS[got!.state] || 'Ironleaf finds this kind of file by its name.'}</Said>;
   if (!got) return <Wait name="Reading it" />;
-  return plain || query ? <FoundWords text={got.text} query={query} cut={got.cut} /> : <Written text={got.text.replace(/^\[Text extracted from [^\]\n]*\]\s*/, '').replace(/^\f(.+)$/gm, '### $1')} cut={got.cut} />;
+  return plain || query ? <Article><FoundWords text={got.text} query={query} cut={got.cut} /></Article> : <Article><Written text={got.text.replace(/^\[Text extracted from [^\]\n]*\]\s*/, '').replace(/^\f(.+)$/gm, '### $1')} cut={got.cut} /></Article>;
+}
+
+const Said = ({ title, children }: { title: string; children: ReactNode }) => <div className="d-fill d-page"><None title={title}>{children}</None></div>;
+/** Words written as a page of their own, on the ground. */
+function Article({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useSpare((wide) => wide > 1300);
+  return <div ref={box} className="rd-pdf rd-sheet-of-words" tabIndex={0} role="region" aria-label="What it says">{children}</div>;
 }
 
 function Contents({ project, folder, far, file, found }: { project: string; folder: string; far?: string; file: ProjectFile; found: FoundBy }) {
@@ -69,18 +79,24 @@ function Contents({ project, folder, far, file, found }: { project: string; fold
     return () => void (live = false);
   }, [project, file.rel, stamp, written]);
   const fail = () => setBroken(true);
-  if (broken || url === null) return <None title="It can’t be shown here.">{remote ? `It couldn’t be fetched from ${far ?? 'the other computer'} just now.` : 'It may be open somewhere else, or not be the kind of file its name says.'}</None>;
+  const id = `${project}\n${file.rel}`;
+  const bytes = () => (remote ? window.nv.projects.fileBytes(project, file.rel) : fetch(folderFileUrl(folder, file.rel)).then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)));
+  if (broken || url === null) return <Said title="It can’t be shown here.">{remote ? `It couldn’t be fetched from ${far ?? 'the other computer'} just now.` : 'It may be open somewhere else, or not be the kind of file its name says.'}</Said>;
   if ((itself && !url) || (written && !text)) return <Wait name="Reading it" />;
   switch (kind) {
     case 'image': return <Picture src={url!} alt={file.name} onFail={fail} />;
-    case 'pdf': return <PdfPages key={stamp} id={`${project}\n${file.rel}\n${stamp}`} name={file.name} find={found.words} at={Number(found.page) || 1} onFail={fail} load={() => (remote ? window.nv.projects.fileBytes(project, file.rel) : fetch(folderFileUrl(folder, file.rel)).then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)))} />;
-    case 'video': return <video className="pl-film" controls src={url} onError={fail} />;
-    case 'audio': return <audio className="pl-sound" controls src={url} onError={fail} />;
-    case 'markdown': return <Written text={text!.text} cut={text!.truncated} />;
-    case 'csv': return <Cells rows={csvRows(text!.text, 400)} name={file.name} />;
-    case 'text': return <pre className="pl-plain">{text!.text}</pre>;
-    case 'office': return canPreviewOffice(file.name) && !remote && !found.words ? <Office file={file.rel} project={project} stamp={stamp} /> : <Words project={project} file={file} query={found.words} plain={!remote} />;
-    default: return <None title={remote ? 'It can’t be shown here.' : 'It opens in its own program.'}>{remote ? 'Ironleaf keeps track of it by its name.' : 'Ironleaf keeps track of it here, but can’t show what is in it.'}</None>;
+    case 'pdf': return <PdfPages key={stamp} id={`${id}
+${stamp}`} find={found.words} at={Number(found.page) || 1} onFail={fail} load={bytes} />;
+    case 'video': return <Film src={url!} onFail={fail} />;
+    case 'audio': return <Sound src={url!} name={saidName(file.name)} onFail={fail} />;
+    case 'markdown': return <Article><Written text={text!.text} cut={text!.truncated} /></Article>;
+    case 'csv':
+    case 'text': return <PlainFile id={id} name={file.name} text={text!.text} cut={text!.truncated} find={found.words} />;
+    case 'office': return canPreviewOffice(file.name) && !remote ? <Office file={file.rel} project={project} stamp={stamp} find={found.words} /> : <Words project={project} file={file} query={found.words} plain={!remote} />;
+    default:
+      if (!remote && canPreviewOffice(file.name)) return <Office file={file.rel} project={project} stamp={stamp} />;
+      if (!remote && fontFile.test(file.name)) return <Specimen id={`${id} ${stamp}`} name={saidName(file.name)} load={() => bytes().then((b) => b.buffer as ArrayBuffer)} />;
+      return <Unshown name={saidName(file.name)} kind={kindWords(file.ext)}>{remote ? 'Ironleaf keeps track of it by its name.' : 'It opens in its own program. Ironleaf keeps track of it here.'}</Unshown>;
   }
 }
 
@@ -186,41 +202,35 @@ export function FolderFileSheet({ tab }: { tab: TabState; focused: boolean }) {
   const parent = view?.project.name ?? A.titleOf(project);
   const again = <Btn onClick={() => setTurn(turn + 1)}>Look again</Btn>;
   return (
-    <SheetPage
+    <FileFrame
       tab={tab}
-      room="wide"
-      title={bareName(name)}
-      crumb={<Crumbs trail={[{ key: project, label: parent, onClick: () => A.openPath(project) }]} here={<b>{name}</b>} />}
+      name={name}
+      crumb={<Crumbs trail={[{ key: project, label: parent, onClick: () => A.openPath(project) }]} here={<h1>{saidName(name)}</h1>} />}
       acts={file && !remote && <Btn onClick={open}>Open in its program</Btn>}
       menu={() => [
         ...(remote ? [] : [{ label: 'Open in its program', icon: 'external' as const, run: open }, { label: 'Show in its folder', icon: 'reveal' as const, run: () => void window.nv.projects.showFile(project, rel).catch(showError) }]),
         { label: 'Copy where it is', icon: 'copy', run: () => void navigator.clipboard.writeText(rel).then(() => toast('Copied.'), showError) },
       ]}
+      look={file && (
+        <>
+          <p className="d-facts"><span>{kindWords(file.ext)}</span>{!!file.size && <span>{sizeWords(file.size)}</span>}{!!file.modified && <span>Changed {whenAgo(file.modified)}</span>}</p>
+          <Facts>
+            {view && <Standing project={project} file={file} view={view} nodes={nodes} canEdit={canEdit && !remote} onView={setView} />}
+            <Fact name="Part of"><button type="button" className="d-link" onClick={(e) => A.openPath(project, { where: A.whereOf(e) })}>{parent}</button></Fact>
+            <Fact name="Kept in">{rel.split('/').slice(0, -1).join(' / ') || 'The top of the project’s folder'}{remote && <small>On {files?.remote?.name ?? 'another computer'}. Ironleaf reads it there and never changes it.</small>}</Fact>
+          </Facts>
+        </>
+      )}
     >
       {wrong && !files ? (
-        <None title="It couldn’t be opened." act={again}>{wrong}</None>
+        <div className="d-fill d-page"><None title="It couldn’t be opened." act={again}>{wrong}</None></div>
       ) : !files && !file ? (
         <Wait name="Opening it" />
       ) : !file ? (
-        <None title={`${name} isn’t in the folder now.`} act={again}>It may have moved or been renamed.{view?.project.documents.some((d) => relKey(d.path) === relKey(rel)) && ` ${parent} still names it.`}</None>
+        <div className="d-fill d-page"><None title={`${saidName(name)} isn’t in the folder now.`} act={again}>It may have moved or been renamed.{view?.project.documents.some((d) => relKey(d.path) === relKey(rel)) && ` ${parent} still names it.`}</None></div>
       ) : (
-        <Beside
-          stay
-          name="What is known about it"
-          look={
-            <>
-              <p className="d-facts"><span>{kindWords(file.ext)}</span>{!!file.size && <span>{sizeWords(file.size)}</span>}{!!file.modified && <span>Changed {whenAgo(file.modified)}</span>}</p>
-              <Facts>
-                {view && <Standing project={project} file={file} view={view} nodes={nodes} canEdit={canEdit && !remote} onView={setView} />}
-                <Fact name="Part of"><button type="button" className="d-link" onClick={(e) => A.openPath(project, { where: A.whereOf(e) })}>{parent}</button></Fact>
-                <Fact name="Kept in">{rel.split('/').slice(0, -1).join(' / ') || 'The top of the project’s folder'}{remote && <small>On {files?.remote?.name ?? 'another computer'}. Ironleaf reads it there and never changes it.</small>}</Fact>
-              </Facts>
-            </>
-          }
-        >
-          <Contents project={project} folder={folder} far={files?.remote?.name} file={file} found={found} />
-        </Beside>
+        <Contents project={project} folder={folder} far={files?.remote?.name} file={file} found={found} />
       )}
-    </SheetPage>
+    </FileFrame>
   );
 }

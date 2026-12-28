@@ -213,10 +213,13 @@ import { makeRowResolver } from './life-records/system-tables';
 import { PERSONAL_GROUP, personalInbox } from './personal-modules';
 import { Publications, registerPublications, type PublicationsDeps } from './publications';
 import { createBrandPrinter } from './brand-print';
-import { DesignStudio, type DesignStart } from './design-studio';
+import { asPage, mouldAsk, mouldSystem, pageOutline, readSteps, startDraft } from '../shared/mould';
+import { ReshapeStore } from './reshape';
+import { fenceTag } from './ai/fence';
+import { PressStudio, type PressIn } from './press/studio';
 import { fileUrlPath } from './file-url-guard';
-import { cleanBrand } from '../shared/assets';
-import { DESIGN_FORMATS, isDesignFormat, designReference, kindInfo as designKindInfo, type DesignFonts } from '../shared/design-doc';
+import type { DesignFonts } from '../shared/brand-document';
+import { cleanRecipe, FILES as DESIGN_FILES, isFileKind, kindOf as designKindOf } from '../shared/press';
 import { createEditionPrinter, stageDirOf } from './edition-print';
 import { FRAME_SCHEME, frameResponse } from './frame-files';
 import { pathToFileURL } from 'node:url';
@@ -1358,12 +1361,23 @@ null. */
   }
   async function refreshFiles(v: Vault): Promise<void> {
     const { files } = await v.listAll();
-    index.setFiles(files.filter((f) => f.kind !== 'note').map((f) => f.rel));
+    knowFiles(files.filter((f) => f.kind !== 'note').map((f) => f.rel));
+  }
+
+  /** The files that aren't notes, as they are now. One that came or went since is found by its name, or no longer, at once. */
+  function knowFiles(now: string[]): void {
+    const was = new Set(index.otherFiles());
+    index.setFiles(now);
+    if (!omniIndex || importHold > 0) return;
+    const is = new Set(index.otherFiles());
+    const moved = [...is].filter((p) => !was.has(p)).concat([...was].filter((p) => !is.has(p)));
+    if (moved.length > 400) void rebuildOmni(vault ?? undefined).catch(() => undefined);
+    else if (moved.length) scheduleOmniUpsert(moved);
   }
 
   async function rescan(v: Vault): Promise<void> {
     const all = await v.listAll();
-    index.setFiles(all.files.filter((f) => f.kind !== 'note').map((f) => f.rel));
+    knowFiles(all.files.filter((f) => f.kind !== 'note').map((f) => f.rel));
     const files = all.files.filter((f) => f.kind === 'note');
     const present = new Set(files.map((f) => f.rel));
     const changed: string[] = [];
@@ -1607,6 +1621,7 @@ null. */
     void syncService?.opened(next);
     await suggestions.opened(next.root);
     await changeSets.use(next.root);
+    await reshapes.use(next.root);
     await ai.openedVault(next.root);
     omniIndex = new OmniIndex({
       dbPath: path.join(host.dataDir, 'omni', `${libraryKey(next.root)}.sqlite`),
@@ -2558,25 +2573,35 @@ null. */
     if (!found.serif || !found.sans) host.log?.('design: the design typefaces were not found beside the app; designs fall back to system faces');
     return (designFontsFound = found);
   };
-  // The Design studio (22 Nov 2026, src/main/design-studio.ts): a note designed into a finished PDF by the person's own
-  // AI on the chat's model, printed and checked in the same sealed window the branded document prints in.
-  const designStudio = new DesignStudio({
+  // Design (src/main/press/studio.ts): a note's words, laid out by code, as a PDF, Word, PowerPoint, Excel or a picture.
+  // The person's AI is asked for choices and words only when they ask it to be.
+  // Pages taken apart and put back together, each kept as one job with one Undo (src/main/reshape.ts).
+  const reshapes = new ReshapeStore(host.dataDir, {
+    read: async (rel) => (vault && (await vault.any(rel)) ? vault.read(rel) : null),
+    write: async (rel, text, was) => {
+      if (was !== null) await recovery.keep(rel, was, true);
+      await writeNote(rel, text, 'you', was === null ? undefined : textVersion(was));
+      if (was !== null && (isProjectText(text) || isProjectText(was))) projectHistory.record(rel, { before: was, after: text, words: 'Its parts were arranged.', by: 'you' });
+    },
+    back: (rel, text, now) => writeNote(rel, text, 'restored', textVersion(now)),
+    bin: async (rel) => void (await trashRel(rel)),
+    free: (beside, title) => uniqueRel(requireVault(), folderOf(beside), safeName(title) || 'Part', '.md'),
+  });
+  const arrangeControllers = new Map<string, AbortController>();
+  const pressStudio = new PressStudio({
     turns: jobs.turns,
-    seesPictures: () => ai.designSeesPictures(),
     printer: brandPrinter,
-    fonts: designFonts,
+    fontDirs: () => resourceDirs('design-fonts'),
+    picture: async (src) => {
+      const inline = /^data:image\/[a-z+.-]+(;[^,]*)?,/i.exec(src);
+      if (inline) return Buffer.from(decodeURIComponent(src.slice(inline[0].length)), /;base64/i.test(inline[0]) ? 'base64' : 'utf8');
+      const abs = fileUrlPath(src, process.platform);
+      const rel = abs && vault ? path.relative(vault.root, abs) : '..';
+      // Only what is in the open folder of notes: a page can't bring in a file from elsewhere on the computer.
+      return !abs || /^\.\.([\\/]|$)/.test(rel) || path.isAbsolute(rel) ? null : fsp.readFile(abs);
+    },
     log: (m) => host.log?.(m),
   });
-  /** The vault paths of the pictures a document's blocks show ('' for one that isn't in the vault). */
-  const picturesIn = (blocks: string[]): string[] => [
-    ...new Set(
-      blocks.flatMap((b) => [...b.matchAll(/\ssrc="(file:[^"]*)"/gi)].map((m) => {
-        const abs = fileUrlPath(m[1].replace(/&amp;/g, '&'), process.platform);
-        const rel = abs && vault ? path.relative(vault.root, abs).split(path.sep).join('/') : '';
-        return /^\.\.(\/|$)/.test(rel) || path.isAbsolute(rel) ? '' : rel;
-      })),
-    ),
-  ];
   const designControllers = new Map<string, AbortController>();
   const publicationsDeps: PublicationsDeps = {
     root: () => vault?.root ?? null,
@@ -4639,68 +4664,118 @@ reminders. */
       exported.add(result.filePath);
       return result.filePath;
     });
-    // The Design studio (22 Nov 2026): the window hands over the note's cleaned content (brandContent, the branded
-    // document's own reading) with its kit; the AI designs it here, on the chat's model, as the side chat would read it.
-    const designInput = (raw: unknown): DesignStart => {
+    // Design: the window hands over the note's cleaned content (brandContent, the branded document's own reading) with what
+    // was chosen about it. The pages are laid out again here, by the same code, and saved.
+    const designInput = (raw: unknown): PressIn => {
       const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
       const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
       const strs = (v: unknown, n: number, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, n).map((x) => x.slice(0, max)) : []);
       const c = (o.content && typeof o.content === 'object' ? o.content : {}) as Record<string, unknown>;
       const path = str(o.path, 2000);
       if (!path || !index.get(path)) throw new Error('Open a note to design it.');
-      const blocks = strs(c.blocks, 600, 400_000);
-      if (blocks.reduce((n, b) => n + b.length, 0) > 4_000_000) throw new Error('This note is too long to design in one go.');
+      const blocks = strs(c.blocks, 4000, 400_000);
+      if (blocks.reduce((n, b) => n + b.length, 0) > 12_000_000) throw new Error('This note is too long to make into one document. Design a part of it as a note of its own.');
       const logo = (v: unknown) => (typeof v === 'string' && v.startsWith('file:') && fileUrlPath(v, process.platform) !== null ? v : undefined);
       const logos = (o.logos && typeof o.logos === 'object' ? o.logos : {}) as Record<string, unknown>;
       return {
         path,
-        pictures: picturesIn(blocks),
-        kind: designKindInfo(o.kind).id,
-        reference: designReference(o.reference)?.id,
-        layout: o.layout === 'custom' ? 'custom' : 'template',
-        brief: str(o.brief, 2000),
         title: str(o.title, 300),
         content: {
           title: str(c.title, 300) || 'Untitled',
           label: str(c.label, 120),
           sub: strs(c.sub, 4, 300),
-          figures: (Array.isArray(c.figures) ? c.figures : []).slice(0, 8).map((f) => ({ value: str((f as Record<string, unknown>)?.value, 80), label: str((f as Record<string, unknown>)?.label, 120) })).filter((f) => f.value),
+          figures: (Array.isArray(c.figures) ? c.figures : []).slice(0, 12).map((f) => ({ value: str((f as Record<string, unknown>)?.value, 80), label: str((f as Record<string, unknown>)?.label, 120), ...(str((f as Record<string, unknown>)?.note, 200) ? { note: str((f as Record<string, unknown>).note, 200) } : {}) })).filter((f) => f.value),
           people: (Array.isArray(c.people) ? c.people : []).slice(0, 3).map((p) => ({ label: str((p as Record<string, unknown>)?.label, 40), names: strs((p as Record<string, unknown>)?.names, 60, 120) })),
           blocks,
           confidential: c.confidential === true,
           foot: str(c.foot, 300),
         },
-        kit: o.kit ? cleanBrand(o.kit) : null,
+        recipe: cleanRecipe(o.recipe),
+        accent: /^#[0-9a-f]{6}$/i.test(str(o.accent, 9)) ? str(o.accent, 9) : null,
         logos: { primary: logo(logos.primary), onDark: logo(logos.onDark) },
         brandName: str(o.brandName, 120),
+        today: str(o.today, 60),
       };
     };
-    const designRun = async <T>(requestId: unknown, run: (step: (words: string) => void, signal: AbortSignal) => Promise<T>): Promise<T> => {
-      await requireCreate();
-      if (!models.effectiveChoice(settings.raw.model)) throw new Error('Designing needs an AI: choose one in Settings › AI.');
+    handle('design:ready', () => ({ model: models.effectiveChoice(settings.raw.model) ? ai.currentModelName() ?? 'your AI' : null }));
+    handle('design:suggest', async (requestId: unknown, input: unknown, words: unknown, choose: unknown) => {
+      if (!models.effectiveChoice(settings.raw.model)) throw new Error('This needs an AI: choose one in Settings \u203a AI. Everything else on this page works without one.');
       const id = typeof requestId === 'string' ? requestId.slice(0, 80) : '';
       const controller = new AbortController();
       if (id) designControllers.set(id, controller);
       try {
-        return await run((words) => send('design:step', { requestId: id, words }), controller.signal);
+        return await pressStudio.suggest(designInput(input), typeof words === 'string' ? words.slice(0, 2000) : '', choose === true, controller.signal);
       } finally {
         if (id) designControllers.delete(id);
       }
-    };
-    handle('design:ready', () => ({ model: models.effectiveChoice(settings.raw.model) ? ai.currentModelName() ?? 'your AI' : null, pictures: ai.designSeesPictures() }));
-    handle('design:start', (requestId: unknown, input: unknown) => designRun(requestId, (step, signal) => designStudio.start(designInput(input), step, signal)));
-    handle('design:change', (requestId: unknown, id: unknown, words: unknown) => designRun(requestId, (step, signal) => designStudio.change(id, words, step, signal)));
-    handle('design:preview-page', (id: unknown, page: unknown) => designStudio.previewPage(id, page));
+    });
+    handle('arrange:suggest', async (requestId: unknown, rawPath: unknown, rawPage: unknown, words: unknown) => {
+      if (!models.effectiveChoice(settings.raw.model)) throw new Error('This needs an AI: choose one in Settings \u203a AI. Everything else on this page works without one.');
+      const rel = cleanNotePath(rawPath);
+      const page = asPage(rawPage);
+      const asked = typeof words === 'string' ? words.trim().slice(0, 2000) : '';
+      if (!page || !asked) throw new Error('Say what it should be first.');
+      const draft = { ...startDraft(rel, ''), page };
+      const id = typeof requestId === 'string' ? requestId.slice(0, 80) : '';
+      const controller = new AbortController();
+      if (id) arrangeControllers.set(id, controller);
+      const turn = async (more: string) => {
+        const r = await jobs.turns({
+          kind: 'arrange',
+          sources: [{ path: rel, title: draft.title, words: pageOutline(draft), needed: true }],
+          system: mouldSystem(),
+          messages: (given) => [{ role: 'user', text: `${given.all}\n\n${mouldAsk(asked)}${more}` }],
+          tag: fenceTag(),
+          signal: controller.signal,
+          timeoutMs: 180_000,
+          maxTokens: 12_000,
+        });
+        if (controller.signal.aborted) throw new Error('Stopped.');
+        if (r.error) throw new Error(r.error);
+        return r;
+      };
+      try {
+        const on = { today: formatDate('YYYY-MM-DD'), taken: () => false, projects: 'Projects' };
+        let got = await turn('');
+        // An answer that isn't what was asked for is asked for once more, plainly.
+        if (!readSteps(got.text, draft, on, asked)) got = await turn('\n\nYour last answer could not be used. Answer with the JSON object only: no words before or after it.');
+        if (!readSteps(got.text, draft, on, asked)) throw new Error('The AI’s answer couldn’t be used, so nothing was changed. Try again, or say it another way.');
+        return { answer: got.text, ...(got.left ? { left: got.left } : {}) };
+      } finally {
+        if (id) arrangeControllers.delete(id);
+      }
+    });
+    handle('arrange:cancel', (requestId: unknown) => {
+      if (typeof requestId === 'string') arrangeControllers.get(requestId)?.abort();
+    });
+    handle('arrange:keep', async (raw: unknown) => {
+      await requireCreate();
+      requireVault();
+      const j = (raw && typeof raw === 'object' ? raw : {}) as { path?: unknown; files?: unknown; bin?: unknown; said?: unknown };
+      const files = (Array.isArray(j.files) ? j.files : []).map((f: { path?: unknown; was?: unknown; text?: unknown }) => ({ path: cleanNotePath(f?.path), was: typeof f?.was === 'string' ? f.was : null, text: String(f?.text ?? '') }));
+      const bin = (Array.isArray(j.bin) ? j.bin : []).map((b: { title?: unknown; text?: unknown }) => ({ title: String(b?.title ?? 'Part').slice(0, 160), text: String(b?.text ?? '') }));
+      for (const f of files) if (!mayEditTeamPath(f.path)) throw new Error('One of these notes can only be read here, so nothing was changed.');
+      return reshapes.apply({ path: cleanNotePath(j.path), files, bin, said: String(j.said ?? '').slice(0, 300) });
+    });
+    handle('arrange:undo', async (id: unknown) => {
+      await requireCreate();
+      return reshapes.undo(String(id));
+    });
+    handle('arrange:jobs', (note: unknown) => reshapes.list(typeof note === 'string' ? note : undefined));
     handle('design:cancel', (requestId: unknown) => {
       if (typeof requestId === 'string') designControllers.get(requestId)?.abort();
     });
-    handle('design:save', async (id: unknown, name: unknown, format: unknown = 'pdf') => {
-      if (!isDesignFormat(format)) throw new Error('Choose PDF, PowerPoint, Word or Excel.');
-      const f = DESIGN_FORMATS[format];
-      const { data, kind } = await designStudio.file(id, format);
-      const base = cleanFileName(typeof name === 'string' && name.trim() ? `${name} – ${kind.name}` : kind.name, 'Design');
+    handle('design:save', async (raw: unknown, format: unknown, page: unknown) => {
+      if (!isFileKind(format)) throw new Error('Choose PDF, Word, PowerPoint, Excel or a picture.');
+      await requireCreate();
+      const input = designInput(raw);
+      const f = DESIGN_FILES[format];
+      const kind = designKindOf(input.recipe.kind);
+      const base = cleanFileName(`${input.title || input.content.title} – ${kind.name}${format === 'png' && typeof page === 'number' && page > 0 ? ` ${page + 1}` : ''}`, kind.name);
       const testDir = !app.isPackaged && host.kind === 'standalone' ? process.env.NV_TEST_EXPORT_DIR : '';
-      const result = testDir ? { canceled: false, filePath: path.join(testDir, `${base}.${f.ext}`) } : await showSave({ title: `Save the design as ${f.name === 'PDF' ? 'a PDF' : f.name}`, defaultPath: path.join(app.getPath('documents'), `${base}.${f.ext}`), filters: [{ name: f.filter, extensions: [f.ext] }] });
+      // Made before it is asked where it goes: nobody names a file that then can't be made.
+      const { data } = await pressStudio.make(input, format, { page: typeof page === 'number' ? page : 0, author: input.brandName });
+      const result = testDir ? { canceled: false, filePath: path.join(testDir, `${base}.${f.ext}`) } : await showSave({ title: `Save as ${f.name === 'Picture' ? 'a picture' : f.name === 'Excel' ? 'an Excel workbook' : f.name === 'Word' ? 'a Word document' : f.name === 'PowerPoint' ? 'PowerPoint slides' : 'a PDF'}`, defaultPath: path.join(app.getPath('documents'), `${base}.${f.ext}`), filters: [{ name: f.name, extensions: [f.ext] }] });
       if (result.canceled || !result.filePath) return null;
       await fsp.writeFile(result.filePath, data);
       exported.add(result.filePath);
@@ -7825,12 +7900,16 @@ reminders. */
       const { pdf, laidOut } = await brandPrinter.pdf(html);
       return { pdf, pages: laidOut.pages };
     },
-    // A note designed by the person's AI for an AI's call (design_document, 22 Nov 2026): the Design studio's own loop.
-    design: async (input, format) => {
-      if (!models.effectiveChoice(settings.raw.model)) throw new Error('Designing needs an AI: choose one in Settings › AI.');
-      const view = await designStudio.start({ ...input, pictures: picturesIn(input.content.blocks) }, () => {}, AbortSignal.timeout(15 * 60_000));
-      const { data } = await designStudio.file(view.id, view.formats.includes(format) ? format : 'pdf');
-      return { data, ext: DESIGN_FORMATS[view.formats.includes(format) ? format : 'pdf'].ext, pages: view.pages, problems: view.problems };
+    // A note designed for an AI's call (design_document): laid out by code, and edited for its reader by the person's AI
+    // when there is one.
+    design: async (input, format, brief) => {
+      let of = input;
+      if (models.effectiveChoice(settings.raw.model)) {
+        const got = await pressStudio.suggest(input, brief, !brief.trim() && !input.recipe.style, AbortSignal.timeout(4 * 60_000)).catch((e: unknown) => (host.log?.(`design: made without the AI's edit: ${e instanceof Error ? e.message : String(e)}`), null));
+        if (got) of = { ...input, recipe: { ...got.recipe, kind: input.recipe.kind } };
+      }
+      const made = await pressStudio.make(of, format);
+      return { data: made.data, ext: made.ext, pages: made.pages, problems: made.checks.filter((c) => !c.ok).map((c) => c.say) };
     },
     changed: () => send('agents:changed', null),
     log: (m) => host.log?.(m),

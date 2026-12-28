@@ -3,6 +3,10 @@
 // settings, and what Settings › AI and What agents did show. The main side (src/main/agent-access.ts) carries
 // the calls out; the local MCP server (src/main/mcp-local.ts) and the side chat (src/main/ai.ts) call it.
 
+import { READY_PARTS } from './mould/catalog';
+import { WHOLES } from './mould/whole';
+import { KINDS } from './press/kinds';
+import { STYLES } from './press/styles';
 import { FULL_TOOLS, READ_EXTRA_TOOLS } from './agent-full';
 import { REACH_TOOLS } from './agent-reach';
 import { RECORD_TOOLS } from './records';
@@ -389,6 +393,18 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     required: ['path', 'text'],
   },
   {
+    name: 'note_arrange',
+    title: 'Set a note out differently',
+    level: 'edit',
+    description:
+      'Rearrange a note without rewriting it: move its parts, rename them, turn a list into a table, things to do or a drawing, add ready-made parts, or make the whole note meeting notes, a report, a plan, a how-to. Its words are moved exactly as written. Read the note first; a part is spoken of by its heading. Steps are done in order: {op:"move",id,before} (before null: last), {op:"rename",id,title}, {op:"turn",id,to: bullets | tasks | steps | table | columns | box | drawing:<kind>}, {op:"add",part,before}, {op:"new",title,text,before}, {op:"under",id} (into the part before it), {op:"apart",id} (its smaller sections stand up as parts), {op:"whole",to}.',
+    input: {
+      path: S('The note’s path or title.'),
+      steps: { type: 'array', items: { type: 'object' }, description: `What to do, in order. Ready parts: ${READY_PARTS.map((p) => p.id).join(', ')}. Wholes: ${WHOLES.filter((w) => !w.front).map((w) => w.id).join(', ')}, meeting.` },
+    },
+    required: ['path', 'steps'],
+  },
+  {
     name: 'note_replace',
     title: 'Change words in a note',
     level: 'edit',
@@ -479,8 +495,14 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     title: 'Design a document',
     level: 'edit',
     description:
-      'This is how a person’s note becomes a designed document in their brand kit, laid out by the AI, printed and checked page by page: a report (findings, supporting evidence and decisions), a one-pager, a proposal, a handout (two pages), a poster, or slides (16:9). Use it when they ask for one of these (“turn this into a one-pager”, “make slides from the plan”, “design a proposal for the board”); a plain PDF of the note is note_to_pdf’s. Give the note by its path or title, the kind, and the brief in their words (who it is for, what to lead with). It takes a minute or two. It saves as a PDF unless they ask for another file: format pptx for a PowerPoint deck (slides), docx for a Word document (any other kind), xlsx for an Excel workbook of the note’s tables and key figures. The file is kept in the note’s Files (a new version when there was one) and the answer gives the file with its pages — hand it over from there.',
-    input: { note: S('The note’s path or title.'), kind: { type: 'string', enum: ['report', 'one-pager', 'proposal', 'handout', 'poster', 'slides'], description: 'What to make.' }, brief: S('What the person asked for, in their words: who it is for, what to lead with, the tone (optional).'), format: { type: 'string', enum: ['pdf', 'pptx', 'docx', 'xlsx'], description: 'The file: pdf (the default), pptx (PowerPoint, for slides), docx (Word), xlsx (Excel).' } },
+      'This is how a person’s note becomes a designed document: its headings, tables, lists and diagrams laid out as finished pages with real charts and drawings made from its own numbers, in their brand kit when there is one. Use it when they ask for one of these (“turn this into a one-pager”, “make slides from the plan”, “design a proposal for the board”, “a drawing of the network”); a plain PDF of the note is note_to_pdf’s. Give the note by its path or title, the kind, and the brief in their words (who it is for, what to lead with). It takes under a minute. It saves as a PDF unless they ask for another file: slides also save as pptx (PowerPoint), pages that run on as docx (Word), and any note with tables or numbers as xlsx (Excel). The file is kept in the note’s Files (a new version when there was one) and the answer gives the file with its pages: hand it over from there.',
+    input: {
+      note: S('The note’s path or title.'),
+      kind: { type: 'string', enum: KINDS.map((k) => k.id), description: `What to make. ${KINDS.map((k) => `${k.id}: ${k.line.charAt(0).toLowerCase()}${k.line.slice(1)}`).join('; ')}.` },
+      style: { type: 'string', enum: STYLES.map((x) => x.id), description: `How it looks (optional). ${STYLES.map((x) => `${x.id}: ${x.line.charAt(0).toLowerCase()}${x.line.slice(1)}`).join('; ')}.` },
+      brief: S('What the person asked for, in their words: who it is for, what to lead with, the tone (optional).'),
+      format: { type: 'string', enum: ['pdf', 'docx', 'pptx', 'xlsx'], description: 'The file: pdf (the default), docx (Word), pptx (PowerPoint, for slides and single sheets), xlsx (Excel, the note’s tables and numbers).' },
+    },
     required: ['note', 'kind'],
   },
   {

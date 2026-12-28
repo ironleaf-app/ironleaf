@@ -53,7 +53,8 @@ test('with nobody to ask yet, one is connected where the question was going to b
     await w.go('Receipts spec', 500);
     await w.press('.d-sheet[data-front] .d-doors button', /^Ask AI/);
     await w.until(`/Choose who answers/.test(document.querySelector('.d-sheet[data-front]')?.innerText ?? '')`, 'it says who could answer');
-    assert.equal((await w.front('.d-row-main')).length, 5);
+    assert.equal(await w.ev(`document.querySelectorAll('.d-sheet[data-front] button.d-row-main').length - document.querySelectorAll('.d-sheet[data-front] [aria-label="What can be made of this note"] button.d-row-main').length`), 5, 'five who could answer');
+    assert.equal(await w.ev(`document.querySelectorAll('.d-sheet[data-front] [aria-label="What can be made of this note"] button.d-row-main').length`), 3, 'and three things that need nobody');
     assert.deepEqual((await w.lint()).filter((f) => !/^small \|/.test(f)), []);
     // Picked, thought better of, and picked again: the keys go with it.
     const at = () => w.ev(`document.activeElement.type === 'password' ? 'the key' : document.activeElement.innerText.split('\\n')[0]`);
@@ -134,6 +135,14 @@ test('a look dresses the whole window, is changed where it stands, kept, and put
   assert.equal(await token('--r'), '3px', 'back to the look it was made from');
   await w.press('.d-toast button', /Undo/);
   await w.until(`[...document.querySelectorAll('.lk-look')].some((l) => /Sunday[\\s\\S]*On now/.test(l.innerText))`, 'and it can be had back');
+  // Each shelf is a press away, and the one with the look that is on leads the page the next time it is opened.
+  await w.press('.pj-jump button', /^Patterns/);
+  await w.until(`(() => { const t = document.querySelector('#look-pattern').getBoundingClientRect().top - document.querySelector('.pj-jump').getBoundingClientRect().bottom; return t > -2 && t < 60; })()`, 'the patterns are at the top');
+  await w.press('.lk-look > button', /Blueprint/);
+  await wears('blueprint');
+  await w.go('Today', 400);
+  await w.go('Look', 500);
+  assert.match(await w.ev(`document.querySelector('.d-part[id^=look-]').innerText`), /^The drawing office/);
   await w.press('.lk-look > button', /Ironleaf/);
   await wears('ironleaf');
   assert.deepEqual(await w.errors(), []);
@@ -171,15 +180,13 @@ test('a design is chosen by sight, from the note it was opened from', { timeout:
   await note();
   await w.press('.d-sheet[data-front] .d-doors button', /^Design$/);
   await w.until(`/^Design/.test(document.querySelector('.d-sheet[data-front]')?.getAttribute('aria-label') ?? '')`, 'the page opens beside it');
-  await w.until(`document.querySelectorAll('.d-sheet[data-front] .dn-pages iframe').length === 6`, 'all six are drawn');
+  await w.until(`document.querySelectorAll('.d-sheet[data-front] .dn-pages > button').length >= 16`, 'every kind it could be is drawn');
   assert.ok((await w.front('.dn-bar')).join(' ').includes('Receipts spec'), 'it is made from that note');
-  assert.ok(await w.ev(`[...document.querySelectorAll('.dn-pages iframe')].every((f) => !f.sandbox.contains('allow-scripts') && !/<script/i.test(f.srcdoc))`), 'the pages run nothing');
-  // From the keyboard: along to the slides, and in.
+  assert.equal(await w.ev(`document.querySelectorAll('.dn-pages script, .dn-pages iframe').length`), 0, 'the pages run nothing');
+  // From the keyboard: the first one, and in.
   await w.ev(`document.querySelector('.d-sheet[data-front] .dn-pages > button').focus()`);
   await w.key('Enter');
-  await w.until(`/^Make an? .+ from/.test(document.querySelector('dialog[open]')?.innerText ?? '')`, 'it asks what it should know');
-  assert.ok(await w.ev(`document.querySelector('dialog[open]').contains(document.activeElement)`), 'the keys are in it');
-  await w.key('Escape');
-  await w.until(`!document.querySelector('dialog[open]')`, 'it goes away');
+  await w.until(`document.querySelectorAll('.d-sheet[data-front] .dn-sheets .dn-page').length > 0`, 'its pages are there');
+  assert.ok((await w.front('.dn-sheets')).join(' ').includes('Receipts spec'), 'in the note’s own words');
   assert.deepEqual(await w.errors(), []);
 });

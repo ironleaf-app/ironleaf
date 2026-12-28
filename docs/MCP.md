@@ -153,6 +153,7 @@ The live `tools/list` response reflects your access level and enabled packs. A p
 | `note_replace` | Read and write | Replace one exact piece of a note’s text (find must appear exactly once). |
 | `note_delete` | Read and write | Delete a note (to the Bin; Earlier versions keeps a copy). |
 | `note_write` | Read and write | Replace the whole text of a note (made when it isn’t there). |
+| `note_arrange` | Read and write | Set a note out differently without rewriting it: move its parts, rename them, turn a list into a table, things to do or a drawing, add ready-made parts, or make the whole of it meeting notes, a report or a plan. Its words are moved as they were written. |
 | `note_move` | Read and write | Move or rename a note, a file or a folder in the library. |
 | `folder_create` | Read and write | Make a folder in the library (and the folders above it as needed). |
 | `note_rename` | Read and write | Give a note a new name in the same folder. |
@@ -251,7 +252,7 @@ The live `tools/list` response reflects your access level and enabled packs. A p
 | `files_find` | Read only | Where a file is in Ironleaf, answered from the vault itself. |
 | `note_attach_file` | Read and write | Attach a file to a note (a meeting, a person, any note). |
 | `note_to_pdf` | Read and write | This is how a person’s note becomes a finished branded PDF, set in their brand kit (their logo, colours and fonts). |
-| `design_document` | Read and write | This is how a person’s note becomes a designed document in their brand kit, laid out by the AI, printed and checked page by page: a report (findings, supporting evidence and decisions), a one-pager, a proposal, a handout (two pages), a poster, or slides (16:9). |
+| `design_document` | Read and write | This is how a person’s note becomes a designed document: its headings, tables, lists and diagrams laid out as finished pages with real charts and drawings made from its own numbers, in their brand kit when there is one. |
 | `asset_add` | Read and write | Copy a file into the asset store. |
 | `asset_update` | Read and write | Change what the asset store says about a file (its path from assets_search). |
 | `brand_kit_set` | Read and write | Change the brand kit. |

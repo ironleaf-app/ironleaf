@@ -1,6 +1,7 @@
 // The contents: the places at the top, your bookmarks, then your folders as they are on disk. Set as a book sets
 // its contents page, the name on the left and the count on the right.
 
+import { breakable } from '../lib/fileNames';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { MODULES, moduleFolder } from '../../../shared/module-records';
 import { moduleOn, modulesOn } from '../../../shared/life-modules';
@@ -34,6 +35,7 @@ import * as W from '../state/workspace';
 import { isProjectProps } from '../../../shared/project-file';
 import { prompt } from '../components/Dialogs';
 import { openDesign } from './sheets/design/tab';
+import { openArrange } from './sheets/arrange/tab';
 import { PATHS } from './Sheets';
 import { datedOf } from './sheets/tasks/along';
 import { useStands } from './stand';
@@ -115,7 +117,8 @@ function Places({ front }: { front: W.TabState }) {
       <Row name="Meetings" here={at('meetings')} onGo={go((w) => openMeetings(w))} />
       {team && <Row name={team.name} n={waiting} title={waiting ? `${plural(waiting, 'message')} to read` : undefined} here={at('team')} onGo={go((w) => A.openTeam(undefined, w))} />}
       <Row name="Map" here={front.type === 'graph' && !front.path} onGo={go((w) => void A.openGraph(w))} />
-      {ai && <Row name="Design" title="Make a report, slides or a poster of a note" here={at('design')} onGo={go((w) => openDesign(front.type === 'note' ? front.path : undefined, w))} />}
+      <Row name="Design" title="Make a report, slides or a poster of a note" here={at('design')} onGo={go((w) => openDesign(front.type === 'note' ? front.path : undefined, w))} />
+      <Row name="Arrange" title="Take a note apart, move its parts, make it into something else" here={at('arrange')} onGo={go((w) => openArrange(front.type === 'note' ? front.path : undefined, w))} />
     </>
   );
 }
@@ -381,7 +384,7 @@ function Folders({ front }: { front: W.TabState }) {
               {...(isFolder ? drop(r.at.path) : {})}
             >
               {isFolder || isRun ? <span className="d-twist" data-open={r.open || undefined}><Icon name="chevron" size={10} /></span> : r.kind === 'file' && r.at.ext ? <span className="d-twist"><Icon name={r.at.ext === 'canvas' ? 'canvas' : fileIcon(r.at.path)} size={13} /></span> : <span className="d-twist" />}
-              <span className="d-toc-name">{r.kind === 'more' ? `${r.left} more` : r.at.name}</span>
+              <span className="d-toc-name">{r.kind === 'more' ? `${r.left} more` : breakable(r.at.name)}</span>
               <span className="d-leader" />
               {isFolder && !r.open && r.at.notes > 0 && <span className="d-toc-n">{r.at.notes}</span>}
               {isRun && !r.open && <span className="d-toc-n">{r.at.files.length}</span>}

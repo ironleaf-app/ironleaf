@@ -15,6 +15,7 @@ import * as A from '../../state/actions';
 import { showError, toast, useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { Bars, type Sum, Tally } from '../kit/figures';
+import { Begin, Lately, LinksKept } from '../kit/Begin';
 import { Btn, Find, Keys, None, type Order, SheetPage, useMore, Wait, Word } from '../kit/parts';
 import { type Choice, ShelfAside, ShelfBar } from './library/Shelves';
 import { idAt } from './places/parts';
@@ -201,7 +202,10 @@ export function ReadingSheet({ tab }: { tab: TabState; focused: boolean }) {
       {!store ? (
         <Wait name="Opening the list" />
       ) : !items.length && !feeds.length ? (
-        <None title="Nothing to read yet.">Add a page to read later, or a site to follow its new posts. Pages you clip from the browser come here too.</None>
+        <Begin title="Nothing to read yet." say="Add a page to read later, or a site to follow its new posts. Pages you clip from the browser come here too.">
+          <LinksKept name="Pages your notes point to" onAdd={(url) => void window.nv.reading.addLink(url).then(load, showError)} />
+          <Lately name="The longest notes of your own" most={12} long />
+        </Begin>
       ) : (
         <div ref={page} onKeyDown={onKeyDown}>
           {several && !item && <div className="pl-sums"><Tally<Which> name="Your reading in numbers" value={which} onChange={(id) => setWhich(id === which ? 'all' : id)} of={sums} /></div>}

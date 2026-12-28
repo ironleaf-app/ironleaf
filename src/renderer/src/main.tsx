@@ -7,11 +7,13 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { Desk } from './desk/Desk';
 import { Guard } from './desk/Guard';
 import { enterOnce } from './lib/enterKey';
+import { giveRoomToFreePictures } from './lib/freePictures';
 import { POPOUT } from './lib/popout';
 
 enterOnce();
 // A locked link to a secret in a note opens its card, wherever it is clicked.
 catchSecretLinks();
+giveRoomToFreePictures(document);
 
 // Even the window itself failing shows plain words, never a blank.
 createRoot(document.getElementById('root')!).render(

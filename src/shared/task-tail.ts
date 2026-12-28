@@ -42,6 +42,9 @@ export function couldBeWho(said: string): boolean {
   return words.length <= 4 || names >= (words.length - joining) / 2;
 }
 
+/** Nothing but a day, as a line of work can open with. */
+const ONLY_DAY = /^\s*(?:\p{L}{3,9},?\s+)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+\d{4})?)\s*$/iu;
+
 /** The tail of a line of work, as a match of the whole of it from its dash (1: what stands after it), or null when no
  *  dash in it is followed by who has it or by when. The first such dash counts, so a sentence with a dash of its own
  *  can still end in its owner: "Deadline 12 Jan — send the pallet back — Sam · by Friday". */
@@ -50,6 +53,8 @@ export function taskTail(text: string): RegExpExecArray | null {
   for (let at = DASH.exec(text); at; at = DASH.exec(text)) {
     const rest = text.slice(at.index + at[0].length);
     if (!rest.trim()) return null;
+    // "2027-01-12 — Pay the roofer": the day it opens with is not the work, and the work is not who does it.
+    if (ONLY_DAY.test(text.slice(0, at.index))) continue;
     const part = rest.split(PART_END)[0].trim();
     const said = ANY_MARK.test(part) ? unmarked(part) : part;
     if (!said || DAY_LEAD.test(said) || /^\d/.test(said) || couldBeWho(said)) {

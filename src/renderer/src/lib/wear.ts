@@ -1,7 +1,7 @@
 // Dresses a window in a look: what src/shared/looks.ts works out, put on the page over the house look (desk/css/tokens.css).
 // Everything drawn by the stylesheet follows by itself. What is drawn on a canvas watches html[data-look] (onWorn).
 
-import { HOUSE, lookTokens, type LookPrefs } from '../../../shared/looks';
+import { HOUSE, lookTokens, partsOf, type LookPrefs } from '../../../shared/looks';
 
 export interface Outfit {
   look: LookPrefs;
@@ -32,6 +32,9 @@ export function wear(next: Outfit, root = document.documentElement): void {
   root.dataset.theme = theme;
   root.dataset.look = said;
 }
+
+/** A look drawn on squares: its figures are lines, the way a drawing is. */
+export const drawnInLines = (): boolean => ['graph', 'grid', 'cross', 'iso'].includes(partsOf(on.look).cover);
 
 /** The house look by day, for as long as something takes to be printed in it. */
 export async function inHouseInk<T>(work: () => Promise<T>): Promise<T> {

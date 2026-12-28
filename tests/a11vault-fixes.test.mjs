@@ -267,6 +267,7 @@ test('N3: no generated caps — toUpperCase only capitalises, initials or badges
         /charAt\(0\)\s*$/.test(before) || // first-letter capital
         /\[\s*0\s*\]!?\s*$/.test(before) || // capitals and initials
         (/\[\s*\d+\s*\]!?\s*$/.test(before) && /Speaker/i.test(before)) || // a transcript speaker letter
+        (f.endsWith('figure/ink.ts') && /skin\.caps\s*\?\s*words\s*$/.test(before)) || // a drawing's own letters in a drafting or terminal style
         (/w\[1\]\s*$/.test(before) && /WINDOWS_NAME/.test(window)) || // a PC name as matched (data, never a label)
         /slice\(0,\s*[145]\)\s*$/.test(before) || // first letter, or a file-extension badge
         /(?:^|[^A-Za-z])hex\s*$/.test(before) || // hex codes
@@ -343,6 +344,7 @@ test('no raw ISO stamp shown anywhere — day words, input hints and data only',
       if (/^\s*\d{4}-\d{2}-\d{2}\s*$/.test(t)) continue; // a bare date value (sort sentinels, keys)
       if (/\blike |Try |such as |as a day\b|Give the |A day: |\(20\d\d-\d\d-\d\d\)/.test(t)) continue; // input-format hints
       if (/^(min|max)=/.test(t)) continue; // date-input bounds
+      if (f.endsWith('figure/samples.ts')) continue; // a block as it is typed: the drawing says its days in words
       const context = `${lines[line - 2] ?? ''}\n${lines[line - 1] ?? ''}`;
       if (/description:\s*($|['"`])/.test(context)) continue; // tool descriptions go to the model
       assert.fail(`${f}:${line}: raw ISO date shown (${JSON.stringify(t.slice(0, 120))})`);

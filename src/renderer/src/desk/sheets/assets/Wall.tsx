@@ -7,7 +7,7 @@ import { hang, type HungRow, shapeOf, sortOf } from '../../../../../shared/file-
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { Btn, Part } from '../../kit/parts';
 import { besides } from '../view/walk';
-import { Art, bareName, dragAsset } from './Art';
+import { Art, saidName, dragAsset } from './Art';
 
 export interface FileGroup {
   id: string;
@@ -35,7 +35,7 @@ function Print({ a, on, reach, menu, onPress }: { a: AssetEntry; on: boolean; re
   return (
     <button type="button" className="pl-print" style={px({ '--shape': shapeOf(a) })} data-id={a.path} aria-current={on || undefined} tabIndex={reach ? 0 : -1} title={a.description || a.name} draggable onDragStart={(e) => dragAsset(e, a)} onClick={onPress} onContextMenu={(e) => (e.preventDefault(), openMenu(e, menu()))}>
       <Art a={a} large />
-      <b>{bareName(a.name)}</b>
+      <b>{saidName(a.name)}</b>
       <small><span>{sortOf(a) === 'picture' ? '' : `${docType(a.name).word} `}{sizeWords(a.size)}</span>{about && <span>{about}</span>}</small>
     </button>
   );

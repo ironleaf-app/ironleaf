@@ -9,5 +9,6 @@ import { SEND_BLOCKS } from './send/blocks';
 import { DAYS_BLOCKS } from './days/blocks';
 import { TRIAL_BLOCKS } from './trial/blocks';
 import { MAKE_BLOCKS } from './make/blocks';
+import { FIGURE_BLOCKS } from './figure/blocks';
 
-export const PART_BLOCKS: Record<string, BlockMaker> = { ...LEAN_BLOCKS, ...SUMS_BLOCKS, ...PEN_BLOCKS, ...STORY_BLOCKS, ...SEND_BLOCKS, ...DAYS_BLOCKS, ...TRIAL_BLOCKS, ...MAKE_BLOCKS };
+export const PART_BLOCKS: Record<string, BlockMaker> = { ...LEAN_BLOCKS, ...SUMS_BLOCKS, ...PEN_BLOCKS, ...STORY_BLOCKS, ...SEND_BLOCKS, ...DAYS_BLOCKS, ...TRIAL_BLOCKS, ...MAKE_BLOCKS, ...FIGURE_BLOCKS };

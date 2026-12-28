@@ -19,7 +19,7 @@ before(async () => {
   const entry = path.join(work, 'entry.ts');
   writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/main/brand-print.ts'))};\n`);
   const stub = path.join(work, 'electron-stub.mjs');
-  writeFileSync(stub, 'export class BrowserWindow {}\nexport const session = { fromPartition: () => ({ webRequest: { onBeforeRequest: () => {} }, setPermissionRequestHandler: () => {} })};\nexport default {};\n');
+  writeFileSync(stub, 'export class BrowserWindow {}\nexport const nativeImage = {};\nexport const session = { fromPartition: () => ({ webRequest: { onBeforeRequest: () => {} }, setPermissionRequestHandler: () => {} })};\nexport default {};\n');
   await build({ input: entry, platform: 'node', external: [/^node:/], plugins: [{ name: 'electron-stub', resolveId: (id) => (id === 'electron' ? stub : null) }], output: { file: path.join(work, 'b.mjs'), format: 'esm' }, logLevel: 'silent' });
   B = await import(pathToFileURL(path.join(work, 'b.mjs')).href);
 });

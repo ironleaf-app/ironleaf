@@ -77,6 +77,14 @@
   --desk-leaf: #235b45;
   --desk-red: #9c2f24;
 
+  /* A file from another program is on white paper with black words, whatever the look. */
+  --file-paper: #fff;
+  --file-ink: #000;
+  --file-note: #5f6368;
+  --file-dash: #9aa0a6;
+  --file-line: #dfe1e4;
+  --file-edge: #f1f2f4;
+  --file-found: #ffe27a;
   --linen: url('./paper.webp');
   --linen-dark: url('./paper-dark.webp');
   --grain: var(--linen);

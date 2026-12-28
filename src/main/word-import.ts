@@ -168,29 +168,36 @@ function parseParas(bodyXml: string, rels: Map<string, { target: string; externa
   return out;
 }
 
-/** Runs as Markdown words (pictures become tokens for the caller to resolve against the media it unpacks). */
+/** Runs as Markdown words (pictures become tokens for the caller to resolve against the media it unpacks). Word cuts a
+ *  line into runs wherever it was edited, so neighbours that look the same are one piece here. */
 function runsText(runs: Run[], _rels: Map<string, { target: string; external: boolean }>, pic: (id: string, alt: string) => string): string {
   let s = '';
+  let held: Run | null = null;
+  const put = () => { if (held) s += runText(held); held = null; };
   for (const r of runs) {
-    if (r.picture) {
-      s += pic(r.picture.id, r.picture.alt);
-      if (r.text) s += runText(r);
-    } else s += runText(r);
-    if (r.tab) s += '\t';
-    if (r.br) s += '\n';
+    if (r.picture) { put(); s += pic(r.picture.id, r.picture.alt); }
+    if (r.text) {
+      const same: Run | null = held;
+      if (same && (same as Run).bold === r.bold && (same as Run).italic === r.italic && (same as Run).strike === r.strike && (same as Run).link === r.link) held = { ...(same as Run), text: (same as Run).text + r.text };
+      else { put(); held = r; }
+    }
+    if (r.tab || r.br) { put(); s += (r.tab ? '\t' : '') + (r.br ? '\n' : ''); }
   }
+  put();
   return s;
 }
 
+/** One piece with its marks. The spaces at its ends stand outside them: "**Name: **" is not bold in Markdown, it is stars. */
 function runText(r: Run): string {
-  if (!r.text) return '';
-  let t = r.text.replace(/([*_~[\]|])/g, '\\$1');
+  const [, before, words, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(r.text)!;
+  if (!words) return r.text;
+  let t = words.replace(/([*_~[\]|])/g, '\\$1');
   if (r.bold && r.italic) t = `***${t}***`;
   else if (r.bold) t = `**${t}**`;
   else if (r.italic) t = `*${t}*`;
   if (r.strike) t = `~~${t}~~`;
   if (r.link && !r.link.startsWith('#')) t = `[${t}](${r.link.replace(/ /g, '%20')})`;
-  return t;
+  return `${before}${t}${after}`;
 }
 
 const HEADING: Record<string, number> = { Title: 1, Heading1: 1, Heading2: 2, Heading3: 3, Heading4: 4, Heading5: 5, Heading6: 6, Subtitle: 2 };

@@ -8,12 +8,13 @@
 // 2026, 8.9): a box drawn round a picture or a scanned part clips it as a picture into the highlights note, and a PDF
 // without words says so, offering the former host app's make-searchable path when inside it.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clipImageName, highlightShareBlock, newHighlightId, parsePdfAnchor, scanReadingNotice, scannedPdfNotice, sidecarPathFor, type PdfColour, type PdfHighlight, type PdfRect } from '../../../../shared/pdf-highlights';
 import type { OcrLine } from '../../../../shared/ocr';
 import type { MenuItem } from '../../components/Menu';
 import { pickFile } from '../../components/Pickers';
 import { Btn, None, Pick, Tool, Wait } from '../../desk/kit/parts';
+import { saidName } from '../../lib/fileNames';
 import { linkTarget } from '../../lib/links';
 import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
@@ -23,7 +24,7 @@ import { useOcrStatus } from '../../state/ocr';
 import { getState, showError, toast } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { ViewHeader } from '../ViewHeader';
-import { boxToPdf, CSS_PER_POINT, findAll, ocrPageText, pageText, pdfToBox, scaleFor, stepZoom, toScreen, viewportMatrix, ZOOM_STEPS, type Box, type Match, type Zoom } from './geometry';
+import { pagesAcross, boxToPdf, CSS_PER_POINT, findAll, ocrPageText, pageText, pdfToBox, scaleFor, stepZoom, toScreen, viewportMatrix, ZOOM_STEPS, type Box, type Match, type Zoom } from './geometry';
 import { FindBar, HighlightCard, HighlightsPanel, SelectionBar, Thumbs, type Spot } from './PdfParts';
 import { PdfPage, type PageHandle, type PageMatch } from './PdfPage';
 import { PdfInkOverlay, PdfInkToolbar, usePdfInk } from './PdfInkOverlay';
@@ -71,13 +72,14 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export function PdfView({ tab }: { tab: TabState }) {
+/** `look`: what is known about it, for the column beside its pages. */
+export function PdfView({ tab, look }: { tab: TabState; look?: ReactNode }) {
   const path = tab.path!;
   const hl = useHighlights(path);
   const [doc, setDoc] = useState<PdfDocument | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [pages, setPages] = useState<PageInfo[]>([]);
-  const [zoom, setZoomState] = useState<Zoom>(() => zooms.get(path) ?? 'page');
+  const [zoom, setZoomState] = useState<Zoom>(() => zooms.get(path) ?? 'fill');
   const [room, setRoom] = useState({ w: 0, h: 0 });
   const [current, setCurrent] = useState(0);
   const [live, setLive] = useState<[number, number]>([0, 2]);
@@ -86,6 +88,11 @@ export function PdfView({ tab }: { tab: TabState }) {
   const [rail, setRail] = useState(() => remembered('rail', false));
   const [panel, setPanel] = useState(() => remembered('panel', false));
   const [dim, setDim] = useState(() => remembered('dim', false));
+  // What is known about it stands beside a page that would leave the sheet half empty, unless it was put away.
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const whole = useRef<HTMLDivElement>(null);
+  const [sheet, setSheet] = useState(0);
+  const about = asked ?? (pages.length === 1 && zoom === 'fill' && sheet > 1450);
   const [pageBox, setPageBox] = useState<string | null>(null);
   const [find, setFind] = useState<{ query: string; matches: Match[]; at: number; busy: boolean } | null>(null);
   const [bar, setBar] = useState<(Spot & { parts: SelectedPart[] }) | null>(null);
@@ -170,6 +177,12 @@ export function PdfView({ tab }: { tab: TabState }) {
     };
   }, [path]);
 
+  useEffect(() => {
+    const seen = new ResizeObserver(([e]) => setSheet(e.contentRect.width));
+    seen.observe(whole.current!);
+    return () => seen.disconnect();
+  }, []);
+
   // The keys wait on the reader while it opens, then go to its pages: the arrows and Page Down turn them.
   useEffect(() => void (doc && document.activeElement === root.current && scroller.current?.focus({ preventScroll: true })), [doc]);
 
@@ -184,7 +197,8 @@ export function PdfView({ tab }: { tab: TabState }) {
 
   // Each page's scale: fitted pages fit one by one (a landscape page in a portrait PDF fits the width too); a percentage
   // is the same for all.
-  const scales = useMemo(() => pages.map((p) => (room.w ? scaleFor(zoom, p.w, p.h, room.w - 2 * SIDE, room.h - 2 * PAD) : 1)), [pages, zoom, room.w, room.h]);
+  const across = zoom === 'fill' ? pagesAcross(pages.length, room.w - 2 * SIDE) : 1;
+  const scales = useMemo(() => pages.map((p) => (room.w ? scaleFor(zoom, p.w, p.h, (room.w - 2 * SIDE - GAP * (across - 1)) / across, room.h - 2 * PAD) : 1)), [pages, zoom, room.w, room.h, across]);
   const sizes = useMemo(() => pages.map((p, i) => ({ w: Math.floor(p.w * scales[i]), h: Math.floor(p.h * scales[i]) })), [pages, scales]);
   /** The scale of the page being read (for the zoom shown and the steps in and out). */
   const scale = scales[current] ?? scales[0] ?? 1;
@@ -195,12 +209,13 @@ export function PdfView({ tab }: { tab: TabState }) {
   const tops = useMemo(() => {
     const out: number[] = [];
     let y = PAD;
-    for (const s of sizes) {
-      out.push(y);
-      y += s.h + GAP;
+    for (let i = 0; i < sizes.length; i += across) {
+      const row = sizes.slice(i, i + across);
+      for (const _ of row) out.push(y);
+      y += Math.max(...row.map((s) => s.h)) + GAP;
     }
     return out;
-  }, [sizes]);
+  }, [sizes, across]);
 
   /** The page at a height in the scrolled pages. */
   const pageAt = useCallback(
@@ -212,9 +227,10 @@ export function PdfView({ tab }: { tab: TabState }) {
         if (tops[mid] <= y) lo = mid;
         else hi = mid - 1;
       }
-      return Math.max(0, lo);
+      // The first of those side by side.
+      return Math.max(0, lo - (lo % across));
     },
-    [tops],
+    [tops, across],
   );
 
   const onScroll = useCallback(() => {
@@ -224,14 +240,15 @@ export function PdfView({ tab }: { tab: TabState }) {
     const now = pageAt(top + el.clientHeight * 0.3);
     setCurrent((c) => (c === now ? c : now));
     const a = Math.max(0, pageAt(top) - 1);
-    const b = Math.min(tops.length - 1, pageAt(top + el.clientHeight) + 1);
+    const last = (y: number) => Math.min(tops.length - 1, pageAt(y) + across - 1);
+    const b = Math.min(tops.length - 1, last(top + el.clientHeight) + 1);
     setLive((l) => (l[0] === a && l[1] === b ? l : [a, b]));
     const sa = pageAt(top);
-    const sb = pageAt(top + el.clientHeight - 1);
+    const sb = last(top + el.clientHeight - 1);
     setSeen((s) => (s[0] === sa && s[1] === sb ? s : [sa, sb]));
     const p = pageAt(top);
     anchor.current = { page: p, frac: sizes[p] ? (top - tops[p]) / Math.max(1, sizes[p].h + GAP) : 0 };
-  }, [tops, sizes, pageAt]);
+  }, [tops, sizes, pageAt, across]);
 
   // A new zoom keeps the same place in view.
   useLayoutEffect(() => {
@@ -698,7 +715,7 @@ export function PdfView({ tab }: { tab: TabState }) {
       setZoom(stepZoom(scale, -1));
     } else if (mod && e.key === '0') {
       e.preventDefault();
-      setZoom('width');
+      setZoom('fill');
     } else if (e.key === 'Escape' && bar) {
       setBar(null);
       window.getSelection()?.removeAllRanges();
@@ -737,10 +754,11 @@ export function PdfView({ tab }: { tab: TabState }) {
     if (e.shiftKey && /^Arrow|^Home$|^End$/.test(e.key)) afterPointer({ clientX: 0, clientY: 0 } as React.MouseEvent);
   };
 
-  const zoomWords = zoom === 'width' ? 'Fits the width' : zoom === 'page' ? 'Fits the page' : `${Math.round((scale / CSS_PER_POINT) * 100)}%`;
+  const zoomWords = zoom === 'fill' ? 'Fills the page' : zoom === 'width' ? 'One page across' : zoom === 'page' ? 'One at a time' : `${Math.round((scale / CSS_PER_POINT) * 100)}%`;
   const zoomMenu = (): MenuItem[] => [
-    { label: 'Fit the width', checked: zoom === 'width', hotkey: 'Mod+0', run: () => setZoom('width') },
-    { label: 'Fit the page', checked: zoom === 'page', run: () => setZoom('page') },
+    { label: 'Fill the page', checked: zoom === 'fill', hotkey: 'Mod+0', run: () => setZoom('fill') },
+    { label: 'One page across', checked: zoom === 'width', run: () => setZoom('width') },
+    { label: 'One page at a time', checked: zoom === 'page', run: () => setZoom('page') },
     { separator: true },
     ...ZOOM_STEPS.filter((z) => z >= 50 && z <= 400).map((z): MenuItem => ({ label: `${z}%`, checked: zoom === z, run: () => setZoom(z) })),
   ];
@@ -766,7 +784,7 @@ export function PdfView({ tab }: { tab: TabState }) {
 
   return (
     <div ref={root} className="pl-pdf" data-dim={dim || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp} data-own-zoom data-page-landing tabIndex={-1}>
-      <ViewHeader tab={tab} title={A.nameOf(path)} menu={menu}>
+      <ViewHeader tab={tab} title={saidName(A.nameOf(path))} menu={menu} heads>
         {doc && (
           <>
             <label className="pl-pageno">
@@ -793,6 +811,7 @@ export function PdfView({ tab }: { tab: TabState }) {
             </span>
             <Tool icon="search" name="Find in this PDF (Ctrl+F)" aria-pressed={!!find} onClick={() => (find ? setFind(null) : findOn())} />
             <Tool icon="highlight" name="Highlights" aria-pressed={panel} onClick={() => showPanel(!panel)} />
+            {look && <Tool icon="info" name={about && !panel ? 'Put its details away' : 'What is known about it'} aria-pressed={about && !panel} onClick={() => (setAsked(!(about && !panel)), panel && showPanel(false))} />}
           </>
         )}
       </ViewHeader>
@@ -805,7 +824,7 @@ export function PdfView({ tab }: { tab: TabState }) {
       )}
       {find && <FindBar query={find.query} count={find.matches.length} at={find.at} busy={find.busy} onQuery={onQuery} onStep={stepFind} onClose={() => (setFind(null), scroller.current?.focus())} />}
       {doc && told && <div className="pl-pdf-line" role="note"><p><b>{told.title}</b> {told.body}</p></div>}
-      <div className="pl-pdf-body">
+      <div ref={whole} className="pl-pdf-body">
         {doc && rail && <Thumbs doc={doc} ratios={ratios} current={current} onGo={(i) => goTo(i)} />}
         {failed ? (
           <div className="d-fill d-page">
@@ -824,7 +843,7 @@ export function PdfView({ tab }: { tab: TabState }) {
             onScroll={onScroll}
             onMouseUp={afterPointer}
           >
-            <div style={{ paddingTop: PAD, paddingBottom: PAD, gap: GAP, paddingInline: SIDE }}>
+            <div style={{ paddingTop: PAD, paddingBottom: PAD, gap: GAP, paddingInline: SIDE, gridTemplateColumns: `repeat(${across}, max-content)` }}>
               {sizes.map((s, i) => (
                 <div key={i} className="rd-slot">
                   <PdfPage
@@ -851,6 +870,7 @@ export function PdfView({ tab }: { tab: TabState }) {
             </div>
           </div>
         )}
+        {doc && look && about && !panel && <aside className="pl-pdf-marks rd-about pl-look d-scroll" aria-label="What is known about it">{look}</aside>}
         {doc && panel && <HighlightsPanel list={hl.list} noteExists={hl.noteExists} onGo={showHighlight} onOpenNote={() => openHighlightsNote()} dragText={dragText} />}
       </div>
       {bar && (

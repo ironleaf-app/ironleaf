@@ -1,6 +1,7 @@
 // A sheet's head: where the page sits (its folders, or the place it belongs to) and what can be done with it. The
 // page's own title is on the page, never here twice.
 
+import { daysSaid } from '../desk/words';
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { moduleInfo } from '../../../shared/life-modules';
 import { moduleById } from '../../../shared/module-records';
@@ -26,6 +27,8 @@ interface Props {
   /** The page says where it sits itself. */
   crumb?: ReactNode;
   hideName?: boolean;
+  /** Its name is the page's heading: a file has no other. */
+  heads?: boolean;
   hideCrumb?: boolean;
 }
 
@@ -42,7 +45,7 @@ export function Crumbs({ trail, here }: { trail: CrumbStep[]; here?: ReactNode }
     <>
       {trail.map((s, i) => (
         <span key={s.key} className="d-crumb-step">
-          <button type="button" disabled={!s.onClick} title={s.title} onClick={s.onClick}>{s.label}</button>
+          <button type="button" disabled={!s.onClick} title={s.title} onClick={s.onClick}>{typeof s.label === 'string' ? daysSaid(s.label) : s.label}</button>
           {(here || i < trail.length - 1) && <i aria-hidden="true">/</i>}
         </span>
       ))}
@@ -67,7 +70,7 @@ function wayTo(tab: TabState, above: PageNote[]): CrumbStep[] {
   });
 }
 
-export function ViewHeader({ tab, title, children, menu, crumb, hideName, hideCrumb }: Props) {
+export function ViewHeader({ tab, title, children, menu, crumb, hideName, hideCrumb, heads }: Props) {
   const canEdit = useApp((s) => s.canEdit);
   const meta = useApp((s) => (tab.path ? s.byPath.get(tab.path) : undefined));
   const above = useMemo(() => (meta?.props?.parent ? pagesAbove(meta.path, getState().notes) : []), [meta]);
@@ -79,7 +82,7 @@ export function ViewHeader({ tab, title, children, menu, crumb, hideName, hideCr
   const here = part ? moduleById(info!.id)?.sections.find((s) => s.id === part)?.label : hideName ? undefined : title;
   return (
     <header className="d-head">
-      {!hideCrumb && <nav className="d-crumb" aria-label="Where this is">{crumb ?? <Crumbs trail={turns ? [] : wayTo(tab, above)} here={here ? <b>{here}</b> : undefined} />}</nav>}
+      {!hideCrumb && <nav className="d-crumb" aria-label="Where this is">{crumb ?? <Crumbs trail={turns ? [] : wayTo(tab, above)} here={here ? heads ? <h1 title={typeof here === 'string' ? here : undefined}>{here}</h1> : <b>{here}</b> : undefined} />}</nav>}
       <span className="d-head-gap" />
       {info && canEdit && <Tool icon="grid" name="Build a dashboard from this pack" onClick={() => void import('../state/dashboardBuilder').then((m) => m.buildDashboard(`pack:${info.id}`))} />}
       {info && <AskAi about={info.name} onPress={() => askAboutPack(info.id)} />}

@@ -17,6 +17,7 @@ import { getState, savePrefs, showError, useApp, usePrefs } from '../../state/st
 import type { TabState } from '../../state/workspace';
 import { setBare, setGlance } from '../glance';
 import { Tally, Weeks, type Sum } from '../kit/figures';
+import { Lately } from '../kit/Begin';
 import { Btn, Find, Keys, Ledger, None, Part, Pick, SheetPage, Wait } from '../kit/parts';
 import { awayWeeks, PutAway } from './inbox/Away';
 import { Catch, catchIt } from './inbox/Catch';
@@ -262,6 +263,7 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
             <>
               {canEdit && <Catch />}
               {away && away.away.length > 0 && <Part name="Put away lately">{history(away)}</Part>}
+              <Lately name="Back to what you were on" most={away?.away.length ? 6 : 10} />
             </>
           ) : (
             <>

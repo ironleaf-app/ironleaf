@@ -562,3 +562,27 @@ test('a template is found after what was written, and by its own name first', ()
     idx.close?.();
   }
 });
+
+test('a file that is not a note is found by its name, read as words, with what it is beside it', () => {
+  for (const forceMemory of [false, true]) {
+    const idx = new M.OmniIndex({ forceMemory });
+    const note = { path: 'Work/March.md', title: 'March', content: '# March\n\nWe sent the harbour quote.', aliases: [], headings: [], tags: [], props: {}, mtime: 1 };
+    const files = ['Files/Harbour_Quote_v2.xlsx', 'Files/Proposal for Corner Crumb.docx', 'Files/logo.png', 'Files/Pasted image 2026-12-03.png', 'Files/Phone photo 2026-12-07 0755.jpg', 'Files/IMG_2041.jpeg', '.ironleaf/state.json', 'Views/Clients.view.json'];
+    const snap = { notes: [note], files };
+    idx.rebuild(snap);
+    const named = (q) => idx.quick(q, 20).filter((h) => h.ref.kind === 'file').map((h) => [h.title, h.subtitle, h.ref.path]);
+    assert.deepEqual(named('proposal corner'), [['Proposal for Corner Crumb', 'Files · Word document', 'Files/Proposal for Corner Crumb.docx']]);
+    assert.equal(idx.quick('Proposal for Corner Crumb')[0].ref.path, 'Files/Proposal for Corner Crumb.docx', 'its whole name comes first');
+    assert.deepEqual(named('harbour quote').map((x) => x[0]), ['Harbour Quote v2']);
+    assert.deepEqual(named('Harbour_Quote_v2.xlsx').map((x) => x[0]), ['Harbour Quote v2'], 'and by the name it has on disk');
+    assert.deepEqual(named('logo').map((x) => x[1]), ['Files · Picture (PNG)']);
+    // A picture with only the name it was pasted under, and the app's own files, are not in the way.
+    for (const q of ['pasted', 'image 2026', 'photo', 'IMG_2041', 'state', 'clients']) assert.deepEqual(named(q), [], q);
+    // One that comes later is found too, and one that goes is not.
+    const later = { ...snap, files: [...files.filter((p) => !p.endsWith('.docx')), 'Files/Floor plan.pptx'] };
+    idx.upsertPaths(['Files/Floor plan.pptx', 'Files/Proposal for Corner Crumb.docx'], later);
+    assert.deepEqual(named('floor plan').map((x) => x[1]), ['Files · PowerPoint deck']);
+    assert.deepEqual(named('proposal corner'), []);
+    idx.close?.();
+  }
+});

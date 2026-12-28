@@ -94,7 +94,7 @@ sheets `--lift`, slips and menus `--lift-2`, a card on the desk `--lift-0`. Corn
 
 ## 5. Looks
 
-A look is the same window in other clothes. `shared/looks.ts` holds the twelve that come with Ironleaf and everything a
+A look is the same window in other clothes. `shared/looks.ts` holds the twenty-eight that come with Ironleaf and everything a
 person can change: paper, desk, ink and the colour to press, by day and after dark; the letters; the corners; the room
 around things; the desk's cloth; and whether sheets are lifted or flat. A person's own look is one of those with their
 changes, and it travels as a small file.
@@ -215,6 +215,22 @@ the reader to work out what the app knows. Before a figure or a fact is taken of
 - **Motion** says where something came from: a sheet slides in, a slip lands. `transform` and `opacity` only,
   `--fast` or `--slow`, and none of it under `prefers-reduced-motion`.
 
+
+### New in 10.3
+
+- **A drawing in a note** (`parts/figure/`, `.x-fig`): a `figure` block or a table shown as one of the drawings in
+  `src/shared/figure`. It is drawn in the look's own ink and faces, its name stands over it in the head face, and its two
+  tools (another way to show it, its words) come when it is pointed at or has the keys. What a drawing can't hold is said
+  under it, never dropped.
+- **A page of parts** (`sheets/arrange/`): each part of a note is a card with its name and its first words. A card is
+  moved by its heading, or with Alt and an arrow; where it would land is a 2 px leaf line. The count of lines stands beside
+  the button that keeps it.
+- **Pages beside their choices** (`sheets/design/`): the finished pages lead and the one side column holds the choices,
+  under three names: what's on it, how it looks, its words. The buttons that save stay at its foot.
+- **What is on a designed page never comes from this file.** Pages made in Design have their own system, in
+  `src/shared/press`: kinds, styles, a measured grid, and a check that nothing is cut off or too small. A style is one entry in
+  `styles.ts`; `tests/press-sweep.test.mjs` tries every kind of page in every one.
+- **Looks with ruled paper** (`src/shared/looks.ts`, `src/shared/look-covers.ts`): squares, dots or lines lie on the desk and never under a page's words.
 
 ### New in 10
 

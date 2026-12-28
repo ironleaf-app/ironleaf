@@ -338,57 +338,48 @@ test('sorting into areas: a closed note is neither read nor named, and each thin
 
 // ── A designed document ──────────────────────────────────────────────────────────────────────────────────────────────
 
-async function design(o, input = {}) {
-  const { DesignStudio } = await load('src/main/design-studio.ts');
-  const jobs = await door({ turns: async () => ({ text: '<style>.page{padding:1mm}</style>\n<section class="page"><h1>Plan</h1><p>Three sites.</p></section>', stopReason: 'stop' }), ...o });
-  const looks = [];
-  const report = (extra) => ({ pages: 1, problems: [], pageHeadings: ['Plan'], moved: 0, split: 0, cut: [], unused: [], boxes: [], ...extra });
-  const studio = new DesignStudio({
-    turns: jobs.turns,
-    seesPictures: () => true,
-    judge: false,
-    printer: {
-      look: async () => {
-        looks.push(1);
-        return { report: report(looks.length === 1 ? { problems: [{ page: 1, kind: 'cut', words: 'Words are cut off' }] } : {}), shots: [Buffer.from('page')] };
-      },
-      pdf: async () => ({ pdf: Buffer.from(''), laidOut: report() }),
-      slides: async () => [],
-      wordPages: async () => [],
-    },
-    fonts: async () => ({ faces: '' }),
-  });
-  const content = { title: 'Q3 plan', label: 'Note', sub: [], figures: [], people: [], blocks: ['<p>We open three sites.</p>', ...(input.blocks ?? [])], foot: [] };
-  const start = () => studio.start({ path: 'Notes/Plan.md', kind: 'one-pager', brief: 'for the board', title: 'Q3 plan', content, kit: null, logos: {}, brandName: '', layout: 'custom', pictures: input.pictures ?? [] }, () => {}, new AbortController().signal);
-  return { jobs, start };
+async function design(o, blocks_ = []) {
+  const { PressStudio } = await load('src/main/press/studio.ts');
+  const answers = o?.answers ?? ['{"title":"Three sites by June","say":"It leads with the sites."}'];
+  let n = 0;
+  const jobs = await door({ turns: async () => ({ text: answers[Math.min(n++, answers.length - 1)], stopReason: 'stop' }), ...o });
+  const nothing = async () => assert.fail('nothing is drawn to ask about it');
+  const studio = new PressStudio({ turns: jobs.turns, printer: { pdf: nothing, picture: nothing }, fontDirs: () => [], picture: async () => null });
+  const content = { title: 'Q3 plan', label: 'Note', sub: [], figures: [], people: [], blocks: ['<h2>Sites</h2>', '<p>We open three sites.</p>', ...blocks_], foot: [] };
+  return { jobs, ask: () => studio.suggest({ path: 'Notes/Plan.md', content, recipe: { kind: 'one-pager', style: 'quiet' } }, 'for the board', false, new AbortController().signal) };
 }
 
-test('a designed document: the note is in one block, the same from turn to turn so a service can keep it', async () => {
+test('a designed document: the note is in one block, and what it writes goes over the choices there were', async () => {
   const d = await design();
-  const view = await d.start();
-  assert.equal(view.left, undefined);
-  assert.equal(d.jobs.sent.length, 2, 'drawn, then put right once');
-  const [first, second] = d.jobs.sent.map((s) => s.messages);
-  assert.equal(blocks(first[0].text).length, 1);
-  assert.ok(!outside(first[0].text).includes('three sites'), 'the note is only in its block');
-  assert.equal(second[0].text, first[0].text, 'word for word the same');
-  assert.equal(second.at(-1).images.length, 1, 'it is shown its page');
+  const got = await d.ask();
+  assert.equal(got.left, undefined);
+  assert.deepEqual([got.recipe.title, got.recipe.kind, got.recipe.style], ['Three sites by June', 'one-pager', 'quiet']);
+  assert.equal(d.jobs.sent.length, 1);
+  const [message] = d.jobs.sent[0].messages;
+  assert.equal(blocks(message.text).length, 1);
+  assert.ok(!outside(message.text).includes('three sites'), 'the note is only in its block');
+  assert.ok(!message.images, 'and no picture of it goes');
 });
 
-test('a designed document: a password stays here and so do the printed pages that would show it, and the page says so', async () => {
-  const d = await design({}, { blocks: ['<p>Wi-Fi password: Wattle-Bird-77</p>'] });
-  const view = await d.start();
+test('a designed document: an answer that can’t be read is asked for once more, then given up with nothing changed', async () => {
+  const again = await design({ answers: ['I would be glad to help.', '{"title":"Three sites by June"}'] });
+  assert.equal((await again.ask()).recipe.title, 'Three sites by June');
+  assert.equal(again.jobs.sent.length, 2);
+  const never = await design({ answers: ['Sorry.'] });
+  await assert.rejects(never.ask(), /nothing was changed/);
+  assert.equal(never.jobs.sent.length, 2);
+});
+
+test('a designed document: a password stays here, and the page says so', async () => {
+  const d = await design({}, ['<p>Wi-Fi password: Wattle-Bird-77</p>']);
+  const got = await d.ask();
   assert.ok(!all(d.jobs.sent).includes('Wattle-Bird-77'));
-  assert.ok(!d.jobs.sent.some((s) => s.messages.some((m) => m.images)), 'no picture of a page');
-  assert.match(view.left.words, /look like a password|looks like a password/);
+  assert.match(got.left.words, /look like a password|looks like a password/);
 });
 
-test('a designed document: with a closed picture in the note the pages aren’t shown, and a closed note isn’t designed', async () => {
-  const d = await design({ closed: ['Photos/Knee.jpg'] }, { pictures: ['Photos/Knee.jpg'] });
-  await d.start();
-  assert.ok(!d.jobs.sent.some((s) => s.messages.some((m) => m.images)));
+test('a designed document: a closed note isn’t sent', async () => {
   const shut = await design({ closed: ['Notes/Plan.md'] });
-  await assert.rejects(shut.start(), /This note is marked/);
+  await assert.rejects(shut.ask(), /This note is marked/);
   assert.equal(shut.jobs.sent.length, 0);
 });
 

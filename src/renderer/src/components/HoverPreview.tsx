@@ -3,12 +3,14 @@
 // never a word of it. With previews switched off in Settings, holding Ctrl over a link still shows one.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { bytesWords } from '../../../shared/agent-files';
 import { stripRepeatHeading } from '../../../shared/notes-list';
 import { parsePdfAnchor } from '../../../shared/pdf-highlights';
 import { isPrivatePath } from '../../../shared/private';
 import { Tool } from '../desk/kit/parts';
 import { called } from '../desk/sheets/places/parts';
 import { some } from '../desk/sheets/today/say';
+import { saidName } from '../lib/fileNames';
 import { hydrate } from '../lib/hydrate';
 import { renderMarkdown, sectionOf, wikilinkFromClick } from '../lib/markdownRender';
 import { fileUrl, isImage, isPdf, resolveAny, resolveNote } from '../lib/resolve';
@@ -16,6 +18,7 @@ import { minPopupTop } from '../lib/windowButtons';
 import { docs } from '../state/docs';
 import { getState, prefs } from '../state/store';
 import { pagePicture } from '../views/pdf/pdfDoc';
+import { kindWords } from '../views/project/fileModel';
 
 interface HoverState {
   target: string;
@@ -82,11 +85,16 @@ async function lookAt({ target, from }: HoverState, show: (look: Look) => void):
   if (isImage(path)) return show({ name: nameOf(path), picture: fileUrl(path) });
   if (isPdf(path)) {
     const page = parsePdfAnchor(part).page ?? 1;
-    show({ name: nameOf(path), say: `Page ${page}` });
+    show({ name: saidName(path.split('/').pop()!), say: `Page ${page}` });
     const drawn = await pagePicture(path, page, 420);
-    return show({ name: nameOf(path), say: drawn ? `Page ${page}` : `Page ${page} can’t be shown.`, picture: drawn?.url });
+    return show({ name: saidName(path.split('/').pop()!), say: drawn ? `Page ${page}` : `Page ${page} can’t be shown.`, picture: drawn?.url });
   }
   const note = resolveNote(name, from) ?? path;
+  // Any other file is said by what it is and how large, never as a note with nothing in it.
+  if (!/\.md$/i.test(note)) {
+    const file = getState().files.find((f) => f.rel === note);
+    return show({ name: saidName(note.split('/').pop()!), say: `${kindWords(note.split('.').pop() ?? '')}${file ? `, ${bytesWords(file.size)}` : ''}. Press the link to open it here.` });
+  }
   const text = docs.text(note) ?? (await window.nv.notes.read(note).catch(() => ''));
   // The sheet says the note's name already, so a first heading that only repeats it is left out; a heading that was
   // asked for is where its own part starts.
