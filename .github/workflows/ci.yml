@@ -5,7 +5,7 @@
 # (tools/github-setup.sh).
 #
 # Pull requests from forks run with the `pull_request` event: a read-only token and no secrets. This workflow uses
-# no secrets at all. Actions are pinned to full commit SHAs; Dependabot (.github/dependabot.yml) proposes updates.
+# no secrets at all. Actions are pinned to full commit SHAs; Dependabot (.github/dependabot.yml) proposes security fixes.
 name: CI
 
 on:

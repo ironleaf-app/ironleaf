@@ -1,25 +1,21 @@
-# Weekly dependency updates, grouped so they arrive as a few pull requests rather than many.
-# Dependabot's pull requests skip the CLA (the bot is on the CLA allowlist) but still need CI and a maintainer's review.
+# Security fixes only. A limit of 0 turns off Dependabot's weekly update pull requests, and with them a run of the checks
+# for each one; GitHub's security alerts and the fixes for them don't count towards it and still arrive.
+# Everything else is brought up to date by hand as part of a release (docs/MAINTAINING.md).
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-      day: monday
-      timezone: Australia/Melbourne
-    # Wait a week after a version is published before proposing it (time for a bad release to be pulled).
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 0
     labels: [dependencies]
     commit-message:
       prefix: deps
     groups:
-      # All minor and patch updates in one pull request; each major update gets its own.
-      npm-minor-and-patch:
+      # Several fixes at once come as one pull request.
+      npm-security:
+        applies-to: security-updates
         patterns: ['*']
-        update-types: [minor, patch]
     ignore:
       # Patched in place by tools/patch-pi-ai.mjs and pinned to the version the patches were written for; upgraded
       # by hand together with tools/pi-ai-patches/.
@@ -28,13 +24,12 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
-      timezone: Australia/Melbourne
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 0
     labels: [dependencies]
     commit-message:
       prefix: ci
     groups:
-      github-actions:
+      actions-security:
+        applies-to: security-updates
         patterns: ['*']

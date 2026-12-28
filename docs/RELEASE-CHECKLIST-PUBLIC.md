@@ -169,5 +169,5 @@ gh repo edit "$REPO" \
 ## After launch
 
 - Watch the first pull requests: CI runs on every one, and the `cla` check asks first-time contributors to sign.
-- Dependabot (`.github/dependabot.yml`) opens update pull requests weekly; CI must pass before they merge.
+- Dependabot (`.github/dependabot.yml`) opens pull requests for security fixes only; CI must pass before they merge.
 - Later releases: tag and upload the same way (step 8) after `tools/release.mjs` has published to the website.
