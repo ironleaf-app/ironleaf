@@ -83,3 +83,6 @@ export function stripMarkdown(text: string): string {
     .slice(0, 4)
     .join(' ');
 }
+
+/** It ended because somebody pressed Stop: nothing went wrong, and nothing is said. */
+export const askedToStop = (err: unknown): boolean => /abort|stopped/i.test(String((err as Error)?.message));

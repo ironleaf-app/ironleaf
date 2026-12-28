@@ -44,8 +44,11 @@ const textOf = (sel) => `document.querySelector('${w.FRONT} ${sel}')?.innerText 
 test('the Inbox says another program went through the notes, and what it took out comes back', { timeout: 90000 }, async () => {
   await w.go('Inbox', 900);
   await w.until(`${textOf('.pp-outside')}.includes('10 notes were changed outside Ironleaf')`, 'the Inbox says so');
+  // Nothing may come in above a button once it is there to be pressed: the press would land on something else.
+  await w.ev(`window.__late = 0; new MutationObserver(() => { if (document.querySelector('.pl-change button') && !document.querySelector('.pl-plainer')) window.__late++; }).observe(document.body, { childList: true, subtree: true })`);
   await w.press(`${w.FRONT} .pp-outside .d-row-main`);
   await w.until(`${textOf('.pl-gone')}.includes(${JSON.stringify(LOST)})`, 'the line that is gone is shown');
+  assert.equal(await w.ev('window.__late'), 0, 'all of it stands from the start');
   const said = await w.ev(`document.querySelector('${w.FRONT}').innerText`);
   assert.match(said, /Changed, with nothing lost\s*9/);
   assert.doesNotMatch(await w.ev(textOf('.pl-gone')), /Lamp Saver|North Point/, 'what was only put another way is not called lost');

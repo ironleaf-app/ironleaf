@@ -108,6 +108,7 @@ function Places({ front }: { front: W.TabState }) {
   return (
     <>
       <Row name="Today" here={at('today', 'home')} onGo={go(A.openToday)} />
+      <Row name="Ahead" title="The next six weeks: what fits, what won’t, and the last day to start each thing" here={at('ahead')} onGo={go((w) => A.openSingle('ahead', w))} />
       {ai && <Row name="Ask AI" n={asks} title={asks ? `${plural(asks, 'thing')} waiting for your yes` : `Ask your notes anything (${formatHotkey('Mod+J')})`} here={at('ask')} onGo={go(() => openAsk())} />}
       <Row name="Inbox" n={inbox} here={at('inbox')} onGo={go((w) => openInbox(w))} />
       <Row name="Tasks" n={due?.n} late={due?.late} title={due?.n ? `${due.n} due by today` : undefined} here={at('tasks')} onGo={go(A.openTasks)} />

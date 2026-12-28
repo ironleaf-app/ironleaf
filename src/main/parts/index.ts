@@ -9,8 +9,14 @@ import { registerSend } from './send';
 import { registerDays } from './days';
 import { registerTrial } from './trial';
 import { registerMake } from './make';
+import { registerHead } from './head';
+import { registerAgain } from './again';
+import { registerAnswers } from './answers';
+import { registerUsual } from './usual';
+import { registerCarry, type CarryPart } from './carry';
 
-export function registerParts(handle: PartHandle, host: PartHost): void {
+/** Gives back what hears of every note written. */
+export function registerParts(handle: PartHandle, host: PartHost): CarryPart {
   registerLean(handle, host);
   registerSums(handle, host);
   registerPen(handle, host);
@@ -19,4 +25,9 @@ export function registerParts(handle: PartHandle, host: PartHost): void {
   registerDays(handle, host);
   registerTrial(handle, host);
   registerMake(handle, host);
+  registerHead(handle, host);
+  registerAgain(handle, host);
+  registerAnswers(handle, host);
+  registerUsual(handle, host);
+  return registerCarry(handle, host);
 }

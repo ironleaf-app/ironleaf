@@ -3,36 +3,11 @@
 // changed here: a step that makes or adds to another note is left out and said so. Pure.
 
 import { readSteps } from './ask';
-import { draftText, lostFrom, startDraft, type Step } from './draft';
-import { partNamed, readyPart } from './catalog';
-import { shapeName } from './turn';
-import { WHOLES } from './whole';
+import { draftText, lostFrom, startDraft } from './draft';
+import { partNamed } from './catalog';
+import { saidStep } from './said';
 
 const HERE = new Set(['move', 'rename', 'turn', 'add', 'new', 'under', 'apart', 'whole', 'write', 'drop', 'join', 'heads', 'tidy']);
-
-/** A step in a few words. */
-export function saidStep(s: Step, name: (id: string) => string): string {
-  switch (s.op) {
-    case 'move': return `${name(s.id)} moved`;
-    case 'rename': return `${name(s.id)} called ${s.title}`;
-    case 'turn': return `${name(s.id)} as ${shapeName(s.to).toLowerCase()}`;
-    case 'add': return `${readyPart(s.part)?.title ?? s.part} added`;
-    case 'new': return `${s.title} added`;
-    case 'write': return `${name(s.id)} written again`;
-    case 'under': return `${name(s.id)} put under the part before it`;
-    case 'apart': return `${name(s.id)} taken apart`;
-    case 'own': return `${name(s.id)} made a ${s.project ? 'project' : 'note'} of its own`;
-    case 'send': return `${name(s.id)} moved to ${s.to.split('/').pop()!.replace(/\.md$/i, '')}`;
-    case 'bring': return `${s.title} brought in`;
-    case 'drop': return `${name(s.id)} taken off`;
-    case 'whole': return `made into ${(WHOLES.find((w) => w.id === s.to)?.name ?? 'another page').toLowerCase()}`;
-    case 'join': return `${name(s.id)} put together with ${name(s.to)}`;
-    case 'tidy': return s.what === 'blank' ? `empty points taken out of ${name(s.id)}` : `long paragraphs in ${name(s.id)} broken up`;
-    case 'heads': return `bold lines in ${s.id === 'top' ? 'the opening' : name(s.id)} made headings`;
-    case 'like': return 'set out like another note';
-    case 'scatter': return 'every part made a note of its own';
-  }
-}
 
 const today = (d = new Date()): string => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 

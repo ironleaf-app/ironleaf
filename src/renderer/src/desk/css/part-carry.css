@@ -1,0 +1,13 @@
+/* A day that moved, and the other places that still say the old one. */
+.x-carry > .d-slip-say > b, .x-carry li b { font-weight: 650; color: var(--leaf); }
+.x-carry s { color: var(--ink-3); text-decoration-thickness: 1.5px; }
+.x-carry > section > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); padding-bottom: var(--s-1); border-bottom: 1px solid var(--rule); }
+.x-carry > section > header > h3 { font: 600 var(--f-4)/1.35 var(--head); }
+.x-carry > section > header > button { min-height: 26px; padding: 0 var(--s-1); font: 500 var(--f-2)/1.4 var(--fact); color: var(--ink-2); border-radius: var(--r-s); }
+.x-carry > section > header > button:hover { color: var(--leaf); }
+.x-carry > section > p { padding-top: var(--s-1); font: 400 var(--f-2)/1.5 var(--fact); color: var(--ink-3); }
+.x-carry li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--rule-2); }
+.x-carry li > .d-tick { margin-top: var(--s-1); }
+.x-carry li p { font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; cursor: default; }
+.x-carry li div > button { min-height: 24px; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); text-align: start; border-radius: var(--r-s); }
+.x-carry li div > button:hover { color: var(--leaf); text-decoration: underline; text-underline-offset: 3px; }

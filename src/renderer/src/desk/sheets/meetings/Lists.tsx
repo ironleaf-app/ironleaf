@@ -3,8 +3,11 @@
 import { useState, type ReactNode } from 'react';
 import { howAgreed } from '../../../../../shared/meeting-sums';
 import { byWeek } from '../../../../../shared/pace';
+import { plainText } from '../../../../../shared/plain-text';
 import type { SeriesRec } from '../../../../../shared/work-meetings';
 import type { MenuItem } from '../../../components/Menu';
+import { openOnes, useAnswers } from '../../../parts/answers/answers';
+import { LookFor, MayActs, MayAnswer } from '../../../parts/answers/MayAnswer';
 import * as A from '../../../state/actions';
 import { fileMenu } from '../../../state/menus';
 import { workCall, workDid } from '../../../state/workModules';
@@ -51,6 +54,8 @@ export function Decisions({ meetings, today, near, project, none }: { meetings: 
 /** Questions from meetings: open ones can be answered, made a task or a decision, or asked at the next meeting. */
 export function Questions({ asked, today, next, canEdit, near }: { asked: readonly Asked[]; today: string; next: readonly Meeting[]; canEdit: boolean; near(path: string): void }) {
   const [answering, setAnswering] = useState<Asked | null>(null);
+  const found = useAnswers(openOnes(asked));
+  const may = ({ m, q }: Asked) => (q.answered ? undefined : found.at({ path: m.path, raw: q.raw }));
   const menu = ({ m, q }: Asked): MenuItem[] => {
     const at = next.flatMap((c) => (c.note && c.note.path !== m.path ? [c.note] : [])).slice(0, 8);
     // Both start from what was answered.
@@ -68,17 +73,18 @@ export function Questions({ asked, today, next, canEdit, near }: { asked: readon
   };
   return (
     <>
+      {/* The ones a later note may have answered come first: they take a press each. */}
       <Rows name="Questions">
-        {asked.map((x) => (
+        {asked.toSorted((a, b) => Number(!!may(b)) - Number(!!may(a))).map((x) => (
           <Row
             key={`${x.m.path}:${x.q.line}`}
             name={x.q.what}
-            say={x.q.answer}
+            say={may(x) ? <MayAnswer f={may(x)!} /> : x.q.answer && plainText(x.q.answer)}
             facts={[x.q.owner && `for ${x.q.owner}`, x.q.askedBy && `asked by ${x.q.askedBy}`, bare(x.m.title)].filter(Boolean).map((f) => <span key={f as string}>{f}</span>)}
             aside={dayWords(x.m.date, today)}
             onNear={() => near(x.m.path)}
             onOpen={(e) => A.openAtLine(x.m.path, x.q.line, A.whereOf(e))}
-            acts={canEdit && !x.q.answered ? <Btn onClick={() => setAnswering(x)}>Answer it</Btn> : undefined}
+            acts={canEdit && !x.q.answered ? may(x) ? <MayActs q={{ ...x.q, path: x.m.path }} f={may(x)!} /> : <Btn onClick={() => setAnswering(x)}>Answer it</Btn> : undefined}
             always={!x.q.answered}
             menu={() => menu(x)}
           />
@@ -92,12 +98,13 @@ export function Questions({ asked, today, next, canEdit, near }: { asked: readon
 /** Every question: the open ones first, and beside them who has to answer. */
 export function AllQuestions({ asked, every, ...rest }: { asked: readonly Asked[]; /** The answered ones too. */ every: boolean; today: string; next: readonly Meeting[]; canEdit: boolean; near(path: string): void }) {
   const open = asked.filter((x) => !x.q.answered);
+  const { looking } = useAnswers(openOnes(open));
   const done = every ? asked.filter((x) => x.q.answered) : [];
   const { at, theirs, figure, all } = useWhose(open, countBy(open, (x) => x.q.owner).map((x) => ({ id: x.name, name: x.name, late: 0, open: x.n, say: `${x.n} to answer` })), (x) => x.q.owner, 'Who they wait for');
   return (
     <Beside side={figure && <Part name="Who they wait for">{figure}</Part>}>
       {at && <Only all={all}>Only what waits for {at}.</Only>}
-      <Part name="Not answered yet" count={theirs.length}>{theirs.length ? <Questions asked={theirs} {...rest} /> : <p className="d-said">Every question has its answer.</p>}</Part>
+      <Part name="Not answered yet" count={theirs.length} acts={rest.canEdit && theirs.length > 0 && <LookFor of={openOnes(theirs)} looking={looking} />}>{theirs.length ? <Questions asked={theirs} {...rest} /> : <p className="d-said">Every question has its answer.</p>}</Part>
       {!at && done.length > 0 && <Part name="Answered" count={done.length}><Questions asked={done} {...rest} /></Part>}
     </Beside>
   );

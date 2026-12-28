@@ -10,3 +10,6 @@ declare module '*?url&no-inline' {
   const url: string;
   export default url;
 }
+
+/** A stylesheet brought in for what it does. */
+declare module '*.css';

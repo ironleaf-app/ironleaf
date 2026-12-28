@@ -46,7 +46,7 @@ function commandIds() {
   const writeSrc = read('src/shared/write-in-place.ts');
   for (const m of writeSrc.slice(writeSrc.indexOf('WRITE_ACTIONS'), writeSrc.indexOf('] as const')).matchAll(/\bid: '([^']+)'/g)) ids.add(`write-${m[1]}`);
   // Version 10: each part's own (parts/<name>/commands.ts).
-  for (const dir of readdirSync(path.join(root, 'src/renderer/src/parts'), { withFileTypes: true })) if (dir.isDirectory()) for (const m of read(`src/renderer/src/parts/${dir.name}/commands.ts`).matchAll(/\bid: '([^']+)'/g)) ids.add(m[1]);
+  for (const dir of readdirSync(path.join(root, 'src/renderer/src/parts'), { withFileTypes: true })) if (dir.isDirectory() && readdirSync(path.join(root, 'src/renderer/src/parts', dir.name)).includes('commands.ts')) for (const m of read(`src/renderer/src/parts/${dir.name}/commands.ts`).matchAll(/\bid: '([^']+)'/g)) ids.add(m[1]);
   ids.delete('id');
   return ids;
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What a design is asked for, and what comes back. Pure.
 
+import type { Section } from './sections';
 import type { BrandContent } from '../brand-document';
 import type { Ink } from '../figure/ink';
 import type { Skin } from '../figure/skin';
@@ -18,6 +19,8 @@ export interface Recipe {
   day?: boolean;
   title?: string;
   dek?: string;
+  /** Headings for a note that has none, with what goes under each (./sections). */
+  sections?: Section[];
   /** Part ids, in the order they are wanted. Parts it doesn't name keep their own place. */
   order?: string[];
   hide?: string[];

@@ -20,7 +20,7 @@ const NARROW = new Set<FigureKind>(['bars', 'columns', 'share', 'line', 'area', 
 
 interface Placed { piece: Piece; x: number; y: number }
 
-export function flowPages(set: Setter, story: Story, plan: Plan, a: Around, extra: MakeExtra): Page[] {
+export function flowPages(set: Setter, story: Story, plan: Plan, a: Around, extra: MakeExtra, contents = true, covered = true): Page[] {
   const { skin, style } = set;
   const { kind, recipe } = a;
   const room = roomOf(style, kind);
@@ -60,7 +60,8 @@ export function flowPages(set: Setter, story: Story, plan: Plan, a: Around, extr
       const p = queue.shift()!;
       const top = y <= room.t + 0.5;
       const gap = top ? 0 : p.gap;
-      const start = p.span ? Math.max(y + gap, clear && !top ? clear + 6 : 0) : y + gap;
+      // A name in the margin may be longer than the words beside it: the next one waits for it to end.
+      const start = p.span || (side && p.mark?.level === 1) ? Math.max(y + gap, clear && !top ? clear + (p.span ? 6 : 14) : 0) : y + gap;
       // What must come with it: everything up to the first piece that can stand last.
       let need = p.keep ? p.h : Math.min(p.h, p.split ? (p.least ?? p.h) : p.h);
       for (let i = 0; p.keep && i < queue.length; i++) {
@@ -551,9 +552,9 @@ export function flowPages(set: Setter, story: Story, plan: Plan, a: Around, extr
 
   // ── The whole of it ────────────────────────────────────────────────────────────────────────────────────────────────
   let contentsAt = -1;
-  if (kind.cover) {
+  if (kind.cover && covered) {
     cover();
-    if (kind.contents && plan.parts.filter((p) => p.title).length > 3) {
+    if (contents && kind.contents && plan.parts.filter((p) => p.title).length > 3) {
       turn('Contents');
       contentsAt = pages.length - 1;
     }
@@ -651,6 +652,8 @@ export function flowPages(set: Setter, story: Story, plan: Plan, a: Around, extr
   }
   return finish(pages, a, skin);
 }
+/** Whether a page of contents is worth its page: there has to be more than a few to find your way in. */
+export const wantsContents = (pages: readonly Page[]): boolean => pages.length > 6;
 
 /** Paper beneath, head and foot around, now that the count is known. */
 export function finish(pages: { sheet: Sheet; parts: string[]; name: string; bare?: boolean; notes?: string }[], a: Around, skin: Sheet['skin']): Page[] {

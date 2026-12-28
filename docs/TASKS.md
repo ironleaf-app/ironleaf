@@ -51,6 +51,28 @@ Marks other apps add — done (`✅ 2026-10-20`), scheduled (`⏳`), start (`�
 - Beside the list is the task you are on: its day, who has it, how pressing it is, its parts, and what waits on it. All of
   it can be changed there.
 
+## Now and Ahead
+
+- **Now**, at the top of Today, is the one thing to do next: something that is late or close to its last day, that fits the
+  time before your next meeting. It says why. **Something else** offers the next best.
+- **Ahead** lays every task with a day into the hours you have, for six weeks. Meetings, public holidays, weekends and days
+  you are away take their time out first. A task that is too long for one day is spread over several.
+- **How long a task takes** is the length on its line (`⏱ 45m`). With none, it is what the same sort of work took you
+  before, once three of them have time on them, or else a usual length: 15 minutes for a call, 90 for a repair.
+- **How much you do in a day** is worked out from what you finished in the last eight weeks. Press it at the top of Ahead to
+  say it yourself, and which days you work.
+- Colours say what is in good time, what is on the last day it can start, and what won’t be done in time. Drag a task to
+  another day, or stand on it and press Alt with the left or right arrow.
+- **Keep this week** writes the days as `⏳` on each task. One Undo takes them off.
+- **Going away** takes the days you pick out of Ahead, and sorts what falls in them: before you go, for somebody else, or
+  once you are back. It writes the note for the others.
+
+## Empty your head
+
+Type **Empty your head** in the line at the bottom, then a line for each thing. Beside each is what it is and where it will
+go: a task, a reminder, something to ask or buy, a question, an idea or a note. Naming a project or a person sends it to
+theirs. Press what it says to change it. Nothing is written until **Put all away**, and one Undo takes it all back.
+
 ## Ticking, days and reminders
 
 - The box ticks the task in its note, and Undo puts it back. A repeating one ticked writes the next.
@@ -59,6 +81,8 @@ Marks other apps add — done (`✅ 2026-10-20`), scheduled (`⏳`), start (`�
 - **Remind me** makes a task with a day a reminder: its due mark becomes `⏰ 2026-10-24 15:00` (9 am when no time was
   written), and Ironleaf reminds you then.
 - What is late or due shows on Today.
+- Work you tick again and again in step, at least four times and with no repeat written on it, is offered on Today when it
+  is about due.
 
 ## Planning marks
 

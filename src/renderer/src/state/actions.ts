@@ -384,7 +384,7 @@ export function openTeam(focus?: 'join' | 'start' | 'space' | 'channels' | `chan
 }
 
 /** A tab there is only one of: brought forward when it is open already, else opened where asked. */
-export function openSingle(type: 'review' | 'timeline' | 'tasks' | 'home' | 'changes' | 'tidy' | 'shared-spaces' | 'rewind' | 'gone-by' | 'put-down' | 'blocks' | 'new', where: W.Where): void {
+export function openSingle(type: 'review' | 'timeline' | 'tasks' | 'home' | 'changes' | 'tidy' | 'shared-spaces' | 'rewind' | 'gone-by' | 'put-down' | 'blocks' | 'new' | 'ahead' | 'head' | 'away', where: W.Where): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
   if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));

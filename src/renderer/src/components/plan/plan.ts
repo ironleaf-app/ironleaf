@@ -6,7 +6,7 @@
 // every screen. Pure: the screens pass what they already have and draw what comes back.
 
 import { isPerson, ownerOf, readDay, type Tone, type WaitingItem } from '../../../../shared/today';
-import { extractAtMentions, isKnownOwner, isOwnText, isStaleOffset } from '../../../../shared/today-count';
+import { extractAtMentions, isKnownOwner, leadOwner, isOwnText, isStaleOffset } from '../../../../shared/today-count';
 import { formatDue } from '../../../../shared/due-words';
 import { taskTail } from '../../../../shared/task-tail';
 import { ymd } from '../../../../shared/timeline';
@@ -229,7 +229,7 @@ export function taskInfo(t: { words: string; due: string | null; done: boolean; 
   const split = splitTaskOwner(t.words, now);
   const atMentions = extractAtMentions(t.words).mentions;
   const tailOwner = split.owner && (atMentions.includes(split.owner) || !known || isPerson(split.owner, me ?? undefined) || isKnownOwner(split.owner, known, memo)) ? split.owner : undefined;
-  const owners = [...new Set([tailOwner, ...atMentions, ...(t.people ?? [])].filter((x): x is string => !!x?.trim()).map((x) => x.trim()))];
+  const owners = [...new Set([tailOwner, ...atMentions, tailOwner || atMentions.length ? undefined : leadOwner(t.words, known, memo), ...(t.people ?? [])].filter((x): x is string => !!x?.trim()).map((x) => x.trim()))];
   const linkedKnown = !!known && owners.some((n) => !isPerson(n, me ?? undefined) && isKnownOwner(n, known, memo));
   const ownership: 'mine' | 'others' = !isOwnText(t.words, me, now, known, memo) || linkedKnown ? 'others' : 'mine';
   const offset = (t.due ? readDay(t.due, now)?.offset : undefined) ?? (split.when ? readDay(split.when, now)?.offset : undefined) ?? null;

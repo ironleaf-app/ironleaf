@@ -1,0 +1,94 @@
+/* ── Now: the one thing to do next, on Today ── */
+.t-now { --desk-now: var(--leaf); --desk-now-ink: var(--on-leaf); container: now / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4) var(--s-6); margin: var(--s-4) 0 var(--s-5); padding: var(--s-5) clamp(var(--s-4), 2.4cqi, var(--s-6)); border-radius: var(--r); background: var(--desk-now); color: var(--desk-now-ink); }
+.t-now-one > h2, .t-now-then > h3 { font: 700 var(--f-2)/1.4 var(--fact); color: inherit; }
+.t-now-name { display: block; max-width: 34ch; margin-top: var(--s-1); text-align: start; font: 550 var(--f-6)/1.2 var(--head); letter-spacing: -.015em; text-wrap: balance; color: inherit; overflow-wrap: anywhere; border-radius: var(--r-s); }
+.t-now-name:hover { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.t-now-name a, .t-now-name * { color: inherit; }
+.t-now-why { max-width: 74ch; margin-top: var(--s-2); font: 400 var(--f-3)/1.5 var(--prose); color: inherit; }
+.t-now-why > span { white-space: nowrap; opacity: .82; }
+.t-now-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
+.t-now-acts > button { min-height: 34px; padding: 0 var(--s-4); border-radius: var(--r); font: 550 var(--f-2)/1 var(--head); color: inherit; border: 1px solid color-mix(in srgb, var(--desk-now-ink) 45%, transparent); }
+.t-now-acts > button:hover { background: color-mix(in srgb, var(--desk-now-ink) 14%, transparent); }
+.t-now-acts > button[data-main] { background: var(--desk-now-ink); color: var(--desk-now); }
+.t-now-acts > button[data-main]:hover { background: color-mix(in srgb, var(--desk-now-ink) 90%, var(--desk-now)); }
+.t-now-acts > button.d-tool { width: 34px; padding: 0; border: 0; }
+.t-now :focus-visible { outline: 2px solid var(--desk-now-ink); outline-offset: 2px; }
+.t-now-then { align-self: center; min-width: 0; }
+.t-now-then li > button { display: flex; align-items: baseline; gap: var(--s-3); width: 100%; padding: var(--s-2) 0; text-align: start; font: 400 var(--f-3)/1.4 var(--prose); color: inherit; border-top: 1px solid color-mix(in srgb, var(--desk-now-ink) 26%, transparent); }
+.t-now-then li:first-child > button { border-top: 0; }
+.t-now-then li > button:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+.t-now-then li > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.t-now-then small { flex: none; font: 400 var(--f-1)/1.4 var(--fact); }
+.t-now-all { min-height: 26px; margin-top: var(--s-2); font: 700 var(--f-2)/1.4 var(--fact); color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+/* On a dark desk the leaf is a light colour, and a slab of it would outshine the day: a deep one, and only Start is bright. */
+:root[data-theme='dark'] .t-now { --desk-now: var(--wash); --desk-now-ink: var(--ink); }
+:root[data-theme='dark'] .t-now-acts > button[data-main] { background: var(--leaf); color: var(--on-leaf); }
+:root[data-theme='dark'] .t-now-acts > button[data-main]:hover { background: var(--leaf-2); }
+@container sheet (width >= 820px) { .t-now:has(> .t-now-then) { grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); } }
+
+/* ── Ahead: six weeks as a road, the near days wide enough to read ── */
+.ah { display: contents; }
+.ah-road { position: relative; height: calc(var(--flags) + var(--tall) + 52px); margin: var(--s-5) 0 var(--s-3); }
+.ah-day { position: absolute; bottom: 0; display: grid; grid-template: var(--tall) 26px 22px / minmax(0, 1fr); height: calc(var(--tall) + 52px); padding: 0; text-align: center; font: 400 var(--f-0)/1.4 var(--fact); color: var(--ink-3); border-radius: var(--r-s); }
+.ah-day > b { align-self: end; font: 550 var(--f-2)/1.3 var(--head); font-variant-numeric: lining-nums; color: var(--ink); white-space: nowrap; }
+.ah-day > span:last-child { justify-self: center; white-space: nowrap; overflow: visible; }
+.ah-day[data-off] > b { color: var(--ink-3); font-weight: 400; }
+.ah-day[data-today] > b { color: var(--leaf); }
+.ah-day[data-monday] > .ah-lane { border-inline-start: 1px solid var(--rule); }
+.ah-lane { position: relative; display: block; border-bottom: 1.5px solid var(--ink-3); }
+.ah-day[data-today] > .ah-lane { border-bottom: 3px solid var(--leaf); }
+.ah-room, .ah-booked { position: absolute; inset-inline: 1px; bottom: 0; }
+.ah-room { background: var(--sheet-2); border-top: 1.5px solid var(--ink-4); }
+.ah-booked { display: grid; place-content: center; overflow: hidden; background: repeating-linear-gradient(135deg, var(--rule) 0 1px, transparent 1px 6px); }
+.ah-booked > em { padding: 0 var(--s-1); font: 400 var(--f-0)/14px var(--fact); font-style: normal; color: var(--ink-2); background: var(--sheet); overflow-wrap: anywhere; }
+.ah-day:hover .ah-room, .ah-day[aria-pressed='true'] .ah-room { background: var(--sheet-3); }
+button.ah-day[data-off]:hover { background: var(--sheet-2); }
+.ah-day[aria-pressed='true'] > b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ah-day[data-over] { outline: 2px solid var(--leaf); outline-offset: -1px; background: var(--wash); }
+.ah-day[data-over] .ah-room { background: var(--wash); }
+.ah-bit { --tone: var(--leaf); position: absolute; inset-inline: 2px; overflow: hidden; background: var(--tone); font: 400 12.5px/14px var(--fact); font-style: normal; letter-spacing: -.01em; text-align: start; }
+.ah-bit[data-tone='soon'] { --tone: var(--amber); }
+.ah-bit[data-tone='miss'] { --tone: var(--red); }
+.ah-bit[data-tone='was'] { --tone: var(--ink-4); }
+/* In good time is hollow and the last day is solid: told apart by shape in any look, and by eyes that don't part the colours. */
+.ah-bit[data-tone='ok']:not([data-near]) { background: color-mix(in srgb, var(--tone) 17%, var(--sheet)); border: 1.5px solid var(--tone); }
+.ah-bit[data-tone='was']:not([data-near]) { background: color-mix(in srgb, var(--ink-4) 62%, var(--sheet)); }
+.ah-bit[data-near] { inset-inline: 3px; padding: var(--s-1) var(--s-1) 0 var(--s-2); background: color-mix(in srgb, var(--tone) 17%, var(--sheet)); border-inline-start: 4px solid var(--tone); color: var(--ink); text-wrap: pretty; overflow-wrap: break-word; }
+.ah-bit[data-near][data-low] { padding-block: 0; }
+.ah-bit[draggable] { cursor: grab; }
+.ah-why { position: absolute; inset: var(--s-2) 0; display: grid; place-content: center; writing-mode: sideways-lr; font: 400 var(--f-1)/1.2 var(--fact); color: var(--ink-3); white-space: nowrap; }
+.ah-day .ah-bit[draggable]:hover { background: color-mix(in srgb, var(--tone) 30%, var(--sheet)); }
+.ah-bit[data-on] { outline: 2px solid var(--leaf); outline-offset: 1px; z-index: 1; }
+.ah-flag { position: absolute; z-index: 1; display: block; height: 24px; padding: 0 var(--s-1); font: 400 12.5px/22px var(--fact); color: var(--ink); white-space: nowrap; background: var(--sheet); border-radius: var(--r-s); border: 1px solid var(--rule); }
+.ah-flag:hover { background: var(--wash); }
+.ah-pole { position: absolute; bottom: 52px; border-inline-start: 1.5px dashed var(--ink-4); }
+.ah-tip { top: calc(var(--flags) + var(--tall) + 52px); max-width: 360px; pointer-events: none; row-gap: var(--s-1); text-align: start; }
+.ah-tip > span[data-on] { font-weight: 600; color: var(--ink); }
+.ah-tip small { font: 400 var(--f-0)/1.4 var(--fact); color: var(--ink-3); }
+/* The week's tasks are long: they share the page only when it is wide enough for both to be read. */
+.ah-spread { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6) var(--s-7); align-items: start; }
+.ah-spread > div { container: sheet / inline-size; }
+@container sheet (width >= 1240px) { .ah-spread { grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr); } }
+.ah-key { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); margin-bottom: var(--s-6); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.ah-key > span::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-inline-end: var(--s-2); vertical-align: -1px; background: var(--leaf); }
+.ah-key > [data-tone='ok']::before { background: color-mix(in srgb, var(--leaf) 17%, var(--sheet)); border: 1.5px solid var(--leaf); }
+.ah-key > [data-tone='soon']::before { background: var(--amber); }
+.ah-key > [data-tone='miss']::before { background: var(--red); }
+.ah-key > [data-tone='was']::before { background: color-mix(in srgb, var(--ink-4) 62%, var(--sheet)); }
+.ah-key > [data-tone='booked']::before { background: repeating-linear-gradient(135deg, var(--ink-4) 0 1px, transparent 1px 4px); border: 1px solid var(--rule); }
+
+/* The days under it, one after the other. */
+.ah-days { display: grid; gap: var(--s-5); }
+.ah-one > header { display: flex; align-items: baseline; gap: var(--s-3); padding-bottom: var(--s-1); border-bottom: 1px solid var(--rule); }
+.ah-one > header > h3 { font: 550 var(--f-4)/1.3 var(--head); color: var(--ink); }
+.ah-one > header > span { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.ah-spare { padding: var(--s-2) 0; font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); }
+.ah-spare > .g-press { display: block; margin-block: 0; max-width: 100%; color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; overflow-wrap: anywhere; }
+.ah-spare > .g-press:hover { text-decoration-color: currentcolor; }
+.ah-long { font-variant-numeric: tabular-nums; }
+.ah-long[data-guess] { color: var(--ink-3); }
+/* On the page of what is new. */
+.ah-try { display: grid; gap: var(--s-3); }
+.ah-try > p { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink); min-height: 4.5em; }
+.ah-try > .ah-road { margin: 0; }
+.ah-try > label { display: grid; grid-template-columns: 9em minmax(0, 1fr); align-items: center; gap: var(--s-3); font: 600 var(--f-2)/1.4 var(--head); color: var(--ink); }

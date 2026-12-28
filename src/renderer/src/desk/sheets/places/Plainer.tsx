@@ -1,7 +1,7 @@
 // Notes that came in full of bold and code marks, offered to be set plain: after an import, and after an assistant has been
 // through them. Not a word is changed, and one press puts every mark back.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { plainMarks } from '../../../../../shared/plain-marks';
 import { MARKS_MIN } from '../../../../../shared/weekly-tidy';
 import { plural } from '../../../../../shared/words';
@@ -16,32 +16,39 @@ interface Marked {
   now: string;
 }
 
+const markedIn = (read: readonly { path: string; was: string }[]): Marked[] => read.flatMap(({ path, was }) => {
+  const { text, n } = path.endsWith('.md') ? plainMarks(was) : { text: was, n: 0 };
+  return n >= MARKS_MIN ? [{ path, was, now: text }] : [];
+});
+
 async function markedOf(paths: readonly string[], live: () => boolean): Promise<Marked[]> {
   const out: Marked[] = [];
   for (let i = 0; i < paths.length && live(); i += 8) {
-    const read = await Promise.all(paths.slice(i, i + 8).map(async (path) => ({ path, was: await docs.readThrough(path).catch(() => '') })));
-    for (const { path, was } of read) {
-      const { text, n } = plainMarks(was);
-      if (n >= MARKS_MIN) out.push({ path, was, now: text });
-    }
+    out.push(...markedIn(await Promise.all(paths.slice(i, i + 8).map(async (path) => ({ path, was: await docs.readThrough(path).catch(() => '') })))));
   }
   return out;
 }
 
-/** A line over the notes that says how many of them it is, and the one press; nothing at all when none are. */
-export function Plainer({ paths, onDone }: { paths: readonly string[]; onDone?: () => void }) {
+/** A line over the notes that says how many of them it is, and the one press; nothing at all when none are. `read`: their
+ *  words, where the page has them already. Then it stands from the start, and never comes in above a button being pressed. */
+export function Plainer({ paths, read, onDone }: { paths: readonly string[]; read?: readonly { path: string; was: string }[]; onDone?: () => void }) {
   const canEdit = useApp((s) => s.canEdit);
-  const [found, setFound] = useState<Marked[]>([]);
+  const [late, setLate] = useState<Marked[]>([]);
+  const [pressed, setPressed] = useState<readonly Marked[] | null>(null);
+  const known = useMemo(() => read && markedIn(read), [read]);
+  const found = known ?? late;
   const [turn, setTurn] = useState(0);
   const key = paths.join('\n');
+  const has = !!known;
   useEffect(() => {
+    if (has) return;
     let live = true;
-    void markedOf(key ? key.split('\n').filter((p) => p.endsWith('.md')) : [], () => live).then((m) => live && setFound(m));
+    void markedOf(key ? key.split('\n').filter((p) => p.endsWith('.md')) : [], () => live).then((m) => live && setLate(m));
     return () => {
       live = false;
     };
-  }, [key, turn]);
-  if (!found.length) return null;
+  }, [key, turn, has]);
+  if (!found.length || pressed === found) return null;
   const write = async (which: 'was' | 'now', of: readonly Marked[]) => {
     // One that has changed since it was read is left alone.
     for (const m of of) if ((await docs.readThrough(m.path).catch(() => null)) === (which === 'now' ? m.was : m.now)) await tried(docs.writeThrough(m.path, m[which], 'rewind'));
@@ -50,7 +57,7 @@ export function Plainer({ paths, onDone }: { paths: readonly string[]; onDone?: 
   };
   const all = async () => {
     const of = found;
-    setFound([]);
+    setPressed(of);
     await write('now', of);
     toast(`${plural(of.length, 'note')} ${of.length === 1 ? 'is' : 'are'} set plain, with every word kept.`, { label: 'Undo', run: () => void write('was', of) }, 12_000);
   };

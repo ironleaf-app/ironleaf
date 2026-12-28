@@ -205,6 +205,7 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
   };
   const noteSub: MenuItem[] = [
     { label: 'New page under this one', icon: 'plus', disabled: !canEdit, run: () => void A.newPageUnder(path) },
+    ...(isDaily || isProject ? [] : [{ label: 'Start the next one like this', icon: 'forward' as const, disabled: !canEdit, run: () => void import('../parts/again/again').then((m) => m.startLike(path)) }]),
     { label: 'Add a property', icon: 'properties', disabled: !canEdit, run: () => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: tab.id })) },
     { label: 'Put a template on it…', icon: 'template', disabled: !canEdit || mode === 'reading', run: () => void import('./commands').then((c) => c.runCommand('insert-template')) },
     ...(canEdit ? [levelMenuEntry(path)] : []),

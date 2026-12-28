@@ -19,7 +19,7 @@ const PLACES: Partial<Record<TabState['type'], string>> = {
   templates: 'Templates', bin: 'Recently deleted', import: 'Import', settings: 'Settings', versions: 'Earlier versions', private: 'Locked', secrets: 'Locked', locked: 'Locked', assets: 'Files and pictures', dashboards: 'Dashboards',
   bookmarks: 'Bookmarks', highlights: 'Highlights', reading: 'Reading list', scan: 'Scan', binder: 'Write as a book', stickies: 'Sticky notes', rules: 'Rules', review: 'Weekly review', changes: 'Changes',
   tidy: 'Tidy up', timeline: 'Timeline', team: 'Teams', 'shared-spaces': 'Shared spaces', abilities: 'Index', look: 'Look', design: 'Design', arrange: 'Arrange', empty: 'Clear desk',
-  rewind: 'Rewind', 'gone-by': 'Gone by', trial: 'Try it in pencil', 'put-down': 'Put down', blocks: 'Blocks of your own', new: 'New in 10',
+  ahead: 'Ahead', head: 'Empty your head', away: 'Going away', rewind: 'Rewind', 'gone-by': 'Gone by', trial: 'Try it in pencil', 'put-down': 'Put down', blocks: 'Blocks of your own', new: 'New in 10',
 };
 
 export function sheetName(tab: Pick<TabState, 'type' | 'path'>): string {

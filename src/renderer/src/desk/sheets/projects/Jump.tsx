@@ -39,6 +39,8 @@ export function Jump({ to, onGo }: { to: readonly Stop[]; onGo(id: string): void
     return () => seen.disconnect();
   }, [key]);
   const rest = to.slice(fits);
+  // One part is nothing to jump between.
+  if (to.length < 2) return null;
   return (
     <nav ref={box} className="pj-jump" aria-label="Parts of this page">
       {to.map((s, i) => <button key={s.id} type="button" data-to={s.id} data-out={i >= fits || undefined} tabIndex={i >= fits ? -1 : undefined} aria-hidden={i >= fits || undefined} onClick={() => onGo(s.id)}>{s.name}{s.n ? <span className="d-count">{s.n}</span> : null}</button>)}

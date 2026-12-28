@@ -6,4 +6,6 @@ export * from './whole';
 export * from './draft';
 export { lookOver, type Find } from './look';
 export { lostLines } from './lost';
-export { mouldAsk, mouldSystem, pageOutline, readSteps, type Told } from './ask';
+export { askSteps, mouldAsk, mouldSystem, pageOutline, readSteps, type Told } from './ask';
+export { bitsOf, saidIn, sorted, type Bit, type Pile } from './bits';
+export { saidStep } from './said';

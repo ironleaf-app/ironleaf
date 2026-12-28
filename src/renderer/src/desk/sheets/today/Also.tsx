@@ -1,7 +1,7 @@
 // The rest of what may want you, one line each and only while it is true: things to file, a review, bills, people you
 // have not spoken to. Each says what it is and opens the place that settles it. Each pack's is in packs/today/.
 
-import { useEffect, useState } from 'react';
+import { type MouseEvent, useEffect, useState } from 'react';
 import type { DueDeck } from '../../../../../main/notebook';
 import type { ChangeSetSummary } from '../../../../../shared/change-sets';
 import { setAskWords } from '../../../../../shared/change-sets';
@@ -13,6 +13,8 @@ import { plainText } from '../../../../../shared/plain-text';
 import type { DueItem, TodayData } from '../../../../../shared/today';
 import { agoWords, type Highlight } from '../../../../../shared/resurface';
 import { readDismissedKeys } from '../../../state/projectChecks';
+import { openOnes, useAnswers } from '../../../parts/answers/answers';
+import { LookFor, MayActs, MayAnswer } from '../../../parts/answers/MayAnswer';
 import * as A from '../../../state/actions';
 import { askInChat } from '../../../state/chat';
 import { useClientNotes, useClients } from '../../../state/clients';
@@ -49,6 +51,11 @@ import { useProjectCloser } from '../projects/closing';
 import { cap, Line } from './Line';
 import { many, some } from './say';
 import { WithAi } from '../../kit/doors';
+import { isSure } from '../../../../../shared/carry';
+import { openCarry, useCarryWaiting } from '../../../parts/carry/carry';
+import { DaysAway } from './DaysAway';
+import { NextNotes } from './Next';
+import { ComesRound } from './ComesRound';
 
 /** Something read when the notes change, a moment after. */
 function useRead<T>(read: () => Promise<T>, wait = 500): T | null {
@@ -109,8 +116,34 @@ function Passed({ data }: { data: TodayData | null }) {
 /** Asked in a meeting, and nobody has answered. */
 function Asked() {
   const { data } = useWork<MeetingsView>('meetings');
-  const asked = (data?.meetings ?? []).flatMap((m) => m.questions.filter((q) => !q.answered));
-  return asked.length ? <Line say={`${cap(many(asked.length))} ${asked.length === 1 ? 'question from a meeting is' : 'questions from meetings are'} waiting for an answer.`} more={asked.length === 1 ? asked[0].what : undefined} open={(e) => openMeetingsAt('questions', A.whereOf(e))} /> : null;
+  const canEdit = useApp((s) => s.canEdit);
+  const asked = (data?.meetings ?? []).flatMap((m) => m.questions.filter((q) => !q.answered).map((q) => ({ m, q })));
+  const of = openOnes(asked);
+  const { n, first, looking } = useAnswers(of);
+  if (!asked.length) return null;
+  const open = (e: MouseEvent) => openMeetingsAt('questions', A.whereOf(e));
+  const one = first && asked.find((x) => x.m.path === first.path && x.q.raw === first.raw);
+  // One that may have its answer is worth more of your time than a count of them.
+  if (one && first) {
+    return n === 1
+      ? <Line say={`This may have its answer: ${plainText(one.q.what)}`} more={<MayAnswer f={first} short />} open={(e) => A.openAtLine(one.m.path, one.q.line, A.whereOf(e))} always acts={canEdit && <MayActs q={{ ...one.q, path: one.m.path }} f={first} />} />
+      : <Line say={`${cap(many(n))} questions from meetings may have their answers.`} more="Later notes say something about them. Is it right?" open={open} />;
+  }
+  return (
+    <Line
+      say={`${cap(many(asked.length))} ${asked.length === 1 ? 'question from a meeting is' : 'questions from meetings are'} waiting for an answer.`}
+      more={asked.length === 1 ? plainText(asked[0].q.what) : undefined}
+      open={open}
+      acts={canEdit && <LookFor of={of} looking={looking} />}
+    />
+  );
+}
+
+/** Days that moved and are still said the old way elsewhere. */
+function Moved() {
+  const all = useCarryWaiting();
+  const n = all.reduce((sum, c) => sum + c.places.filter(isSure).length, 0);
+  return n ? <Line say={`${cap(many(n))} ${n === 1 ? 'line still says' : 'lines still say'} a day that has moved.`} more={all.map((c) => c.moved.words).join(', ')} open={() => openCarry(all)} /> : null;
 }
 
 function NoDay({ n }: { n: number }) {
@@ -198,10 +231,15 @@ const PACK_LINES = [FinanceLine, DocumentsLine, Clients, FamilyLine, MeetingsLin
 export function Also({ data, noDay }: { data: TodayData | null; noDay: number }) {
   return (
     <>
+      {/* What waits for a word from you and what is on today first; what only might be wanted after. */}
+      <DaysAway />
       <Changes />
+      <Moved />
+      <NextNotes />
+      <ComesRound />
+      {PACK_LINES.map((Pack, i) => <Pack key={i} />)}
       <Passed data={data} />
       <Asked />
-      {PACK_LINES.map((Pack, i) => <Pack key={i} />)}
       <Inbox />
       <Review />
       <Checks />

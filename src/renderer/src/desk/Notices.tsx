@@ -91,6 +91,7 @@ function Said({ after }: { after(): void }) {
   return (
     <p className="d-notices-said" role="status" onPointerEnter={() => holdToast(true)} onPointerLeave={() => holdToast(false)}>
       <span>{t.words}</span>
+      {t.also && <Btn kind="quiet" onClick={() => (closeToast(), t.also!.run())}>{t.also.label}</Btn>}
       {t.action && <Btn kind="quiet" onClick={() => (t.action!.run(), closeToast(), after())}>{t.action.label}</Btn>}
     </p>
   );

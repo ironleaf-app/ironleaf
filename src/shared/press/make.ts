@@ -3,7 +3,7 @@
 // the same choices always make the same pages.
 
 import { contrast } from '../looks';
-import { flowPages } from './flow';
+import { flowPages, wantsContents } from './flow';
 import type { Around } from './frame';
 import { kindOf } from './kinds';
 import type { Check, Made, MakeExtra, Page, Recipe } from './made';
@@ -19,7 +19,7 @@ function straggles(pages: Page[]): boolean {
   if (pages.length < 2) return false;
   const p = pages.at(-1)!;
   const low = Math.max(0, ...p.ink.map((i) => (i.k === 'rich' && i.y < p.h - 74 ? i.y + i.lines.length * i.size * i.lead : i.k === 'table' || i.k === 'figure' ? i.y + i.h : 0)));
-  return low < p.h * 0.24;
+  return low < p.h * 0.3;
 }
 
 export function makePages(story: Story, recipe: Recipe, given: MakeExtra = {}): Made {
@@ -43,13 +43,24 @@ export function makePages(story: Story, recipe: Recipe, given: MakeExtra = {}): 
     if (kind.family === 'slides') ({ pages, left } = slidePages(set, story, plan, a, extra));
     else {
       pages = flowPages(set, story, plan, a, extra);
+      const contents = pages[1]?.name !== 'Contents' || wantsContents(pages);
+      if (!contents) {
+        set = new Setter(skin, style);
+        pages = flowPages(set, story, plan, a, extra, false);
+      }
       // A few lines alone on a last page: everything a shade smaller, when that brings them back.
       if (straggles(pages)) for (const k of [0.97, 0.94, 0.91]) {
         const less = new Setter({ ...skin, scale: skin.scale * k }, style);
-        const again = flowPages(less, story, plan, a, extra);
+        const again = flowPages(less, story, plan, a, extra, contents);
         if (again.length >= pages.length) continue;
         [set, pages] = [less, again];
         break;
+      }
+      // A page or two under a cover, with the last of them nearly empty: the title goes at the head of the words instead.
+      if (kind.cover && pages.length < 5 && straggles(pages)) {
+        const open = new Setter(skin, style);
+        const again = flowPages(open, story, plan, a, extra, contents, false);
+        if (again.length < pages.length && !straggles(again)) [set, pages] = [open, again];
       }
     }
     least = set.least * set.skin.scale;

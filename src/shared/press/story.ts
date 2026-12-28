@@ -5,6 +5,7 @@
 
 import type { BrandContent } from '../brand-document';
 import { fromListItems, fromMermaid, kindsOf, others } from '../figure/find';
+import { ownLines } from '../lines-apart';
 import { missing } from '../figure/draw';
 import type { Run } from '../figure/ink';
 import { figureKind, type FigureKind, type FigureSpec } from '../figure/spec';
@@ -243,7 +244,48 @@ export function blocksOf(html: string, under: string): Block[] {
   }
   if (name === 'hr') return [];
   const runs = runsOf(html);
-  return runs.length ? [{ k: 'text', runs }] : [];
+  return runs.length ? linesApart(runs) : [];
+}
+
+/** Lines somebody wrote one under another ("09:12 first call", "Day 2: Devonport") are lines, not one run of words; a
+ *  paragraph an editor broke at its edge is a paragraph. */
+function linesApart(runs: Run[]): Block[] {
+  const lines: Run[][] = [[]];
+  for (const r of runs)
+    r.t.split('\n').forEach((t, i) => {
+      if (i) lines.push([]);
+      if (t) lines.at(-1)!.push({ ...r, t });
+    });
+  const own = lines.filter((l) => wordsOf(l).trim());
+  const said = own.map((l) => wordsOf(l).trim());
+  if (!ownLines(said)) return [{ k: 'text', runs }];
+  const out: Block[] = [];
+  const bold = (l: Run[]) => l.every((r) => r.b || !r.t.trim()) && wordsOf(l).length < 70 && !/[.!?]$/.test(wordsOf(l).trim());
+  const trim = (l: Run[]): Run[] => l.map((r, i) => ({ ...r, t: i === 0 ? r.t.trimStart() : i === l.length - 1 ? r.t.trimEnd() : r.t }));
+  for (let i = 0; i < own.length; ) {
+    if (bold(own[i])) {
+      out.push({ k: 'head', level: 3, runs: [{ t: said[i].replace(/:$/, '') }] });
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < own.length && !bold(own[j])) j++;
+    // Times down the side make a table of what happened when.
+    let k = i;
+    while (k < j && /^\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?\s+\S/i.test(said[k])) k++;
+    if (k - i > 2) {
+      const rows = said.slice(i, k).map((t) => /^(\S+(?:\s?[ap]\.?m\.?)?)\s+(.*)$/i.exec(t)!).map((m) => [[{ t: m[1] }], [{ t: m[2].replace(/^[-\u2013\u2014:]\s*/, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()) }]]);
+      const t: TableBlock = { k: 'table', head: [[{ t: 'Time' }], [{ t: 'What happened' }]], rows, align: ['left', 'left'] };
+      out.push(figureOf(t) ?? t);
+      i = k;
+      continue;
+    }
+    const some = own.slice(i, j).map(trim);
+    if (some.length > 2) out.push({ k: 'list', items: some.map((l) => ({ runs: l, deep: 0 })) });
+    else out.push(...some.map((l): Block => ({ k: 'text', runs: l })));
+    i = j;
+  }
+  return out;
 }
 
 const ROLE: [RegExp, Role][] = [

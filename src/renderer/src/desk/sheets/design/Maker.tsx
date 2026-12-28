@@ -2,7 +2,7 @@
 // once, and every step goes back.
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { fitsFor, FILES, KINDS, KIND_SHELVES, kindOf, makePages, savesAs, styleOf, type FileKind, type Made, type Recipe } from '../../../../../shared/press';
+import { fitsFor, FILES, KINDS, KIND_SHELVES, kindOf, makePages, savesAs, sectioned, styleOf, type FileKind, type Made, type Recipe } from '../../../../../shared/press';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { errorMessage } from '../../../lib/errors';
 import * as A from '../../../state/actions';
@@ -71,7 +71,9 @@ export function Maker({ tab, path, name, from, kept, ai, onChoose, onNote }: { t
   }, [m?.pages.length, size]);
   const go = (page: number) => pages.current?.querySelectorAll('.dn-page')[page]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 
-  const figures = useMemo(() => (from ? figuresOf(from.story) : new Map()), [from]);
+  // The parts it is laid out in: a note with no headings may have been given some.
+  const story = useMemo(() => (from ? sectioned(from.story, recipe.sections) : null), [from, recipe.sections]);
+  const figures = useMemo(() => (story ? figuresOf(story) : new Map()), [story]);
   const onFigure = useMemo(() => (id: string, e: React.MouseEvent<HTMLButtonElement>) => {
     const f = figures.get(id);
     if (f) openMenu(e.currentTarget, waysOf(f, recipe, set));
@@ -154,7 +156,7 @@ export function Maker({ tab, path, name, from, kept, ai, onChoose, onNote }: { t
 
           {side === 'parts' && from && (
             <>
-              <Parts story={from.story} recipe={recipe} made={m} set={set} on={m?.pages[at]?.parts[0]} onGo={go} />
+              <Parts story={story!} recipe={recipe} made={m} set={set} on={m?.pages[at]?.parts[0]} onGo={go} />
               {(recipe.order || recipe.hide?.length || recipe.heads || recipe.shown) && <p className="dn-back"><Word onClick={() => set((r) => ({ ...r, order: undefined, hide: undefined, heads: undefined, shown: undefined }))}>Put it back in the note’s own order</Word></p>}
             </>
           )}

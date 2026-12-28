@@ -32,6 +32,21 @@ export interface PartHost {
   send(channel: string, payload?: unknown): void;
   /** Where the notes keep a pasted or added file for a note. */
   attach(name: string, data: Uint8Array, forNote: string): Promise<string>;
+  /** Whether a note is a template: never changed for what a note made from it says. */
+  isTemplate(rel: string): boolean;
+  /** Where something with no project is put, as Settings says. */
+  dayPlace(): 'daily' | 'inbox';
+  /** Today's note, whether or not it has been begun. */
+  dayPath(): string;
+  /** Today's note, begun from its template if it wasn't. */
+  dayNote(): Promise<string>;
+  /** Takes away a note a part made itself and nobody has touched since. */
+  remove(rel: string): Promise<void>;
+  /** One question to the AI the person has chosen, of words they typed for it, or of lines out of the notes in `of` (which
+   *  must be ones `aiMayRead` let through). Throws, in words, when there is none. */
+  askAi(o: { system: string; words: string; signal: AbortSignal; maxTokens: number; of?: readonly string[]; job?: 'answers' | 'usual' }): Promise<string>;
+  /** The notes among these the chosen AI may read for it. */
+  aiMayRead(paths: readonly string[], job?: 'answers' | 'usual'): string[];
   /** Your own name, when your notes say it. */
   me(): string | null;
   log(words: string): void;

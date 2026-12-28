@@ -345,7 +345,7 @@ async function design(o, blocks_ = []) {
   const jobs = await door({ turns: async () => ({ text: answers[Math.min(n++, answers.length - 1)], stopReason: 'stop' }), ...o });
   const nothing = async () => assert.fail('nothing is drawn to ask about it');
   const studio = new PressStudio({ turns: jobs.turns, printer: { pdf: nothing, picture: nothing }, fontDirs: () => [], picture: async () => null });
-  const content = { title: 'Q3 plan', label: 'Note', sub: [], figures: [], people: [], blocks: ['<h2>Sites</h2>', '<p>We open three sites.</p>', ...blocks_], foot: [] };
+  const content = { title: 'Q3 plan', label: 'Note', sub: [], figures: [], people: [], blocks: ['<h2>Sites</h2>', '<p>We open three sites by the end of June.</p>', ...blocks_], foot: [] };
   return { jobs, ask: () => studio.suggest({ path: 'Notes/Plan.md', content, recipe: { kind: 'one-pager', style: 'quiet' } }, 'for the board', false, new AbortController().signal) };
 }
 
@@ -365,6 +365,9 @@ test('a designed document: an answer that can’t be read is asked for once more
   const again = await design({ answers: ['I would be glad to help.', '{"title":"Three sites by June"}'] });
   assert.equal((await again.ask()).recipe.title, 'Three sites by June');
   assert.equal(again.jobs.sent.length, 2);
+  // A month the note never names is an answer that can't be used either.
+  const made = await design({ answers: ['{"title":"Three sites by August"}', '{"title":"Three sites by June"}'] });
+  assert.equal((await made.ask()).recipe.title, 'Three sites by June');
   const never = await design({ answers: ['Sorry.'] });
   await assert.rejects(never.ask(), /nothing was changed/);
   assert.equal(never.jobs.sent.length, 2);

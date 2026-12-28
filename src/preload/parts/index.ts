@@ -9,6 +9,11 @@ import { sendApi } from './send';
 import { daysApi } from './days';
 import { trialApi } from './trial';
 import { makeApi } from './make';
+import { carryApi } from './carry';
+import { headApi } from './head';
+import { againApi } from './again';
+import { answersApi } from './answers';
+import { usualApi } from './usual';
 
 export const partsApi = (ask: Ask, hear: Hear) => ({
   lean: leanApi(ask, hear),
@@ -19,4 +24,9 @@ export const partsApi = (ask: Ask, hear: Hear) => ({
   days: daysApi(ask, hear),
   trial: trialApi(ask, hear),
   make: makeApi(ask, hear),
+  carry: carryApi(ask, hear),
+  head: headApi(ask, hear),
+  again: againApi(ask, hear),
+  answers: answersApi(ask, hear),
+  usual: usualApi(ask, hear),
 });

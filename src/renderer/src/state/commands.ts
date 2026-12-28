@@ -417,6 +417,7 @@ export const COMMANDS: Command[] = [
   { id: 'tour-pack', name: 'Show me around this pack', icon: 'sparkle', when: () => moduleInfo(moduleOfTab(W.activeTab(getWorkspace())) ?? '') != null, run: () => openTour(moduleOfTab(W.activeTab(getWorkspace())) ?? '') },
   { id: 'projects', name: 'Open Projects', keywords: 'home', icon: 'layers', run: () => A.openProjects() },
   { id: 'meetings', name: 'Open Meetings', keywords: 'meeting meating meetting', icon: 'calendar', run: () => void import('./life').then((l) => l.openMeetings()) },
+  { id: 'open-questions', ai: true, name: 'Open questions, and what may answer them', keywords: 'asked waiting unanswered find answers', icon: 'help', run: () => void import('../desk/sheets/meetings/open').then((m) => m.openMeetingsAt('questions')) },
   // How each pack works, as in its own menu.
   { id: 'tour-finance', name: `Show me around ${moduleInfo('finance')?.name ?? 'Money'}`, icon: 'help', run: () => openTour('finance') },
   { id: 'tour-documents', name: `Show me around ${moduleInfo('documents')?.name ?? 'Papers'}`, icon: 'help', run: () => openTour('documents') },
@@ -429,6 +430,9 @@ export const COMMANDS: Command[] = [
   { id: 'weekly-review', name: 'Start the weekly review', icon: 'review', run: () => A.openWeeklyReview() },
   { id: 'notices', name: 'Open notices', keywords: 'notifications alerts reminders', icon: 'bell', run: () => void window.dispatchEvent(new CustomEvent('nv-notices')) },
   { id: 'changes', name: 'Open Changes', keywords: 'changes waiting assistant rules keep undo', icon: 'review', run: () => A.openChanges() },
+  { id: 'ahead', name: 'Ahead', keywords: 'plan week weeks coming capacity workload fits late start by last day overload spread room hours', icon: 'calendar', run: () => A.openSingle('ahead', 'current') },
+  { id: 'away', name: 'Going away', keywords: 'holiday leave vacation handover hand over cover out of office time off days off away trip', icon: 'calendar', run: () => A.openSingle('away', 'current') },
+  { id: 'head', name: 'Empty your head', keywords: 'brain dump braindump capture many lines list sort everything out of my head jot tasks ideas shopping gtd', icon: 'inbox', run: () => A.openSingle('head', 'current') },
   { id: 'timeline', name: 'Open the Timeline', keywords: 'timeline roadmap schedule gantt dates gant gannt', icon: 'timeline', run: () => A.openTimeline() },
   // Tasks (views/TasksView.tsx; 21 Oct 2026, gap G24): every tick-box in the notes.
   { id: 'tasks', name: 'Open Tasks', keywords: 'tick boxes to do task taks todo todos to-do tudu', icon: 'task', run: () => A.openTasks() },

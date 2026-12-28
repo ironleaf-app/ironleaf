@@ -27,7 +27,8 @@ export function plainText(text: string | null | undefined): string {
   // Images and links keep their words, never their address; a link to a note keeps the note's name.
   s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
   s = linkWords(s);
-  // A raw link (bare, or in <…>) never shows: its address is not words.
+  // A raw link (bare, or in <…>) never shows: its address is not words. The "see" that led to it goes with it.
+  s = s.replace(/(?<=\S)(?:\s*[,;:]\s*|\s+)see:?\s+(?=<?(?:https?|mailto):)/gi, ' ');
   s = s.replace(/<(?:https?|mailto):[^>\s]+>/g, ' ');
   s = s.replace(/\b(?:https?|mailto):[^\s<>"')\]]+/g, ' ');
   s = s.replace(/<\/?[a-z][^>]*>/gi, ' ');
