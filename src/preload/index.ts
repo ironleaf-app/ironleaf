@@ -1,3 +1,4 @@
+import type { Job, Page } from '../shared/mould';
 import type { PropValue } from '../shared/frontmatter';
 import { partsApi } from './parts';
 import type { PropRenamed, PropUses } from '../main/prop-book';
@@ -13,7 +14,7 @@ import { managedApi } from './managed';
 import { accountApi } from './account';
 import type { DocConvertResult, ProjectConversation, PrivateEntry, PrivateStatus, ProjectCard, FolderProjectOffer, ProjectEditResult, ProjectFiles, ProjectFileText, ProjectView, FolderHereResult, TidyPreview, TidyResult } from '../shared/types';
 import type { Project, ProjectEdit } from '../shared/project-file';
-import type { DesignFormat, DesignStartIn, DesignViewOut } from '../shared/design-doc';
+import type { DesignInput, FileKind, Suggestion } from '../shared/press';
 import type { ProjectCheckState } from '../shared/project-checks';
 import type { ProjectChange } from '../shared/project-hub';
 import type { SkillsView } from '../shared/skills';
@@ -299,17 +300,23 @@ const api = {
     /** A board's stickies sorted by theme by the person's AI. Nothing is moved: the board arranges what comes back. */
     themes: (path: string, stickies: Sticky[]) => invoke<StickyThemes>('canvas:themes', path, stickies),
   },
-  /** The Design studio (22 Nov 2026, src/main/design-studio.ts): a note designed into a finished PDF by the person's AI. */
+  /** Design (src/main/press/studio.ts): a note laid out as something to hand over, and saved. */
+  /** A page taken apart and put back together (src/shared/mould): the AI's steps for it, and keeping it as one job. */
+  arrange: {
+    suggest: (requestId: string, path: string, page: Page, words: string) => invoke<{ answer: string; left?: LeftOut }>('arrange:suggest', requestId, path, page, words),
+    cancel: (requestId: string) => invoke<void>('arrange:cancel', requestId),
+    keep: (job: Job & { said: string }) => invoke<{ id: string; made: string[]; changed: string[] }>('arrange:keep', job),
+    undo: (id: string) => invoke<{ words: string; back: number; missed: string[] }>('arrange:undo', id),
+    jobs: (path?: string) => invoke<{ id: string; at: number; said: string; path: string }[]>('arrange:jobs', path),
+  },
   design: {
-    start: (requestId: string, input: DesignStartIn) => invoke<DesignViewOut>('design:start', requestId, input),
-    change: (requestId: string, id: string, words: string) => invoke<DesignViewOut>('design:change', requestId, id, words),
-    previewPage: (id: string, page: number) => invoke<string>('design:preview-page', id, page),
+    /** Saved where the person picks: the file, or null when they cancelled. `page` is the one a picture is of. */
+    save: (input: DesignInput, format: FileKind, page = 0) => invoke<string | null>('design:save', input, format, page),
+    /** The AI's edit of it: `words` is what they asked for, `choose` lets it pick the kind and the style too. */
+    suggest: (requestId: string, input: DesignInput, words: string, choose: boolean) => invoke<Suggestion & { left?: LeftOut }>('design:suggest', requestId, input, words, choose),
     cancel: (requestId: string) => invoke<void>('design:cancel', requestId),
-    /** The design saved where the person picks, as a PDF, PowerPoint, Word or Excel file: the file, or null when they
-     *  cancelled. */
-    save: (id: string, name: string, format: DesignFormat = 'pdf') => invoke<string | null>('design:save', id, name, format),
-    /** Whether the chat's model is set up, and sees pictures. */
-    ready: () => invoke<{ model: string | null; pictures: boolean }>('design:ready'),
+    /** The model that would be asked, or null when there is none. */
+    ready: () => invoke<{ model: string | null }>('design:ready'),
   },
   exports: {
     /** Prints what the window shows for print (the Weekly page as shown) to a PDF the person names. */
@@ -1362,8 +1369,6 @@ row when one was named. */
     /** The vault's writer changed (the other app opened or closed it): read the lock again. */
     vaultLockChanged: (cb: (view: VaultLockView) => void) => subscribe('vault-lock:changed', cb),
     chatDelta: (cb: (event: ChatEvent) => void) => subscribe('ai:chat-delta', cb),
-    /** What the Design studio is doing (its request's id and the step in words). */
-    designStep: (cb: (event: { requestId: string; words: string }) => void) => subscribe('design:step', cb),
     /** Something the assistant did while answering (searched, read, made a note…). */
     chatStep: (cb: (event: ChatStepEvent) => void) => subscribe('ai:chat-step', cb),
     /** The assistant suggested changes to a note (or none wait there any more). */

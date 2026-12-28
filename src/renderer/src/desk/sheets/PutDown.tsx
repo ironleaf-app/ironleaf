@@ -16,6 +16,7 @@ import { forget, pickUp } from '../../parts/trial/putDown';
 import { getWorkspace } from '../../state/layout';
 import { showError, useApp } from '../../state/store';
 import { activeGroup } from '../../state/workspace';
+import { Begin, Lately, OnDesk } from '../kit/Begin';
 import { Btn, Find, Keys, None, SheetPage, Tool, useMore, usePageKeys, Wait } from '../kit/parts';
 import type { SheetProps } from '../sheet';
 import { Write } from './projects/edit';
@@ -117,13 +118,17 @@ export function PutDownSheet({ tab, focused }: SheetProps) {
     e.preventDefault();
     next.focus();
   });
-  const something = activeGroup(getWorkspace()).tabs.some((t) => t.type !== 'empty' && t.type !== 'put-down');
+  const lying = activeGroup(getWorkspace()).tabs.filter((t) => t.type !== 'empty' && t.type !== 'put-down');
+  const something = lying.length > 0;
   return (
     <SheetPage tab={tab} room="wide" scroll={page} title="Put down" lede={downs?.length ? 'What you left for later, with the desk each one lay on.' : undefined} acts={downs?.length && something ? <Btn onClick={() => askPutDown()}>Put this down</Btn> : undefined}>
       {!downs ? (
         <Wait />
       ) : !downs.length ? (
-        <None title="Nothing is put down" act={something ? <Btn kind="main" onClick={() => askPutDown()}>Put this down</Btn> : undefined}>When something else comes up, press Put down at the top of the window, or Ctrl+Alt+P. Say what you were about to do, and the desk clears. It waits here with every sheet as it lay, and tells you what changed while you were away.</None>
+        <Begin title="Nothing is put down" act={something ? <Btn kind="main" onClick={() => askPutDown()}>Put this down</Btn> : undefined} say="When something else comes up, press Put down at the top of the window, or Ctrl+Alt+P. Say what you were about to do, and the desk clears. It waits here with every sheet as it lay, and tells you what changed while you were away.">
+          <OnDesk of={lying} name="On your desk now" />
+          <Lately name="What you worked on last" most={Math.max(4, 14 - lying.length)} />
+        </Begin>
       ) : (
         <>
           {downs.length > 8 && <Find value={find} onChange={setFind} placeholder="Find what you put down" />}

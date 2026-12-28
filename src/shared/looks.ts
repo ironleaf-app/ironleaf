@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Looks: how the whole window is dressed. A look is a handful of choices (the paper, the desk it lies on, the ink, one
-// colour to press, a set of letters, corners, room, what the desk is covered in, how sheets lie). Twelve come with
+// colour to press, a set of letters, corners, room, what the desk is covered in, how sheets lie). Twenty-eight come with
 // Ironleaf; any of them can be changed a piece at a time and kept under a name of the person's own.
 //
 // Everything the window is drawn with is worked out from those choices here, for day and for night, and held to a
 // contrast that can be read: whatever colour is picked, words on it are at least 4.5 to 1. Pure: choices in, the window's
 // tokens out (desk/css/tokens.css has the same names, and is what the house look is drawn with untouched).
+
+import { COVERS, coverOf, type Cover } from './look-covers';
+
+export { COVERS, type Cover };
 
 // ── Colour ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -68,7 +72,6 @@ function readable(want: Lch, grounds: readonly string[], least: number, darker: 
 export type LettersId = 'ironleaf' | 'plain' | 'clear' | 'typewriter' | 'book' | 'news' | 'drafting' | 'soft' | 'code';
 export type Corners = 'square' | 'crisp' | 'soft' | 'round';
 export type Roominess = 'roomy' | 'regular' | 'close';
-export type Cover = 'linen' | 'plain' | 'grid' | 'dots';
 export type Edges = 'shadow' | 'line';
 
 export interface Colours {
@@ -91,11 +94,21 @@ export interface LookParts extends Colours {
   edges: Edges;
 }
 
+/** Which shelf of the Look page it lies on. */
+export type LookShelf = 'drawing' | 'paper' | 'pattern';
+export const SHELVES: readonly { id: LookShelf; name: string }[] = [
+  { id: 'paper', name: 'Paper and ink' },
+  { id: 'drawing', name: 'The drawing office' },
+  { id: 'pattern', name: 'Patterns' },
+];
+
 export interface Look {
   id: string;
   name: string;
   /** One line under the name. */
   say: string;
+  /** Paper and ink unless it says otherwise. */
+  shelf?: LookShelf;
   parts: LookParts;
 }
 /** One a person made: what it started as, so it can be put back. */
@@ -145,18 +158,12 @@ export const ROOMS: readonly { id: Roominess; name: string; row: number; space: 
   { id: 'regular', name: 'Regular', row: 38, space: [10, 15, 23, 36] },
   { id: 'close', name: 'Close', row: 33, space: [8, 12, 18, 28] },
 ];
-export const COVERS: readonly { id: Cover; name: string }[] = [
-  { id: 'linen', name: 'Linen' },
-  { id: 'plain', name: 'Plain' },
-  { id: 'grid', name: 'Grid' },
-  { id: 'dots', name: 'Dots' },
-];
 export const EDGES: readonly { id: Edges; name: string }[] = [
   { id: 'shadow', name: 'Lifted' },
   { id: 'line', name: 'Flat' },
 ];
 
-// ── The twelve ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── The ones that come with it ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const HOUSE = 'ironleaf';
 export const LOOKS: readonly Look[] = [
@@ -189,7 +196,7 @@ export const LOOKS: readonly Look[] = [
     parts: { paper: '#fcf4e9', desk: '#87441f', ink: '#2c1a11', accent: '#8a4a10', night: { paper: '#2b1e17', desk: '#1a100b', ink: '#f3e4d4', accent: '#f1ab6b' }, letters: 'book', corners: 'soft', room: 'roomy', cover: 'linen', edges: 'shadow' },
   },
   {
-    id: 'blueprint', name: 'Blueprint', say: 'A drawing office: white line on blue, and a grid.',
+    id: 'blueprint', name: 'Blueprint', say: 'A drawing office: white line on blue, and a grid.', shelf: 'drawing',
     parts: { paper: '#f4f8fc', desk: '#1c4a80', ink: '#10253d', accent: '#175ea8', night: { paper: '#112c4b', desk: '#0a1d35', ink: '#e4eefa', accent: '#86d1ff' }, letters: 'drafting', corners: 'square', room: 'roomy', cover: 'grid', edges: 'line' },
   },
   {
@@ -207,6 +214,72 @@ export const LOOKS: readonly Look[] = [
   {
     id: 'clear', name: 'Clear', say: 'Black on white and the easiest letters to read.',
     parts: { paper: '#ffffff', desk: '#dededa', ink: '#000000', accent: '#0a459c', night: { paper: '#0f0f10', desk: '#000000', ink: '#ffffff', accent: '#ffd84d' }, letters: 'clear', corners: 'crisp', room: 'roomy', cover: 'plain', edges: 'line' },
+  },
+  // The drawing office: every way a drawing was ever copied, each on its own squares.
+  {
+    id: 'cyanotype', name: 'Cyanotype', say: 'The first blueprints: Prussian blue, graph squares, warm paper.', shelf: 'drawing',
+    parts: { paper: '#f8f7f0', desk: '#133661', ink: '#0f2036', accent: '#1f558f', night: { paper: '#0f2745', desk: '#091a31', ink: '#e9eef2', accent: '#9ccbf2' }, letters: 'drafting', corners: 'square', room: 'roomy', cover: 'graph', edges: 'line' },
+  },
+  {
+    id: 'whiteprint', name: 'Whiteprint', say: 'The same drawing the other way round: blue line on white.', shelf: 'drawing',
+    parts: { paper: '#ffffff', desk: '#dfe8f3', ink: '#12294a', accent: '#1e4fa3', night: { paper: '#17243a', desk: '#0e1728', ink: '#e5ecf7', accent: '#96bbff' }, letters: 'drafting', corners: 'square', room: 'roomy', cover: 'graph', edges: 'line' },
+  },
+  {
+    id: 'site-plan', name: 'Site plan', say: 'Teal ground, survey crosses and a surveyor’s orange.', shelf: 'drawing',
+    parts: { paper: '#f6faf9', desk: '#0f4f57', ink: '#0f2528', accent: '#a34209', night: { paper: '#12302f', desk: '#0a1f20', ink: '#e2efec', accent: '#ffb27a' }, letters: 'drafting', corners: 'square', room: 'roomy', cover: 'cross', edges: 'line' },
+  },
+  {
+    id: 'isometric', name: 'Isometric', say: 'Slate blue on three axes, for things drawn in the round.', shelf: 'drawing',
+    parts: { paper: '#f7f9fc', desk: '#34486b', ink: '#172033', accent: '#355aa8', night: { paper: '#1c2740', desk: '#111a2d', ink: '#e4e9f4', accent: '#a5bfff' }, letters: 'soft', corners: 'crisp', room: 'roomy', cover: 'iso', edges: 'line' },
+  },
+  {
+    id: 'cutting-mat', name: 'Cutting mat', say: 'Workshop green, ruled in squares, with a blade-yellow night.', shelf: 'drawing',
+    parts: { paper: '#f8faf5', desk: '#14533f', ink: '#13231c', accent: '#1b6b4b', night: { paper: '#133328', desk: '#0a211a', ink: '#e6f0e8', accent: '#f2d25c' }, letters: 'plain', corners: 'crisp', room: 'roomy', cover: 'graph', edges: 'line' },
+  },
+  {
+    id: 'brownprint', name: 'Brownprint', say: 'Van Dyke brown and cream: the sepia copies kept in the archive.', shelf: 'drawing',
+    parts: { paper: '#fbf4e6', desk: '#4c2f20', ink: '#2b1a10', accent: '#8a4413', night: { paper: '#33221a', desk: '#1e130d', ink: '#f3e5d2', accent: '#efb27c' }, letters: 'book', corners: 'square', room: 'roomy', cover: 'grid', edges: 'line' },
+  },
+  {
+    id: 'hectograph', name: 'Hectograph', say: 'Violet copying ink, straight off the jelly.', shelf: 'drawing',
+    parts: { paper: '#fbf9fe', desk: '#46336f', ink: '#231a38', accent: '#5b3a9e', night: { paper: '#2a2044', desk: '#19122c', ink: '#ece5f8', accent: '#cbb2ff' }, letters: 'typewriter', corners: 'square', room: 'roomy', cover: 'grid', edges: 'line' },
+  },
+  {
+    id: 'redline', name: 'Redline', say: 'A checker’s vermilion over fine squares.', shelf: 'drawing',
+    parts: { paper: '#fdfaf6', desk: '#a5351f', ink: '#26150f', accent: '#1f4e79', night: { paper: '#331b15', desk: '#1f0f0b', ink: '#f6e6df', accent: '#9fd0f5' }, letters: 'drafting', corners: 'square', room: 'roomy', cover: 'grid', edges: 'line' },
+  },
+  {
+    id: 'night-shift', name: 'Night shift', say: 'Black boards, thin squares and one cool lamp.', shelf: 'drawing',
+    parts: { paper: '#f4f6f8', desk: '#20262e', ink: '#12161b', accent: '#0f6275', night: { paper: '#14191f', desk: '#0a0d11', ink: '#dfe6ec', accent: '#7fd4e6' }, letters: 'code', corners: 'square', room: 'regular', cover: 'graph', edges: 'line' },
+  },
+  {
+    id: 'lab-book', name: 'Lab book', say: 'Pale green squares, numbered pages, pencil.', shelf: 'drawing',
+    parts: { paper: '#fcfdf8', desk: '#d3e0cc', ink: '#1b2620', accent: '#2c6440', night: { paper: '#1e2822', desk: '#131a16', ink: '#e5ece2', accent: '#9bd3a6' }, letters: 'plain', corners: 'crisp', room: 'roomy', cover: 'graph', edges: 'line' },
+  },
+  // Patterns: grounds with a pattern of their own.
+  {
+    id: 'survey', name: 'Survey', say: 'Contour lines over olive country.', shelf: 'pattern',
+    parts: { paper: '#faf8ee', desk: '#4a5232', ink: '#20230f', accent: '#8b3f12', night: { paper: '#272b1a', desk: '#171a0f', ink: '#ecead6', accent: '#f0b07a' }, letters: 'news', corners: 'crisp', room: 'roomy', cover: 'contour', edges: 'shadow' },
+  },
+  {
+    id: 'sea-chart', name: 'Sea chart', say: 'Buff land, shoal blue and soundings.', shelf: 'pattern',
+    parts: { paper: '#fdf8e8', desk: '#a9ccd8', ink: '#152a36', accent: '#7a2e5a', night: { paper: '#1b2b33', desk: '#101c22', ink: '#e7e6d6', accent: '#eaa6cd' }, letters: 'book', corners: 'crisp', room: 'roomy', cover: 'contour', edges: 'shadow' },
+  },
+  {
+    id: 'mainboard', name: 'Mainboard', say: 'Solder-mask green, traces and copper.', shelf: 'pattern',
+    parts: { paper: '#f7faf6', desk: '#0f4a37', ink: '#10231b', accent: '#8a4b12', night: { paper: '#0f2d23', desk: '#081b15', ink: '#dfeee6', accent: '#eeb380' }, letters: 'code', corners: 'crisp', room: 'regular', cover: 'board', edges: 'line' },
+  },
+  {
+    id: 'honeycomb', name: 'Honeycomb', say: 'Warm wax, dark comb.', shelf: 'pattern',
+    parts: { paper: '#fffaee', desk: '#edd49b', ink: '#2a2010', accent: '#7d4a00', night: { paper: '#2b2416', desk: '#19150c', ink: '#f4ead2', accent: '#f3c44f' }, letters: 'soft', corners: 'round', room: 'roomy', cover: 'hex', edges: 'shadow' },
+  },
+  {
+    id: 'ledger', name: 'Ledger', say: 'Ruled account paper and banker’s blue.', shelf: 'pattern',
+    parts: { paper: '#fbfaf0', desk: '#c9d6bd', ink: '#1d2419', accent: '#23557a', night: { paper: '#22281f', desk: '#151a13', ink: '#e9ead9', accent: '#9cc8ea' }, letters: 'ironleaf', corners: 'square', room: 'regular', cover: 'ruled', edges: 'line' },
+  },
+  {
+    id: 'pinstripe', name: 'Pinstripe', say: 'Charcoal suiting, white shirt, one silk tie.', shelf: 'pattern',
+    parts: { paper: '#fcfcfb', desk: '#373b43', ink: '#17191d', accent: '#93283f', night: { paper: '#22252b', desk: '#131519', ink: '#ececef', accent: '#f2a3b1' }, letters: 'news', corners: 'crisp', room: 'roomy', cover: 'twill', edges: 'shadow' },
   },
 ];
 
@@ -280,7 +353,6 @@ function setOn(ground: string, ink: string, accent: string, dark: boolean) {
   };
 }
 
-const svg = (size: number, body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}'>${body}</svg>`)}")`;
 
 /** Every colour of the window for one look at one time of day, by its token's name. */
 export function lookColours(parts: LookParts, dark: boolean): Record<string, string> {
@@ -331,15 +403,8 @@ export function lookColours(parts: LookParts, dark: boolean): Record<string, str
           `0 0 0 1px ${rim(dark ? 0.06 : 0.09)}, 0 1px 1px ${shade(dark ? 0.4 : 0.1)}, 0 12px 28px -16px ${shade(dark ? 0.8 : 0.42)}`,
           `0 0 0 1px ${rim(dark ? 0.09 : 0.11)}, 0 2px 4px ${shade(dark ? 0.4 : 0.1)}, 0 30px 60px -26px ${shade(dark ? 0.95 : 0.54)}`,
         ];
-  const line = mix(g.desk, deskInk, deskDark ? 0.13 : 0.1);
-  const cover =
-    parts.cover === 'grid'
-      ? svg(24, `<path d='M24 .5H.5V24' fill='none' stroke='${line}'/>`)
-      : parts.cover === 'dots'
-        ? svg(18, `<circle cx='9' cy='9' r='1' fill='${mix(g.desk, deskInk, deskDark ? 0.2 : 0.17)}'/>`)
-        : parts.cover === 'linen'
-          ? `var(--linen${deskDark ? '-dark' : ''})`
-          : 'none';
+  const off = (day: number, night: number) => mix(g.desk, deskInk, deskDark ? night : day);
+  const cover = coverOf(parts.cover, { faint: off(0.055, 0.07), line: off(0.1, 0.13), strong: off(0.17, 0.2), dark: deskDark });
 
   return {
     '--desk': g.desk,

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { filterAssets, isPicture, type AssetEntry, type AssetKind } from '../../../../shared/assets';
 import { Btn, Find, None, PickOne, Slip, Wait } from '../../desk/kit/parts';
-import { Art, bareName, KINDS } from '../../desk/sheets/assets/Art';
+import { Art, saidName, KINDS } from '../../desk/sheets/assets/Art';
 import { reloadAssets, useAssets } from './store';
 
 interface Ask {
@@ -65,14 +65,14 @@ function Choosing({ ask }: { ask: Ask }) {
             {some.map((a, i) => (
               <button key={a.path} type="button" role="option" className="pl-print" aria-selected={i === at} aria-current={i === at || undefined} tabIndex={-1} title={a.name} onPointerEnter={() => setAt(i)} onClick={() => answer(a)}>
                 <Art a={a} />
-                <b>{bareName(a.name)}</b>
+                <b>{saidName(a.name)}</b>
               </button>
             ))}
           </div>
         )}
         <div className="d-slip-acts">
           <Btn kind="quiet" onClick={() => answer(null)}>Cancel</Btn>
-          <Btn kind="main" disabled={!some[at]} onClick={() => answer(some[at])}>Use {some[at] ? `“${bareName(some[at].name)}”` : 'it'}</Btn>
+          <Btn kind="main" disabled={!some[at]} onClick={() => answer(some[at])}>Use {some[at] ? `“${saidName(some[at].name)}”` : 'it'}</Btn>
         </div>
       </div>
     </Slip>

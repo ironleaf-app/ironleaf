@@ -280,7 +280,10 @@ export function Line() {
       names.forEach((n) => shown.add(n));
       return true;
     });
-    return [...out, ...more.slice(0, Math.max(3, 9 - out.length)).map((hit) => ({ hit }))];
+    // A file's whole name typed opens it, as a note's does.
+    const whole = intents[0]?.kind === 'open' ? undefined : more.find((h) => (h.ref.kind === 'file' || h.ref.kind === 'pdf') && [h.title, h.ref.path?.split('/').pop() ?? ''].some((n) => n.toLowerCase() === q.toLowerCase()));
+    const rest = more.filter((h) => h !== whole).slice(0, Math.max(3, 9 - out.length));
+    return [...(whole ? [{ hit: whole }] : []), ...out, ...rest.map((hit) => ({ hit }))];
   }, [intents, hits, q]);
   useEffect(() => setOn(0), [typed]);
   const at = Math.min(on, Math.max(0, rows.length - 1));

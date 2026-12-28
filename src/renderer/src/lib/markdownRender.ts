@@ -432,6 +432,8 @@ function wordyRule(state: StateCore): void {
     const said = rows.slice(1).map((r) => r.map((c) => c.words));
     const widths = tokens[i].meta?.widths as number[] | undefined;
     if (widths && tokens[end]) tokens[end].meta = { widths };
+    // A date or a name of a word or two keeps to one line, as it does while the table is being typed in.
+    if (!widths && head.length <= 5) for (const row of rows.slice(1)) for (const c of row) if (c.words && c.words.length <= 12) c.open.attrJoin('class', 'is-whole');
     if (widths) tokens[i].attrSet('style', `--least:${leastRoom(head, said, widths)}px`);
     if (tokens[end] && inCards(head, said)) {
       const long = longColumns(said);
@@ -714,7 +716,7 @@ function makeRenderer(): MarkdownIt {
     // A live task list (3.1, lib/taskBlock.ts): the tasks its words ask for, tickable.
     if (lang === 'tasks') return `<div class="nv-tasks" data-line="${line}" data-src="${esc(token.content)}"></div>`;
     if (lang === 'query' || lang === 'journal' || lang === 'button') return `<div class="nv-query" data-lang="${lang}" data-line="${line}" data-src="${esc(token.content)}"></div>`; // wave B
-    if (Object.hasOwn(PART_FENCES, lang)) return PART_FENCES[lang](token.content, line, esc);
+    if (Object.hasOwn(PART_FENCES, lang)) return PART_FENCES[lang](token.content, line, esc, token.info.trim());
     if (!lang) return fence(tokens, idx, options, env, self);
     return `<div class="code-block" data-line="${line}"><div class="code-block-head"><span>${esc(lang)}</span><button class="code-copy" title="Copy">${iconSvg('copy', 14)}</button></div><pre data-lang="${esc(lang)}"><code>${esc(token.content)}</code></pre></div>`;
   };

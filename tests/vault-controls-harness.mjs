@@ -211,7 +211,9 @@ export function loadCore(work) {
           `export { Vault, setVaultBin } from ${JSON.stringify(path.join(root, 'src/main/vault.ts'))};`,
           `export { createVaultBin, KEEP_DAYS } from ${JSON.stringify(path.join(root, 'src/main/bin.ts'))};`,
           `export { VaultIndex } from ${JSON.stringify(path.join(root, 'src/main/indexer.ts'))};`,
+          `export { OmniIndex } from ${JSON.stringify(path.join(root, 'src/main/omni-index.ts'))};`,
           `export { AssetStore } from ${JSON.stringify(path.join(root, 'src/main/assets.ts'))};`,
+          `export { officePreview } from ${JSON.stringify(path.join(root, 'src/main/office-preview.ts'))};`,
           `export { Projects, folderFiles } from ${JSON.stringify(path.join(root, 'src/main/projects.ts'))};`,
           `export { createProjectChecks } from ${JSON.stringify(path.join(root, 'src/main/project-checks.ts'))};`,
           `export { todayData, changedFiles } from ${JSON.stringify(path.join(root, 'src/main/today.ts'))};`,
@@ -226,6 +228,7 @@ export function loadCore(work) {
           `export { SharedSpacesService } from ${JSON.stringify(path.join(root, 'src/main/shared-spaces.ts'))};`,
           `export { libraryKey } from ${JSON.stringify(path.join(root, 'src/main/library-state.ts'))};`,
           `export { Recovery } from ${JSON.stringify(path.join(root, 'src/main/recovery.ts'))};`,
+          `export { ReshapeStore } from ${JSON.stringify(path.join(root, 'src/main/reshape.ts'))};`,
           `export { registerSums } from ${JSON.stringify(path.join(root, 'src/main/parts/sums.ts'))};`,
           `export { registerStory } from ${JSON.stringify(path.join(root, 'src/main/parts/story.ts'))};`,
           `export { registerDays } from ${JSON.stringify(path.join(root, 'src/main/parts/days.ts'))};`,
@@ -606,6 +609,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('files:list', () => vault.listAll());
   on('file:resolve', (target, from) => index.resolveAny(String(target ?? ''), typeof from === 'string' ? from : undefined));
   on('file:read-text', (rel) => vault.readText(rel));
+  on('file:office-preview', (rel) => core.officePreview(readFileSync(path.join(vaultDir, String(rel))), path.extname(String(rel)).slice(1).toLowerCase()));
   on('file:open-text', (rel) => vault.readTextForEdit(rel));
   on('file:write-text', (rel, content, base) => vault.writeTextChecked(String(rel), String(content ?? ''), typeof base === 'string' ? base : null).then(async (r) => (await rescan(String(rel)), r)));
   on('file:create', async (folder, base, ext, content) => {
@@ -1700,6 +1704,29 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     me: () => 'Sam Rivers',
     log: () => {},
   };
+  // Arrange: the real store of what was kept, and its undo.
+  const reshapes = new core.ReshapeStore(dataDir, {
+    read: async (rel) => ((await vault.any(rel)) ? vault.read(rel) : null),
+    write: async (rel, text, was) => writeNote(rel, text, was === null ? undefined : core.textVersion(was)),
+    back: async (rel, text, now) => writeNote(rel, text, core.textVersion(now)),
+    bin: async (rel) => rmSync(path.join(vaultDir, ...rel.split('/')), { force: true }),
+    free: (beside, title) => uniqueRel(beside.includes('/') ? beside.slice(0, beside.lastIndexOf('/')) : '', core.safeName(title) || 'Part', '.md'),
+  });
+  on('arrange:keep', (job) => reshapes.apply(job));
+  on('arrange:undo', (id) => reshapes.undo(id));
+  on('arrange:jobs', (note) => reshapes.list(note));
+  // Design: the real files, built when one is first asked for. A drawing in them is a plain square: no printer here.
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  let studio = null;
+  on('design:ready', () => ({ model: null }));
+  on('design:save', async (input, format) => {
+    const { load } = await import('./desk-load.mjs');
+    studio ??= new (await load('src/main/press/studio.ts')).PressStudio({ turns: async () => ({ error: 'none' }), printer: { pdf: async () => ({ pdf: Buffer.from('%PDF-1.7\n') }), picture: async () => dot }, fontDirs: () => [], picture: async () => null });
+    const made = await studio.make(input, format, {});
+    const to = path.join(dataDir, `design.${made.ext}`);
+    writeFileSync(to, made.data);
+    return to;
+  });
   for (const register of [core.registerSums, core.registerStory, core.registerDays, core.registerTrial, core.registerMake]) register(on, host);
 
   return {
@@ -1711,6 +1738,13 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     log,
     rescan,
     rescanAll,
+    /** The real quick index over the files that aren't notes, for a test that looks for one by its name. */
+    fileNames: () => {
+      const quick = new core.OmniIndex({ forceMemory: true });
+      quick.rebuild({ notes: [], files: index.otherFiles() });
+      on('omni:quick', (q, n) => quick.quick(String(q), Number(n) || 16));
+      on('omni:search', (q, o) => quick.search(String(q), o));
+    },
     damagedKept,
     takeTouched: () => {
       const list = opts.told ? [...touched] : [];
@@ -1740,7 +1774,7 @@ export function channelMap() {
   // it resolved undefined and every note page said it sat in a read-only shared space.
   const files = [{ f: 'src/preload/index.ts', prefix: '' }, { f: 'src/main/teams/window-api.ts', prefix: 'teams' }, ...readdirSync(path.join(root, 'src', 'shared')).filter((f) => f.endsWith('-api.ts')).map((f) => ({ f: `src/shared/${f}`, prefix: apiName(`src/shared/${f}`) })), ...readdirSync(path.join(root, 'src/preload/parts')).filter((f) => f !== 'types.ts').map((f) => ({ f: `src/preload/parts/${f}`, prefix: f.replace(/\.ts$/, '') }))];
   for (const { f, prefix } of files) {
-    const src = readFileSync(path.join(root, f), 'utf8').replace(/=> (?:ask|hear)\b/g, '=> invoke').replace(/\(fn: .*? => void\) =>/g, '(fn) =>').replace(/=>\n(\s+)(?:flagUnlockNeeded\()?invoke/g, '=> $1invoke');
+    const src = readFileSync(path.join(root, f), 'utf8').replace(/=> (?:ask|hear)\b/g, '=> invoke').replace(/invoke<import\([^)]*\)[^>(]*>/g, 'invoke').replace(/\(fn: .*? => void\) =>/g, '(fn) =>').replace(/=>\n(\s+)(?:flagUnlockNeeded\()?invoke/g, '=> $1invoke');
     const lines = src.split('\n');
     const stack = [];
     for (const line of lines) {

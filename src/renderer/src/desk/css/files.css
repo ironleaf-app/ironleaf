@@ -1,0 +1,123 @@
+/* A file on its own page (desk/sheets/doc): a Word file's pages, slides, the sheets of a workbook, a picture, a sound, a
+   font. The file fills the sheet; what is known about it stands in a column beside it. Class names start with rd-. */
+
+.rd-file .d-head > .d-btn { white-space: nowrap; }
+.rd-tools { display: contents; }
+.rd-file .pl-pageno { white-space: nowrap; }
+.rd-about { border-inline-start: 1px solid var(--rule); }
+.rd-about > .pl-facts > div { grid-template-columns: minmax(84px, 7.5em) minmax(0, 1fr); }
+@container sheet (width < 900px) { .rd-file .d-crumb > span > *, .rd-file .d-head > .d-btn { display: none; } }
+@container sheet (width < 760px) { .rd-about { position: absolute; z-index: 5; inset: 0 0 0 auto; width: min(100%, 380px); background: var(--sheet); box-shadow: var(--lift-2); } .pl-pdf-body:has(> .rd-about) { position: relative; } }
+
+/* ── Pages on the ground ── */
+.rd-cell { display: grid; justify-items: center; }
+.rd-cell > .rd-page { overflow: clip; }
+.rd-leaves[data-own] .rd-page { color-scheme: inherit; background: var(--sheet); }
+.rd-under { width: 100%; padding: var(--s-3) var(--s-1) var(--s-4); font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+.rd-under > b { display: block; font: 600 var(--f-1)/1.6 var(--fact); color: var(--ink-3); }
+.rd-grid > .rd-under { position: sticky; left: 0; width: fit-content; padding-inline: var(--s-4); }
+
+/* A page is laid out at its printed size and drawn larger or smaller whole, so its lines never break anywhere new. The
+   paper is white by day and by night, as it is printed. */
+.rd-doc { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; color: var(--file-ink); font: 400 14.67px/1.22 Calibri, Carlito, sans-serif; text-align: start; }
+.rd-leaves[data-own] .rd-doc { color: var(--ink); }
+.rd-doc :is(p, h1, h2, h3, h4, h5, h6) { margin: 0; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; text-wrap: wrap; hyphens: manual; }
+.rd-laid { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; overflow: clip; visibility: hidden; contain: strict; }
+.rd-laid > .rd-doc { position: relative; width: max-content; }
+.rd-page .rd-flow { position: absolute; }
+.rd-clip { display: flow-root; overflow-x: visible; overflow-y: clip; }
+.rd-clip > div { display: flow-root; }
+.rd-para > * { position: relative; }
+.rd-marker { display: inline-block; text-indent: 0; padding-inline-end: var(--s-1); box-sizing: border-box; white-space: pre; }
+.rd-tab { display: inline-block; text-indent: 0; overflow: hidden; vertical-align: baseline; }
+.rd-tab[data-dots] { background: radial-gradient(circle, currentColor .6px, transparent .9px) 0 calc(100% - 3px) / 5px 3px repeat-x; }
+.rd-photo { position: relative; display: inline-block; overflow: hidden; vertical-align: bottom; text-indent: 0; }
+.rd-photo > img { position: absolute; max-width: none; }
+.rd-stand { display: inline-block; text-indent: 0; }
+.rd-table { display: flex; }
+.rd-table > table { flex: none; table-layout: fixed; border-collapse: collapse; }
+.rd-table td { overflow: hidden; }
+::highlight(rd-found) { background-color: var(--file-found); color: var(--file-ink); }
+
+/* ── Slides ── */
+.rd-slide { overflow: clip; }
+.rd-thing, .rd-shape { position: absolute; }
+.rd-shape { inset: 0; box-sizing: border-box; width: 100%; height: 100%; overflow: visible; }
+.rd-thing > .rd-table { width: max-content; }
+.rd-thing > .rd-table > table > tbody > tr > td { white-space: normal; }
+.rd-said { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; }
+.rd-said[data-at='middle'] { justify-content: safe center; }
+.rd-said[data-at='bottom'] { justify-content: safe end; }
+.rd-said[data-turned] { writing-mode: vertical-rl; }
+.rd-said[data-turned='up'] { writing-mode: sideways-lr; }
+.rd-said p { white-space: inherit; }
+.rd-said:not([style*='white-space']) p { white-space: pre-wrap; }
+.rd-missing { display: grid; place-items: center; border: 1px dashed var(--file-dash); color: var(--file-note); font: 400 16px/1.4 var(--prose); text-align: center; }
+.rd-file .pl-pdf-rail { width: 200px; padding-inline: var(--s-3); }
+.pl-pdf-rail > button > .rd-page { display: block; }
+.pl-pdf-rail > button > span:last-child { font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.pl-pdf-rail > [aria-current] > .rd-page { outline: 2px solid var(--leaf); outline-offset: 3px; }
+
+/* ── A workbook ── */
+.rd-book { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rd-grid { color-scheme: light; background: var(--file-paper); color: var(--file-ink); --line: var(--file-line); --edge: var(--file-edge); --edge-ink: var(--file-note); --under: inset 0 -1px 0 var(--line); --below: 0 1px 0 var(--line); --cell: 1px 5px 2px; }
+.rd-grid[data-own] { color-scheme: inherit; background: var(--sheet); color: var(--ink); --line: var(--rule-2); --edge: var(--sheet-3); --edge-ink: var(--ink-3); }
+/* Boxes in a row are put where their column stands, never in the middle of what holds them. */
+.rd-grid > .rd-cells { display: block; place-items: normal; place-content: normal; position: relative; min-width: 0; }
+.rd-held { position: sticky; top: 0; z-index: 4; background: inherit; box-shadow: var(--below); }
+.rd-cells { background: inherit; }
+.rd-letters { position: relative; background: var(--edge); }
+.rd-letters > span:not(.rd-num) { position: absolute; inset-block: 0; display: grid; place-items: center; border-inline-end: 1px solid var(--line); font: 400 11.5px/1 var(--fact); color: var(--edge-ink); overflow: hidden; }
+.rd-rows { position: relative; background: inherit; }
+.rd-rows > img { position: absolute; z-index: 2; }
+.rd-row { position: absolute; inset-inline: 0; }
+.rd-cells[data-lines] .rd-row:not(.rd-over) { box-shadow: var(--under); }
+.rd-over { z-index: 1; }
+.rd-num { position: sticky; left: 0; z-index: 3; box-sizing: border-box; display: grid; place-items: center; height: 100%; background: var(--edge); border-inline-end: 1px solid var(--line); box-shadow: var(--under); font: 400 11.5px/1 var(--fact); color: var(--edge-ink); font-variant-numeric: tabular-nums; }
+.rd-rules > i { position: absolute; inset-block: 0; width: 1px; background: var(--line); }
+.rd-one { position: absolute; top: -1px; box-sizing: border-box; display: flex; overflow: hidden; font: 400 14.67px/1.25 Calibri, Carlito, sans-serif; }
+.rd-one[data-runs] { overflow: visible; z-index: 1; }
+.rd-one > span { flex: 0 0 auto; max-width: 100%; box-sizing: border-box; padding: var(--cell); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.rd-one[data-runs] > span { max-width: none; overflow: hidden; }
+.rd-tabs { flex: none; display: flex; gap: var(--s-1); padding: var(--s-1) var(--s-3); border-top: 1px solid var(--rule); overflow: auto hidden; }
+.rd-tabs > button { flex: none; min-height: 30px; padding: var(--s-1) var(--s-3); border-radius: var(--r); font: 400 var(--f-2)/1.4 var(--prose); color: var(--ink-2); white-space: nowrap; }
+.rd-tabs > button:hover { background: var(--sheet-3); color: var(--ink); }
+.rd-tabs > [aria-current] { background: var(--sheet-3); color: var(--ink); font-weight: 600; text-decoration: underline 2px var(--leaf); text-underline-offset: 5px; }
+
+/* ── One thing in the middle of the page: a picture, a film ── */
+.rd-pdf.rd-one-thing { display: grid; place-items: safe center; padding: var(--s-5); }
+.rd-picture { position: relative; display: block; cursor: zoom-in; border-radius: var(--r-s); box-shadow: var(--lift-0); background: light-dark(var(--sheet), var(--ink)); }
+.rd-picture > img { display: block; max-width: none; border-radius: var(--r-s); }
+.rd-picture[data-full] { cursor: zoom-out; }
+.rd-picture > i { position: absolute; margin: calc(-1 * var(--s-0)); background: var(--hi); mix-blend-mode: multiply; border-radius: var(--r-s); }
+.rd-film { width: 100%; height: 100%; min-height: 0; object-fit: contain; border-radius: var(--r-s); }
+
+/* ── A sound ── */
+.rd-pdf.rd-sound { display: grid; grid-template-rows: auto minmax(160px, 1fr) auto; align-content: stretch; place-items: stretch; gap: var(--s-5); padding: var(--s-6) clamp(var(--s-5), 4cqi, var(--s-7)); background: none; }
+.rd-pdf > .rd-wave { display: block; min-width: 0; width: 100%; height: 100%; cursor: pointer; border-radius: var(--r); background: var(--sheet-3); }
+.rd-wave > svg { display: block; width: 100%; height: 100%; }
+.rd-wave rect { fill: var(--ink-4); }
+.rd-wave rect[data-past] { fill: var(--leaf); }
+.rd-pdf > .rd-plays { display: flex; place-content: normal; place-items: center; min-width: 0; gap: var(--s-2); width: auto; }
+.rd-plays > .d-count { margin-inline-start: var(--s-3); font-size: var(--f-3); }
+
+/* ── A font ── */
+.rd-pdf.rd-font { padding: var(--s-6) clamp(var(--s-5), 4cqi, var(--s-7)); background: var(--sheet); }
+.rd-font > p { margin-top: var(--s-4); line-height: 1.25; overflow-wrap: anywhere; }
+.rd-font > .rd-font-big { margin-top: var(--s-3); font-size: clamp(90px, 15cqi, 300px); line-height: 1.1; }
+.rd-font > .rd-font-all { font-size: clamp(26px, 3.1cqi, 60px); line-height: 1.35; }
+.rd-font > p > small { display: inline-block; width: 3.4em; font: 400 var(--f-1)/1 var(--fact); color: var(--ink-3); }
+
+/* ── A file that can't be shown: what is known of it is the page ── */
+.rd-unshown { padding: var(--s-6) clamp(var(--s-5), 4cqi, var(--s-7)); }
+.rd-unshown > div:first-child { display: grid; justify-items: start; gap: var(--s-3); }
+.rd-unshown > .pl-look { margin-top: var(--s-6); }
+.rd-unshown .pl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); column-gap: var(--s-7); }
+
+/* ── Words written out as a page of their own ── */
+.rd-pdf.rd-sheet-of-words { padding: var(--s-5); }
+.rd-pdf > .rd-article { display: block; width: auto; max-width: 1100px; min-width: 0; margin-inline: auto; padding: clamp(var(--s-5), 5cqi, var(--s-7)); background: var(--sheet); border-radius: var(--r-s); box-shadow: var(--lift-0); }
+.rd-article mark { background: var(--hi); color: inherit; border-radius: var(--r-s); }
+.rd-grid[data-own] .rd-num { place-items: start center; padding-block-start: var(--s-1); }
+/* A long code ends with a whole line of it. */
+.rd-one[title] > span { max-height: calc(1px + max(1lh, round(down, 100% - 2px, 1lh))); padding-block-end: 0; overflow: hidden; }

@@ -121,7 +121,7 @@ export function Part({ name, count, acts, children, id }: { name: ReactNode; cou
 const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
 
 /** A list the arrow keys walk: Up and Down go from line to line and on into the list under it, Home and End to the ends. */
-export function Rows({ children, name, className }: { children: ReactNode; name?: string; className?: string }) {
+export function Rows({ children, name, className, choices }: { children: ReactNode; name?: string; className?: string; choices?: 2 | 3 }) {
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     const step = STEP[e.key];
     if (!step || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
@@ -136,7 +136,7 @@ export function Rows({ children, name, className }: { children: ReactNode; name?
     next.focus();
     next.scrollIntoView({ block: 'nearest' });
   };
-  return <ul className={`d-rows${className ? ` ${className}` : ''}`} aria-label={name} onKeyDown={onKeyDown}>{children}</ul>;
+  return <ul className={`d-rows${className ? ` ${className}` : ''}`} data-choices={choices} aria-label={name} onKeyDown={onKeyDown}>{children}</ul>;
 }
 
 // ── A list whose facts stand in columns ──

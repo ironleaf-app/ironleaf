@@ -5,6 +5,7 @@
 // diagram or a line of code opens to be changed.
 
 import { PART_BLOCKS } from '../parts/blocks';
+import { figureUnder } from '../parts/figure/blocks';
 import { codeFolding, foldedRanges, foldEffect, foldService, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
@@ -534,7 +535,7 @@ function buildInline(view: EditorView, ctx: PreviewContext): { decorations: Deco
             const first = doc.lineAt(node.from);
             const last = doc.lineAt(node.to);
             const info = node.node.getChild('CodeInfo');
-            const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
+            const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase().replace(/^figure\b.*/, 'figure') : '';
             if ((lang === 'mermaid' || lang === 'chart' || lang === 'tasks' || lang === 'calc' || WAVE_B_BLOCKS.has(lang)) && !onLines(state, node.from, node.to)) return false;
             for (let n = first.number; n <= last.number; n++) {
               const line = doc.line(n);
@@ -664,14 +665,19 @@ function buildBlocks(state: EditorState, ctx: PreviewContext): DecorationSet {
         }
         case 'FencedCode': {
           const info = node.node.getChild('CodeInfo');
-          const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase() : '';
+          const lang = info ? doc.sliceString(info.from, info.to).trim().toLowerCase().replace(/^figure\b.*/, 'figure') : '';
           if (lang !== 'mermaid' && lang !== 'chart' && lang !== 'tasks' && lang !== 'calc' && !WAVE_B_BLOCKS.has(lang) && !Object.hasOwn(PART_BLOCKS, lang)) return false;
           const first = doc.lineAt(node.from);
           const last = doc.lineAt(node.to);
-          if (onLines(state, first.from, last.to)) return false;
           const lines = doc.sliceString(first.from, last.to).split('\n');
-          const source = lines.slice(1, /^\s*(```|~~~)/.test(lines[lines.length - 1]) ? -1 : undefined).join('\n');
-          out.push(Decoration.replace({ block: true, widget: Object.hasOwn(PART_BLOCKS, lang) ? PART_BLOCKS[lang](source, ctx.path) : WAVE_B_BLOCKS.has(lang) ? new QueryBlockWidget(source, lang) /* wave B */ : lang === 'tasks' ? new TaskBlockWidget(source) : lang === 'calc' ? new CalcBlockWidget(source) : lang === 'chart' ? new ChartWidget(source) : new MermaidWidget(source) }).range(first.from, last.to));
+          const shut = lines.length > 1 && /^\s*(```|~~~)/.test(lines[lines.length - 1]);
+          const source = lines.slice(1, shut ? -1 : undefined).join('\n');
+          const said = lines[0].replace(/^\s*[`~]+\s*/, '').trim();
+          if (onLines(state, first.from, last.to)) {
+            if (lang === 'figure' && shut) out.push(Decoration.widget({ block: true, side: 1, widget: figureUnder(source, said) }).range(last.to));
+            return false;
+          }
+          out.push(Decoration.replace({ block: true, widget: Object.hasOwn(PART_BLOCKS, lang) ? PART_BLOCKS[lang](source, ctx.path, said) : WAVE_B_BLOCKS.has(lang) ? new QueryBlockWidget(source, lang) /* wave B */ : lang === 'tasks' ? new TaskBlockWidget(source) : lang === 'calc' ? new CalcBlockWidget(source) : lang === 'chart' ? new ChartWidget(source) : new MermaidWidget(source) }).range(first.from, last.to));
           return false;
         }
         case 'CommentBlock': {

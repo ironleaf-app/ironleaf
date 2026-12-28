@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 10.2.0. Free, open source, and every update is free.
+  Version 10.3.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ Tick it in one place and it is ticked in all of them, because there is only one 
 
 ### Notes laid out on a desk
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-dark.webp"><img alt="Two notes open side by side as sheets of paper on a desk" src="docs/images/desk-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-dark.webp"><img alt="A recipe open as a sheet of paper on a desk, two more standing behind it by their edges, and what it is linked to in a column beside it" src="docs/images/desk-light.webp" width="100%"></picture>
 
 Notes are sheets of paper. Open one and it comes to the front, lay another beside it, and close what you have finished
 with. The page in front always has the most of the window. What a note is linked to waits in one column beside it, with
@@ -249,17 +249,47 @@ change arrives in pencil. Keep it, or rub it out.
 
 ## Dress it how you like
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/looks-dark.webp"><img alt="The same note in six looks: Ironleaf, Library, Harbour, Broadsheet, Blueprint and Bushland" src="docs/images/looks-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/looks-dark.webp"><img alt="The same note in six looks: Ironleaf, Blueprint, Cyanotype, Isometric, Survey and Honeycomb" src="docs/images/looks-light.webp" width="100%"></picture>
 
-Twelve looks to start from, each by day and after dark. Change the colours, paper, desk, letters, corners and spacing, and
-the whole window follows. Keep it as your own, or save it as a file to give someone.
+Twenty-eight looks to start from, each by day and after dark. Eleven are drawing-office paper: blueprints, white prints, a cutting mat,
+isometric squares. Change the colours, paper, desk, letters, corners and spacing, and the whole window follows. Keep it as your
+own, or save it as a file to give someone.
+
+## Take a page apart
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/arrange-dark.webp"><img alt="A project taken apart in Arrange: its parts as cards, each with a menu to turn it into something else, and a list of ready-made parts beside them" src="docs/images/arrange-light.webp" width="100%"></picture>
+
+Arrange opens a note or project as its parts. Drag them into another order, add one of forty-one ready-made parts, and turn a list
+into a table, a board, a plan on a calendar or a chart. Send a part to another note, or make it a project of its own. Look over
+finds what makes a page hard to read and offers the fix.
+
+Nothing is written until you keep it, every word is accounted for, and one press puts it all back.
 
 ## Something to hand over
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/design-dark.webp"><img alt="The Design page beside a recipe note: a report, one-pager, proposal, handout, poster and slides, each drawn with that note's own words" src="docs/images/design-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/design-dark.webp"><img alt="The Design page: a note about a new network drawn as a technical design in blueprint, with its parts, styles and checks beside it" src="docs/images/design-light.webp" width="100%"></picture>
 
-Turn a note into a report, one-pager, proposal, handout, poster or slides, in your brand's colours and letters. You see each
-one with your own words before anything is made. Your AI writes it to fit, prints it and checks it over.
+One note becomes a finished document: a report, proposal, brief, slides, poster, dashboard, project plan, minutes, runbook,
+drawing sheet, workbook and more, eighteen in all, in fifteen styles from blueprint to broadsheet and in your own brand. Move, hide
+or redraw any part of it.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/documents-dark.webp"><img alt="Six documents made from notes: a technical design in blueprint, a proposal, a dashboard, a one-pager, a drawing sheet and a set of slides" src="docs/images/documents-light.webp" width="100%"></picture>
+
+It saves as a PDF, a Word file with real headings and tables, PowerPoint slides with charts you can edit, or an Excel workbook with
+working sums. It is laid out on your own PC with no AI at all. Connect one, and a sentence about who it is for is enough.
+
+## Draw it from the words
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/figures-dark.webp"><img alt="A note with two drawings in it: a system drawn from a few typed lines, and a chart made from the table above it" src="docs/images/figures-light.webp" width="100%"></picture>
+
+Thirty-nine kinds of chart and drawing, from bars and waterfalls to risk matrices, flow charts, swimlanes and system drawings. Each
+is made from a table or a few typed lines that stay readable in any text editor.
+
+## Files open as they were made
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/word-file-dark.webp"><img alt="A Word file open in Ironleaf as two of its pages side by side, with its own headings, table and colours" src="docs/images/word-file-light.webp" width="100%"></picture>
+
+A Word file opens as its pages, PowerPoint as its slides and Excel as its sheets, beside your notes and without Office. Type part of a file's name in the line at the foot of the window and it is offered with your notes.
 
 ## Packs for home and work
 
@@ -320,6 +350,9 @@ where it came from. We couldn't find another notes app that does those four.
 - **Blocks of your own**, tabs in a note, and a filter on any table.
 - **Long tables print whole.** Every row is there on paper and in a PDF, with the headings again on each page.
 
+**In 10.3:** Design makes eighteen kinds of document as PDF, Word, PowerPoint or Excel. Arrange takes any page apart and puts it
+together another way. There are thirty-nine kinds of drawing, sixteen new looks, and files that open as they were made.
+
 **In 10.2:** when another program goes through your notes, the Inbox says so, and one press brings back a line it took out.
 Notes that are all bold can be set plain with every word kept, and a project page shows every table you wrote, in order.
 
@@ -375,8 +408,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.2.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-10.2.0.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.3.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-10.3.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

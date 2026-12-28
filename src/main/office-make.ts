@@ -13,7 +13,7 @@
 // All three take the same small brand (fonts and two colours), written into the file's theme as well as its styles.
 //
 // The files are written by the libraries the Design studio already uses (docx, ExcelJS, pptxgenjs; see
-// design-export/); every word handed in is the person's words, never markup: the libraries escape it, and characters
+// press/); every word handed in is the person's words, never markup: the libraries escape it, and characters
 // XML can't carry are taken out first. Nothing here decides where a file goes: src/main/agent.ts does.
 
 import {
@@ -47,8 +47,8 @@ import type { Borders, Cell, Fill, Font } from 'exceljs';
 import JSZip from 'jszip';
 import createMarkdownIt, { type Token } from 'markdown-it';
 import PptxGenJS from 'pptxgenjs';
-import { firstFamily, fontTableXml } from './design-export/docx';
-import { TOTAL_ROW, readValue, sheetName } from './design-export/xlsx';
+import { firstFamily, fontTableXml } from './press/word-fonts';
+import { TOTAL_ROW, readValue, sheetName } from './press/cells';
 import { withoutNotes } from '../shared/sums';
 import { frontMatterRange } from '../shared/frontmatter';
 import { makeGiven } from '../shared/make-given';

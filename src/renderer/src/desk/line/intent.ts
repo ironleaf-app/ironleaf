@@ -217,7 +217,8 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
     return name === 100 ? 100 : Math.max(name - 6, (p.called ?? []).some((c) => fold(c) === bareWords) ? 97 : 0);
   };
   const places = lines ? [] : ctx.places.map((p) => ({ p, s: p.of ? ofPage(p) : Math.max(match(p.name) - (p.folder ? 3 : 0), aliased(p)) })).filter((x) => x.s >= 70).sort((a, b) => b.s - a.s);
-  const dos = lines || count > 6 ? [] : ctx.commands.filter((c) => !c.place).map((c) => ({ c, s: matchCommand(text, c) })).filter((x) => x.s >= 62).sort((a, b) => b.s - a.s).slice(0, 3);
+  // Past six words it is a sentence, unless it is what a command is called.
+  const dos = lines ? [] : ctx.commands.filter((c) => !c.place && (count <= 6 || fold(c.name).startsWith(fold(text)))).map((c) => ({ c, s: matchCommand(text, c) })).filter((x) => x.s >= 62).sort((a, b) => b.s - a.s).slice(0, 3);
   const day = lines ? null : readDayOnly(text, ctx.now);
   // "Make text bigger", "how do I centre this": a command by what it does, in anybody's words (9.0).
   if (!lines && !dos.length && count > 1 && count < 9 && !marked && !day)

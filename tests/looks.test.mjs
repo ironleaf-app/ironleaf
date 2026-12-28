@@ -76,7 +76,8 @@ test('every colour the stylesheet has, a look gives, and by the same names', () 
   const given = Object.keys({ ...L.lookColours(L.LOOKS[1].parts, false), ...L.lookShape(L.LOOKS[1].parts) });
   assert.deepEqual(given.filter((n) => !named.has(n)), [], 'names the stylesheet does not have');
   const colours = [...css.slice(css.indexOf(':root {'), css.indexOf(":root[data-theme='dark']")).matchAll(/^ {2}(--[\w-]+): (#[0-9a-f]{6}|rgb)/gm)].map((m) => m[1]);
-  assert.deepEqual(colours.filter((n) => !given.includes(n)), [], 'colours a look forgets');
+  // A file from another program is black on white whatever the look, so its colours are nobody's to change.
+  assert.deepEqual(colours.filter((n) => !given.includes(n) && !n.startsWith('--file-')), [], 'colours a look forgets');
 });
 
 test('the house look is left as it was drawn, until its colours are changed', () => {

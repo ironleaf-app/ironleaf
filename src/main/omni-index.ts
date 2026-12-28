@@ -15,6 +15,7 @@ import { canvasFileRefs } from '../shared/canvas-refs';
 import { readClient } from '../shared/client-practice';
 import { mentionsIn, readComments, type NoteComments } from '../shared/comments';
 import { entityRefKey, isEntityKind, type EntityKind, type EntityRef, type OmniHit, type OmniSearchOptions, type OmniStatus } from '../shared/entity-ref';
+import { kindWords, lookedFor, titleFromName } from '../shared/file-records';
 import { foldDiacritics, titleFromPath } from '../shared/markdown';
 import { NOTEBOOK_FOLDER } from '../shared/notebook';
 import { isNotebookChatPath } from '../shared/notebook-chats';
@@ -1044,12 +1045,13 @@ function buildNotebookDocs(notes: readonly OmniNoteEntry[]): IndexedOmniDoc[] {
   return docs;
 }
 
-function buildPdfAndOcrDocs(files: readonly string[], ocrList: readonly OmniOcrEntry[]): IndexedOmniDoc[] {
+/** Files that aren't notes: each by its name, with the words read in it when it is a picture or a scan. */
+function buildFileDocs(files: readonly string[], ocrList: readonly OmniOcrEntry[]): IndexedOmniDoc[] {
   const byPath = new Map<string, { kind: 'pdf' | 'file'; text: string; mtime: number }>();
   for (const rel of files) {
     const clean = normPath(rel);
     if (!clean || isPrivatePath(clean)) continue;
-    if (/\.pdf$/i.test(clean)) byPath.set(clean, { kind: 'pdf', text: '', mtime: 0 });
+    if (lookedFor(clean)) byPath.set(clean, { kind: /\.pdf$/i.test(clean) ? 'pdf' : 'file', text: '', mtime: 0 });
   }
   for (const entry of ocrList) {
     const clean = normPath(entry.path);
@@ -1061,9 +1063,10 @@ function buildPdfAndOcrDocs(files: readonly string[], ocrList: readonly OmniOcrE
   const docs: IndexedOmniDoc[] = [];
   for (const [rel, info] of byPath) {
     const base = path.posix.basename(rel);
-    const title = info.kind === 'pdf' ? base.replace(/\.pdf$/i, '') : base;
+    // "Harbour_Quote_v2.xlsx" is found, and read, as "Harbour Quote v2"; what sort of file it is stands beside it.
+    const title = titleFromName(base) || base;
     const folder = folderOfPath(rel);
-    const subtitle = info.kind === 'pdf' ? (folder ? `${folder} · PDF` : 'PDF') : folder ? `${folder} · Image OCR` : 'Image OCR';
+    const subtitle = [folder, kindWords(base)].filter(Boolean).join(' · ');
     const ref: EntityRef = { kind: info.kind, path: rel, title, subtitle };
     docs.push({
       docKey: storageKey(ref),
@@ -1209,7 +1212,7 @@ function buildAllFromSnapshot(snapshot: OmniSnapshot): { docs: IndexedOmniDoc[];
   docs.push(...buildNotebookDocs(notes));
 
   // 7. PDFs & OCR text.
-  docs.push(...buildPdfAndOcrDocs(files, normalizeOcrList(snapshot, isExcluded)));
+  docs.push(...buildFileDocs(files, normalizeOcrList(snapshot, isExcluded)));
 
   // 8. External project files.
   if (snapshot.externalFiles?.length) docs.push(...buildExternalFileDocs(snapshot.externalFiles));
@@ -2004,10 +2007,10 @@ export class OmniIndex {
           if (content !== null) entry = { path: rel, content };
         }
         if (entry) pathDocs.push(buildViewDoc(entry));
-      } else if (/\.pdf$/i.test(rel) || ocrByPath.has(rel)) {
+      } else if (lookedFor(rel) || ocrByPath.has(rel)) {
         const ocr = ocrByPath.get(rel);
         const exists = snapshot.files ? snapshot.files.some((f) => normPath(f) === rel) : snapshot.index ? snapshot.index.otherFiles().includes(rel) : !!ocr;
-        if (exists || ocr) pathDocs.push(...buildPdfAndOcrDocs(exists ? [rel] : [], ocr ? [ocr] : []));
+        if (exists || ocr) pathDocs.push(...buildFileDocs(exists ? [rel] : [], ocr ? [ocr] : []));
       }
     }
 

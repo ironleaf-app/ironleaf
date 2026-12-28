@@ -105,7 +105,15 @@ export function mergeLineBoxes(boxes: Box[]): Box[] {
   return out.sort((a, b) => a.top - b.top || a.left - b.left);
 }
 
-export type Zoom = 'width' | 'page' | number;
+/** 'fill': as many pages side by side as the room takes, together as wide as it. */
+export type Zoom = 'fill' | 'width' | 'page' | number;
+
+/** How many pages stand side by side: each at least as wide as one is read well at. A long page alone goes no wider than
+ *  is comfortable to read. */
+export function pagesAcross(count: number, boxW: number): number {
+  return Math.max(1, Math.min(count, Math.floor(boxW / 760)));
+}
+export const WIDEST_PAGE = 1100;
 
 /**
  * The scale a page is drawn at: fit to the width of the reading area, the whole page in view, or a percentage of its
@@ -113,6 +121,7 @@ export type Zoom = 'width' | 'page' | number;
  */
 export function scaleFor(zoom: Zoom, w: number, h: number, boxW: number, boxH: number): number {
   const width = Math.max(1, boxW) / Math.max(1, w);
+  if (zoom === 'fill') return clampScale(Math.min(width, w < h ? WIDEST_PAGE / Math.max(1, w) : Infinity));
   if (zoom === 'width') return clampScale(width);
   if (zoom === 'page') return clampScale(Math.min(width, Math.max(1, boxH) / Math.max(1, h)));
   return clampScale((zoom / 100) * CSS_PER_POINT);

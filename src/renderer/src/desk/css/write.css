@@ -2,7 +2,7 @@
 
 .n-page, .markdown { --cell: 9px 13px; }
 /* On a wide sheet the lines grow a little and stop; a table that has more to say goes on past them, up to `--wide`. */
-.n-page { --measure: clamp(42rem, 45cqi, 60rem); --wide: 92rem; --out: calc(-1 * max(0px, (min(100cqi - 2 * var(--pad), var(--wide)) - var(--measure)) / 2)); --pad: clamp(38px, 7.4cqi, 92px); --gut: 50px; --body: calc(var(--note-size, 16px) * 1.09); font: 400 var(--body)/1.64 var(--prose); color: var(--ink); }
+.n-page { --measure: clamp(42rem, 68cqi, 70rem); --wide: 92rem; --out: calc(-1 * max(0px, (min(100cqi - 2 * var(--pad), var(--wide)) - var(--measure)) / 2)); --pad: clamp(38px, 7.4cqi, 92px); --gut: 50px; --body: calc(var(--note-size, 16px) * 1.09); font: 400 var(--body)/1.64 var(--prose); color: var(--ink); }
 .n-page[data-wide] { --measure: 200rem; }
 
 /* ── Where the words sit ── */
@@ -42,7 +42,7 @@
 .markdown ul > li:not(.task-list-item, :has(> .task-checkbox, > p > .task-checkbox))::before { content: ''; position: absolute; left: -1.02em; top: .71em; width: .36em; height: .36em; border-radius: 50%; background: var(--ink-3); }
 .markdown ul ul > li:not(.task-list-item, :has(> .task-checkbox))::before { background: none; box-shadow: inset 0 0 0 1px var(--ink-3); }
 .markdown ol > li::marker, .cm-nv-list-number { font-family: var(--fact); font-size: .84em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.markdown li { margin: .22em 0; }
+.markdown li { margin: .22em 0; min-height: 1lh; }
 .markdown li > p { margin: .2em 0; }
 /* A list hangs: the second line of an item starts under the first, each level one step in. */
 .cm-editor .cm-line.cm-nv-list-line { --hang: calc(var(--deep, 0) * 1.5em + 1.35em); padding-inline-start: var(--hang); text-indent: calc(-1 * var(--hang)); }
@@ -278,7 +278,8 @@ td:hover .nv-cell-edit, .nv-cell-edit:focus-visible { opacity: 1; }
 .nv-pic { --ratio: 1; position: relative; display: inline-block; max-width: 100%; vertical-align: bottom; }
 .nv-pic-frame { position: relative; display: block; }
 .nv-pic img { width: 100%; margin-block: 0; display: block; }
-.nv-pic:not([style*='width']) img { width: auto; }
+.nv-pic[data-free] { width: 100%; }
+.nv-pic:not([style*='width'], [data-free]) img { width: auto; }
 .nv-pic[data-place]:not([data-place='']) { display: block; width: fit-content; }
 .nv-pic[data-place='center'] { margin-inline: auto; }
 .nv-pic[data-place='right'] { margin-inline-start: auto; }

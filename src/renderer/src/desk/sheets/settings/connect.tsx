@@ -41,7 +41,7 @@ export function Connect({ kinds, onAdded }: { kinds: readonly Kind[]; onAdded(vi
     at?.focus();
     was.current = k;
   }, [k]);
-  if (!k) return <div ref={here}><Rows name="Kinds of connection">{kinds.map((x) => <Row key={x.kind} name={x.name} say={x.say} onOpen={() => setKind(x)} />)}</Rows></div>;
+  if (!k) return <div ref={here}><Rows name="Kinds of connection" choices={2}>{kinds.map((x) => <Row key={x.kind} name={x.name} say={x.say} onOpen={() => setKind(x)} />)}</Rows></div>;
   const boxes: AskBox[] = [
     ...(k.kind === 'custom' ? [{ id: 'name', name: 'What to call it', optional: true, placeholder: 'OpenRouter, or My server' }] : []),
     ...(k.typed ? [{ id: 'url', name: 'Address', value: k.url, placeholder: 'http://127.0.0.1:1234/v1' }] : []),

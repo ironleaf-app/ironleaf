@@ -1052,7 +1052,19 @@
       "id": "design-note",
       "group": "spark",
       "title": "Design",
-      "words": "A note made into a report, one-pager, proposal, handout, poster or slides in your own brand, written to fit by your AI and checked page by page."
+      "words": "A note made into a finished report, proposal, plan, technical design, dashboard, poster, slides and more, in fifteen styles or your own colours, saved as PDF, Word, PowerPoint or Excel."
+    },
+    {
+      "id": "arrange",
+      "group": "write",
+      "title": "Arrange",
+      "words": "A note as its parts: look it over for what is doubled, empty or too long, move them, turn a list into a table or a drawing, send one to another note, or make the whole page into a project, a report or a checklist. Nothing is lost."
+    },
+    {
+      "id": "figures",
+      "group": "write",
+      "title": "Drawings from a table",
+      "words": "Thirty-nine kinds of chart, plan and diagram that stand in a note as a small table and draw themselves."
     },
     {
       "id": "present",
@@ -1076,7 +1088,7 @@
       "id": "look",
       "group": "organise",
       "title": "Your own look",
-      "words": "Twelve looks to start from, by day and by night, then your own colours, letters, corners and space. Keep it, or give it to someone as a file."
+      "words": "Twenty-eight looks to start from, by day and by night, then your own colours, letters, corners and space. Keep it, or give it to someone as a file."
     },
     {
       "id": "query-blocks",

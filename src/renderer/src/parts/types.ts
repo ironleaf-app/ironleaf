@@ -44,11 +44,11 @@ export interface NotePart {
 }
 
 /** Draws a ``` block while writing: its words without the fences, and the note it is in. */
-export type BlockMaker = (source: string, path: string) => WidgetType;
+export type BlockMaker = (source: string, path: string, info?: string) => WidgetType;
 
 export interface ReadPart {
   /** ``` blocks by the word after the fence: the HTML of the box fill.ts then fills. Every value from the note is escaped with `esc`. */
-  fences?: Record<string, (source: string, line: number | '', esc: (s: string) => string) => string>;
+  fences?: Record<string, (source: string, line: number | '', esc: (s: string) => string, info?: string) => string>;
   /** Markup of its own inside the words (a markdown-it rule). */
   words?(md: MarkdownIt): void;
 }

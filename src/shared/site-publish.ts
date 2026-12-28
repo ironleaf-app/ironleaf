@@ -11,6 +11,7 @@
 // false, and hidden properties.
 
 import { withoutNotes } from './sums';
+import { figurePage } from './figure/page';
 import { graphHtml } from './graph-html';
 import { stylesToHtml } from './text-style';
 import { PRIVATE_STANDIN, SECRET_STANDIN, withoutPrivate, withoutSecrets } from './share';
@@ -387,10 +388,13 @@ export function renderSiteBody(body: string): string {
       closeLists();
       const fence = m[2];
       const lang = (m[3] ?? '').toLowerCase();
+      const info = line.slice(m[0].length).trim();
       const code: string[] = [];
       for (i++; i < lines.length && !lines[i]!.startsWith(`${m[1]}${fence}`) && !lines[i]!.trimStart().startsWith(fence); i++) code.push(lines[i]!);
       i++;
-      if (lang === 'mermaid') out.push(`<div class="diagram"><div class="diagram-head">Diagram</div><pre><code>${esc(code.join('\n'))}</code></pre></div>`);
+      const drawn = lang === 'figure' ? figurePage(code.join('\n'), info, esc, { paper: '#f8f5ec', ink: '#1b1d23', accent: LEAF }, { paper: '#1f2428', ink: '#ebe6da', accent: '#82c4a0' }) : null;
+      if (drawn) out.push(drawn);
+      else if (lang === 'mermaid') out.push(`<div class="diagram"><div class="diagram-head">Diagram</div><pre><code>${esc(code.join('\n'))}</code></pre></div>`);
       else if (lang === 'graph') out.push(`<figure class="graph">${graphHtml(code.join('\n'), esc)}</figure>`);
       else if (lang === 'math') out.push(`<div class="math-block">${esc(code.join('\n'))}</div>`);
       else out.push(lang ? `<div class="code-block"><div class="code-block-head"><span>${esc(lang)}</span></div><pre><code>${esc(code.join('\n'))}</code></pre></div>` : `<pre><code>${esc(code.join('\n'))}</code></pre>`);
@@ -536,6 +540,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2.4em 0}
 .math,.math-block{background:var(--soft);border-radius:2px;padding:.1em .4em}
 .math-block{padding:14px 18px;margin:1.2em 0;overflow:auto}
 .diagram{margin:1.2em 0}
+.drawn{margin:1.6em 0}.drawn svg{display:block;width:100%;height:auto}.drawn h4{margin:0 0 .5em}.drawn figcaption{margin-top:.5em;color:var(--muted);font-size:16px}.by-night{display:none}
 .graph{margin:1.4em 0}.graph svg{display:block;color:var(--muted)}.x-sums-plot{width:100%;height:auto;border-block:1px solid var(--line);overflow:hidden}
 .x-sums-rules path{stroke:var(--line);stroke-opacity:.7}.x-sums-axes path{fill:none;stroke-width:1.2}.x-sums-figs text{fill:var(--muted);font:12px/1 var(--fact)}
 .x-sums-curve{fill:none;stroke-width:2.2;stroke-linejoin:round}.graph [data-ink='0']{color:var(--accent)}.graph [data-ink='1']{color:#a8761a;stroke-dasharray:9 4}.graph [data-ink='2']{color:#2c5a86;stroke-dasharray:2 4;stroke-linecap:round}.graph [data-ink='3']{color:#7b4a86;stroke-dasharray:12 4 2 4}
@@ -561,7 +566,7 @@ hr{border:0;border-top:1px solid var(--line);margin:2.4em 0}
 .search-box li a{font:600 18px/1.3 var(--head)}.search-box li p{margin:4px 0 0;color:var(--muted);font-size:16.5px}
 footer.site{font:14px/1.5 var(--fact);color:var(--muted);margin-top:72px}
 @media (max-width:760px){.wrap{flex-direction:column}nav.side{display:contents}.site-top{padding:24px 20px 0}.site-top .about{display:none}nav.side .ways{margin:0}nav.side .to-pages{display:inline}nav.side ul{order:2;padding:20px;border-top:1px solid var(--line)}nav.side li a{padding-block:11px}.home .site-top .name,.home .to-pages,.home nav.side ul{display:none!important}main{order:1;width:100%;padding:28px 20px 48px}.home main{padding-top:20px}h1{font-size:1.8rem}.home-card a{gap:16px}.home-card-img{width:104px}table{display:block;overflow-x:auto}}
-@media (prefers-color-scheme:dark){.graph [data-ink='1']{color:#d9a94e}.graph [data-ink='2']{color:#86b3dd}.graph [data-ink='3']{color:#c79bd2}.graph [data-ink='0'],a,.home-card-title{color:color-mix(in srgb,var(--accent) 45%,#eaf4e6)}:focus-visible{outline-color:color-mix(in srgb,var(--accent) 45%,#eaf4e6)}li.task input{accent-color:color-mix(in srgb,var(--accent) 60%,#fff)}}
+@media (prefers-color-scheme:dark){.by-day{display:none}.by-night{display:block}.graph [data-ink='1']{color:#d9a94e}.graph [data-ink='2']{color:#86b3dd}.graph [data-ink='3']{color:#c79bd2}.graph [data-ink='0'],a,.home-card-title{color:color-mix(in srgb,var(--accent) 45%,#eaf4e6)}:focus-visible{outline-color:color-mix(in srgb,var(--accent) 45%,#eaf4e6)}li.task input{accent-color:color-mix(in srgb,var(--accent) 60%,#fff)}}
 @media print{nav.side,footer.site{display:none}body{background:#fff;color:#000}main{max-width:none;padding:0}}`;
 
 /** The faces a site carries, by file (their licence goes with them). */

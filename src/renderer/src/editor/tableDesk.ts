@@ -10,6 +10,7 @@ import { redo, undo } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { Annotation, EditorSelection, EditorState, Facet, Prec, Transaction, type Extension, type Text, type TransactionSpec } from '@codemirror/state';
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
+import { figureBlock, figureKind, waysToShow } from '../../../shared/figure';
 import { FILL_COLOURS } from '../../../shared/text-style';
 import {
   addColumn, addRow, alignColumn, cellParts, cellPlace, cellsTabbed, cellWords, dropColumn, dropRows, gridOf, hasTotals, isTableNote, lastRow,
@@ -1021,9 +1022,22 @@ export class TableDesk {
       { label: 'Column', icon: 'table', submenu: this.colItems(spot) },
       { separator: true },
       { label: 'Filter the table', icon: 'filter', disabled: !this.long, run: () => void this.ask() },
+      ...this.ways(),
       { label: 'Turn it into a table of notes', icon: 'notes', disabled: lastRow(g) < 2, run: () => this.toNotes() },
       { label: 'Delete the table', icon: 'trash', danger: true, run: () => this.drop() },
     ];
+  }
+  /** The drawings this table can be shown as. Its rows go into the drawing as they stand, and come back the same way. */
+  private ways(): MenuItem[] {
+    const place = this.place();
+    if (!place) return [];
+    const { note } = this;
+    const source = note.state.sliceDoc(place.from, place.to);
+    const kinds = waysToShow(source);
+    return kinds.length ? [{ label: 'Show it as a drawing', icon: 'chart', submenu: kinds.map((k): MenuItem => ({ label: figureKind(k).name, run: () => {
+      const at = this.place();
+      if (at && note.state.sliceDoc(at.from, at.to) === source) note.dispatch({ changes: { from: at.from, to: at.to, insert: figureBlock(k, source) }, userEvent: 'input', annotations: settled.of(true) });
+    } })) }] : [];
   }
   private toNotes(): void {
     const { note } = this;

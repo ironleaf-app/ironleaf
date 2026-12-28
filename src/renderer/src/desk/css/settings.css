@@ -7,7 +7,14 @@
 .set-list > button { position: relative; min-height: 38px; padding: var(--s-2); border-radius: var(--r); font: 500 var(--f-3)/1.3 var(--head); letter-spacing: -.012em; color: var(--ink-2); }
 .set-list > button:hover { background: var(--sheet-2); color: var(--ink); }
 .set-list > button[aria-current] { color: var(--leaf); font-weight: 650; }
-.set-col { min-width: 0; max-width: 720px; }
+/* The parts of a section stand two abreast on a wide sheet, as columns of a page. */
+.set-col { min-width: 0; }
+@container sheet (width >= 1300px) {
+  .set-col:has(> .d-part ~ .d-part) { columns: 2; column-gap: clamp(var(--s-6), 5cqi, var(--s-7)); }
+  .set-col:has(> .d-part ~ .d-part) > * { break-inside: avoid; margin-top: 0; padding-bottom: var(--s-6); }
+  .set-col > .d-rows { columns: 2; column-gap: var(--s-7); }
+  .set-col > .d-rows > li { break-inside: avoid; }
+}
 @container sheet (width >= 780px) {
   .set-page { grid-template-columns: 178px minmax(0, 1fr); gap: 0 clamp(var(--s-5), 5.4cqi, var(--s-7)); }
   .set-list { position: sticky; top: var(--s-4); display: grid; gap: 0; margin-block-start: calc(-1 * var(--s-1)); }

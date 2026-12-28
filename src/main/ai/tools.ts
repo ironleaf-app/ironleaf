@@ -5,6 +5,7 @@
 // Everything passes through one place, `act`. It knows what kind of thing each action is (kinds.ts), so what may be done
 // at once, what waits for the person and what is refused is decided there and nowhere else.
 
+import { arranged } from '../../shared/mould/told';
 import { stringify as yamlOf, parseDocument } from 'yaml';
 import { frontMatterRange } from '../../shared/frontmatter';
 import { moduleInfo } from '../../shared/life-modules';
@@ -120,6 +121,11 @@ const EDIT_NOTE: ToolSpec = {
   description: 'Change words in a note. Read it first. Each change gives the exact words there now (enough of them to be found once) and what to put in their place. Give several at once.',
   parameters: schema({ note: S("The note's title or path."), changes: { type: 'array', minItems: 1, items: schema({ find: S('The exact words there now.'), put: S('What goes in their place. Empty takes them out.') }, ['find', 'put']) } }, ['note', 'changes']),
 };
+const ARRANGE: ToolSpec = {
+  name: 'arrange',
+  description: 'Set a note or a project out differently, or make it into another kind of page, without rewriting it: its words move exactly as they are. For anything about order, headings or shape use this, not edit_note. Read it first. how_to arrange lists what each step can do.',
+  parameters: schema({ note: S("The note's title or path."), steps: { type: 'array', minItems: 1, description: 'Done in order. Name a part by its heading.', items: { type: 'object', properties: { op: { type: 'string', enum: ['move', 'rename', 'turn', 'add', 'new', 'under', 'apart', 'whole'] }, id: S('The part, by its heading.'), before: { type: ['string', 'null'] }, to: S('turn: the shape. whole: the kind of page.'), title: S('rename, new.'), text: S('new.'), part: S('add: the ready part.') }, required: ['op'] } } }, ['note', 'steps']),
+};
 const SET_PROPERTIES: ToolSpec = {
   name: 'set_properties',
   description: "Set the facts at the top of a note. Those you don't give stay as they are; null takes one away. A meeting is joined to its project by its project property: [[the project's name]]. Tags you give are added to the note's own.",
@@ -208,7 +214,7 @@ export class Hands {
     };
     // The same list whether or not they have typed an address yet: what a service keeps of it stays good all through a chat.
     const web = answerOnly || few ? [] : webToolsOffered(host) ? WEB : host.givenPage ? [READ_LINK] : [];
-    const all = [FIND, READ, LOOK, WHATS_ON, ABOUT, howTo, NEW_NOTE, ADD_TO, EDIT_NOTE, SET_PROPERTIES, ADD_TASK, REMIND, CHANGE_TASK, MOVE, BIN, DO, ...(host.memory ? [REMEMBER, FORGET] : []), ...web];
+    const all = [FIND, READ, LOOK, WHATS_ON, ABOUT, howTo, NEW_NOTE, ADD_TO, EDIT_NOTE, ARRANGE, SET_PROPERTIES, ADD_TASK, REMIND, CHANGE_TASK, MOVE, BIN, DO, ...(host.memory ? [REMEMBER, FORGET] : []), ...web];
     if (few) return all.filter((t) => FEW.has(t.name) && (!answerOnly || LOOKS.has(t.name)));
     return answerOnly ? all.filter((t) => LOOKS.has(t.name) && t.name !== 'how_to') : all;
   }
@@ -373,6 +379,15 @@ export class Hands {
         return this.addTo(a, signal);
       case 'edit_note':
         return this.edit(text(a.note, 400), list(a.changes).map(object));
+      case 'arrange': {
+        let said = '';
+        const r = await this.reword(text(a.note, 400), 'Set out', (before) => {
+          const told = arranged(text(a.note, 400), before, a.steps);
+          said = ` ${told.did.charAt(0).toUpperCase()}${told.did.slice(1)}.${told.not}`;
+          return told.text;
+        });
+        return r.isError ? r : { ...r, text: `${r.text}${said}` };
+      }
       case 'set_properties':
         return this.projectFacts(a, signal) ?? this.act('set_properties', { path: a.note, properties: object(a.set), ...(a.remove_tags ? { remove_tags: a.remove_tags } : {}) }, signal);
       case 'add_task':

@@ -10,6 +10,7 @@ import type { MenuItem } from '../../../components/Menu';
 import { Cell, type Col, Ledger, type Order, Row, Tick, Tool } from '../../kit/parts';
 import { saidName } from '../../work/notes';
 import type { Kind } from './kinds';
+import { daysSaid } from '../../words';
 import { Lit, textOf } from './words';
 
 /** What can be done to a note in the list, the same whichever way it is shown. */
@@ -72,7 +73,7 @@ function Line({ r, hand, run }: { r: NoteListRow; hand: Hand; run?: Run }) {
       on={hand.chosen.has(r.path)}
       lead={<span className="lb-lead" title={kind.one}><Icon name={kind.icon} size={16} /><Picker r={r} hand={hand} /></span>}
       name={run && !run.open ? <Lit text={runName(r.path) ?? saidName(r)} words={hand.words} /> : <NameOf r={r} hand={hand} />}
-      say={say ? <Lit text={say} words={hand.words} /> : undefined}
+      say={say ? <Lit text={daysSaid(say)} words={hand.words} /> : undefined}
       facts={(folder || project) && <span data-below="xl">{folder || project}</span>}
       title={r.path}
       cells={

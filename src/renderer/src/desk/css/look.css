@@ -1,5 +1,6 @@
 /* Look: the window drawn small in each look, and what each is made of. Class names start with lk-. */
 
+.d-part[id^='look-'] { scroll-margin-top: calc(var(--row) + var(--s-3)); }
 .lk-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr)); gap: var(--s-5) var(--s-4); }
 .lk-look { position: relative; min-width: 0; }
 .lk-look > button { display: grid; gap: var(--s-0); width: 100%; text-align: start; }

@@ -2,6 +2,8 @@
 // one of these when a job needs it (its `how_to` tool), so a plain question never carries the rules for making a
 // spreadsheet. A job the question plainly names is opened before the model is asked, which saves it a step.
 
+import { READY_PARTS } from '../../shared/mould/catalog';
+import { WHOLES } from '../../shared/mould/whole';
 import { layoutsGuide } from '../../shared/layout-writes';
 
 export interface Guide {
@@ -63,7 +65,7 @@ const FILES = `A project's own folder is always yours to read: never ask for its
 - An email or a file stays with its project. Something it asks for is a task on that project ("Update the quote: …"), linked to it, never a copy of it in a note.`;
 
 const DOCUMENTS = `- A note as a PDF ("the minutes as a PDF"): note_to_pdf.
-- A designed document from a note (a report, one-pager, proposal, handout, poster or slides): design_document, with the note, the kind and their brief. It takes a minute or two: say so.
+- A designed document from a note (a report, a brief, a proposal, a technical design, a handout, a poster, slides, a dashboard, a workbook): design_document, with the note, the kind and their brief, as pdf, docx, pptx or xlsx.
 - A new Word document, Excel workbook or PowerPoint deck: open its skill first (how_to with word-documents, excel-workbooks or powerpoint-decks), then office_make, which makes it at once from what you write, in their brand.
 - Give the file with its link, and how many pages it has when you are told.`;
 
@@ -74,6 +76,17 @@ const DOCS = `How something is set up, run or done (a server, a system, a routin
 const CLIENTS = `A client is a note of type client, with its entities, services, dates and the documents still to come.
 - "Get ready for <client>": read the client's note (its next deadlines and what is outstanding come with it), then about for its meetings, tasks and open items. Sum up in short parts: who they are, the next deadlines with their dates, documents still outstanding, open tasks and recent meetings, and what to raise.
 - Never ask for, write or repeat a tax file number.`;
+
+const ARRANGE = `arrange moves a page's parts and changes their shape. The words stay theirs, to the letter.
+- A part is a heading and everything under it. Name it by its heading.
+- {"op":"move","id":"Costs","before":"Plan"}: before null puts it last. {"op":"rename","id":"Costs","title":"What it costs"}.
+- {"op":"turn","id":"Costs","to":"table"}: bullets, tasks, steps, table, columns, box, words, or drawing:<kind>. A table of dates can be a drawing:gantt or drawing:timeline; stages, drawing:board; amounts, drawing:bars, drawing:variance or drawing:donut; likelihood and impact, drawing:risks; steps, drawing:flow. If a part can't take a shape you are told.
+- {"op":"add","part":"risks","before":null}: a ready part with its columns set up. ${READY_PARTS.map((p) => p.id).join(', ')}.
+- {"op":"new","title":"Heading","text":"Markdown"}: only words they asked for.
+- {"op":"under","id":"Costs"}: a smaller section of the part before it. {"op":"apart","id":"Costs"}: its smaller sections become parts.
+- {"op":"whole","to":"project"}: the whole page made into ${WHOLES.map((w) => `${w.id}`).join(', ')}. What it has is put where that kind keeps it, what is missing is added empty, the rest stays.
+- Do it in one call. Then say in a line or two what is where now. Empty parts it added are for them to fill: never fill one with a guess.
+- They can do all of this by hand too: Arrange, at the top of any note.`;
 
 const TIDY = `First see how they keep things (look with nothing in it), and follow it: their folders, properties, tags and names.
 - "What could I tidy", "broken links": tidy_list says, and tidy_apply does the ones they choose, by the ids it gave. Each line is about one note: when they choose a fix that several lines share, apply every one of those lines, and say how many.
@@ -131,6 +144,13 @@ export const GUIDES: Guide[] = [
     meant: /\b(?:pdf|word (?:doc|file)|excel|powerpoint|slides?|slide deck|one[- ]pager|brochure|poster|handout)\b/i,
     how: DOCUMENTS,
     actions: ['note_to_pdf', 'design_document', 'office_make', 'brand_kit', 'list_assets', 'skill_file'],
+  },
+  {
+    id: 'arrange',
+    about: 'move, reshape or add parts of a page; turn a note into a project, a report, a plan',
+    meant: /\b(?:re-?arrange|re-?order|restructure|re-?structure|lay (?:it|this) out|split (?:it|this|the)|break (?:it|this) (?:up|apart|down)|into (?:a |an )?(?:table|check ?list|project|report|plan|timeline|gantt|board|how-to|one[- ]page brief)|as (?:a |an )(?:table|check ?list|timeline|gantt|board))\b/i,
+    how: ARRANGE,
+    actions: [],
   },
   { id: 'docs', about: 'write down how something is set up, run or done', meant: /\b(?:how[- ]to|runbook|write (?:up|down) how|document how)\b/i, how: DOCS, actions: ['save_doc'] },
   { id: 'clients', about: 'get ready for a client of a practice', meant: /\bget ready for\b/i, how: CLIENTS, actions: [] },

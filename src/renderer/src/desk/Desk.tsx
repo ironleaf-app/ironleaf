@@ -1,7 +1,7 @@
 // The window: the band, the contents, the desk and the line, with everything that can open over them.
 
+import type { FigureKind } from '../../../shared/figure';
 import type { ButtonSpec } from '../../../shared/buttons';
-import type { DesignKind } from '../../../shared/design-doc';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isStickyPopout } from '../../../shared/popout';
@@ -58,9 +58,9 @@ const BizSetupPicker = late<{ setup?: string; onClose(): void }>(() => import('.
 const PublishDialog = late<Omit<Extract<Modal, { kind: 'publish' }>, 'kind'> & { onClose(): void }>(() => import('../components/PublishDialog'), 'PublishDialog');
 const MoveVaultDialog = late<{ onClose(): void }>(() => import('../components/VaultPlace'), 'MoveVaultDialog');
 const NamesDialog = late<{ onClose(): void }>(() => import('../components/NamesDialog'), 'NamesDialog');
+const FigureGallery = late<{ done(kind: FigureKind): void; onClose(): void }>(() => import('../parts/figure/Gallery'), 'FigureGallery');
 const FindReplacePanel = late<{ onClose(): void }>(() => import('../components/FindReplacePanel'), 'FindReplacePanel');
 const Links = late<{ path: string; onClose(): void }>(() => import('./sheets/note/Links'), 'Links');
-const DesignDialog = late<{ path: string; as: DesignKind; look: string; onClose(): void }>(() => import('../components/DesignDialog'), 'DesignDialog');
 const ButtonDialog = late<{ path: string; button?: ButtonSpec; done(button: ButtonSpec | null): void; onClose(): void }>(() => import('../components/ButtonDialog'), 'ButtonDialog');
 const SendSlips = late<{ slip: Extract<Modal, { kind: 'send' }>['slip']; onClose(): void }>(() => import('../parts/send/Slips'), 'SendSlips');
 const PaperDialog = late<{ path: string; onClose(): void }>(() => import('../components/PaperDialog'), 'PaperDialog');
@@ -80,9 +80,9 @@ function Over({ m }: { m: NonNullable<Modal> }): ReactNode {
     case 'publish': return <PublishDialog siteId={m.siteId} source={m.source} onClose={closeModal} />;
     case 'move-vault': return <MoveVaultDialog onClose={() => (m.from === 'settings' ? openModal({ kind: 'settings', section: 'files' }) : closeModal())} />;
     case 'names': return <NamesDialog onClose={closeModal} />;
+    case 'figures': return <FigureGallery done={m.done} onClose={closeModal} />;
     case 'replace': return <FindReplacePanel onClose={closeModal} />;
     case 'links': return <Links path={m.path} onClose={closeModal} />;
-    case 'design': return <DesignDialog path={m.path} as={m.as} look={m.look} onClose={closeModal} />;
     case 'button': return <ButtonDialog path={m.path} button={m.button} done={m.done} onClose={closeModal} />;
     case 'send': return <SendSlips slip={m.slip} onClose={closeModal} />;
     case 'paper': return <PaperDialog path={m.path} onClose={closeModal} />;

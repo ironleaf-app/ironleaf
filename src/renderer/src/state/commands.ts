@@ -59,6 +59,7 @@ import { openBizSetup } from './bizSetups';
 import { getState, loadNotes, prefs, savePrefs, showError, toast } from './store';
 import * as W from './workspace';
 import { openDesign } from '../desk/sheets/design/tab';
+import { openArrange } from '../desk/sheets/arrange/tab';
 import { openTalk, showSide, toggleChat, toggleSide } from './fit';
 import { flashSaved } from './saveNotice';
 import { discardSuggestion, keepSuggestion, moveSuggestion, suggestionsOf } from './suggestions';
@@ -563,9 +564,11 @@ export const COMMANDS: Command[] = [
   { id: 'print', outward: true, name: 'Print…', keywords: 'printer paper pages hard copy', icon: 'present', note: true, run: (c) => c.path && void import('./paper').then((m) => m.printNote(c.path!)) },
   { id: 'pages-pdf', outward: true, name: 'Save the pages as a PDF…', keywords: 'export pdf print pages', icon: 'pdf', note: true, run: (c) => c.path && void import('./paper').then((m) => m.savePages(c.path!)) },
   { id: 'save-word', outward: true, name: 'Save as a Word file…', keywords: 'export docx microsoft word document', icon: 'doc', note: true, run: (c) => c.path && void import('./paper').then((m) => m.saveWord(c.path!)) },
-  // The Design studio (22 Nov 2026, components/DesignDialog.tsx): the note designed into a finished PDF by AI.
-  { id: 'design-note', ai: true, outward: true, name: 'Make a report, slides or a poster of this note', icon: 'palette', note: true, run: (c) => c.path && openDesign(c.path) },
-  { id: 'design', ai: true, outward: true, name: 'Open Design', keywords: 'templates brand report proposal one-pager handout poster slides pdf powerpoint', icon: 'palette', run: () => openDesign() },
+  // A note's parts moved about (desk/sheets/Arrange.tsx), and a finished document made of it (desk/sheets/design).
+  { id: 'arrange-note', name: 'Arrange the parts of this note', keywords: 'rearrange reorder move sections split restructure turn into project report checklist mould', icon: 'layers', note: true, when: () => getState().canEdit, run: (c) => c.path && openArrange(c.path) },
+  { id: 'arrange', name: 'Open Arrange', keywords: 'rearrange parts sections restructure', icon: 'layers', run: () => openArrange() },
+  { id: 'design-note', outward: true, name: 'Make a report, slides or a poster of this note', icon: 'palette', note: true, run: (c) => c.path && openDesign(c.path) },
+  { id: 'design', outward: true, name: 'Open Design', keywords: 'templates brand report proposal one-pager handout poster slides pdf powerpoint', icon: 'palette', run: () => openDesign() },
   { id: 'present', outward: true, name: 'Present as slides', icon: 'present', note: true, run: (c) => c.path && openModal({ kind: 'slides', path: c.path }) },
   { id: 'merge', outward: true, name: 'Merge into another note…', icon: 'merge', note: true, run: (c) => c.path && void mergeInto(c.path) },
   // 3.1 (9 Dec 2026): tasks found in any note, a selection or pasted text, reviewed before they are written

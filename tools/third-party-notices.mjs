@@ -20,7 +20,7 @@ export const ROOTS = [
   '@replit/codemirror-vim', 'tesseract.js',
 ];
 // Dependencies a package names that the app never ships: ExcelJS is bundled from its own self-contained build
-// (src/main/design-export/xlsx.ts), which writes with JSZip, so its Node build's zip and temp-file packages stay out.
+// (src/main/press/xlsx.ts), which writes with JSZip, so its Node build's zip and temp-file packages stay out.
 const NOT_SHIPPED = { exceljs: ['archiver', 'unzipper', 'tmp'], 'tesseract.js': ['opencollective-postinstall', 'idb-keyval', 'zlibjs'] };
 // Compatible with distribution under AGPL-3.0-or-later (permissive, or weak copyleft kept file-level).
 // A choice of licences is taken under the compatible one: elkjs (Mermaid 12's layout engine) is EPL-2.0 OR

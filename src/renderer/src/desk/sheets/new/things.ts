@@ -1,6 +1,6 @@
-// What is new in 10, in words. The command opens the real one; `where` says how to start when nothing is open to do it on.
+// What is new, in words: the newest first. The command opens the real one; `where` says how to start when nothing is open to do it on.
 
-export type NewId = 'lean' | 'sums' | 'story' | 'send' | 'days' | 'pen' | 'trial' | 'make';
+export type NewId = 'design' | 'arrange' | 'draw' | 'lean' | 'sums' | 'story' | 'send' | 'days' | 'pen' | 'trial' | 'make';
 
 export interface NewThing {
   id: NewId;
@@ -17,6 +17,9 @@ export interface NewThing {
 const none = (bit: string) => `${bit}: as far as we could find, no other notes app does this.`;
 
 export const NEW_THINGS: readonly NewThing[] = [
+  { id: 'design', name: 'Designed, from the note you have', words: 'Pick what it should be and how it should look. Your headings, tables and lists become finished pages with real charts and drawings, and save as PDF, Word, PowerPoint or Excel. Eighteen kinds, fifteen styles, and it works without an AI.', command: 'design', go: 'Open Design', where: 'Type “design” in the line below.' },
+  { id: 'arrange', name: 'Take a page apart and put it back together', words: 'Every part of a note is a card. Drag it, turn a list into a table or a drawing, send it to another note, or make the whole page into a project. It looks the page over for you too, and says what would tidy it. It counts every line, says when one is missing, and one press puts it all back.', command: 'arrange', go: 'Open Arrange', where: 'Open a note, then Arrange at the top.' },
+  { id: 'draw', name: 'A table that draws itself', words: 'Plans, charts, networks, org charts, risk maps: thirty-nine kinds. It stays a small table in your note that any other app can read, so change a word and the drawing changes.', command: 'figure:add', go: 'Add a drawing', where: 'Type /drawing in a note, or right click a table.' },
   { id: 'lean', name: 'Lean back from a long note', words: 'Draw back and it folds to its key lines, then to one. Every word left is yours, in its place, and leaning in opens it again where you were looking.', first: none('A long note that folds down in place, in its own words'), command: 'lean-back', go: 'Lean back from a note', where: 'Open a long note, then hold Alt and scroll.' },
   { id: 'sums', name: 'Numbers that work', words: 'Drag a number in a sentence and every number that depends on it moves, in other notes too. Pull on the answer and choose which one gives way.', first: none('Pulling on the answer'), command: 'sums:number', go: 'Make a number work', where: 'Right click a number in a note.' },
   { id: 'story', name: 'Every line has a story', words: 'Press a line to see when it was written, by you or by an AI, what it said before and where it was pasted from. Rewind takes all your notes back to any day.', first: none('Every line’s own story'), command: 'rewind', go: 'Open Rewind', where: 'Right click a line in a note.' },

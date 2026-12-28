@@ -4,16 +4,12 @@
 /* ── A PDF ──
    The pages are white paper by day and by night, so what is laid on them takes its hue from the tokens and its lightness
    from the paper. */
-:is(.rd-pdf, .rd-pages) { --mark: oklch(from var(--leaf) .43 c h); }
-/* In a project's folder: one page under the other on the sheet. */
-.rd-pages { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--s-4); }
-/* With no room beside them, what is known of it comes before its pages, not after the last of them. */
-@container sheet (width < 980px) { .pl-beside:has(.rd-pages) > .pl-look { order: -1; margin-block: 0 var(--s-5); } }
-/* Among the notes: the reader. The box is sized by the sheet and never by the pages, and keeps the scrollbar's room: the
+.rd-pdf { --mark: oklch(from var(--leaf) .43 c h); }
+/* The box is sized by the sheet and never by the pages, and keeps the scrollbar's room: the
    zoom follows its width, and the two must not chase each other. */
 .rd-pdf { flex: 1; min-width: 0; position: relative; overflow: auto; contain: size; scrollbar-gutter: stable; background: var(--sheet-3); }
 .rd-pdf:focus-visible { outline-offset: -2px; }
-.rd-pdf > div { display: flex; flex-direction: column; align-items: center; width: max-content; min-width: 100%; }
+.rd-pdf > div { display: grid; grid-auto-flow: row; place-content: start center; place-items: start center; width: max-content; min-width: 100%; }
 /* A page, and what is drawn on it, one over the other. */
 .rd-slot { display: grid; flex: none; }
 .rd-slot > * { grid-area: 1 / 1; }

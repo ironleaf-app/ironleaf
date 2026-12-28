@@ -12,6 +12,7 @@ import type { TabState } from '../../state/workspace';
 import { assetMenu, deleteAsset, openAsset } from '../../views/assets/actions';
 import { insertIntoNote } from '../../views/assets/insert';
 import { getAssets, reloadAssets, setAssets, useAssets, type Section } from '../../views/assets/store';
+import { Begin, Lately } from '../kit/Begin';
 import { Ways } from '../kit/figures';
 import { Btn, Find, Keys, None, type Order, Pick, SheetPage, Slip, Tool, useMore, Wait, Word } from '../kit/parts';
 import { KINDS } from './assets/Art';
@@ -177,7 +178,9 @@ export function AssetsSheet({ tab }: { tab: TabState; focused: boolean }) {
         ) : !listing ? (
           <Wait name="Reading your files" />
         ) : !all.length ? (
-          <None title="Pictures, logos, price lists, recordings." act={addBtn}>Drop them here or add them. Each is copied into your notes, and the original stays where it was.</None>
+          <Begin title="Pictures, logos, price lists, recordings." act={addBtn} say="Drop them here or add them. Each is copied into your notes, and the original stays where it was.">
+            <Lately name="Notes you could put one in" />
+          </Begin>
         ) : (
           <>
             <Sums of={here} only={only} isLoose={(a) => isLoose(a, kits)} onChange={(next) => (setAssets({ kind: 'all', query: '', selected: null }), setOnly(next))} />

@@ -5,6 +5,7 @@
 | Guide | What it covers |
 | --- | --- |
 | [Tasks](TASKS.md) | Writing tasks, and where they show up |
+| [Documents and drawings](DOCUMENTS.md) | Design, drawings in a note, and moving its parts about |
 | [Dashboards](DASHBOARDS.md) | Building a dashboard |
 | [Packs](PACKS.md) | What is inside the 17 packs |
 | [Projects](PROJECTS.md) | The file behind a project's page |
@@ -67,6 +68,9 @@ Inside the window:
 | How a note's links are read | `src/shared/markdown.ts`, `src/main/indexer.ts` |
 | What the line at the bottom can do | `src/renderer/src/state/commands.ts` |
 | A ready-made template | `src/shared/template-gallery.ts` |
+| A drawing, or a new kind of one | `src/shared/figure` |
+| A kind of document, or a style | `src/shared/press/kinds.ts`, `src/shared/press/styles.ts` |
+| How a page is taken apart and put back | `src/shared/mould` |
 | What a plugin can do | `src/main/plugins.ts`, `src/shared/plugins.ts` |
 | What a connected AI can do | `src/main/agent-access.ts` |
 

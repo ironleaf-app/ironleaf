@@ -77,6 +77,19 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="10.3.0" date="2026-12-29">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.3.0</url>
+      <description>
+        <p>Design is a full design system now, and any page can be put together another way:</p>
+        <ul>
+          <li>One note becomes any of eighteen kinds of document, as PDF, Word, PowerPoint or Excel</li>
+          <li>Arrange takes a note or project apart: move, add, turn or send its parts, and undo it all</li>
+          <li>Thirty-nine kinds of chart and drawing, made from a table or a few typed lines</li>
+          <li>Sixteen new looks, from cyanotype to honeycomb</li>
+          <li>Word, PowerPoint and Excel files open as they were made</li>
+        </ul>
+      </description>
+    </release>
     <release version="10.2.0" date="2026-12-28">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.2.0</url>
       <description>

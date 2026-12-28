@@ -8,10 +8,12 @@ import { addDays, isoOf } from '../../../../shared/hub';
 import { plural } from '../../../../shared/words';
 import { confirm } from '../../components/Dialogs';
 import { errorMessage } from '../../lib/errors';
+import { saidName } from '../../lib/fileNames';
 import { renderMarkdown } from '../../lib/markdownRender';
 import * as A from '../../state/actions';
 import { showError, toast } from '../../state/store';
 import type { TabState } from '../../state/workspace';
+import { Begin, Lately } from '../kit/Begin';
 import { Life, LifeDays, type Sum, Tally } from '../kit/figures';
 import { keysFree } from '../kit/keys';
 import { Btn, Cell, type Col, Find, Keys, Ledger, None, type Order, Row, SheetPage, Wait, useMore } from '../kit/parts';
@@ -38,7 +40,7 @@ const KINDS: Record<Kind, [string, string]> = { notes: ['note', 'notes'], files:
 const kindOf = (g: Gone): Kind => (g.type === 'conversation' ? 'conversations' : ['automation', 'routine'].includes(g.kind) ? 'automations' : ['agent', 'skill'].includes(g.kind) ? 'agents' : g.kind === 'folder' ? 'folders' : g.kind === 'note' ? 'notes' : 'files');
 const keyOf = (g: Gone) => `${g.type}:${g.id}`;
 /** A file goes by its own name, as it does among the files. */
-const nameOf = (g: Gone) => (g.kind === 'file' ? g.title : called(g.title)) || g.kindWords || 'Something with no name';
+const nameOf = (g: Gone) => (g.kind === 'file' ? saidName(g.title) : called(g.title)) || g.kindWords || 'Something with no name';
 const call = (g: Gone, action: 'read' | 'restore' | 'purge') => window.nv.bin.call(g.type === 'conversation' ? { action, sessionId: g.id } : { action, id: g.id, type: g.type });
 const forGood = (g: Gone) => call(g, 'purge').then((r) => r !== false && (r as { forgotten?: boolean } | null)?.forgotten !== false, () => false);
 /** Taken out by an assistant or an app, not by hand. */
@@ -185,7 +187,9 @@ export function BinSheet({ tab }: { tab: TabState; focused: boolean }) {
       ) : wrong ? (
         <None title="What was deleted can’t be shown just now." act={<Btn onClick={() => void load()}>Try again</Btn>}>{wrong}</None>
       ) : !all.length ? (
-        <None title="Nothing has been deleted lately." act={<Btn onClick={() => A.openVersions()}>Earlier versions</Btn>}>What you delete waits here for 30 days, so it can come back. Older copies of a note you still have are in Earlier versions.</None>
+        <Begin title="Nothing has been deleted lately." act={<Btn onClick={() => A.openVersions()}>Earlier versions</Btn>} say="What you delete waits here for 30 days, so it can come back. Older copies of a note you still have are in Earlier versions.">
+          <Lately name="Earlier versions of what you changed last" onOpen={(path, e) => A.openVersions(path, A.whereOf(e))} />
+        </Begin>
       ) : (
         <>
           {all.length > 1 && <Tally name="What was deleted" value={by} onChange={(id) => setOnly(by === id ? '' : id)} of={sums} />}

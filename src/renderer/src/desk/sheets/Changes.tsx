@@ -9,6 +9,7 @@ import { noticeWhen } from '../../lib/noticeWhen';
 import * as A from '../../state/actions';
 import { showError, toast, useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
+import { Begin, Lately } from '../kit/Begin';
 import { Btn, None, Row, Rows, SheetPage, Wait } from '../kit/parts';
 import { showMarks, weave } from './note/changes';
 import { Beside } from './places/parts';
@@ -103,7 +104,9 @@ export function ChangesSheet({ tab }: { tab: TabState; focused: boolean }) {
       ) : !sets || !visits ? (
         <Wait name="Looking for changes" />
       ) : !sets.length && !visits.length ? (
-        <None title="No changes to look over.">{aiHere() ? 'When an assistant or another app wants to change your notes, it asks here first.' : 'When a rule or another app wants to change your notes, it asks here first.'}</None>
+        <Begin title="No changes to look over." say={`${aiHere() ? 'When an assistant or another app wants to change your notes, it asks here first.' : 'When a rule or another app wants to change your notes, it asks here first.'} Press a note to see what it said before, and to bring any of it back.`}>
+          <Lately name="Changed lately" onOpen={(path, e) => A.openVersions(path, A.whereOf(e))} />
+        </Begin>
       ) : sets.length + visits.length === 1 ? (
         <section className="pl-look pl-alone">{look}</section>
       ) : (

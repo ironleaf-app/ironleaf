@@ -318,6 +318,15 @@ export function kindWords(name: string): string {
   return e ? `${e.toUpperCase()} file` : 'File';
 }
 
+const LOOKED_FOR = /\.(?:pdf|docx?|docm|dotx|odt|rtf|pages|xlsx?|xlsm|xltx|ods|numbers|csv|tsv|pptx?|pptm|potx|ppsx|odp|key|txt|html?|epub|eml|msg|zip|7z|rar|gz|mp3|wav|m4a|ogg|flac|aac|mp4|mov|m4v|mkv|avi|wmv|ttf|otf|woff2?|svg|png|jpe?g|gif|webp|bmp|avif|heic|heif|tiff?)$/i;
+const PASTED = /^(?:(?:pasted|image|img|screen ?shot|photo|phone photo|picture|clip|dsc|snip)[-_ ()\d.]*(?:image)?[-_ ()\d.]*|[-_ ()\d.]+)(?:\.\w+)?$/i;
+/** A file somebody would look for by name: a document, a table, slides, a recording, or a picture that was given a name.
+ *  Not the app's own (canvases, views, settings), nor a picture that only has the name it was pasted under. */
+export const lookedFor = (path: string): boolean => {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return LOOKED_FOR.test(name) && !name.startsWith('.') && !(/\.(?:png|jpe?g|gif|webp|bmp|avif|heic|heif|tiff?)$/i.test(name) && PASTED.test(name));
+};
+
 /** What a file is for: the person's choice, else from its name and title (filePurpose above). */
 export function purposeOf(name: string, entry?: Pick<FileEntry, 'purpose' | 'title' | 'summary'>): Purpose {
   if (entry?.purpose) return entry.purpose;

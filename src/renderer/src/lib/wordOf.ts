@@ -3,7 +3,7 @@
 
 import { fontForWord, type WordAlign, type WordBlock, type WordCell, type WordFile, type WordPara, type WordRun, type WordStyle } from '../../../shared/word-file';
 import { drawFlow, type PageOf } from './pages';
-import { diagramPicture } from './drawings';
+import { diagramPicture, figurePicture } from './drawings';
 
 const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
 const seen = new Map<string, [string, number]>();
@@ -141,7 +141,8 @@ export async function wordOf(o: PageOf, date: string): Promise<WordFile> {
           continue;
         }
         if (n.localName === 'svg') {
-          const made = n.textContent?.trim() || n.clientWidth > 60 ? await diagramPicture(n.outerHTML).catch(() => null) : null;
+          const fig = n.closest<HTMLElement>('.x-fig[data-src]');
+          const made = fig ? await figurePicture(fig.dataset.src!, fig.dataset.info ?? '').then((p) => p && { ...p, w: n.clientWidth, h: (n.clientWidth * p.h) / p.w }).catch(() => null) : n.textContent?.trim() || n.clientWidth > 60 ? await diagramPicture(n.outerHTML).catch(() => null) : null;
           if (made) out.push({ picture: { data: made.src, w: Math.min(made.w, n.clientWidth || made.w), h: (Math.min(made.w, n.clientWidth || made.w) * made.h) / made.w, alt: made.alt } });
           continue;
         }
@@ -293,7 +294,8 @@ export async function wordOf(o: PageOf, date: string): Promise<WordFile> {
         for (const b of got.slice(0, -1)) if (b.kind === 'p') b.keep = true;
         return got;
       }
-      if (el.matches('.nv-pic')) {
+      // A picture stays with its words, and a drawing with its name.
+      if (el.matches('.nv-pic, .x-fig')) {
         const place = el.getAttribute('data-place');
         const got = await walk(el, { ...around, ...(place === 'center' || place === 'right' ? { align: place } : {}) }, list);
         for (const b of got.slice(0, -1)) if (b.kind === 'p') b.keep = true;

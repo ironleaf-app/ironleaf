@@ -3,7 +3,7 @@
 
 import { dayLabel, readDay } from '../../../../shared/days';
 import { FOCUS_DEFAULT, FOCUS_LENGTHS } from '../../../../shared/focus-timer';
-import { addDays, dueDayWords, isIsoDay, isoOf } from '../../../../shared/hub';
+import { addDays, isIsoDay, isoOf, midDay, plainDay } from '../../../../shared/hub';
 import { minutesWords, readMinutes, readTaskPlan, readTaskRepeat } from '../../../../shared/task-plan';
 import type { VaultTask } from '../../../../shared/tasks';
 import { prompt } from '../../components/Dialogs';
@@ -44,7 +44,7 @@ export function planMenu(t: VaultTask, { today, canEdit, reload }: { today: stri
     p.scheduled && p.scheduled <= today ? { label: 'Take it off today’s plan', icon: 'calendar', disabled: off, run: () => write('scheduled', null) } : { label: 'Plan for today', icon: 'sun', disabled: off, run: () => write('scheduled', today) },
     p.someday ? { label: 'Back from some day', icon: 'sun', disabled: off, run: () => write('someday', false) } : { label: 'Some day', icon: 'sun', hint: 'Kept off Today', disabled: off, run: () => write('someday', true) },
     {
-      label: p.start ? `Starts ${dueDayWords(p.start, today)}` : 'Not before',
+      label: p.start ? `Starts ${midDay(plainDay(p.start, today))}` : 'Not before',
       icon: 'calendar',
       disabled: off,
       submenu: [

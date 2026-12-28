@@ -21,6 +21,8 @@ walk(views);
 test('every page title is the one page header', () => {
   const bad = [];
   for (const f of files) {
+    // The page header itself: a file's name in it is the heading of the file's page.
+    if (path.basename(f) === 'ViewHeader.tsx') continue;
     const text = readFileSync(f, 'utf8');
     for (const m of text.matchAll(/<h1(\s[^>]*)?>/g)) {
       const attrs = m[1] ?? '';

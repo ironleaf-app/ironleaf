@@ -531,12 +531,14 @@
 .g-shelf > button[aria-pressed]::before { content: ''; position: absolute; inset: auto 0 0; border-bottom: 1px solid var(--rule-2); }
 .g-shelf > button[aria-pressed]::after { content: ''; position: absolute; bottom: 0; left: 0; width: calc(var(--part) * 100%); height: 3px; background: var(--ink-3); transition: width var(--fast); }
 .g-shelf b { font: 500 var(--f-2)/1.35 var(--head); color: var(--ink); overflow-wrap: anywhere; }
+/* A name on two lines hangs from its first word, not from under its mark. */
+.g-shelf b:has(> i) { padding-inline-start: 1.25em; text-indent: -1.25em; }
 .g-shelf b > i { display: inline-block; width: 12px; height: 12px; margin-inline-end: var(--s-2); border-radius: 1px; background: currentcolor; vertical-align: -1px; }
 .g-shelf b > i:is([data-shape='dot'], [data-shape='ring'], [data-shape='dash']) { border-radius: 50%; }
 .g-shelf b > i:is([data-shape='ring'], [data-shape='dash']) { border: 2.5px solid; background: none; }
 .g-shelf b > i[data-shape='dash'] { border: 1.5px dashed; }
 .g-shelf b > i[data-shape='bar'] { border-inline: 4.5px solid transparent; background-clip: content-box; }
-.g-shelf b > small { display: block; font: 400 var(--f-0)/1.4 var(--fact); color: var(--ink-3); }
+.g-shelf b > small { display: block; text-indent: 0; font: 400 var(--f-0)/1.4 var(--fact); color: var(--ink-3); }
 .g-shelf > button > span { font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .g-shelf > button[data-nought] > * { color: var(--ink-3); }
 .g-shelf > button:hover { background: var(--sheet-2); }

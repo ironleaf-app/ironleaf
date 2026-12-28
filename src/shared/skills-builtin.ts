@@ -19,8 +19,8 @@ Use this for any job with a Word document: making a new one, changing one in a p
 2. Make the file with office_make (kind docx), kept with the project or note it belongs to. It is a real Word document:
    real heading styles (so Word's navigation pane and a table of contents work), real lists and tables, in the brand kit's
    fonts and colour when there is one.
-3. When the person wants it designed (a report with a cover, a proposal, a one-pager), make or find the note with the
-   words, then design_document with format docx instead. That takes a minute or two; office_make is immediate.
+3. When the person wants it designed (a report with a cover, a proposal, minutes, a technical design), make or find the
+   note with the words, then design_document with format docx instead: the same words with a cover, contents and drawings.
 4. Hand it over with its link as the tool gives it, and say in a line what is in it.
 
 ## Writing it well
@@ -83,8 +83,8 @@ Use this when the person wants slides, a deck or a presentation.
 
 ## Which way to make it
 - A designed deck from a note (the plan, a report, minutes): design_document with kind slides. It saves as a PDF; give
-  format pptx when they want PowerPoint. It is laid out, printed and checked page by page, in the brand kit, and takes a
-  minute or two. This is the best-looking result: prefer it when there is a note to start from.
+  format pptx when they want PowerPoint: real text, tables and charts to change, with the note's full words under each
+  slide. This is the best-looking result: prefer it when there is a note to start from.
 - A quick deck from an outline you write (a talk, a training session, a draft to work on in PowerPoint): office_make with
   kind pptx and the slides. It is made at once, in a calm theme in the brand kit's colour and fonts, every slide's text
   editable, with speaker notes.
@@ -110,9 +110,8 @@ Use this for any job with a PDF: making one from a note, a designed PDF, or read
 ## Making a PDF
 - The note as it is, in the brand kit ("make this a PDF", "the minutes as a PDF"): note_to_pdf with the note. It is the
   same document Export to PDF prints, kept in the note's Files as a new version.
-- A designed document (a report with a cover, a one-pager, a proposal, a handout, a poster, slides): design_document
-  with the note, the kind and the brief in the person's words (who it is for, what to lead with). It takes a minute or
-  two; say so before you start.
+- A designed document (a report with a cover, a proposal, a project plan, a technical design, a dashboard, a poster,
+  slides): design_document with the note, the kind and the brief in the person's words (who it is for, what to lead with).
 - No note yet: write one with the words first (note_create, in the right place), then make the PDF from it.
 - Only when the person asks for a PDF; a meeting or a note never needs one by default.
 
@@ -125,8 +124,8 @@ Use this for any job with a PDF: making one from a note, a designed PDF, or read
 
 const DESIGN = `# Designed documents
 
-Use this when the person wants something that looks designed: a report, a one-pager, a proposal, a handout, a poster or
-slides, from a note, in their brand.
+Use this when the person wants something that looks designed: a report, a proposal, a plan, a technical design, a data
+sheet, a dashboard, a poster, slides and more, from a note, in their brand or in one of the ready styles.
 
 ## How
 1. Read the source with note_read. Find linked evidence with connected_to and read the parts that support material claims.
@@ -137,9 +136,15 @@ slides, from a note, in their brand.
 3. Call design_document with the note, kind and a brief that gives the reader, decision and evidence priority.
    A good brief: "For the board. Lead with the funding ask, then compare the options on one table. Mark pending figures."
    Attach the result to the source note. For multiple sources, use a synthesised note with links if saving a new note is requested.
-4. Use pdf for distribution, pptx for editable slides and docx for editable documents. Use xlsx for the note's tables and figures.
+4. Draw what is a drawing. A schedule, a set of parts that talk to each other, steps with a choice in them, options scored
+   against each other or numbers that compare belong in a table or a \`\`\`figure block in the note, not in sentences: the
+   document draws them. Name the kind after the word figure (gantt, network, flow, matrix, risks, bars, waterfall) and
+   write a plain table under it, or let a table with dates or numbers in it be read as it stands.
+5. Match the style to the reader: Blueprint, Drafting table and Schematic for engineers, Boardroom and Annual report for a
+   board, Technical and Data sheet for dense detail, Editorial and Quiet for reading, Display for a room.
+6. Use pdf for distribution, pptx for editable slides and docx for editable documents. Use xlsx for the note's tables and figures.
    A plain print of the note is a different tool. Use it when the person asks for a plain export.
-5. Treat the design tool’s layout errors as work to fix. Revise the brief to give content room, group a heading with its evidence,
+7. Treat the design tool’s layout errors as work to fix. Revise the brief to give content room, group a heading with its evidence,
    or use a format that can hold the detail. Give the attachment link, format and reported page count only after the save succeeds.
 
 ## Which kind
@@ -236,6 +241,30 @@ Use this when the person wants a status report, an update for someone, or "where
   health), so the project page and the report say the same thing. A judgement call is proposed, not written straight in.
 - Save the report where the person asks: a note in the project, a PDF (note_to_pdf), a designed one-pager
   (design_document), or a Word document (office_make). Default: a note in the project.
+`;
+
+const RESHAPE = `# Reshaping a page
+
+Use this when the person wants a note, a project page or a pasted document put into better order, or made into another
+kind of page: a project, meeting notes, a report, a plan, a checklist.
+
+## Look first
+1. note_read the page. List its parts (each ## heading) and say to yourself what each one is: a list, a table, a decision,
+   things to do.
+2. Ask what the page is for only if it isn't clear from the page or the request.
+
+## Reshape it
+- note_arrange does all of it in one call: move, rename, turn, add, under, apart, and whole (the page made into a project,
+  report, meeting, plan, guide, design, decision, brief, programme or checklist).
+- Whole first, then the finer moves. Whole puts what is there where that kind of page keeps it, and adds the parts that are
+  missing with their columns ready and nothing in them.
+- The words stay the person's. Never drop a line, never shorten one, never fill an empty part with a guess.
+- Turn a part only when the shape helps: things compared are a table, work with days in it is a drawing:gantt, steps that
+  must go in order are steps, things somebody has to do are tasks.
+
+## Say what you did
+- One or two lines: what is where now, and which parts are empty and waiting for them.
+- They can do the same by hand with Arrange at the top of the note, and undo it there.
 `;
 
 const ORGANISE = `# Organising notes
@@ -354,8 +383,8 @@ export const BUILT_IN_SKILLS: readonly BuiltIn[] = [
   {
     name: 'designed-documents',
     title: 'Designed documents',
-    about: 'Turns a note into a report, one-pager, proposal, handout, poster or slides in your brand.',
-    description: 'Turn a note into a designed document in the brand kit: a report with a cover, a one-pager, a proposal, a handout, a poster or slides. Use when the person wants something to look designed or professional.',
+    about: 'Turns a note into a report, plan, technical design, dashboard, poster or slides, in your brand or a ready style.',
+    description: 'Turn a note into a designed document: a report with a cover, a proposal, a project plan, a technical design, a data sheet, a dashboard, a poster or slides, with real charts and drawings. Use when the person wants something to look designed or professional.',
     body: DESIGN,
   },
   {
@@ -371,6 +400,13 @@ export const BUILT_IN_SKILLS: readonly BuiltIn[] = [
     about: 'Writes an honest status report from the project, its files and its meetings.',
     description: 'Write an honest project status report from the project, its recent files and meetings: health, what was done, what is next, risks, decisions needed. Use when asked for a status report, a project update or where a project is at.',
     body: STATUS,
+  },
+  {
+    name: 'reshape-a-page',
+    title: 'Reshaping a page',
+    about: 'Puts a page in better order, or makes it into a project, report, plan or checklist, with every word kept.',
+    description: 'Rearrange a note or make it into another kind of page (a project, report, meeting notes, plan, checklist), turn lists into tables or drawings, with every word kept. Use when asked to restructure, reorder, reshape or convert a page.',
+    body: RESHAPE,
   },
   {
     name: 'organise-notes',

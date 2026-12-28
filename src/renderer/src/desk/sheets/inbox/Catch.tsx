@@ -25,7 +25,7 @@ export function Catch() {
   ] as const;
   return (
     <Part name="Ways to catch something">
-      <Rows name="Ways to catch something" className="pp-ways">
+      <Rows name="Ways to catch something" className="pp-ways" choices={2}>
         {ways.map((w) => <Row key={w.name} lead={<Icon name={w.icon} size={22} />} name={w.name} say={w.say} aside={'key' in w ? w.key && <Key keys={w.key} /> : w.aside} onOpen={w.run} />)}
       </Rows>
       <p className="d-said">A mailbox of its own and pages from your browser are set up in <Word onClick={() => settings()}>Settings</Word>.</p>

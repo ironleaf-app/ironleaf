@@ -1,6 +1,7 @@
 // A project on one page: where it stands, what is next, then what it is about. A part is there when it holds something;
 // the others are one press away, under Add.
 
+import { openArrange } from '../arrange/tab';
 import { openDesign } from '../design/tab';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isFinished } from '../../../../../shared/finished';
@@ -347,7 +348,8 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     { label: 'Share', icon: 'share', submenu: shareMenuItems(path) },
     { label: 'Export it', icon: 'download', run: () => setSlip('export') },
     { label: 'Publish it as a website', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'project', path } }) },
-    { label: 'Design something from it…', ai: true, icon: 'palette', run: () => openDesign(path) },
+    { label: 'Arrange its parts…', icon: 'layers', run: () => openArrange(path) },
+    { label: 'Design something from it…', icon: 'palette', run: () => openDesign(path) },
     ...(p.folder ? [{ label: 'Open its folder', icon: 'folderOpen' as const, run: () => void window.nv.projects.openFolder(path).catch(showError) }] : []),
     ...(!p.folder && !['without', 'elsewhere', 'chosen'].includes(place ?? '') && projectWhere(p)?.kind !== 'remote' ? [{ label: 'Choose its folder', icon: 'folderOpen' as const, run: () => void folderHere(api, path, 'choose') }] : []),
     ...(place === 'chosen' || place === 'without' ? [{ label: 'Change its folder here', icon: 'computer' as const, hint: place === 'without' ? 'Working without one' : undefined, run: () => void folderHere(api, path, 'forget') }] : []),

@@ -10,9 +10,10 @@ import { sendNote } from './send/note';
 import { daysNote } from './days/note';
 import { trialNote } from './trial/note';
 import { makeNote } from './make/note';
+import { figureNote } from './figure/note';
 import type { NotePart, NotePlace } from './types';
 
-const NOTES: readonly NotePart[] = [leanNote, sumsNote, penNote, storyNote, sendNote, daysNote, trialNote, makeNote];
+const NOTES: readonly NotePart[] = [leanNote, sumsNote, penNote, storyNote, sendNote, daysNote, trialNote, makeNote, figureNote];
 
 /** One slot of every part, each drawn only if it has something there. */
 export const NoteParts = ({ slot, at }: { slot: 'Above' | 'Over' | 'Head'; at: NotePlace }) => (

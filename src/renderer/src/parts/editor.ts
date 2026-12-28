@@ -10,5 +10,6 @@ import { sendEditor } from './send/editor';
 import { daysEditor } from './days/editor';
 import { trialEditor } from './trial/editor';
 import { makeEditor } from './make/editor';
+import { figureEditor } from './figure/editor';
 
-export const partsEditor = (at: EditorPlace): Extension => [leanEditor(at), sumsEditor(at), penEditor(at), storyEditor(at), sendEditor(at), daysEditor(at), trialEditor(at), makeEditor(at)];
+export const partsEditor = (at: EditorPlace): Extension => [leanEditor(at), sumsEditor(at), penEditor(at), storyEditor(at), sendEditor(at), daysEditor(at), trialEditor(at), makeEditor(at), figureEditor(at)];

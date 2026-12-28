@@ -43,7 +43,8 @@ export function OneDay({ day, today, look, onLook, canEdit, onOpen, onDone }: { 
   return (
     <>
       {!now && <Tally name="The notes on that day" value={state ?? undefined} onChange={(id) => onLook({ ...look, state: state === id ? null : id })} of={STATES.map(([id, label]) => ({ id, n: day.count[id], label, ...(id === 'gone' && { tone: 'soon' as const }) }))} />}
-      <div className="d-spread" data-lead>
+      {/* With nothing to say beside them the notes have the whole page, and that it is nothing comes after. */}
+      <div className={day.todos.length || day.projects.length ? 'd-spread' : 'x-story-alone'} data-lead>
         <Part name={state === 'new' ? 'Not yet written' : now ? 'Your notes' : 'Your notes as they were'} count={list.length}>
           {picked.length ? (
             <div className="d-bar" role="toolbar" aria-label={`${picked.length} chosen`} data-picked>

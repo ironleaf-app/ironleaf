@@ -14,6 +14,7 @@ export const PLACES: readonly [id: string, name: string, ...called: string[]][] 
   ['graph', 'Map', 'graph'],
   ['ask', 'Ask AI', 'ask', 'ai', 'the ai', 'assistant', 'chat', 'ask my notes'],
   ['design', 'Design', 'design studio', 'brand', 'make a report', 'make slides', 'make a pdf'],
+  ['arrange', 'Arrange', 'rearrange', 'reorder', 'move parts', 'split a note', 'turn into a project', 'restructure'],
   ['look', 'Look', 'looks', 'theme', 'themes', 'appearance', 'customise', 'customize', 'skins', 'change the colours'],
   ['abilities', 'Index', 'help', 'features', 'everything it can do'],
   ['settings', 'Settings', 'preferences', 'options'],
@@ -42,7 +43,7 @@ export const PLACES: readonly [id: string, name: string, ...called: string[]][] 
   ['whats-new', 'New in 10', "what's new", 'whats new', 'new features'],
   ['scan-page', 'Scan a page'],
 ];
-export const SHEET: Partial<Record<string, ViewType>> = { ask: 'ask', design: 'design', look: 'look', abilities: 'index', search: 'find', templates: 'templates', 'rules-page': 'rules', bin: 'bin', bookmarks: 'bookmarks', highlights: 'highlights', 'reading-list': 'reading', timeline: 'timeline', dashboards: 'dashboards', stickies: 'stickies', binder: 'binder', 'weekly-review': 'review', changes: 'changes', 'weekly-tidy': 'tidy', 'shared-spaces': 'shared-spaces', 'scan-page': 'scan', 'gone-by': 'gone-by', rewind: 'rewind', 'put-down-page': 'put-down', blocks: 'blocks', 'whats-new': 'new' };
+export const SHEET: Partial<Record<string, ViewType>> = { ask: 'ask', design: 'design', arrange: 'arrange', look: 'look', abilities: 'index', search: 'find', templates: 'templates', 'rules-page': 'rules', bin: 'bin', bookmarks: 'bookmarks', highlights: 'highlights', 'reading-list': 'reading', timeline: 'timeline', dashboards: 'dashboards', stickies: 'stickies', binder: 'binder', 'weekly-review': 'review', changes: 'changes', 'weekly-tidy': 'tidy', 'shared-spaces': 'shared-spaces', 'scan-page': 'scan', 'gone-by': 'gone-by', rewind: 'rewind', 'put-down-page': 'put-down', blocks: 'blocks', 'whats-new': 'new' };
 export const OPENERS = new Set(['today', 'inbox', 'tasks', 'notes', 'projects', 'people', 'meetings', 'graph']);
 /** Commands that only open one of them, so the line doesn't offer the same page twice. */
 export const SAME = new Set([...PLACES.map(([id]) => id), 'home', 'rules']);

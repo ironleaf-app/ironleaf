@@ -31,6 +31,7 @@ const Ask = late(() => import('./sheets/Ask'), (m) => m.AskSheet);
 const Find = late(() => import('./sheets/Find'), (m) => m.FindSheet);
 const Index = late(() => import('./sheets/Index'), (m) => m.IndexSheet);
 const Look = late(() => import('./sheets/Look'), (m) => m.LookSheet);
+const Arrange = late(() => import('./sheets/Arrange'), (m) => m.ArrangeSheet);
 const Design = late(() => import('./sheets/Design'), (m) => m.DesignSheet);
 const Settings = late(() => import('./sheets/Settings'), (m) => m.SettingsSheet);
 const Canvas = late(() => import('./sheets/Canvas'), (m) => m.CanvasSheet);
@@ -89,6 +90,7 @@ const SHEETS: Record<ViewType, Sheet> = {
   abilities: Index,
   look: Look,
   design: Design,
+  arrange: Arrange,
   settings: Settings,
   canvas: Canvas,
   drawing: Drawing,
@@ -134,7 +136,7 @@ const SHEETS: Record<ViewType, Sheet> = {
 };
 
 /** Pages the AI makes: said to be off, with the way back, when one was left open or is asked for by a link. */
-const BY_AI = new Set<ViewType>(['ask', 'design', 'notebook']);
+const BY_AI = new Set<ViewType>(['ask', 'notebook']);
 const AiOff: Sheet = ({ tab }) => (
   <SheetPage tab={tab} room="narrow" title="AI is switched off" lede="This page needs it. Nothing here was lost: switch it on again and the page is as you left it.">
     <p><Btn onClick={() => A.openSettings('models', 'current', 'Use AI')}>Open the switch</Btn></p>

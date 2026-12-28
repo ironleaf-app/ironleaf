@@ -211,7 +211,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
   const many = (id: FoundPart['id']) => parts.find((p) => p.id === id)?.list.length ?? 0;
   const said = [
     [many('notes'), 'note', 'notes'],
-    [many('files'), 'file', 'files'],
+    [many('files') + many('named'), 'file', 'files'],
     [many('pictures'), 'picture or PDF', 'pictures and PDFs'],
     [many('people'), 'person or organisation', 'people and organisations'],
     [many('boards') + many('comments'), 'place on a canvas or in a comment', 'places on canvases and in comments'],

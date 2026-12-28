@@ -34,6 +34,7 @@ const JOBS = {
   write: { what: 'writing in a note', small: false },
   links: { what: 'link suggestions', small: true },
   document: { what: 'a designed document', small: false },
+  arrange: { what: 'setting out a page', small: false },
   dictation: { what: 'tidying dictation', small: true },
   stickies: { what: 'grouping stickies', small: true },
   talk: { what: 'a spoken chat', small: false },

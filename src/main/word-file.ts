@@ -8,7 +8,7 @@ import {
   ShadingType, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, TextWrappingSide, TextWrappingType, UnderlineType, VerticalPositionRelativeFrom, WidthType, type ILevelsOptions, type ParagraphChild,
 } from 'docx';
 import { latexToMath, Math as Equation } from 'docx/math';
-import { fontTableXml } from './design-export/docx';
+import { fontTableXml } from './press/word-fonts';
 import { pagePieces, paperBox, type Paper } from '../shared/paper';
 import type { WordBlock, WordFile, WordPara, WordRun, WordTable } from '../shared/word-file';
 
