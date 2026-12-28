@@ -35,6 +35,8 @@ pull requests. A maintainer reads the summary and the diff and clicks **Approve*
    reply on the pull request with *"I have read the CLA Document and I hereby sign the CLA"*. The signature is kept
    in `signatures/version1/cla.json` on the `cla-signatures` branch, so each person signs once, for all their
    pull requests. The maintainers and bots (Dependabot) are exempt. The check never runs the pull request's code.
+   GitHub blocks its trigger (`pull_request_target`) on public repositories by default. An Actions policy, set by
+   `tools/github-setup.sh`, allows it for this one file only.
 6. **Review** by a maintainer. Branch protection on `main` requires: one approving review from the code owner, the
    checks `check (ubuntu-latest)`, `check (windows-latest)` and `cla` passing, the branch up to date with `main`,
    and every review conversation resolved. A new push after approval dismisses the approval, so a maintainer always

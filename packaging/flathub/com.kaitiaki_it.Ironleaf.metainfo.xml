@@ -89,7 +89,6 @@
       </description>
     </release>
     <release version="10.1.0" date="2026-12-28">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.1.0</url>
       <description>
         <p>The page you open has the window, and no words are ever set in a thin strip:</p>
         <ul>
@@ -100,7 +99,6 @@
       </description>
     </release>
     <release version="10.0.1" date="2026-12-28">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.0.1</url>
       <description>
         <p>Nothing you write, or an assistant writes for you, can land among a note's properties any more:</p>
         <ul>
@@ -111,7 +109,6 @@
       </description>
     </release>
     <release version="10.0.0" date="2026-12-28">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.0.0</url>
       <description>
         <p>Notes that keep up with you, still plain files on your own PC:</p>
         <ul>
@@ -123,7 +120,6 @@
       </description>
     </release>
     <release version="9.0.0" date="2026-12-27">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v9.0.0</url>
       <description>
         <p>The writing page. Everything you would look for in a word processor, in notes that are still plain files on your PC:</p>
         <ul>
@@ -134,7 +130,6 @@
       </description>
     </release>
     <release version="8.0.0" date="2026-12-26">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v8.0.0</url>
       <description>
         <p>A meeting finishes itself. Record it, and the notes, the tasks, the project and a follow-up email are all waiting in pencil:</p>
         <ul>
@@ -145,7 +140,6 @@
       </description>
     </release>
     <release version="7.2.2" date="2026-12-26">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.2</url>
       <description>
         <p>The assistant is better at everyday jobs, after being tried on a real AI:</p>
         <ul>
@@ -156,7 +150,6 @@
       </description>
     </release>
     <release version="7.2.1" date="2026-12-26">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.1</url>
       <description>
         <p>Pages hold up when the notes are long:</p>
         <ul>
@@ -166,7 +159,6 @@
       </description>
     </release>
     <release version="7.2.0" date="2026-12-26">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.0</url>
       <description>
         <p>See how things are going:</p>
         <ul>
@@ -178,7 +170,6 @@
       </description>
     </release>
     <release version="7.1.0" date="2026-12-25">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.1.0</url>
       <description>
         <p>Dress it how you like, and ask from anywhere:</p>
         <ul>
@@ -190,19 +181,16 @@
       </description>
     </release>
     <release version="7.0.2" date="2026-12-25">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.2</url>
       <description>
         <p>Starting again straight after closing or updating no longer says the notes are open in another window.</p>
       </description>
     </release>
     <release version="7.0.1" date="2026-12-25">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.1</url>
       <description>
         <p>The words in pictures and scanned pages are read again, so a search finds them.</p>
       </description>
     </release>
     <release version="7.0.0" date="2026-12-25">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.0</url>
       <description>
         <p>A new Ironleaf, made again from the first page:</p>
         <ul>
@@ -214,7 +202,6 @@
       </description>
     </release>
     <release version="6.2.0" date="2026-12-24">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.2.0</url>
       <description>
         <p>Ironleaf 6.2.0 deep end-to-end visual and layout fix release:</p>
         <ul>
@@ -226,7 +213,6 @@
       </description>
     </release>
     <release version="6.1.0" date="2026-12-24">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.1.0</url>
       <description>
         <p>Ironleaf 6.1.0 Unified Studio Shell polish release:</p>
         <ul>
@@ -237,7 +223,6 @@
       </description>
     </release>
     <release version="6.0.0" date="2026-12-24">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.0.0</url>
       <description>
         <p>Ironleaf 6.0 Studio Workbench release introducing:</p>
         <ul>
@@ -249,7 +234,6 @@
       </description>
     </release>
     <release version="5.2.0" date="2026-12-23">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v5.2.0</url>
       <description>
         <p>Enterprise 2030 flagship release introducing:</p>
         <ul>
@@ -261,7 +245,6 @@
       </description>
     </release>
     <release version="4.0.0" date="2026-12-14">
-      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v4.0.0</url>
       <description>
         <p>Client practice kit for accounting firms, local AI search, and team spaces.</p>
       </description>

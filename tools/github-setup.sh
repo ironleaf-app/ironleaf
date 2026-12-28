@@ -34,9 +34,9 @@ DRY=0
 CHECKS=("check (ubuntu-latest)" "check (windows-latest)" "cla")
 ACTIONS_APP_ID=15368
 
-DESCRIPTION="Free, open-source notes app: plain Markdown on your PC with Today, projects, people, meetings, a graph and an MCP server for any AI."
+DESCRIPTION="Write it once. Find it everywhere it matters. Notes that fold down to one line, numbers that work across them, pages you can send out and get back, plus tasks, meetings and projects, all in plain Markdown files. Your own AI or none. Free and open source for Windows and Linux."
 HOMEPAGE="https://ironleaf.kaitiaki-it.com"
-TOPICS=(notes markdown note-taking knowledge-base local-first electron desktop-app mcp graph agpl)
+TOPICS=(agpl desktop-app electron graph knowledge-base local-first markdown mcp meeting-notes note-taking notes ollama personal-knowledge-management productivity project-management typescript)
 
 CLA_BRANCH=cla-signatures
 CLA_FILE=signatures/version1/cla.json
@@ -188,6 +188,23 @@ run PUT "repos/$REPO/actions/permissions/selected-actions" \
 step "Actions: workflows from outside contributors' pull requests wait for a maintainer's approval"
 soft "Fork pull request approval policy" PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" \
   '{"approval_policy": "all_external_contributors"}'
+
+# GitHub blocks `pull_request_target` on public repositories unless a policy allows it. Only the CLA check uses it (it
+# reads who opened a pull request and never runs its code), so the policy names that one file and its two triggers.
+# Every other workflow stays under GitHub's default.
+step "Actions: only the CLA check may start on pull_request_target"
+CLA_POLICY='{
+  "name": "Contributor agreement check only",
+  "enforcement": "active",
+  "conditions": {"workflow_path": {"include": [".github/workflows/cla.yml"], "exclude": []}},
+  "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["issue_comment", "pull_request_target"]}}]
+}'
+CLA_POLICY_ID=$(value "repos/$REPO/actions/policies" '.policies[] | select(.name == "Contributor agreement check only") | .id' '' || true)
+if [[ -n $CLA_POLICY_ID ]]; then
+  echo "   already there; left as it is"
+else
+  soft "Policy for the CLA check" POST "repos/$REPO/actions/policies" "$CLA_POLICY"
+fi
 
 # --- 3. Security features -------------------------------------------------------------------------------------------
 step "Secret scanning and push protection [paid if private]"
