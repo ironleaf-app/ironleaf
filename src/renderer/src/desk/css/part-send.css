@@ -1,0 +1,110 @@
+/* A note sent as one file and taken back in pencil. */
+
+/* A place to fill in: its words on a line to write on. */
+.x-send-ask { border-bottom: 1.5px dashed var(--ink-4); color: var(--ink-3); }
+/* Brackets are half a link to the editor; here they are only brackets. */
+.cm-editor .x-send-ask, .cm-editor .x-send-ask * { color: var(--ink-3); text-decoration: none; }
+.markdown .x-send-ask { padding-inline: .4em; }
+.x-send-kinds { display: flex; flex-wrap: wrap; gap: var(--s-0); max-width: 460px; padding: var(--s-1); }
+.x-send-kinds > button { padding: var(--s-1) var(--s-2); border: 0; border-radius: var(--r); background: none; font: 500 var(--f-1)/1.35 var(--head); color: var(--ink-2); }
+.x-send-kinds > button:hover { background: var(--sheet-2); color: var(--ink); }
+.x-send-kinds > button[aria-pressed='true'] { background: var(--wash); color: var(--ink); }
+
+/* Over the note: who has it, and what came back. */
+.n-bar.x-send-out { background: var(--sheet-2); }
+.x-send-out [data-late] { color: var(--red); }
+.x-send-who { display: grid; gap: var(--s-0); margin-top: var(--s-0); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-send-back > p > b { font-style: normal; font-weight: 600; color: var(--ink); }
+.x-send-back > p > .d-pick { font-style: normal; }
+.x-send-list { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 1.6fr) auto; column-gap: var(--s-4); align-content: start; flex: 1 0 100%; max-height: min(320px, 40vh); margin: var(--s-0) 0 0; padding: 0 0 var(--s-1); list-style: none; overflow-y: auto; }
+.x-send-list > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; row-gap: var(--s-0); padding: var(--s-1) 0; border-top: 1px solid var(--rule-2); font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); }
+.x-send-list > li > button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: start; overflow-wrap: anywhere; }
+.x-send-list > li > button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.x-send-list > li > :first-child { max-height: 2lh; overflow: hidden; overflow-wrap: anywhere; }
+.x-send-list q { font: 400 .94em/1.5 var(--fact); color: var(--pencil); white-space: pre-line; overflow-wrap: anywhere; }
+.x-send-list q::before, .x-send-list q::after { content: none; }
+.x-send-list small { display: block; font: italic 400 var(--f-1)/1.45 var(--prose); color: var(--ink-3); overflow-wrap: anywhere; }
+.x-send-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+@container sheet (width < 640px) {
+  .x-send-list { grid-template-columns: minmax(0, 1fr) auto; }
+  .x-send-list > li > :nth-child(2) { grid-row: 2; }
+  .x-send-list > li > .x-send-acts { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* On the page: what they wrote, where it goes. */
+.x-send-said { overflow-wrap: anywhere; }
+.x-send-said > .cm-nv-sg-add { white-space: pre-wrap; }
+.x-send-under { display: grid; grid-template-columns: fit-content(46%) minmax(0, 1fr) auto; gap: var(--s-0) var(--s-4); }
+.x-send-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.x-send-row + .x-send-row { padding-top: var(--s-0); border-top: 1px solid var(--rule-2); }
+.x-send-row > .cm-nv-sg-actions { justify-self: end; }
+.x-send-what { font: italic 400 1.05em/1.5 var(--prose); color: var(--ink-3); overflow-wrap: anywhere; }
+.x-send-ans { min-width: 0; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.x-send-now { display: block; font: italic 400 1.05em/1.5 var(--prose); color: var(--ink-3); overflow-wrap: anywhere; }
+
+/* The slip that makes it. */
+.d-slip.x-send-slip { width: min(1120px, calc(100vw - 40px)); }
+.x-send-slip[open] { display: flex; flex-direction: column; overflow: hidden; container: send-slip / inline-size; }
+.x-send-make { flex: 1; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1.25fr); min-height: 0; }
+.x-send-form { display: grid; align-content: start; gap: var(--s-4); padding: var(--s-5); overflow-y: auto; }
+.x-send-form > h2 { font: 650 var(--f-5)/1.25 var(--head); letter-spacing: -.018em; }
+.x-send-lede { margin-top: calc(-1 * var(--s-2)); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.x-send-may { display: grid; margin: 0; padding: 0; border: 0; }
+.x-send-may > legend { padding: 0 0 var(--s-1); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); }
+.x-send-can { display: flex; align-items: center; gap: var(--s-2); min-height: 30px; font: 400 var(--f-3)/1.4 var(--prose); }
+.x-send-can > small { font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.x-send-which { margin-inline-start: calc(var(--s-5) + var(--s-0)); }
+textarea.d-box.x-send-says { min-height: 62px; }
+.x-send-form textarea::placeholder { white-space: pre-line; }
+.x-send-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.x-send-stays { padding-top: var(--s-3); border-top: 1px solid var(--rule-2); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
+.x-send-warn { font: 400 var(--f-2)/1.5 var(--prose); color: var(--amber); }
+.x-send-look { display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center; gap: var(--s-3); min-height: 0; padding: var(--s-4) var(--s-4) 0; background: var(--sheet-3); }
+.x-send-frame { width: 100%; height: 100%; min-height: 520px; overflow: hidden; }
+.x-send-look[data-size='phone'] > .x-send-frame { max-width: 392px; border: 1px solid var(--rule); border-bottom: 0; border-radius: 22px 22px 0 0; }
+.x-send-frame > iframe { display: block; width: 100%; height: 100%; border: 0; }
+.x-send-look[data-size='wide'] iframe { width: 180%; height: 180%; transform: scale(.5556); transform-origin: 0 0; }
+.x-send-foot { flex: none; align-items: center; margin: 0; padding: var(--s-3) var(--s-5) var(--s-4); border-top: 1px solid var(--rule); }
+.x-send-foot > p { flex: 1; min-width: 240px; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); }
+@container send-slip (width < 800px) {
+  .x-send-make { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .x-send-form { overflow: visible; }
+}
+
+.x-send-where { font: 400 var(--f-2)/1.5 var(--fact); color: var(--ink); overflow-wrap: anywhere; }
+.x-send-where > small { font: inherit; color: var(--ink-3); }
+.x-send-take { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.x-send-letter { padding-top: var(--s-3); border-top: 1px solid var(--rule); font: 400 var(--f-3)/1.55 var(--prose); }
+.x-send-letter > header { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: var(--s-2); }
+.x-send-letter > header > span { flex: 1; min-width: 200px; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); }
+.x-send-letter > b { font-weight: 600; }
+.x-send-letter > p { margin-top: var(--s-2); color: var(--ink-2); white-space: pre-line; }
+
+/* Everyone's answers, and an answer nobody here asked for. */
+.d-slip.x-send-side { width: min(1120px, calc(100vw - 40px)); }
+.x-send-table { max-height: 56vh; overflow: auto; }
+.x-send-table > table { width: 100%; border-collapse: collapse; font: 400 var(--f-3)/1.45 var(--prose); }
+.x-send-table :is(th, td) { min-width: 110px; padding: var(--s-2) var(--s-3) var(--s-2) 0; border-bottom: 1px solid var(--rule-2); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+.x-send-table thead th { position: sticky; top: 0; background: var(--sheet); border-bottom-color: var(--rule); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); }
+.x-send-table tbody th { font-weight: 600; }
+.x-send-table [data-sums='row'] tr:last-child > *, .x-send-table [data-sums='column'] tbody td:last-child { font-weight: 600; }
+.x-send-unsaid { font: italic 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); }
+.x-send-strange { display: grid; margin: 0; max-height: 46vh; overflow-y: auto; }
+.x-send-strange > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--s-4); padding: var(--s-1) 0; border-top: 1px solid var(--rule-2); }
+.x-send-strange dt { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); overflow-wrap: anywhere; }
+.x-send-strange dd { margin: 0; font: 400 var(--f-2)/1.5 var(--fact); color: var(--pencil); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* To try, on the New in 10 page. */
+.x-send-try { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-5); }
+.x-send-try > section { display: grid; grid-template-rows: auto 1fr auto; justify-items: start; gap: var(--s-2); min-width: 0; }
+.x-send-try h4 { font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.x-send-page { display: grid; align-content: start; gap: var(--s-1); width: 100%; min-height: 188px; padding: var(--s-4); background: var(--sheet); box-shadow: var(--lift); font: 400 var(--f-3)/1.6 var(--prose); }
+.x-send-page > b { font: 600 var(--f-4)/1.3 var(--head); }
+.x-send-page > p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .35em; min-height: 36px; }
+.x-send-page > p[data-tick] { flex-wrap: nowrap; }
+.x-send-page input { width: 9.5em; min-height: 32px; padding: var(--s-0) var(--s-2); border: 0; border-bottom: 2px solid var(--leaf); border-radius: var(--r) var(--r) 0 0; background: var(--wash); color: var(--ink); font: 400 var(--f-2)/1.4 var(--fact); }
+.x-send-page input::placeholder { color: var(--ink-3); }
+.x-send-page mark { flex: none; animation: x-send-come var(--slow) backwards; animation-delay: calc(var(--n) * var(--fast)); padding: 0 var(--s-1); background: var(--pencil-wash); color: var(--pencil); font: 400 .9em/1.5 var(--fact); }
+@keyframes x-send-come { from { opacity: 0; transform: translateX(-10px); } }
+.x-send-try-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); width: 100%; min-height: 36px; }
+.x-send-try-acts > p { flex: 1; min-width: 150px; font: italic 400 var(--f-2)/1.4 var(--prose); color: var(--ink-3); }

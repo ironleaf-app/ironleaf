@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- V8 JavaScript JIT and ONNX WebAssembly execution under macOS Hardened Runtime -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- Allow loading bundled native Electron / helper modules -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <!-- Microphone / audio input for local meeting recording and transcription (see NSMicrophoneUsageDescription in mac.extendInfo) -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <!-- Outbound HTTPS for encrypted Sync, Teams, AI providers, and calendar OAuth -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <!-- Loopback-only 127.0.0.1 listeners for Web Clipper, local MCP server, and OAuth callbacks -->
+  <key>com.apple.security.network.server</key>
+  <true/>
+</dict>
+</plist>

@@ -1,0 +1,95 @@
+/* Leaning back (10): the note folds down to what matters, and the headings you are under stand at the top edge. */
+
+/* ── The page that folds ── */
+.x-lean { position: absolute; z-index: 5; inset: 0; background: var(--sheet); }
+.x-lean[data-paper] { background: var(--sheet-3); }
+.n-sheet:has(> .n-body > .n-page > .x-lean) > .n-tools, .n-page:has(> .x-lean) > .n-edge { visibility: hidden; }
+.x-lean-scroll { position: absolute; inset: 0; overflow-anchor: none; scrollbar-gutter: stable; outline: none; }
+.x-lean-sheet { position: relative; box-sizing: border-box; min-height: 100%; padding-block-end: 34vh; cursor: default; }
+.x-lean[data-paper] .x-lean-sheet { background: var(--sheet); border-inline: 1px solid var(--rule); }
+.x-lean[data-from='live'] .x-lean-body :is(p, li) { text-wrap: wrap; }
+.x-lean-body { position: relative; }
+.x-lean-unit { position: relative; transform-origin: 0 0; }
+:is(.x-lean-unit, .x-lean-bit).is-rest { display: none; }
+.x-lean-bit.is-held { visibility: hidden; }
+.x-lean-unit.is-going { position: absolute; margin: 0; pointer-events: none; }
+.x-lean-run { position: absolute; left: 0; top: 0; white-space: pre; pointer-events: none; text-indent: 0; }
+.x-lean-ghost.x-lean-ghost { position: absolute; margin: 0; border: 0; pointer-events: none; }
+.x-lean-sheet[data-back] { padding-block-end: var(--s-7); }
+/* What is left is there to press: a line shows it under the pointer. */
+.x-lean-sheet[data-back] :is(.x-lean-bit, .is-line):hover, .x-lean-body .is-now { background: var(--wash-2); border-radius: var(--r-s); }
+.x-lean-sheet[data-back] .nv-pic, .x-lean-sheet[data-back] p > img { max-width: 176px; }
+.x-lean-sheet[data-back] img { max-height: 112px; width: auto; }
+.x-lean-body img { transform-origin: 0 0; }
+.x-lean-body .code-copy, .x-lean-body .nv-cell-edit { display: none; }
+
+/* Where something rests, and how much. */
+.x-lean-mark { display: inline-block; margin-inline-start: var(--s-2); padding: 0 var(--s-1); border-radius: var(--r-s); font: 400 var(--f-0)/1.5 var(--fact); letter-spacing: 0; text-indent: 0; white-space: nowrap; color: var(--ink-2); background: var(--sheet-3); vertical-align: .08em; cursor: pointer; }
+.x-lean-mark:hover, .x-lean-mark[aria-expanded='true'] { color: var(--leaf); background: var(--wash); }
+.x-lean-mark.is-beside { position: absolute; inset-block-start: 50%; inset-inline-start: 100%; translate: 0 -50%; }
+.x-lean-top { margin: 0 0 var(--s-2); }
+.x-lean-top > .x-lean-mark { margin-inline-start: 0; }
+
+/* ── What is held while it is leant back: where the tools for writing were ── */
+.x-lean-bar { position: absolute; z-index: 1; inset: var(--bar, 0px) 0 auto; box-sizing: border-box; min-height: 49px; display: flex; align-items: center; gap: var(--s-1) var(--s-5); padding: var(--s-1) var(--s-3) var(--s-1) var(--s-5); background: var(--sheet); border-block-end: 1px solid var(--rule); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); animation: x-lean-in 160ms var(--settle); }
+@keyframes x-lean-in { from { opacity: 0; } }
+.x-lean-scale { position: relative; flex: 0 1 500px; min-width: 0; height: 48px; margin-inline: var(--s-5) var(--s-6); }
+.x-lean-track { position: absolute; z-index: 1; --end: var(--s-2); inset: 0 calc(-1 * var(--end)) 24px; padding-inline: var(--end); touch-action: none; cursor: ew-resize; outline: none; }
+.x-lean-track::before, .x-lean-track::after { content: ''; position: absolute; inset: 10px var(--end) auto; height: 2px; background: var(--rule); }
+.x-lean-track::after { background: var(--leaf); transform-origin: left; scale: var(--at) 1; }
+.x-lean-track > i { position: absolute; top: 6px; width: 2px; height: 10px; margin-inline-start: -1px; background: var(--rule); }
+.x-lean-track > i[data-on] { background: var(--leaf); }
+.x-lean-track > i:nth-child(1) { left: var(--end); }
+.x-lean-track > i:nth-child(2) { left: calc(var(--end) + (100% - 2 * var(--end)) * .25); }
+.x-lean-track > i:nth-child(3) { left: 50%; }
+.x-lean-track > i:nth-child(4) { left: calc(var(--end) + (100% - 2 * var(--end)) * .75); }
+.x-lean-track > i:nth-child(5) { left: calc(100% - var(--end)); }
+.x-lean-track > b { position: absolute; z-index: 1; top: 1px; left: calc(var(--end) + (100% - 2 * var(--end)) * var(--at)); width: 15px; height: 20px; translate: -50% 0; border: solid var(--sheet); border-width: 0 2px; border-radius: var(--r); background: var(--leaf) padding-box; }
+.x-lean-track:focus-visible > b { outline: 2px solid var(--leaf); outline-offset: 3px; }
+.x-lean-scale > button { position: absolute; top: 24px; left: calc(var(--n) * 100%); translate: -50% 0; padding: 0 var(--s-1); border-radius: var(--r-s); font: inherit; line-height: 24px; white-space: nowrap; color: var(--ink-3); }
+.x-lean-scale > button:hover { color: var(--ink); background: var(--sheet-3); }
+.x-lean-scale > button[data-on] { color: var(--leaf); }
+.x-lean-time { flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.x-lean-time > b { font-weight: 700; color: var(--ink); }
+.x-lean-have { flex: none; display: flex; align-items: center; gap: var(--s-0); white-space: nowrap; }
+.x-lean-have > span:first-child { margin-inline-end: var(--s-1); }
+.x-lean-have > button { min-width: 24px; height: 26px; border-radius: var(--r); font: 700 var(--f-1)/1 var(--fact); color: var(--leaf); }
+.x-lean-have > button:hover { background: var(--sheet-3); }
+.x-lean-have > button[aria-pressed='true'] { background: var(--wash); }
+.x-lean-acts { flex: none; display: flex; margin-inline-end: calc(-1 * var(--s-4)); }
+.x-lean-small { flex: none; display: none; margin-inline-end: calc(-1 * var(--s-4)); }
+@container page (width < 1120px) { .x-lean-acts { display: none; } .x-lean-small { display: flex; } }
+@container page (width < 900px) {
+  .x-lean-bar { flex-wrap: wrap; padding-inline-start: var(--s-3); }
+  .x-lean-scale { flex: 1 0 calc(100% - 2 * var(--s-6)); order: 1; margin-inline: var(--s-6); }
+  .x-lean-time { margin-inline: var(--s-2) auto; }
+}
+@container page (width < 560px) { .x-lean-scale > button:not([data-on]) { visibility: hidden; } }
+
+/* ── The headings you are under ── */
+.x-lean-trail { position: absolute; z-index: 3; inset: var(--top, 0) 12px auto 0; box-sizing: border-box; height: 30px; display: flex; align-items: center; padding-inline: var(--from, var(--pad)) var(--s-7); background: var(--sheet); border-block-end: 1px solid var(--rule); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); opacity: 0; visibility: hidden; translate: 0 -4px; transition: opacity var(--fast), translate 160ms var(--settle), visibility var(--fast); }
+.x-lean-trail[data-on] { opacity: 1; visibility: visible; translate: none; }
+.n-page[data-paper] > .x-lean-trail { background: var(--sheet-3); }
+.x-lean-trail > button { flex: 0 1 auto; min-width: 3em; max-height: 1lh; overflow: hidden; overflow-wrap: anywhere; font: inherit; color: inherit; border-radius: var(--r-s); }
+.x-lean-trail > button:last-child { color: var(--ink-2); }
+.x-lean-trail > button:hover { color: var(--leaf); }
+.x-lean-trail > button + button::before { content: '\203A'; display: inline-block; margin-inline: var(--s-2); color: var(--ink-4); }
+
+/* ── By the note's tools ── */
+.x-lean-open { display: contents; }
+.x-lean-open > .d-tool { display: none; }
+.x-lean-open > [aria-pressed='true'] { background: var(--wash); color: var(--leaf); }
+@container sheet (width < 720px) { .x-lean-open > .d-word { display: none; } .x-lean-open > .d-tool { display: grid; } }
+
+@media (prefers-reduced-motion: reduce) { .x-lean-bar { animation: none; } .x-lean-trail { transition: none; } }
+@media print { .x-lean, .x-lean-trail { display: none; } }
+
+/* ── To try ── */
+.x-lean-try { container: page / inline-size; position: relative; height: 400px; display: flex; flex-direction: column; overflow: hidden; background: var(--sheet); color: var(--ink); font: 400 var(--f-1)/1.4 var(--fact); }
+.x-lean-try > .x-lean-scale { flex: none; order: 0; margin: var(--s-2) var(--s-7) 0; }
+.x-lean-try-page { position: relative; flex: 1; min-height: 0; overflow: hidden; padding: var(--s-3) var(--s-5); border-block-start: 1px solid var(--rule); font: 400 var(--f-2)/1.5 var(--prose); }
+.x-lean-try-page > .x-lean-body { line-height: 1.5; }
+.x-lean-try-page h3 + p { margin-block-start: 0; }
+.x-lean-try-page h3:not(:first-of-type) { margin-block-start: var(--s-3); }
+.x-lean-try > .x-lean-time { align-self: flex-end; margin: 0; padding: var(--s-2) var(--s-5) 0; color: var(--ink-3); }
+.x-lean-try-page .task-checkbox { pointer-events: none; }

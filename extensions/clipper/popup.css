@@ -1,0 +1,103 @@
+/* The clipper's popup, drawn like the rest of Ironleaf: one sheet of paper, one green, three voices.
+   Written for Chrome 109 and Firefox 109, so no nesting and no colour functions. */
+@font-face { font-family: 'Besley'; src: url('fonts/besley.woff2') format('woff2'); font-weight: 400 900; font-display: block; }
+@font-face { font-family: 'Source Serif'; src: url('fonts/source-serif.woff2') format('woff2'); font-weight: 200 900; font-display: block; }
+@font-face { font-family: 'iA Quattro'; src: url('fonts/ia-quattro.woff2') format('woff2'); font-display: block; }
+
+:root {
+  color-scheme: light dark;
+  --sheet: #f8f5ec;
+  --sheet-2: #f1ede0;
+  --rule: #cdc5b2;
+  --rule-2: #e0dacb;
+  --ink: #1b1d23;
+  --ink-2: #45464b;
+  --ink-3: #66645e;
+  --leaf: #235b45;
+  --leaf-2: #1a4736;
+  --on-leaf: #f8f5ec;
+  --hi: #f3e3a2;
+  --red: #9c2f24;
+  --amber: #7d5710;
+  --name: 'Besley', Georgia, serif;
+  --words: 'Source Serif', Georgia, serif;
+  --fact: 'iA Quattro', 'Segoe UI', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sheet: #1f2428;
+    --sheet-2: #262c31;
+    --rule: #3a4249;
+    --rule-2: #2b3137;
+    --ink: #ebe6da;
+    --ink-2: #bfbbaf;
+    --ink-3: #9b988f;
+    --leaf: #82c4a0;
+    --leaf-2: #9ad4b4;
+    --on-leaf: #14201a;
+    --hi: #6a5c23;
+    --red: #f0917f;
+    --amber: #d9b065;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 400px; }
+body { background: var(--sheet); color: var(--ink); font: 400 15px/1.5 var(--words); }
+main { padding: 18px 22px 20px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+
+/* Which notes this goes to. */
+.top { display: flex; align-items: center; gap: 9px; margin-bottom: 18px; font: 400 12.5px/1.3 var(--fact); color: var(--ink-3); }
+.top svg { width: 18px; height: 18px; flex: none; }
+.top svg path { fill: var(--ink); }
+.top svg path:last-child { fill: var(--leaf); }
+.top span { min-width: 0; overflow-wrap: anywhere; }
+
+h1 { font: 600 21px/1.24 var(--name); letter-spacing: -.012em; text-wrap: balance; overflow-wrap: anywhere; max-height: 3.72em; overflow: hidden; }
+.words { margin-top: 8px; color: var(--ink-2); }
+.words b { font-weight: 600; color: var(--ink); }
+
+/* What to take from the page. */
+.kinds { display: flex; justify-content: space-between; margin: 16px 0 0; border-bottom: 1px solid var(--rule-2); }
+.kinds button { border: 0; background: none; padding: 6px 1px 9px; margin-bottom: -1px; border-bottom: 2px solid transparent; font: 500 14px/1.3 var(--name); color: var(--ink-2); cursor: pointer; }
+.kinds button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--leaf); }
+.kinds button:hover:not(:disabled) { color: var(--ink); }
+.kinds button:disabled { color: var(--ink-3); opacity: .6; cursor: default; }
+.say { margin: 10px 0 14px; font-size: 14.5px; color: var(--ink-3); }
+.picked { margin: 0 0 16px; max-height: 5.6em; overflow: auto; line-height: 1.42; }
+.picked mark { background: var(--hi); color: var(--ink); padding: .08em 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* The few things to fill in: a label, then the box on its own ruled line. */
+.row { display: grid; grid-template-columns: 74px 1fr; align-items: baseline; margin-bottom: 10px; }
+.row label { font: 400 13px/1.4 var(--fact); color: var(--ink-3); }
+.box { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 3px; background: var(--sheet); }
+.box:focus { outline: 2px solid var(--leaf); outline-offset: -1px; border-color: transparent; }
+.box::placeholder { color: var(--ink-3); opacity: 1; font-style: italic; }
+textarea.box { min-height: 62px; resize: vertical; line-height: 1.42; }
+.code { margin: 18px 0 0; height: 52px; text-align: center; text-transform: uppercase; font: 400 22px/1 var(--fact); letter-spacing: .14em; }
+
+.tick { display: grid; grid-template-columns: 18px 1fr; gap: 2px 11px; align-items: center; margin: 14px 0 16px; cursor: pointer; }
+.tick input { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; border: 1.5px solid var(--ink-3); border-radius: 2px; background: var(--sheet); display: grid; place-items: center; cursor: pointer; }
+.tick input::after { content: ''; width: 10px; height: 5px; margin-top: -3px; border: solid var(--on-leaf); border-width: 0 0 2px 2px; transform: rotate(-46deg); opacity: 0; }
+.tick input:checked { background: var(--leaf); border-color: var(--leaf); }
+.tick input:checked::after { opacity: 1; }
+.tick b { font: 500 15px/1.35 var(--name); }
+.tick small { grid-column: 2; font-size: 14px; color: var(--ink-3); }
+
+.go { display: flex; align-items: center; gap: 20px; }
+.btn { border: 0; border-radius: 3px; padding: 9px 18px 10px; background: var(--leaf); color: var(--on-leaf); font: 600 15px/1.3 var(--name); cursor: pointer; }
+.btn:hover:not(:disabled) { background: var(--leaf-2); }
+.btn:disabled, .link:disabled { opacity: .5; cursor: default; }
+.link { border: 0; background: none; padding: 6px 0; color: var(--leaf); font: 500 14.5px/1.3 var(--name); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.link:hover:not(:disabled) { text-decoration-thickness: 2px; }
+
+.said { margin-top: 14px; }
+.said[data-tone="ok"] { color: var(--leaf); }
+.said[data-tone="warn"] { color: var(--amber); }
+.said[data-tone="err"] { color: var(--red); }
+.waiting { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule-2); color: var(--ink-3); font-size: 14.5px; }
+.waiting .link { padding: 0; }
+.big { padding: 4px 0 2px; }
+.big .go { margin-top: 20px; }

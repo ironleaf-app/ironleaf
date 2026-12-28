@@ -1,0 +1,786 @@
+[
+  {
+    "ask": "what's the espresso recipe, dose and yield",
+    "kind": "find",
+    "notes": [
+      "Notes/Espresso recipe.md"
+    ],
+    "line": "18 g in, 36 g out, 28 seconds, 94 degrees",
+    "also": [
+      "18 ?g",
+      "36 ?g"
+    ]
+  },
+  {
+    "ask": "huila rest time?",
+    "kind": "find",
+    "notes": [
+      "Notes/Winter blend recipe.md",
+      "Notes/Colombia Huila.md"
+    ],
+    "line": "Light-medium, drop 11:20 | 14 days",
+    "also": [
+      "14|fourteen|two weeks"
+    ]
+  },
+  {
+    "ask": "how much of the winter blend is the Ethiopian washed lot",
+    "kind": "find",
+    "notes": [
+      "Notes/Ethiopia Guji, washed.md"
+    ],
+    "line": "winter blend]] at sixty percent",
+    "also": [
+      "60|sixty"
+    ]
+  },
+  {
+    "ask": "who is the builder on Harbour Street?",
+    "kind": "find",
+    "notes": [
+      "People/Tom Bradley.md"
+    ],
+    "line": "Builder running the Harbour Street fit-out",
+    "also": [
+      "Tom"
+    ]
+  },
+  {
+    "ask": "how many seats will the new cafe have",
+    "kind": "find",
+    "notes": [
+      "Projects/Open the Harbour Street cafe/Open the Harbour Street cafe.md"
+    ],
+    "line": "a thirty-seat cafe at 14 Harbour Street",
+    "also": [
+      "30|thirty"
+    ]
+  },
+  {
+    "ask": "what flavours does the Ethiopian one have",
+    "kind": "find",
+    "notes": [
+      "Notes/Ethiopia Guji, washed.md"
+    ],
+    "line": "Apricot, honey, orange blossom when we stay light",
+    "also": [
+      "apricot",
+      "honey"
+    ]
+  },
+  {
+    "ask": "when does the Harbour Street rental agreement run out",
+    "kind": "find",
+    "notes": [
+      "Me/Documents and ID/Cafe lease.md"
+    ],
+    "line": "expires: 2029-11-12",
+    "also": [
+      "2029|12 Nov"
+    ]
+  },
+  {
+    "ask": "who does our signs and menu boards",
+    "kind": "find",
+    "notes": [
+      "People/Priya Shah.md",
+      "Work/Vendors and Contracts/Vendors/Port Arden Print.md"
+    ],
+    "line": "Priya designed the [[Counter layout|menu boards]]",
+    "also": [
+      "Priya|Port Arden Print"
+    ]
+  },
+  {
+    "ask": "when can I catch the baker at her shop",
+    "kind": "find",
+    "notes": [
+      "People/Ana Whitlock.md"
+    ],
+    "line": "catch her after ten or not at all",
+    "also": [
+      "ten|10"
+    ]
+  },
+  {
+    "ask": "which day is our designer at her workshop",
+    "kind": "find",
+    "notes": [
+      "People/Priya Shah.md"
+    ],
+    "line": "Her studio day is Friday",
+    "also": [
+      "Friday"
+    ]
+  },
+  {
+    "ask": "how long does freight from the importer take to arrive",
+    "kind": "find",
+    "notes": [
+      "Organisations/Northline Imports.md"
+    ],
+    "line": "usually a fortnight dock to door",
+    "also": [
+      "fortnight|two weeks|14"
+    ]
+  },
+  {
+    "ask": "how hot should the milk get",
+    "kind": "find",
+    "notes": [
+      "Notes/Milk and texture.md"
+    ],
+    "line": "milk stretched to 55 degrees",
+    "also": [
+      "55"
+    ]
+  },
+  {
+    "ask": "who's booking the engineer to look at the roaster",
+    "kind": "find",
+    "notes": [
+      "Projects/Roaster service and spares/Roaster service and spares.md"
+    ],
+    "line": "Book the technician for the service",
+    "also": [
+      "Mia"
+    ]
+  },
+  {
+    "ask": "when does the van's cover need renewing",
+    "kind": "find",
+    "notes": [
+      "Home/Vehicles/Delivery van.md"
+    ],
+    "line": "insurance_due: 2027-02-28",
+    "also": [
+      "28 Feb|2027-02-28"
+    ]
+  },
+  {
+    "ask": "what's the power bill for the roastery",
+    "kind": "find",
+    "notes": [
+      "Me/Finance/Bills/Electricity roastery.md"
+    ],
+    "line": "amount: 312.50",
+    "also": [
+      "312"
+    ]
+  },
+  {
+    "ask": "what is freight costing us on green beans now",
+    "kind": "find",
+    "notes": [
+      "Me/Finance/Bills/Green bean freight.md"
+    ],
+    "line": "840 | Summer surcharge",
+    "also": [
+      "840"
+    ]
+  },
+  {
+    "ask": "price per kilo of the Guji for shops",
+    "kind": "find",
+    "notes": [
+      "Notes/Wholesale price list.md"
+    ],
+    "line": "Guji washed]] | $38 | Limited lots",
+    "also": [
+      "38"
+    ]
+  },
+  {
+    "ask": "what do we charge wholesale for the rotating single origin",
+    "kind": "find",
+    "notes": [
+      "Notes/Wholesale price list.md"
+    ],
+    "line": "Seasonal single | $40 | Rotating",
+    "also": [
+      "40"
+    ]
+  },
+  {
+    "ask": "how much are the rates each quarter",
+    "kind": "find",
+    "notes": [
+      "Me/Finance/Bills/Council rates.md"
+    ],
+    "line": "Quarterly rates on the roastery building",
+    "also": [
+      "480"
+    ]
+  },
+  {
+    "ask": "when does the van registration run out",
+    "kind": "find",
+    "notes": [
+      "Home/Vehicles/Delivery van.md"
+    ],
+    "line": "rego_due: 2027-04-15",
+    "also": [
+      "15 Apr|2027-04-15|April"
+    ]
+  },
+  {
+    "ask": "who issued my food safety cert",
+    "kind": "find",
+    "notes": [
+      "Me/Documents and ID/Food safety certificate.md"
+    ],
+    "line": "issuer: Brewers Association",
+    "also": [
+      "Brewers"
+    ]
+  },
+  {
+    "ask": "what date did we sign the cafe lease",
+    "kind": "find",
+    "notes": [
+      "Meetings/2026-11-12 Harbour Street lease signing.md",
+      "Me/Documents and ID/Cafe lease.md"
+    ],
+    "line": "Lease signed for 14 Harbour Street",
+    "also": [
+      "12"
+    ]
+  },
+  {
+    "ask": "who is going to the Corella Bay expo",
+    "kind": "find",
+    "notes": [
+      "Me/Travel/Trips/Arden Coffee Expo.md"
+    ],
+    "line": "Mia and Sam going; van down, ferry back",
+    "also": [
+      "Mia",
+      "Sam"
+    ]
+  },
+  {
+    "ask": "what day and time is Wren's swim",
+    "kind": "find",
+    "notes": [
+      "Family/Family calendar.md"
+    ],
+    "line": "Morning swim | Saturday | 08:00",
+    "also": [
+      "Saturday",
+      "8|08:00"
+    ]
+  },
+  {
+    "ask": "when is the Esplanade picnic?",
+    "kind": "find",
+    "notes": [
+      "Family/Family calendar.md"
+    ],
+    "line": "2027-01-26 | 09:00 | Everyone",
+    "also": [
+      "26 Jan|2027-01-26|26"
+    ]
+  },
+  {
+    "ask": "what are we paying per kilo landed for the current Guji lot",
+    "kind": "find",
+    "notes": [
+      "Notes/Ethiopia Guji, washed.md"
+    ],
+    "line": "20 bags, $8.40 a kilo landed",
+    "also": [
+      "8\\.40"
+    ]
+  },
+  {
+    "ask": "how many bags of Huila do we need for launch",
+    "kind": "find",
+    "notes": [
+      "Notes/Colombia Huila.md"
+    ],
+    "line": "Need 40 bags for launch",
+    "also": [
+      "40|forty"
+    ]
+  },
+  {
+    "ask": "what is Mia waiting on at the moment",
+    "kind": "find",
+    "notes": [
+      "People/Mia Tran.md"
+    ],
+    "line": "the [[Winter blend recipe]] sign-off",
+    "also": [
+      "sign-?off"
+    ]
+  },
+  {
+    "ask": "which grinder got new burrs",
+    "kind": "find",
+    "notes": [
+      "Notes/Grinder dial-in log.md"
+    ],
+    "line": "New burrs, settling in",
+    "also": [
+      "second"
+    ]
+  },
+  {
+    "ask": "what setting was the main grinder on on 8 Dec",
+    "kind": "find",
+    "notes": [
+      "Notes/Grinder dial-in log.md"
+    ],
+    "line": "8 Dec | Main | 4.1 | 18 g | 37 g",
+    "also": [
+      "4\\.1"
+    ]
+  },
+  {
+    "ask": "how many heads came through 7 to 9 in the morning",
+    "kind": "find",
+    "notes": [
+      "Notes/Harbour Street foot traffic.md"
+    ],
+    "line": "7 to 9 | 180 | Commuters",
+    "also": [
+      "180"
+    ]
+  },
+  {
+    "ask": "wat temprature is the Huila charged at",
+    "kind": "find",
+    "notes": [
+      "Notes/Roast curve notes.md"
+    ],
+    "line": "Huila | 195 C | 8:45 | 11:20",
+    "also": [
+      "195"
+    ]
+  },
+  {
+    "ask": "whos the importr for the green beans",
+    "kind": "find",
+    "notes": [
+      "People/Leo Marsh.md",
+      "Organisations/Northline Imports.md"
+    ],
+    "line": "Green-bean importer at Northline Imports",
+    "also": [
+      "Leo"
+    ]
+  },
+  {
+    "ask": "when do we hav the christmas lunch planing",
+    "kind": "find",
+    "notes": [
+      "Family/Family calendar.md"
+    ],
+    "line": "2026-12-20 | 12:00 | Wren, Dad",
+    "also": [
+      "20 Dec|2026-12-20|20"
+    ]
+  },
+  {
+    "ask": "winter blend launch date?",
+    "kind": "find",
+    "notes": [
+      "Projects/Winter blend launch/Winter blend launch.md"
+    ],
+    "line": "Launch to shops and the mailing list on 18 December",
+    "also": [
+      "18"
+    ]
+  },
+  {
+    "ask": "opening day?",
+    "kind": "find",
+    "notes": [
+      "Projects/Open the Harbour Street cafe/Open the Harbour Street cafe.md",
+      "Me/Goals and Habits/Goals/Open Harbour Street on time.md"
+    ],
+    "line": "opening 12 February 2027",
+    "also": [
+      "12 Feb"
+    ]
+  },
+  {
+    "ask": "gas bill due?",
+    "kind": "find",
+    "notes": [
+      "Me/Finance/Bills/Gas roastery.md"
+    ],
+    "line": "due: 2026-12-22",
+    "also": [
+      "22 Dec|2026-12-22"
+    ]
+  },
+  {
+    "ask": "priya's email",
+    "kind": "find",
+    "notes": [
+      "People/Priya Shah.md"
+    ],
+    "line": "email: priya.shah@example.com",
+    "also": [
+      "priya\\.shah@example\\.com"
+    ]
+  },
+  {
+    "ask": "ok so I'm trying to remember the thing with the bakery, which bun did we land on in the end, was it cinnamon or the other one, and who decided that",
+    "kind": "find",
+    "notes": [
+      "Projects/Bakery partnership/Bakery partnership.md",
+      "Meetings/2026-11-27 Bakery partnership talk.md"
+    ],
+    "line": "Cardamom bun, not cinnamon, as the shared bake",
+    "also": [
+      "cardamom",
+      "Ana"
+    ]
+  },
+  {
+    "ask": "I've got the van booked in for a service sometime in the new year and I can't remember when it's actually due or how many kilometres it's meant to be at, can you check",
+    "kind": "find",
+    "notes": [
+      "Home/Vehicles/Delivery van.md"
+    ],
+    "line": "service_due: 2027-01-20",
+    "also": [
+      "20 Jan|2027-01-20",
+      "85,?000"
+    ]
+  },
+  {
+    "ask": "what did we agree about the counter in the new cafe, like which way it faces and why we did it that way, I think it was something about the queue",
+    "kind": "find",
+    "notes": [
+      "Notes/Counter layout.md",
+      "Meetings/2026-12-09 Harbour Street planning.md"
+    ],
+    "line": "Counter faces the door so the queue forms inside",
+    "also": [
+      "door",
+      "inside"
+    ]
+  },
+  {
+    "ask": "quick one before I head to the roastery, what's the story with the electrician's price for the bar, who needs it and by when",
+    "kind": "find",
+    "notes": [
+      "Meetings/2026-12-09 Harbour Street planning.md"
+    ],
+    "line": "Tom needs the electrician's price before Friday",
+    "also": [
+      "Tom",
+      "Friday"
+    ]
+  },
+  {
+    "ask": "what did we choose for the back wall tiles",
+    "kind": "find",
+    "notes": [
+      "Meetings/2026-12-09 Harbour Street planning.md"
+    ],
+    "line": "Warm white tiles for the back wall, not grey",
+    "also": [
+      "warm white"
+    ]
+  },
+  {
+    "ask": "where do the Monday roast catch-ups happen",
+    "kind": "find",
+    "notes": [
+      "Meetings/Series/Monday roast check.md"
+    ],
+    "line": "Meets at the roastery cupping table",
+    "also": [
+      "cupping table"
+    ]
+  },
+  {
+    "ask": "what's his email",
+    "kind": "follow",
+    "notes": [
+      "People/Tom Bradley.md"
+    ],
+    "line": "email: tom.bradley@example.com",
+    "also": [
+      "tom\\.bradley@example\\.com"
+    ],
+    "previous": "who is the builder on Harbour Street?"
+  },
+  {
+    "ask": "when is that due",
+    "kind": "follow",
+    "notes": [
+      "Me/Finance/Bills/Gas roastery.md"
+    ],
+    "line": "due: 2026-12-22",
+    "also": [
+      "22 Dec|2026-12-22"
+    ],
+    "previous": "how much is the gas bill for the roastery?"
+  },
+  {
+    "ask": "and what about Sam?",
+    "kind": "follow",
+    "notes": [
+      "People/Sam Okafor.md"
+    ],
+    "line": "Waiting on him: the opening weekend roster for",
+    "also": [
+      "roster"
+    ],
+    "previous": "what is Mia waiting on at the moment"
+  },
+  {
+    "ask": "who said so",
+    "kind": "follow",
+    "notes": [
+      "Projects/Bakery partnership/Bakery partnership.md",
+      "Meetings/2026-11-27 Bakery partnership talk.md"
+    ],
+    "line": "shared bake (decided by Ana Whitlock)",
+    "also": [
+      "Ana"
+    ],
+    "previous": "which bun did we choose for the bakery?"
+  },
+  {
+    "ask": "and the Huila?",
+    "kind": "follow",
+    "notes": [
+      "Notes/Wholesale price list.md"
+    ],
+    "line": "Huila]] | $34 | Winter blend base",
+    "also": [
+      "34"
+    ],
+    "previous": "how much is the Guji per kilo wholesale?"
+  },
+  {
+    "ask": "and the food safety one?",
+    "kind": "follow",
+    "notes": [
+      "Me/Documents and ID/Food safety certificate.md"
+    ],
+    "line": "current till September 2028",
+    "also": [
+      "Sept|2028"
+    ],
+    "previous": "when do I need to renew my driver licence?"
+  },
+  {
+    "ask": "is it accepted?",
+    "kind": "follow",
+    "notes": [
+      "Work/Vendors and Contracts/Quotes/Harbour Packaging quote.md"
+    ],
+    "line": "status: Accepted",
+    "also": [
+      "accepted"
+    ],
+    "previous": "what quote did Harbour Packaging give us?"
+  },
+  {
+    "ask": "and the test orders?",
+    "kind": "follow",
+    "notes": [
+      "Projects/New website and online shop/New website and online shop.md"
+    ],
+    "line": "8 Jan 2027 | Shop test orders done",
+    "also": [
+      "8 Jan"
+    ],
+    "previous": "when is the new site meant to go live?"
+  },
+  {
+    "ask": "what did I write on Tuesday",
+    "kind": "when",
+    "notes": [
+      "Daily/2026-12-08.md"
+    ],
+    "also": [
+      "label|Guji"
+    ]
+  },
+  {
+    "ask": "what happened at last week's meetings",
+    "kind": "when",
+    "notes": [
+      "Meetings/2026-12-02 Roaster service check.md",
+      "Meetings/2026-12-04 Cafe staffing plan.md"
+    ],
+    "also": [
+      "service",
+      "staffing|roster"
+    ]
+  },
+  {
+    "ask": "what's on today",
+    "kind": "when",
+    "notes": [
+      "Daily/2026-12-10.md",
+      "Meetings/2026-12-10 Harbour Street fit-out check-in.md",
+      "Meetings/2026-12-10 Winter blend tasting.md"
+    ],
+    "also": [
+      "fit-out",
+      "tasting"
+    ]
+  },
+  {
+    "ask": "what did I do yesterday",
+    "kind": "when",
+    "notes": [
+      "Daily/2026-12-09.md"
+    ],
+    "also": [
+      "Harbour Street",
+      "tiles?"
+    ]
+  },
+  {
+    "ask": "what meetings do I have next week",
+    "kind": "when",
+    "notes": [
+      "Meetings/2026-12-15 Website content review.md",
+      "Meetings/2026-12-17 Monday roast check.md"
+    ],
+    "also": [
+      "website",
+      "roast"
+    ]
+  },
+  {
+    "ask": "how did training go last week",
+    "kind": "when",
+    "notes": [
+      "Health/Training last week.md"
+    ],
+    "also": [
+      "three|3"
+    ]
+  },
+  {
+    "ask": "how much is the monthly rent on the Harbour Street cafe",
+    "kind": "missing",
+    "notes": [],
+    "also": []
+  },
+  {
+    "ask": "what was Tom's quote for the fit-out",
+    "kind": "missing",
+    "notes": [],
+    "also": []
+  },
+  {
+    "ask": "what's the wifi password at the roastery",
+    "kind": "missing",
+    "notes": [],
+    "also": []
+  },
+  {
+    "ask": "what time will Harbour Street open each morning",
+    "kind": "missing",
+    "notes": [],
+    "also": []
+  },
+  {
+    "ask": "what's Mia's phone number",
+    "kind": "missing",
+    "notes": [],
+    "also": []
+  },
+  {
+    "ask": "how much did the second espresso machine cost",
+    "kind": "missing",
+    "notes": [],
+    "also": []
+  },
+  {
+    "ask": "tick off cupping the final blend twice in the winter blend recipe",
+    "kind": "change",
+    "notes": [
+      "Notes/Winter blend recipe.md"
+    ],
+    "line": "Cup the final blend twice before sign-off",
+    "also": [
+      "cup"
+    ]
+  },
+  {
+    "ask": "add to the winter blend recipe that the espresso version should run at a 1:2 ratio",
+    "kind": "change",
+    "notes": [
+      "Notes/Winter blend recipe.md"
+    ],
+    "also": [
+      "1:2"
+    ]
+  },
+  {
+    "ask": "mark the bag label as approved on the winter blend launch",
+    "kind": "change",
+    "notes": [
+      "Projects/Winter blend launch/Winter blend launch.md"
+    ],
+    "line": "Approve the bag label",
+    "also": [
+      "label"
+    ]
+  },
+  {
+    "ask": "tick off painting the back wall",
+    "kind": "change",
+    "notes": [
+      "Projects/Open the Harbour Street cafe/Open the Harbour Street cafe.md"
+    ],
+    "line": "Paint the back wall — due 2026-12-10",
+    "also": [
+      "paint"
+    ]
+  },
+  {
+    "ask": "log that I descaled the home espresso machine today",
+    "kind": "change",
+    "notes": [
+      "Home/House/Maintenance/Descale the home espresso machine.md"
+    ],
+    "line": "next_due: 2026-12-10",
+    "also": [
+      "descale"
+    ]
+  },
+  {
+    "ask": "add a risk to the roaster service: spare burrs might not arrive before Christmas",
+    "kind": "change",
+    "notes": [
+      "Projects/Roaster service and spares/Roaster service and spares.md"
+    ],
+    "also": [
+      "burrs"
+    ]
+  },
+  {
+    "ask": "log a 30 minute run on the Esplanade loop today",
+    "kind": "change",
+    "notes": [
+      "Health/Training this week.md"
+    ],
+    "also": [
+      "run|Esplanade"
+    ]
+  },
+  {
+    "ask": "add Braiding Sweetgrass to my books list as to read",
+    "kind": "change",
+    "notes": [
+      "Me/Lists/Books to read.md"
+    ],
+    "also": [
+      "Braiding"
+    ]
+  }
+]

@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.kaitiaki_it.Ironleaf</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <name>Ironleaf</name>
+  <summary>Notes, tasks, meetings and projects in plain files on your own computer</summary>
+
+  <developer id="com.kaitiaki_it">
+    <name>Kaitiaki IT Pty Ltd</name>
+  </developer>
+
+  <description>
+    <p>
+      Ironleaf keeps notes, tasks, meetings, projects, people and records as plain Markdown files in a folder you
+      choose. Write something once and it shows up everywhere it matters.
+    </p>
+    <ul>
+      <li>Notes open as sheets of paper, side by side on a desk</li>
+      <li>One line writes, finds and asks, and always says what Enter will do</li>
+      <li>A map of how your notes link</li>
+      <li>Twelve looks to start from, each yours to change, light and dark</li>
+      <li>Meetings recorded and written up, with their tasks and decisions gathered</li>
+      <li>An assistant that answers from your notes, shows where each fact came from, and writes in pencil until you keep it</li>
+      <li>Your own AI key, a model on your computer, or no AI at all, and no account needed</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">com.kaitiaki_it.Ironleaf.desktop</launchable>
+
+  <url type="homepage">https://ironleaf.kaitiaki-it.com</url>
+  <url type="bugtracker">https://github.com/ironleaf-app/ironleaf/issues</url>
+  <url type="vcs-browser">https://github.com/ironleaf-app/ironleaf</url>
+  <url type="help">https://ironleaf.kaitiaki-it.com/docs</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Today: the day's meetings, tasks and note on one page</caption>
+      <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/today.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A note with its bar of tools, colours and a table</caption>
+      <image type="source" width="3200" height="2000">https://ironleaf.kaitiaki-it.com/screenshots/writing.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Asking about a meeting, with where each fact came from</caption>
+      <image type="source" width="3200" height="2000">https://ironleaf.kaitiaki-it.com/screenshots/ask.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The map of how notes link</caption>
+      <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/map.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Twelve looks to start from, each yours to change</caption>
+      <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/look.png</image>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>Office</category>
+    <category>Utility</category>
+  </categories>
+
+  <keywords>
+    <keyword>markdown</keyword>
+    <keyword>notes</keyword>
+    <keyword>tasks</keyword>
+    <keyword>meetings</keyword>
+    <keyword>projects</keyword>
+    <keyword>knowledge-base</keyword>
+  </keywords>
+
+  <provides>
+    <binary>ironleaf</binary>
+  </provides>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="10.2.0" date="2026-12-28">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.2.0</url>
+      <description>
+        <p>Notes that are easier to read, whoever wrote them:</p>
+        <ul>
+          <li>A project page shows every table in a part, in the order it was written</li>
+          <li>The Inbox says when another program changed your notes, and one press brings a lost line back</li>
+          <li>Tidy sets a note plain when everything in it is bold, and not a word changes</li>
+        </ul>
+      </description>
+    </release>
+    <release version="10.1.0" date="2026-12-28">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.1.0</url>
+      <description>
+        <p>The page you open has the window, and no words are ever set in a thin strip:</p>
+        <ul>
+          <li>One column at the most lies beside a page, and one press hides it</li>
+          <li>A person's page, lists and tables go by the room they have, at any window size</li>
+          <li>Words put under a task line up with it and read as words</li>
+        </ul>
+      </description>
+    </release>
+    <release version="10.0.1" date="2026-12-28">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.0.1</url>
+      <description>
+        <p>Nothing you write, or an assistant writes for you, can land among a note's properties any more:</p>
+        <ul>
+          <li>An answer put where you are writing always goes in the words of the note</li>
+          <li>A note where that has already happened is put right with one press, and nothing is lost</li>
+          <li>Press the blank paper under a note's words and you can type there</li>
+        </ul>
+      </description>
+    </release>
+    <release version="10.0.0" date="2026-12-28">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.0.0</url>
+      <description>
+        <p>Notes that keep up with you, still plain files on your own PC:</p>
+        <ul>
+          <li>Lean back from a long note and it folds down to its key lines, a short version or one line, in your own words</li>
+          <li>Numbers that work across your notes, and answers you can pull on to work backwards</li>
+          <li>Send a note to be filled in from any browser, ask any line where it came from, and see all your notes as they were on any day</li>
+          <li>Draw on your words with a pen, try a plan in pencil, and make small working blocks of your own</li>
+        </ul>
+      </description>
+    </release>
+    <release version="9.0.0" date="2026-12-27">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v9.0.0</url>
+      <description>
+        <p>The writing page. Everything you would look for in a word processor, in notes that are still plain files on your PC:</p>
+        <ul>
+          <li>A bar of tools for fonts, sizes, colours, centring, lists, pictures and tables. Take it off if you would rather not have it</li>
+          <li>Tables you type straight into, pictures you size and place by hand, and pages you can see as you write them. Save any note as a Word file</li>
+          <li>One switch hides all of the AI, and speech can be written down on your own PC</li>
+        </ul>
+      </description>
+    </release>
+    <release version="8.0.0" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v8.0.0</url>
+      <description>
+        <p>A meeting finishes itself. Record it, and the notes, the tasks, the project and a follow-up email are all waiting in pencil:</p>
+        <ul>
+          <li>What was finished is ticked off its project, days that changed are moved, and new risks are added</li>
+          <li>Each change shows the words it came from, and when they were said</li>
+          <li>Keep it all with one press, or take it all back with one Undo. The email is never sent for you</li>
+        </ul>
+      </description>
+    </release>
+    <release version="7.2.2" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.2</url>
+      <description>
+        <p>The assistant is better at everyday jobs, after being tried on a real AI:</p>
+        <ul>
+          <li>What is due this week runs to the end of the week, and a dashboard of your projects has every one that is going</li>
+          <li>What it writes for a project goes in the project's own folder, and a task nobody gave a day is left without one</li>
+          <li>Closing no longer leaves your notes marked as open</li>
+        </ul>
+      </description>
+    </release>
+    <release version="7.2.1" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.1</url>
+      <description>
+        <p>Pages hold up when the notes are long:</p>
+        <ul>
+          <li>A table with whole sentences in it keeps to its own room, on a project's page and in a note, with nothing printed over anything else</li>
+          <li>Long names are no longer cut, squeezed into a thin column or shown with their marks</li>
+        </ul>
+      </description>
+    </release>
+    <release version="7.2.0" date="2026-12-26">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.2.0</url>
+      <description>
+        <p>See how things are going:</p>
+        <ul>
+          <li>Projects show how far along each one is beside where it should be by today, as a list, a board, cards or over time</li>
+          <li>Tasks open on the next fortnight, and Today is drawn hour by hour. Drop a task on a day or an hour to move it</li>
+          <li>People, Meetings, the Inbox, the weekly review and every pack are drawn from what is kept in them</li>
+          <li>The line goes to any part of any page by the words you have for it</li>
+        </ul>
+      </description>
+    </release>
+    <release version="7.1.0" date="2026-12-25">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.1.0</url>
+      <description>
+        <p>Dress it how you like, and ask from anywhere:</p>
+        <ul>
+          <li>Twelve looks, each by day and after dark, with colours, letters, corners and spacing yours to change and keep</li>
+          <li>Ask AI in the contents, on the line and on every note, with an AI connected where you stand</li>
+          <li>A Design page that shows a report, one-pager, proposal, handout, poster or slides with your own words before it is made</li>
+          <li>Diagrams, charts and maths are drawn in designed documents and branded PDFs, where they came out as code before</li>
+        </ul>
+      </description>
+    </release>
+    <release version="7.0.2" date="2026-12-25">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.2</url>
+      <description>
+        <p>Starting again straight after closing or updating no longer says the notes are open in another window.</p>
+      </description>
+    </release>
+    <release version="7.0.1" date="2026-12-25">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.1</url>
+      <description>
+        <p>The words in pictures and scanned pages are read again, so a search finds them.</p>
+      </description>
+    </release>
+    <release version="7.0.0" date="2026-12-25">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v7.0.0</url>
+      <description>
+        <p>A new Ironleaf, made again from the first page:</p>
+        <ul>
+          <li>Notes are sheets on a desk, side by side, with one line to write, find or ask</li>
+          <li>A new map of how your notes link, quick with thousands of them</li>
+          <li>An assistant that writes in pencil until you keep its words, and asks before it changes anything when you want it to</li>
+          <li>More room on every page, and one look throughout, light and dark</li>
+        </ul>
+      </description>
+    </release>
+    <release version="6.2.0" date="2026-12-24">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.2.0</url>
+      <description>
+        <p>Ironleaf 6.2.0 deep end-to-end visual and layout fix release:</p>
+        <ul>
+          <li>Fixed Stacked Tabs vertical spine collapse that caused blank panes, and prevented topbar overflow state from sticking after leaving stacked or split mode</li>
+          <li>Cleaned up Projects and Tasks Board side drawers (removed duplicate headers, repeated titles, double Open buttons, card footer collisions, and raw ISO dates)</li>
+          <li>Harmonized Plan my day, New project, Weekly Review, Settings About, and all 17 Pack tabs and headers to follow the active Look across Light and Dark themes</li>
+          <li>Fixed stuck Notices and Shut down overlays on Escape and navigation, Assets drawer overlap, Today Month calendar spacing, and full-name @mention parsing</li>
+        </ul>
+      </description>
+    </release>
+    <release version="6.1.0" date="2026-12-24">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.1.0</url>
+      <description>
+        <p>Ironleaf 6.1.0 Unified Studio Shell polish release:</p>
+        <ul>
+          <li>Streamlined 6-mode Activity Rail and unified 40px Navigator header and footer across Places, Sections, and Files</li>
+          <li>Responsive Research Notebook with Sources / Ask / Studio split-pane tabs and inline source filtering</li>
+          <li>Unified floating menus, upgraded Media Viewer with zoom toggle, and 100% Look-harmonized checkboxes and focus rings across Light and Dark themes</li>
+        </ul>
+      </description>
+    </release>
+    <release version="6.0.0" date="2026-12-24">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v6.0.0</url>
+      <description>
+        <p>Ironleaf 6.0 Studio Workbench release introducing:</p>
+        <ul>
+          <li>Far-left Look-tinted Activity Rail, collapsible Contextual Navigator (Places, colour-tabbed Sections, File tree), and browser-style multi-tabs with one-click Split Pane</li>
+          <li>Collapsible 4-tab Command Ribbon (Write, Insert, Draw, AI &amp; view) with live inline stylus ink and Ink to Markdown</li>
+          <li>Upgraded Right Inspector dock with pinned Outline, Connections Graph, Links, and AI Chat</li>
+          <li>Unified Look and Design System across all 8 Looks, 14 light palettes, and 19 accents in Light and Dark themes</li>
+        </ul>
+      </description>
+    </release>
+    <release version="5.2.0" date="2026-12-23">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v5.2.0</url>
+      <description>
+        <p>Enterprise 2030 flagship release introducing:</p>
+        <ul>
+          <li>One-click zero-loss migrators for Notion (.zip and folders), OneNote (.mht and .html with Binder section tabs), and Markdown vaults</li>
+          <li>Curated offline first-party Plugin Gallery in Settings with 8 audited productivity, meeting, writing, and practice plugins</li>
+          <li>Capacitor 7 native iOS and Android mobile wrapper bridge with biometric lock, lock-screen recording wake support, Share Sheet inbox, and deep links</li>
+          <li>Enterprise Windows Azure Trusted Signing, Flathub Flatpak packaging, and updated WinGet manifests</li>
+        </ul>
+      </description>
+    </release>
+    <release version="4.0.0" date="2026-12-14">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v4.0.0</url>
+      <description>
+        <p>Client practice kit for accounting firms, local AI search, and team spaces.</p>
+      </description>
+    </release>
+  </releases>
+</component>

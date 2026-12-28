@@ -1,0 +1,14 @@
+// What the parts add to the page while it is written.
+
+import type { Extension } from '@codemirror/state';
+import type { EditorPlace } from './types';
+import { leanEditor } from './lean/editor';
+import { sumsEditor } from './sums/editor';
+import { penEditor } from './pen/editor';
+import { storyEditor } from './story/editor';
+import { sendEditor } from './send/editor';
+import { daysEditor } from './days/editor';
+import { trialEditor } from './trial/editor';
+import { makeEditor } from './make/editor';
+
+export const partsEditor = (at: EditorPlace): Extension => [leanEditor(at), sumsEditor(at), penEditor(at), storyEditor(at), sendEditor(at), daysEditor(at), trialEditor(at), makeEditor(at)];

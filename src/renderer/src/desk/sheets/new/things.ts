@@ -1,0 +1,43 @@
+// What is new in 10, in words. The command opens the real one; `where` says how to start when nothing is open to do it on.
+
+export type NewId = 'lean' | 'sums' | 'story' | 'send' | 'days' | 'pen' | 'trial' | 'make';
+
+export interface NewThing {
+  id: NewId;
+  name: string;
+  words: string;
+  /** Said only where a search of other apps found none that does it, and said that way. */
+  first?: string;
+  command: string;
+  go: string;
+  where: string;
+}
+
+/** Only about the one bit no other notes app was found to do, and never more than that. */
+const none = (bit: string) => `${bit}: as far as we could find, no other notes app does this.`;
+
+export const NEW_THINGS: readonly NewThing[] = [
+  { id: 'lean', name: 'Lean back from a long note', words: 'Draw back and it folds to its key lines, then to one. Every word left is yours, in its place, and leaning in opens it again where you were looking.', first: none('A long note that folds down in place, in its own words'), command: 'lean-back', go: 'Lean back from a note', where: 'Open a long note, then hold Alt and scroll.' },
+  { id: 'sums', name: 'Numbers that work', words: 'Drag a number in a sentence and every number that depends on it moves, in other notes too. Pull on the answer and choose which one gives way.', first: none('Pulling on the answer'), command: 'sums:number', go: 'Make a number work', where: 'Right click a number in a note.' },
+  { id: 'story', name: 'Every line has a story', words: 'Press a line to see when it was written, by you or by an AI, what it said before and where it was pasted from. Rewind takes all your notes back to any day.', first: none('Every line’s own story'), command: 'rewind', go: 'Open Rewind', where: 'Right click a line in a note.' },
+  { id: 'send', name: 'Send it, and get it back', words: 'One file that anybody can fill in, in any browser, with no app, account or internet. It comes back in pencil on your note, and eight of them make one table.', first: none('A page that comes back as answers on the note'), command: 'send-out', go: 'Send this note', where: 'Open a note, then Share.' },
+  { id: 'days', name: 'Notes that stay true', words: '“Tomorrow” in an old note says which day it meant. One page holds up the lines that have stopped being true, for you to put right with a key.', first: none('Day words that keep the day they meant'), command: 'gone-by', go: 'See what has gone by', where: 'Type “gone by” in the line below.' },
+  { id: 'pen', name: 'Write on it with a pen', words: 'Circle a word, draw an arrow, scribble in the margin. The ink belongs to its lines and moves with them. There is ruled, squared and dotted paper too.', command: 'pen', go: 'Take the pen', where: 'Open a note, then press the pen at the top.' },
+  { id: 'trial', name: 'Try it in pencil', words: 'What if the electrician is a week late? Push the days and the money about on a copy, and see what it does to the finish, the budget and your other projects.', command: 'try-in-pencil', go: 'Try a change', where: 'Open a project first.' },
+  { id: 'make', name: 'Blocks of your own', words: 'A countdown, a score, a wheel to choose with. Ten come ready, and you can make more. Each is a plain note, run in a sealed box that can’t reach your notes or the internet.', command: 'blocks', go: 'See the blocks', where: 'Type “blocks” in the line below.' },
+];
+
+export const SMALL_THINGS: readonly { name: string; words: string; command: string }[] = [
+  { name: 'Put it down, pick it up', words: 'When the phone goes, one line clears the desk. Later it all comes back as it lay.', command: 'put-down' },
+  { name: 'I have 2 minutes', words: 'Keeps what you can read of a long note in the time you have.', command: 'lean-2' },
+  { name: 'Who wrote what', words: 'How much of a note is yours, the AI’s or pasted in, with a mark beside each line.', command: 'who-wrote-what' },
+  { name: 'Checked until', words: 'Mark a note as checked, for three months or a year. It asks again when the day comes.', command: 'mark-checked' },
+  { name: 'Answers as you type', words: 'Write 12 * 9.50 = in a note and the answer is offered. Tab takes it.', command: 'sums:answer' },
+  { name: 'Graphs and equations', words: 'Draw y = x^2 - 4 and slide its letters, or have an equation solved step by step.', command: 'sums:graph' },
+  { name: 'Tabs in a note', words: 'Three quotes, or three versions, behind three tabs. Paper and Word show all of them.', command: 'insert-tabs' },
+  { name: 'Filter any table', words: 'Type words, or press the head of a column. It says how many rows fit and what they add up to.', command: 'table-filter' },
+  { name: 'Lines and coloured paper', words: 'Ruled, squared or dotted, in white, cream, yellow, green, blue or grey.', command: 'paper-look' },
+  { name: 'A PDF to write on', words: 'Its pages go into the note, and the pen works on them.', command: 'pdf-to-write-on' },
+  { name: 'Headings that stay in sight', words: 'On a long page the headings you are under stand along the top. Press one to go to it.', command: '' },
+  { name: 'Long tables on paper', words: 'A long, wide table now prints with every row, whole words and its headings on each page.', command: '' },
+];

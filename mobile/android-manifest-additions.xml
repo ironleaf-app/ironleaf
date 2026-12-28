@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merge these permissions, service declarations, and intent filters into
+     android/app/src/main/AndroidManifest.xml after running `npm run add:android`. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- Permissions for lock-screen meeting recording, biometric vault lock, and push notifications -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+  <application>
+    <!-- Foreground microphone service keeping meeting recordings alive while screen is locked -->
+    <service
+      android:name="com.kaitiaki_it.ironleaf.RecordingForegroundService"
+      android:exported="false"
+      android:foregroundServiceType="microphone" />
+
+    <activity android:name=".MainActivity">
+      <!-- Android Share Sheet receiver: share URLs, text, or files directly into Ironleaf Inbox -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/*" />
+      </intent-filter>
+
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="*/*" />
+      </intent-filter>
+
+      <!-- Deep links for Android Home Screen widgets and quick capture shortcuts -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="ironleaf" />
+        <data android:scheme="neuralvault" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

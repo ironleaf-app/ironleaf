@@ -1,0 +1,124 @@
+/* Working numbers, answers typed with =, graphs and solving. */
+
+/* ── A number that works: a dotted line under one you set, a solid one under an answer ── */
+:is(.cm-content, .reading-body, .x-sums-slip, .x-sums-try) .x-sums-n[role] { position: relative; cursor: ew-resize; touch-action: none; user-select: none; font-variant-numeric: tabular-nums; border-radius: var(--r-s); text-decoration: underline dotted var(--ink-4) 1.5px; text-underline-offset: .22em; transition: background-color 240ms var(--settle); }
+:is(.cm-content, .reading-body, .x-sums-slip, .x-sums-try) .x-sums-n[role][data-kind='answer'] { text-decoration-style: solid; text-decoration-thickness: 1px; }
+.x-sums-n[role]:hover { background: var(--wash-2); text-decoration-color: var(--leaf); }
+.x-sums-n[role]:is([data-chosen], :focus-visible) { background: var(--wash); text-decoration-color: var(--leaf); outline: none; }
+.x-sums-n[data-by], .x-sums-n[data-tried] { background: var(--wash); }
+/* The change, where there is room for it that moves none of the words and covers none (beside.ts). */
+.x-sums-n[data-by]::after { content: attr(data-by); display: none; position: absolute; padding: 0 var(--s-1); border-radius: var(--r-s); background: var(--sheet); font: 400 var(--f-0)/1.4 var(--fact); color: var(--leaf); white-space: nowrap; pointer-events: none; animation: x-sums-up 160ms var(--settle); }
+.x-sums-n[data-by]:is([data-at='over'], [data-at='after'], [data-at='under'])::after { display: block; }
+.x-sums-n[data-at='over']::after { inset-inline-start: 0; bottom: 100%; }
+.x-sums-n[data-at='after']::after { inset-inline-start: calc(100% + var(--s-1)); top: 50%; translate: 0 -50%; }
+.x-sums-n[data-at='under']::after { inset-inline-start: 0; top: 100%; }
+.x-sums-n[data-by^='−']::after { color: var(--ink-2); }
+@keyframes x-sums-up { from { opacity: 0; transform: translateY(4px); } }
+.x-sums-n[data-old] { text-decoration-color: var(--amber); }
+.x-sums-n[data-wrong] { text-decoration-color: var(--red); }
+:is(.cm-content, .reading-body) .x-sums-n[data-says]:not([data-by])::after { content: attr(data-says); display: inline-block; text-indent: 0; margin-inline-start: var(--s-1); font: 400 var(--f-0)/1.4 var(--fact); color: var(--red); white-space: normal; }
+/* Said twice to outweigh whatever hand the thing under it would show. */
+:root[data-sums-drag], :root[data-sums-drag][data-sums-drag][data-sums-drag] * { cursor: ew-resize; user-select: none; }
+
+/* ── The answer to a sum just typed ── */
+.x-sums-ghost { color: var(--ink-3); pointer-events: none; }
+.x-sums-ghost > kbd { margin-inline-start: var(--s-2); padding: 0 var(--s-1); border-radius: var(--r-s); outline: 1px solid var(--rule); outline-offset: -1px; font: 400 var(--f-0)/1.5 var(--fact); }
+
+/* ── The slip at a number ── */
+.x-sums-slip { position: fixed; inset: auto; margin: 0; padding: var(--s-3); border: 0; width: max-content; min-width: 260px; max-width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 90px); overflow: auto; border-radius: var(--r-l); background: var(--sheet); color: var(--ink); box-shadow: var(--lift-2); font: 400 var(--f-3)/1.45 var(--prose); transition: opacity 160ms, translate 160ms var(--settle); }
+@starting-style { .x-sums-slip:popover-open { opacity: 0; translate: 0 -6px; } }
+.x-sums-slip header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); padding-inline: var(--s-1); }
+.x-sums-slip header > b { font: 600 var(--f-4)/1.3 var(--head); }
+.x-sums-slip header > .x-sums-n { font: 600 var(--f-4)/1.3 var(--head); }
+.x-sums-slip header > code { flex-basis: 100%; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); overflow-wrap: anywhere; }
+.x-sums-slip header > label { display: flex; align-items: baseline; gap: var(--s-2); font: 600 var(--f-3)/1.4 var(--head); }
+.x-sums-slip header > label > input { width: auto; padding-block: var(--s-1); font: 600 var(--f-3)/1.4 var(--head); }
+.x-sums-slip h6 { margin: var(--s-3) var(--s-1) 0; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-sums-slip ul { margin: 0; padding: 0; list-style: none; }
+.x-sums-slip section > ul > li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); padding: var(--s-2) var(--s-1); border-bottom: 1px solid var(--rule-2); }
+.x-sums-slip section > ul > li:last-child { border-bottom: 0; }
+.x-sums-line-name { display: grid; justify-items: start; min-width: 0; text-align: start; overflow-wrap: anywhere; }
+.x-sums-where, .x-sums-line-name > small { font: 400 var(--f-1)/1.45 var(--fact); color: var(--ink-3); text-align: start; }
+.x-sums-where:hover { color: var(--leaf); text-decoration: underline; }
+.x-sums-slip footer { padding: var(--s-2) var(--s-1) 0; border-top: 1px solid var(--rule-2); font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-3); }
+.x-sums-say { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1); margin: var(--s-2) var(--s-1) 0; max-width: 46ch; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); }
+.x-sums-say[data-wrong] { color: var(--red); }
+.x-sums-way { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); width: 100%; margin-top: var(--s-1); padding: var(--s-2); border-radius: var(--r); font: 500 var(--f-3)/1.4 var(--prose); }
+.x-sums-way:is(:hover, :focus-visible):not([aria-disabled='true']) { background: var(--wash); outline: none; }
+.x-sums-way[aria-disabled='true'] { color: var(--ink-3); }
+.x-sums-turn { flex: none; font-variant-numeric: tabular-nums; }
+.x-sums-turn > s { margin-inline-end: var(--s-1); color: var(--ink-3); }
+
+/* Typed over the number itself. */
+.x-sums-slip[data-over] { min-width: 0; padding: 0; background: none; box-shadow: none; overflow: visible; margin: calc(-1 * var(--s-0)) 0 0 calc(-1 * var(--s-1)); }
+.x-sums-type { min-width: 4ch; field-sizing: content; padding: var(--s-0) var(--s-1); border-radius: var(--r-s); background: var(--sheet); color: var(--ink); caret-color: var(--leaf); outline: 2px solid var(--leaf); outline-offset: -2px; font-variant-numeric: tabular-nums; }
+.x-sums-slip[data-over] > .x-sums-say { margin: var(--s-1) 0 0; padding: var(--s-1) var(--s-2); border-radius: var(--r); background: var(--sheet); box-shadow: var(--lift-2); }
+
+/* Making one. */
+.x-sums-form { display: grid; gap: var(--s-3); width: 340px; padding: var(--s-1); }
+.x-sums-form > .x-sums-say { margin: 0; }
+.x-sums-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.x-sums-acts { display: flex; justify-content: flex-end; gap: var(--s-2); }
+.x-sums-comes { margin: 0; font: 400 var(--f-3)/1.4 var(--prose); color: var(--ink-2); }
+.x-sums-comes > b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.x-sums-offers > li > button { display: flex; justify-content: space-between; gap: var(--s-3); width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--r); text-align: start; }
+.x-sums-offers > li > button:is(:hover, :focus-visible) { background: var(--wash); outline: none; }
+.x-sums-offers small { flex: none; font: 400 var(--f-1)/1.6 var(--fact); color: var(--ink-3); }
+
+/* Tried on a page being read. */
+/* Over the top of the page, not in it: the number being pulled stays where it is. */
+.x-sums-over { position: relative; z-index: 3; height: 0; }
+.x-sums-strip { position: absolute; inset: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--rule); background: var(--wash-2); animation: x-sums-down 180ms var(--settle); }
+.x-sums-strip > p { flex: 1 1 260px; margin: 0; font: 400 var(--f-3)/1.45 var(--prose); color: var(--ink-2); }
+.x-sums-strip > p > b { font-weight: 600; color: var(--ink); }
+@keyframes x-sums-down { from { opacity: 0; transform: translateY(-6px); } }
+
+/* To play with, on the page of what is new. */
+.x-sums-try { display: grid; gap: var(--s-3); }
+.x-sums-try-words { font: 400 var(--f-5)/1.75 var(--prose); white-space: pre-line; color: var(--ink); }
+.x-sums-try-hint { margin: 0; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
+.x-sums-try-ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.x-sums-try-file { display: grid; grid-template-columns: 1fr auto; grid-template-rows: 30px auto; align-items: center; gap: 0 var(--s-3); padding-top: var(--s-2); border-top: 1px solid var(--rule); }
+.x-sums-try-file > .d-btn { justify-self: start; margin-inline-start: calc(-1 * var(--s-3)); }
+.x-sums-try-file > .d-btn ~ .d-btn { margin-inline: 0; }
+.x-sums-try-file > code { grid-column: 1 / -1; font: 400 var(--f-1)/1.7 var(--fact); color: var(--ink-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.x-sums-try-file b { font-weight: 400; color: var(--ink); transition: background-color 240ms var(--settle); }
+.x-sums-try-file b[data-new] { background: var(--wash); color: var(--leaf); }
+
+/* ── A graph ── */
+.x-sums-graph { position: relative; display: block; margin: var(--s-4) 0; padding: 0; break-inside: avoid; }
+.x-sums-draw { position: relative; }
+.x-sums-plot { display: block; width: 100%; height: auto; overflow: hidden; border-block: 1px solid var(--rule); touch-action: none; color: var(--ink-3); }
+.x-sums-plot[tabindex] { cursor: crosshair; }
+.x-sums-plot:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.x-sums-rules > path { stroke: var(--rule-2); stroke-opacity: 1; }
+.x-sums-axes > path { fill: none; stroke: var(--ink-3); stroke-width: 1.2; }
+.x-sums-figs > text { fill: var(--ink-3); font: 400 var(--f-0)/1 var(--fact); }
+.x-sums-curve { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+.x-sums-graph [data-ink='0'] { color: var(--draw-green); }
+.x-sums-graph [data-ink='1'] { color: var(--draw-orange); stroke-dasharray: 9 4; }
+.x-sums-graph [data-ink='2'] { color: var(--draw-blue); stroke-dasharray: 2 4; stroke-linecap: round; }
+.x-sums-graph [data-ink='3'] { color: var(--draw-violet); stroke-dasharray: 12 4 2 4; }
+.x-sums-spot > circle { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.6; }
+.x-sums-spot > text { fill: var(--ink); font: 400 var(--f-1)/1 var(--fact); paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }
+.x-sums-here > path { stroke: var(--ink-4); stroke-dasharray: 3 3; }
+.x-sums-here > circle { fill: currentColor; stroke: var(--sheet); stroke-width: 2; }
+.x-sums-tools { position: absolute; top: var(--s-2); inset-inline-end: 0; display: flex; border-radius: var(--r); background: color-mix(in srgb, var(--sheet) 86%, transparent); }
+.x-sums-graph > .d-tool.is-lone { position: absolute; top: 0; inset-inline-end: 0; }
+.x-sums-read { position: absolute; top: var(--s-2); inset-inline-start: 0; margin: 0; padding: var(--s-0) var(--s-2); border-radius: var(--r-s); background: var(--sheet); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink); font-variant-numeric: tabular-nums; }
+.x-sums-read:empty { display: none; }
+.x-sums-names { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin: var(--s-2) 0 0; font: 400 var(--f-2)/1.5 var(--fact); color: var(--ink-2); }
+.x-sums-key { display: inline-flex; align-items: center; gap: var(--s-2); }
+.x-sums-key > svg { width: 26px; height: 8px; flex: none; }
+.x-sums-slides { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); margin-top: var(--s-2); }
+.x-sums-slides > label { display: grid; grid-template-columns: auto minmax(110px, 190px) 6ch; align-items: center; gap: var(--s-2); font: 400 var(--f-2)/1.4 var(--fact); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.x-sums-slides b { font: 600 var(--f-3)/1.3 var(--head); color: var(--ink); }
+.x-sums-solved { margin-top: var(--s-3); }
+.x-sums-solved > p { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-4); margin: 0; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.x-sums-solved > p > b { font: 600 var(--f-4)/1.4 var(--head); color: var(--ink); }
+.x-sums-solved > ol { margin: var(--s-1) 0 0; padding-inline-start: var(--s-4); list-style: decimal; font: 400 var(--f-2)/1.6 var(--prose); color: var(--ink-3); }
+.x-sums-solved > ol > li > b { margin-inline-start: var(--s-3); font: 400 var(--f-2)/1.6 var(--fact); color: var(--ink); }
+.x-sums-graph > :is(.x-sums-wrong, .x-sums-none) { margin: var(--s-2) 0 0; font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); }
+.x-sums-graph > .x-sums-wrong { color: var(--red); }
+
+@media (prefers-reduced-motion: reduce) { .x-sums-n, .x-sums-n::after, .x-sums-strip, .x-sums-slip { animation: none; transition: none; } }

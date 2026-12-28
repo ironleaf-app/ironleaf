@@ -1,0 +1,6 @@
+[
+  {"id": "editorial", "name": "Editorial", "line": "Serif headlines, a calm reading column and one deep accent.", "accent": "#1f3a5f", "pairing": "editorial", "face": "serif", "weight": 600, "paper": "#ffffff", "cover": "paper", "composition": "editorial"},
+  {"id": "technical", "name": "Technical", "line": "Clean sans type, aligned figures and tables that do the work.", "accent": "#0b5f73", "pairing": "modern", "face": "sans", "weight": 650, "paper": "#ffffff", "cover": "band", "composition": "technical"},
+  {"id": "display", "name": "Display", "line": "A bold colour cover and big type: made to be seen from across a room.", "accent": "#a33a24", "pairing": "modern", "face": "sans", "weight": 700, "paper": "#ffffff", "cover": "colour", "composition": "display"},
+  {"id": "quiet", "name": "Quiet", "line": "Serif throughout on warm paper, small and considered.", "accent": "#4a5d52", "pairing": "classic", "face": "serif", "weight": 600, "paper": "#faf8f3", "cover": "paper", "composition": "quiet"}
+]

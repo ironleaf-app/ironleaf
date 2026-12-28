@@ -1,0 +1,28 @@
+/* What lies over the desk, and the board of tasks. */
+
+/* ── The board of tasks ── */
+.rc-ticket .d-who { position: relative; z-index: 1; }
+.rc-ticket .d-inplace { flex: 1; min-width: 0; }
+
+/* ── Cards drawn from something else, on a canvas and down an older dashboard. Each lays out by its own width. ── */
+.rc-older:has(> div) { row-gap: var(--s-6); }
+.rc-older > [data-wide] { grid-column: 1 / -1; }
+.rc-older > article { container: sheet / inline-size; }
+.rc-older .d-inplace, .cv-board .d-inplace { width: auto; }
+.rc-older .d-bar + .d-bar { margin-top: calc(-1 * var(--s-2)); }
+@container sheet (360px <= width < 560px) { :is(.rc-older, .cv-board) .pk-facts > div { grid-template-columns: 104px minmax(0, 1fr); } }
+.cv-board > .cv-card-name { display: block; margin-bottom: var(--s-1); }
+.cv-board > .cv-facts { margin-bottom: var(--s-2); }
+.ov-says { font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+.ov-says + * { margin-top: var(--s-3); }
+.ov-also { margin: var(--s-4) 0 var(--s-1); font: 600 var(--f-2)/1.4 var(--head); }
+.ov-also:first-child { margin-top: 0; }
+.ov-lines { display: grid; gap: var(--s-1); font: 400 var(--f-3)/1.5 var(--prose); list-style: none; }
+.ov-ways { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); margin-top: var(--s-3); }
+.ov-stream + .ov-stream { margin-top: var(--s-5); }
+.ov-stream > h4 { font: 600 var(--f-3)/1.4 var(--head); }
+.ov-stream > h4 > button:hover { color: var(--leaf); }
+
+/* ── A third strip over the line: a recording, dictation and a focus at once. ── */
+.pp-float + .pp-float + .pp-float { bottom: calc(var(--line-h) + 126px); }
+.d-app:has(> .pp-float + .pp-float + .pp-float) > .d-toast { bottom: calc(var(--line-h) + 186px); }

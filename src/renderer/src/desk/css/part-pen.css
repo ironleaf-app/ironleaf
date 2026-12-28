@@ -1,0 +1,121 @@
+/* Drawing with a pen on a note, lines on the paper, a PDF put into a note. */
+
+/* ── The colour of the paper ── */
+:root, .paper-ink {
+  --x-pen-cream: color-mix(in oklab, var(--sheet) 76%, var(--hi));
+  --x-pen-yellow: color-mix(in oklab, var(--sheet) 34%, var(--hi));
+  --x-pen-green: color-mix(in oklab, var(--sheet) 62%, var(--hi-green));
+  --x-pen-blue: color-mix(in oklab, var(--sheet) 62%, var(--hi-blue));
+  --x-pen-grey: color-mix(in oklab, var(--sheet) 91%, var(--ink));
+}
+[data-tint='cream'] { --x-pen-tint: var(--x-pen-cream); }
+[data-tint='yellow'] { --x-pen-tint: var(--x-pen-yellow); }
+[data-tint='green'] { --x-pen-tint: var(--x-pen-green); }
+[data-tint='blue'] { --x-pen-tint: var(--x-pen-blue); }
+[data-tint='grey'] { --x-pen-tint: var(--x-pen-grey); }
+.d-sheet[data-tint]:not([data-tint='white']) { --sheet: var(--x-pen-tint); }
+.paper-sheet[data-tint] { background: var(--x-pen-tint); }
+
+/* ── The lines on it ── */
+:is(.reading-page, .paper-sheet) { isolation: isolate; }
+.reading-page { position: relative; }
+.x-pen-layer { position: absolute; inset-block-start: 0; inset-inline-start: 0; pointer-events: none; }
+.x-pen-layer:empty { display: none; }
+.x-pen-layer > svg { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 1px; overflow: visible; transform-origin: 0 0; }
+.x-pen-rules { z-index: -1; }
+/* A page of paper being written on: its ground is drawn with its lines, under everything on it. */
+.n-page[data-paper] [data-pen-lines] .cm-content { background: none; }
+.x-pen-rules[data-lines] .x-pen-ground { fill: var(--sheet); stroke: none; }
+.x-pen-rules path { fill: none; stroke: color-mix(in oklab, var(--sheet) 72%, var(--tx-blue)); stroke-width: 1; }
+.x-pen-rules[data-lines='squared'] path { stroke: color-mix(in oklab, var(--sheet) 82%, var(--tx-blue)); }
+.x-pen-rules[data-lines='dotted'] path { stroke: color-mix(in oklab, var(--sheet) 55%, var(--tx-blue)); stroke-width: 1.8; stroke-linecap: round; }
+.paper-sheet[data-tint] > .x-pen-rules path { stroke: color-mix(in oklab, var(--x-pen-tint) 72%, var(--tx-blue)); }
+
+/* Every line of words takes a whole number of rules (parts/pen/rules.ts). */
+[data-pen-lines] .cm-content > .cm-line, .markdown[data-pen-lines] { line-height: var(--x-pen-pitch); }
+:is([data-pen-lines] .cm-content > .cm-line, .markdown[data-pen-lines] :is(p, li)) :is(code, .cm-nv-inline-code, .cm-nv-hl-code, .tag, .cm-nv-tag, kbd, small, span) { line-height: 0; }
+/* Larger letters take a second rule when one hasn't the room, and lines set in the middle or to the right are lines still. */
+:is([data-pen-lines] .cm-content > .cm-line, .markdown[data-pen-lines] :is(p, li)) [style*='font-size'] { line-height: clamp(0px, (1.1em - var(--x-pen-pitch)) * 1000, round(up, 1.1em, var(--x-pen-pitch))); }
+:is([data-pen-lines] .cm-content > .cm-line, .markdown[data-pen-lines] :is(p, li)) [style*='display:block'] { line-height: max(var(--x-pen-pitch), round(up, 1.1em, var(--x-pen-pitch))); }
+[data-pen-lines] .cm-content > .cm-line:not(.cm-nv-callout, .cm-nv-codeblock, .cm-nv-heading) { padding-block: 0; }
+.markdown[data-pen-lines] :is(p, ul, ol, blockquote) { margin-block: 0 var(--x-pen-pitch); }
+.markdown[data-pen-lines] :is(li, li > p, li > ul, li > ol, blockquote > :last-child, .callout :last-child) { margin-block: 0; }
+.markdown[data-pen-lines] :is(h1, h2, h3, h4, h5, h6) { margin-block: 0; }
+:is([data-pen-lines] .cm-content > .cm-line.cm-nv-h1, .markdown[data-pen-lines] h1) { line-height: var(--x-pen-l1); padding-block: var(--x-pen-t1) var(--x-pen-b1); }
+:is([data-pen-lines] .cm-content > .cm-line.cm-nv-h2, .markdown[data-pen-lines] h2) { line-height: var(--x-pen-l2); padding-block: var(--x-pen-t2) var(--x-pen-b2); }
+:is([data-pen-lines] .cm-content > .cm-line.cm-nv-h3, .markdown[data-pen-lines] h3) { line-height: var(--x-pen-l3); padding-block: var(--x-pen-t3) var(--x-pen-b3); }
+:is([data-pen-lines] .cm-content > .cm-line:is(.cm-nv-h4, .cm-nv-h5, .cm-nv-h6), .markdown[data-pen-lines] :is(h4, h5, h6)) { line-height: var(--x-pen-l4); padding-block: var(--x-pen-t4) var(--x-pen-b4); }
+[data-pen-lines] :is(table, .nv-embed, .nv-toc, .katex-display) { background: var(--x-pen-tint, var(--sheet)); }
+
+/* ── Ink ── */
+/* The highlighter goes over the page but never over the words: the darker of the two shows, or the lighter by night. */
+.x-pen-under, .x-pen-live[data-under='true'] { mix-blend-mode: darken; }
+:root[data-theme='dark'] :is(.x-pen-under, .x-pen-live[data-under='true']) { mix-blend-mode: lighten; }
+:is(.paper-ink .x-pen-under, .x-pen-day, .x-pen-live[data-under='true'][data-day]) { mix-blend-mode: darken; }
+/* Ink whose line is gone waits by the lines that were beside it. */
+.x-pen-layer > svg[data-lost] { opacity: .5; }
+
+/* ── The hand ── */
+.x-pen-hand { position: absolute; inset-block-start: 0; inset-inline: 0; cursor: crosshair; touch-action: none; outline: none; }
+.x-pen-hand[data-touch='scrolls'] { touch-action: pan-x pan-y pinch-zoom; }
+.x-pen-hand[data-only='true'] { pointer-events: none; }
+.x-pen-hand[data-tool='rubber'] { cursor: cell; }
+.x-pen-live { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.x-pen-frame { position: absolute; inset-block-start: 0; inset-inline-start: 0; border-radius: var(--r-s); outline: 1.5px dashed var(--leaf); cursor: move; }
+.x-pen-frame[hidden] { display: none; }
+
+/* ── The bar, in the place of the tools for writing ── */
+.n-sheet:has(> .x-pen-bar) > .n-tools { anchor-name: --x-pen-tools; visibility: hidden; }
+.n-tools ~ .x-pen-bar { position: absolute; inset: anchor(--x-pen-tools top) anchor(--x-pen-tools right) auto anchor(--x-pen-tools left); min-height: anchor-size(--x-pen-tools height); z-index: 5; background: var(--sheet); }
+.x-pen-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; row-gap: var(--s-1); min-height: 48px; padding: var(--s-2) var(--s-3); border-block-end: 1px solid var(--rule); color: var(--ink-2); container: tools / inline-size; }
+.x-pen-bar > .n-tool-group + .n-tool-group { margin-inline-start: var(--s-2); padding-inline-start: var(--s-2); border-inline-start: 1px solid var(--rule); }
+.x-pen-bar > .d-btn { flex: none; margin-inline-start: auto; }
+.x-pen-bar .n-tool:has(> .x-pen-sample) { min-width: 38px; }
+.x-pen-sample { display: block; }
+.x-pen-hint { flex: 1 1 0; min-width: 0; height: 1lh; margin: 0 var(--s-3); overflow: hidden; font: 400 var(--f-2)/1.4 var(--prose); color: var(--ink-3); }
+@container tools (width < 780px) { .x-pen-hint { visibility: hidden; } }
+.x-pen-held { flex: none; display: flex; align-items: center; margin-inline-start: var(--s-3); font: 500 var(--f-2)/1.4 var(--head); }
+.x-pen-held > span { margin-inline-end: var(--s-2); color: var(--ink); font-variant-numeric: tabular-nums; }
+:is(.x-pen-width, .x-pen-shape) { gap: var(--s-3); }
+.x-pen-lost { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-4); border-block-end: 1px solid var(--rule); background: var(--sheet-2); font: 400 var(--f-3)/1.45 var(--prose); }
+.x-pen-lost > p { flex: 1 1 14em; margin: 0; }
+
+/* ── Choosing the paper ── */
+/* The note behind shows each choice as it is made, so it isn't dimmed. */
+.x-pen-paper-slip::backdrop { background: transparent; }
+.x-pen-paper-slip.d-slip { width: min(580px, calc(100vw - 40px)); }
+.x-pen-papers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); }
+.x-pen-papers > button { display: grid; gap: var(--s-1); justify-items: center; padding: var(--s-1); border-radius: var(--r); font: 400 var(--f-2)/1.35 var(--prose); color: var(--ink-2); }
+.x-pen-papers > button:hover { background: var(--sheet-3); color: var(--ink); }
+.x-pen-papers > button:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.x-pen-papers > button[aria-checked='true'] { background: var(--wash); color: var(--leaf-2); }
+.x-pen-paper { width: 100%; height: 52px; background: var(--x-pen-tint, var(--sheet)); outline: 1px solid var(--rule); border-radius: var(--r-s); }
+.x-pen-paper path { fill: none; stroke: color-mix(in oklab, var(--sheet) 55%, var(--tx-blue)); }
+.x-pen-paper path[data-lines='dotted'] { stroke-width: 1.6; stroke-linecap: round; }
+.x-pen-tints > button > i { width: 100%; height: 34px; background: var(--x-pen-tint, var(--sheet)); outline: 1px solid var(--rule); border-radius: var(--r-s); }
+.x-pen-usual { display: flex; align-items: center; gap: var(--s-2); font: 400 var(--f-3)/1.45 var(--prose); }
+
+/* ── Pages of a PDF ── */
+.x-pen-pdf { display: block; width: 100%; margin-block: var(--s-3); aspect-ratio: .707; background: var(--sheet-2); outline: 1px solid var(--rule); overflow: hidden; }
+.markdown .x-pen-pdf > img, .x-pen-pdf > img { display: block; width: 100%; height: auto; margin: 0; border-radius: 0; }
+.x-pen-pdf[data-gone] { aspect-ratio: auto; padding: var(--s-4); font: 400 var(--f-3)/1.45 var(--prose); color: var(--ink-3); }
+.x-pen-which { display: flex; align-items: center; gap: var(--s-2); font: 500 var(--f-3)/1.4 var(--head); }
+.x-pen-which > input { flex: 1; max-width: 16em; }
+.x-pen-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--s-3); max-height: 52vh; padding: var(--s-1); overflow-y: auto; }
+.x-pen-pages > button { display: grid; gap: var(--s-1); align-content: start; justify-items: center; padding: var(--s-1); border-radius: var(--r); font: 400 var(--f-2)/1.35 var(--fact); color: var(--ink-2); opacity: .6; }
+.x-pen-pages > button:is(:hover, [aria-checked='true']) { opacity: 1; }
+.x-pen-pages > button[aria-checked='true'] { background: var(--wash); color: var(--leaf-2); }
+.x-pen-pages > button:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.x-pen-pages .x-pen-pdf { margin: 0; }
+
+@media print { .x-pen-hand, .x-pen-bar, .x-pen-lost { display: none; } }
+
+/* ── To try ── */
+.x-pen-try { border: 1px solid var(--rule); }
+.x-pen-try .x-pen-hint { visibility: visible; }
+.x-pen-try-page { position: relative; isolation: isolate; padding: var(--s-5); background: var(--x-pen-tint); overflow: hidden; }
+.x-pen-try-page .markdown { font-size: var(--f-4); }
+.x-pen-try-page .markdown[data-pen-lines] p { margin: 0; }
+
+/* ── Ink that remembers a recording ── */
+.x-pen-hear { position: absolute; z-index: 6; box-shadow: var(--lift-2); }

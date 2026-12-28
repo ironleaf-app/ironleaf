@@ -1,0 +1,34 @@
+/* The window a picture is cropped or drawn on in (components/PictureDialog.tsx). */
+.d-slip.pic-slip { width: min(1180px, 94vw); height: min(860px, 92vh); max-width: none; max-height: none; padding: 0; }
+.pic-desk { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+.pic-desk > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); padding: var(--s-4) var(--s-5); border-block-end: 1px solid var(--rule); }
+.pic-desk h2 { font: 600 var(--f-4)/1.2 var(--head); }
+.pic-desk > header > div { display: flex; align-items: center; gap: var(--s-1); }
+.pic-desk > header i { width: 1px; height: 20px; margin-inline: var(--s-2); background: var(--rule); }
+.pic-desk .d-btn[aria-pressed='true'], .pic-desk .d-tool[aria-pressed='true'] { background: var(--wash); color: var(--leaf-2); }
+.pic-ink { width: 22px; height: 22px; margin-inline: var(--s-1); border-radius: 50%; }
+.pic-ink[aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pic-width b { width: 18px; border-radius: 4px; background: currentColor; }
+.pic-redo svg { transform: scaleX(-1); }
+.pic-stage { display: grid; place-items: center; min-height: 0; margin: var(--s-3); overflow: hidden; }
+.pic-stage > div { position: relative; }
+.pic-stage img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
+.pic-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.pic-stage svg[data-hand] { cursor: crosshair; }
+.pic-stage svg[data-hand='write'] { cursor: text; }
+.pic-stage textarea { position: absolute; min-width: 8ch; max-width: 100%; field-sizing: content; padding: 0; border: 0; outline: 1px dashed currentColor; outline-offset: var(--s-2); background: none; resize: none; overflow: hidden; font-family: var(--head); line-height: 1.3; }
+.pic-dim { position: absolute; inset: 0; overflow: hidden; }
+.pic-dim i { position: absolute; outline: 200vmax solid color-mix(in srgb, var(--ink) 55%, transparent); }
+.pic-cut { position: absolute; cursor: move; touch-action: none; }
+.pic-cut::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--sheet); pointer-events: none; }
+.pic-cut i { position: absolute; z-index: 1; width: 16px; height: 16px; border: 2px solid var(--leaf); border-radius: 50%; background: var(--sheet); touch-action: none; }
+.pic-cut i[data-at*='n'] { top: -8px; }
+.pic-cut i[data-at*='s'] { bottom: -8px; }
+.pic-cut i[data-at$='w'] { left: -8px; }
+.pic-cut i[data-at$='e'] { right: -8px; }
+.pic-cut i:is([data-at='n'], [data-at='s']) { left: calc(50% - 8px); cursor: ns-resize; }
+.pic-cut i:is([data-at='w'], [data-at='e']) { top: calc(50% - 8px); cursor: ew-resize; }
+.pic-cut i:is([data-at='nw'], [data-at='se']) { cursor: nwse-resize; }
+.pic-cut i:is([data-at='ne'], [data-at='sw']) { cursor: nesw-resize; }
+.pic-desk > footer { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); border-block-start: 1px solid var(--rule); }
+.pic-desk > footer p { flex: 1; color: var(--ink-3); font: 400 var(--f-2)/1.4 var(--prose); }

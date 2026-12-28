@@ -1,0 +1,95 @@
+/* A note on its paper (9.0): the pages stand on the desk, and are the pages that are printed. */
+
+/* ── The words on a page ── */
+.paper-words { --body: calc(var(--note-size, 16px) * 1.09); font: 400 var(--body)/1.64 var(--prose); color: var(--ink); overflow-wrap: break-word; }
+.paper-words :is(p, li), .n-page[data-paper] .cm-line { text-wrap: wrap; }
+.paper-words > :first-child { margin-block-start: 0; }
+/* Measured on the screen as it is printed, letter by letter: a table keeps to its paper, or its rows come out taller than the room they were given. */
+.markdown.paper-words { text-rendering: geometricPrecision; & :is(.nv-wordy, .nv-wide) { overflow: visible; } & table.has-widths { min-width: 0; } }
+.paper-words > .paper-title { margin: 0 0 var(--s-5); padding: 0; font: 650 calc(var(--body) * 1.95)/1.18 var(--head); letter-spacing: -.022em; text-wrap: balance; }
+.paper-bench { position: fixed; inset-block-start: 0; inset-inline-start: -300vw; visibility: hidden; contain: layout style; }
+/* What goes on from the page before carries no mark, number or tick of its own. */
+.paper-words [data-goes-on] { margin-block-start: 0; }
+.paper-words li[data-goes-on] { list-style: none; }
+.paper-words li[data-goes-on]::marker { content: ''; }
+.paper-words li[data-goes-on]::before { content: none; }
+.paper-words [data-more] { margin-block-end: 0; }
+.paper-words .nv-page-break { display: none; }
+.paper-words :is(.code-copy, .nv-cell-edit) { display: none; }
+
+/* ── One page ── */
+.paper-sheet { position: relative; flex: none; width: var(--paper-w); height: var(--paper-h); background: var(--sheet); outline: 1px solid var(--rule); overflow: hidden; }
+.paper-body { position: absolute; inset: var(--paper-y) var(--paper-x); }
+.paper-top, .paper-bottom { position: absolute; inset-inline: var(--paper-x); display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--s-4); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+:is(.paper-top, .paper-bottom) > :nth-child(2) { text-align: center; }
+:is(.paper-top, .paper-bottom) > :nth-child(3) { text-align: end; }
+.paper-top { inset-block-start: calc(var(--paper-y) / 2); translate: 0 -50%; }
+.paper-bottom { inset-block-end: calc(var(--paper-y) / 2); translate: 0 50%; }
+
+/* ── To read ── */
+.n-page[data-paper] { background: var(--sheet-3); }
+.n-page[data-paper] .reading-page { max-width: none; width: auto; padding: 0 var(--s-5) 12vh; }
+.n-page[data-paper] .paper-pages { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: var(--s-5); min-height: 60vh; }
+.n-page[data-paper] .reading-page > :is(.n-head, .note-foot-host, .n-foot) { width: min(100%, var(--paper-w)); margin-inline: auto; }
+.n-page[data-paper] .paper-pages > .paper-sheet { zoom: var(--paper-fit, 1); }
+
+/* The rail beside the words is there where there is room beside the paper. */
+@container page (width < 930px) { .n-page[data-paper] .n-edge { display: none; } .n-page[data-paper] .cm-scroller { --beside: 0px; } }
+@container page (width < 1260px) { .n-page[data-paper='wide'] .n-edge { display: none; } .n-page[data-paper='wide'] .cm-scroller { --beside: 0px; } }
+
+/* ── To write ── */
+.n-page[data-paper] { --measure: var(--paper-w); --wide: 0px; --pad: var(--s-4); --words: calc(var(--paper-w) - 2 * var(--paper-x)); }
+.n-page[data-paper] .cm-scroller { --edge: clamp(14px, calc((100cqi - var(--words) - var(--beside, 106px) - var(--s-5)) / 2), var(--paper-x)); --out: calc(-1 * var(--edge) - 1px); }
+/* It grows to its paper: the editor may have written down a width of its own while the sheet was folded to a spine. */
+.n-page[data-paper] .cm-content { --page: calc(var(--words) + 2 * var(--edge) + 2px); flex: 1 1 auto; width: var(--page); max-width: var(--page); padding: 0 var(--edge); background: var(--sheet); border-inline: 1px solid var(--rule); }
+.n-page[data-paper] .cm-line.cm-nv-heading { padding-block: 0; }
+.paper-between-lines { overflow: hidden; line-height: 1; }
+.paper-over, .n-page[data-paper] .note-foot-host { margin-inline: var(--out); padding-inline: var(--s-1); background: var(--sheet-3); }
+.n-page[data-paper] .note-foot-host { padding-block-end: 34vh; }
+.paper-over { padding-block: var(--s-4); border-block-end: 1px solid var(--rule); }
+.paper-over > .n-head { padding: 0; }
+.paper-first { position: relative; height: var(--paper-y); margin-inline: calc(-1 * var(--edge)); --paper-x: var(--edge); }
+.paper-on.n-head { padding: 0; }
+.paper-on > .n-title { font-size: calc(var(--body) * 1.95); padding: 0; margin-block-end: var(--s-5); }
+.paper-gap { display: block; position: relative; margin-inline: var(--out); --paper-x: var(--edge); user-select: none; cursor: default; }
+.paper-between { position: absolute; inset-inline: 0; inset-block-end: var(--paper-y); height: 24px; background: var(--sheet-3); border-block: 1px solid var(--rule); }
+.paper-gap > .paper-bottom { inset-block-end: calc(var(--paper-y) * 1.5 + 24px); }
+.paper-gap > .paper-top { inset-block: auto calc(var(--paper-y) / 2); translate: 0 50%; }
+.paper-gap[data-last] { border-block-end: 1px solid var(--rule); }
+.paper-gap[data-last] > .paper-bottom { inset-block-end: calc(var(--paper-y) / 2); }
+
+/* ── To print ── */
+.paper-ink .nv-tc.is-own { color: var(--tc); }
+.paper-ink .nv-fill.is-own-fill { background: var(--fill); }
+@media print {
+  .paper-print { display: block; }
+  .paper-print > .paper-sheet { outline: 0; break-after: page; break-inside: avoid; }
+  .paper-print > .paper-sheet:last-child { break-after: auto; }
+}
+
+/* ── Page set-up ── */
+.d-slip.ppr-slip { width: min(920px, calc(100vw - 40px)); }
+.ppr-in { display: grid; grid-template-columns: minmax(0, 1fr) 280px; }
+.ppr-form { display: grid; gap: var(--s-4); align-content: start; padding: var(--s-5); }
+.ppr-form > h2 { font: 650 var(--f-5)/1.25 var(--head); letter-spacing: -.018em; }
+.ppr-form > .d-field { justify-items: start; }
+.ppr-edge { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: 0; padding: 0; border: 0; }
+.ppr-edge > legend { padding: 0 0 var(--s-1); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); }
+.ppr-puts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.ppr-first { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; font: 400 var(--f-3)/1.4 var(--prose); }
+.ppr-first[data-off] { color: var(--ink-3); }
+.ppr-look { display: grid; place-items: center; padding: var(--s-5); background: var(--sheet-3); }
+.ppr-page { position: relative; width: 210px; aspect-ratio: var(--w) / var(--h); background: var(--sheet); outline: 1px solid var(--rule); container: ppr / size; }
+.ppr-page:not([data-side]) { width: 190px; }
+.ppr-lines { position: absolute; inset: calc(var(--y) / var(--h) * 100%) calc(var(--x) / var(--w) * 100%); display: grid; align-content: start; gap: var(--s-2); overflow: hidden; }
+.ppr-lines > i { height: 3px; background: var(--rule); }
+.ppr-lines > [data-kind='1'] { width: 58%; height: 6px; margin-block-start: var(--s-1); background: var(--ink-3); }
+.ppr-lines > [data-kind='2'] { width: 72%; }
+.ppr-words { position: absolute; inset-inline: calc(var(--x) / var(--w) * 100%); display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--s-0); font: 400 6px/1.3 var(--fact); color: var(--ink-2); }
+.ppr-words > span { overflow: hidden; white-space: nowrap; }
+.ppr-words > :nth-child(2) { text-align: center; }
+.ppr-words > :nth-child(3) { text-align: end; }
+.ppr-words[data-edge='top'] { inset-block-start: calc(var(--y) / var(--h) * 50%); translate: 0 -50%; }
+.ppr-words[data-edge='bottom'] { inset-block-end: calc(var(--y) / var(--h) * 50%); translate: 0 50%; }
+.ppr-slip .ppr-acts { margin: 0; padding: var(--s-4) var(--s-5); border-block-start: 1px solid var(--rule-2); }
+@media (width < 720px) { .ppr-in { grid-template-columns: 1fr; } .ppr-look { display: none; } }
