@@ -45,6 +45,8 @@ import { sheetName } from './names';
 import { Welcome } from './sheets/first/Welcome';
 import { Alone } from './sheets/stickies/Sticky';
 import { useStands } from './stand';
+import { bootCarry } from '../parts/carry/carry';
+import { CarrySlip } from '../parts/carry/CarrySlip';
 import { Sheets } from './Sheets';
 
 const late = <P extends object>(load: () => Promise<Record<string, unknown>>, name: string) => lazy(() => load().then((m) => ({ default: m[name] as React.ComponentType<P> })));
@@ -123,6 +125,7 @@ function Toast() {
   const said = (
     <div className="d-toast" role="status" data-leaving={t.leaving || undefined} onPointerEnter={() => holdToast(true)} onPointerLeave={() => holdToast(false)}>
       <span>{t.words}</span>
+      {t.also && <button type="button" onClick={() => { closeToast(); t.also!.run(); }}>{t.also.label}</button>}
       {t.action && <button type="button" onClick={() => { closeToast(); t.action!.run(); }}>{t.action.label}</button>}
       <button type="button" aria-label="Put this away" onClick={closeToast}>✕</button>
     </div>
@@ -150,6 +153,7 @@ export function Desk() {
   const contents = useContents();
   const front = W.activeTab(useWorkspace());
   const stands = useStands();
+  useEffect(() => (vault ? bootCarry() : undefined), [vault?.path]);
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     const show = () => setAsked(true);
@@ -216,6 +220,7 @@ export function Desk() {
       <EachGuard name="foot" say={toast}>
         <Corner />
         <Toast />
+        <CarrySlip />
         <RecordingPill />
         <DictationBar />
         <FocusTimer />

@@ -30,6 +30,7 @@ const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l)
 // words), a regex test choosing fixed words, and dialog props (not errors at all).
 const JUSTIFIED = [
   { file: 'lib/errors.ts', keep: /const raw = err instanceof Error/, why: 'the cleaner itself reads the raw message' },
+  { file: 'lib/errors.ts', keep: /abort\|stopped/, why: 'a test for having been stopped on purpose; never shown' },
   { file: 'state/vaultFiles.ts', keep: /starts at byte/, why: 'parses the byte offset to resume an upload; never shown' },
   { file: 'lib/hydrate.ts', keep: /\.message\.split/, why: 'detail for the console; the page shows fixed words' },
   { file: 'lib/charts.ts', keep: /drawChart\(source\)\.catch/, why: 'detail for the console; the page shows fixed words' },

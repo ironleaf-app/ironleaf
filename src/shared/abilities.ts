@@ -239,6 +239,15 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'save-word', group: 'spark', title: 'Save as a Word file', words: 'Colours, tables, pictures, pages and page numbers go across, ready to change in Word.', target: cmd('save-word') },
   { id: 'export-pdf', group: 'spark', title: 'Export to PDF', words: 'A note laid out as pages, saved where you say.', target: cmd('export-pdf') },
   { id: 'design-note', group: 'spark', title: 'Design', words: 'A note made into a finished report, proposal, plan, technical design, dashboard, poster, slides and more, in fifteen styles or your own colours, saved as PDF, Word, PowerPoint or Excel.', target: cmd('design') },
+  { id: 'again', group: 'write', title: 'The next note, already started', words: 'Write a note every week or every month and the next one is ready the day before: the same parts, the same checklist, what was still open last time, and room for what changes. Nothing is made until you open it.', target: cmd('again') },
+  { id: 'decides', group: 'projects', title: 'What decides the finish', words: 'A project says when it will really end, by how late each person’s things usually are, which few steps the last day hangs on, how far the rest can slip, and the one worth pressing.', target: cmd('projects') },
+  { id: 'away', group: 'projects', title: 'Going away', words: 'Pick the days and see what falls in them: what there is room for before, who could have the rest, what is coming in from others. One press puts it in place, and one more writes the note you leave behind.', target: cmd('away') },
+  { id: 'answers', group: 'projects', title: 'Questions, answered since', words: 'Look for answers, and the AI reads what your later notes say about each open question. What it finds stands under the question with the note it came from, and one press writes it in.', target: cmd('open-questions') },
+  { id: 'missing', group: 'projects', title: 'What a project is missing', words: 'A project says which steps your finished ones like it all had and it doesn’t, when they were done, and the day that would be here. Add one at a press, or say it isn’t needed.', target: cmd('projects') },
+  { id: 'round', group: 'projects', title: 'What comes round', words: 'Do a thing every few weeks and Today says when it is about due again, with nothing set up. Put it on today, or have it come back by itself.', target: cmd('today') },
+  { id: 'carry', group: 'projects', title: 'A moved day, carried through', words: 'Move a day anywhere and Ironleaf finds the other places that still say the old one, letters and notes as well as tasks, and what waits on it. One press changes them, one Undo takes it back.', target: cmd('carry') },
+  { id: 'head', group: 'capture', title: 'Empty your head', words: 'Type everything on your mind, a line each. Every line shows what it is and where it will go: a project, a person, your shopping, a reminder. One press puts it all away.', target: cmd('head') },
+  { id: 'ahead', group: 'projects', title: 'Now and Ahead', words: 'The one thing to do next and why, and the six weeks to come laid out around your meetings and days off: what will not fit, the last day each thing can start, and a week kept in one press.', target: cmd('ahead') },
   { id: 'arrange', group: 'write', title: 'Arrange', words: 'A note as its parts: look it over for what is doubled, empty or too long, move them, turn a list into a table or a drawing, send one to another note, or make the whole page into a project, a report or a checklist. Nothing is lost.', target: cmd('arrange') },
   { id: 'figures', group: 'write', title: 'Drawings from a table', words: 'Thirty-nine kinds of chart, plan and diagram that stand in a note as a small table and draw themselves.', target: cmd('figure:add') },
   { id: 'present', group: 'spark', title: 'Present as slides', words: 'A note as slides, straight from the page.', target: cmd('present') },
@@ -299,7 +308,7 @@ const wordsOf = (a: Ability): string => {
 
 /** The abilities matching plain words (every word must appear in the title, line or group). */
 /** What the AI does, or what is only about it: not in the Index while the AI is switched off (Settings › AI). */
-const BY_AI = new Set(['client-get-ready', 'ask-help', 'chat-notes', 'notebooks', 'flashcards', 'privacy-levels', 'agents-page', 'other-ai-apps', 'writing-rules', 'ai-fields']);
+const BY_AI = new Set(['client-get-ready', 'ask-help', 'chat-notes', 'notebooks', 'flashcards', 'privacy-levels', 'agents-page', 'other-ai-apps', 'writing-rules', 'ai-fields', 'answers']);
 export const abilitiesHere = (ai: boolean): Ability[] => (ai ? [...ABILITIES] : ABILITIES.filter((a) => !BY_AI.has(a.id)));
 
 export function searchAbilities(query: string, ai = true): Ability[] {
@@ -379,6 +388,9 @@ export const NON_FEATURE_COMMANDS: string[] = [
  *  covers (a note, a canvas, a view, a file, the graph…), or is window furniture (an empty tab, the registry's own
  *  page). A page added later belongs here or in ABILITIES; the test fails otherwise. */
 export const NON_FEATURE_PAGES: string[] = [
+  'head', // opened through its command
+  'away', // opened through its command, which the registry covers
+  'ahead', // opened through its command, which the registry covers
   'gone-by', 'rewind', 'trial', 'put-down', 'blocks', // version 10: each opened through its command, which the registry covers
   'new', // what is new, not a thing to do
   'changes', // opened through its command, which the registry covers

@@ -213,7 +213,7 @@ import { makeRowResolver } from './life-records/system-tables';
 import { PERSONAL_GROUP, personalInbox } from './personal-modules';
 import { Publications, registerPublications, type PublicationsDeps } from './publications';
 import { createBrandPrinter } from './brand-print';
-import { asPage, mouldAsk, mouldSystem, pageOutline, readSteps, startDraft } from '../shared/mould';
+import { asPage, askSteps, mouldAsk, mouldSystem, pageOutline, startDraft } from '../shared/mould';
 import { ReshapeStore } from './reshape';
 import { fenceTag } from './ai/fence';
 import { PressStudio, type PressIn } from './press/studio';
@@ -3148,6 +3148,9 @@ reminders. */
   }
 
   /** A note landed on disk: indexed, shown in open tabs, kept in file recovery with who wrote it. */
+  /** The parts of version 10 that hear of every note written (src/main/parts/index.ts). */
+  let partsHear: ReturnType<typeof registerParts> | null = null;
+
   async function noteWritten(v: Vault, rel: string, text: string, author: VersionAuthor, r: CheckedWrite, o: { relationSync?: boolean } = {}): Promise<{ synced: SyncedBacklink[]; missed: number }> {
     // Wiped (non-empty words replaced with nothing): the earlier words are kept first, so wiping can be undone (F10).
     if (r.emptied) {
@@ -3261,6 +3264,7 @@ reminders. */
     await noteWritten(v, rel, text, author, r, o);
     if (isNew) filesChanged();
     /* wave B */ void rules.afterWrite(rel, known, text).catch((e) => host.log?.(`Rules: ${String(e)}`));
+    if (o.relationSync !== false) partsHear?.wrote(rel, known, text, author);
   }
 
   /**
@@ -4281,6 +4285,7 @@ reminders. */
       // An import's merge into an existing note (state/imports.ts through docs.writeThrough) syncs nothing back.
       const s = await noteWritten(v, rel, content, author, r, { relationSync: (opts as { imported?: unknown } | undefined)?.imported !== true });
       /* wave B */ if (typeof content === 'string') void rules.afterWrite(rel, prior, content).catch((e) => host.log?.(`Rules: ${String(e)}`));
+      if ((opts as { imported?: unknown } | undefined)?.imported !== true) partsHear?.wrote(rel, prior, content, author, true);
       return withSyncResult(r, s);
     });
     handle('suggestions:list', () => suggestions.list());
@@ -4736,10 +4741,8 @@ reminders. */
       };
       try {
         const on = { today: formatDate('YYYY-MM-DD'), taken: () => false, projects: 'Projects' };
-        let got = await turn('');
-        // An answer that isn't what was asked for is asked for once more, plainly.
-        if (!readSteps(got.text, draft, on, asked)) got = await turn('\n\nYour last answer could not be used. Answer with the JSON object only: no words before or after it.');
-        if (!readSteps(got.text, draft, on, asked)) throw new Error('The AI’s answer couldn’t be used, so nothing was changed. Try again, or say it another way.');
+        const got = await askSteps(turn, draft, on, asked);
+        if (!got) throw new Error('The AI’s answer couldn’t be used, so nothing was changed. Try again, or say it another way.');
         return { answer: got.text, ...(got.left ? { left: got.left } : {}) };
       } finally {
         if (id) arrangeControllers.delete(id);
@@ -6983,7 +6986,7 @@ reminders. */
         }
       },
     });
-    registerParts(handle, {
+    partsHear = registerParts(handle, {
       root: () => vault?.root ?? null,
       index,
       recovery,
@@ -6999,6 +7002,25 @@ reminders. */
       send,
       attach: (name, data, forNote) => saveAttachment(name, data, forNote),
       me: () => whoAmI ?? null,
+      isTemplate: isTemplateNote,
+      askAi: async (o) => {
+        if (!models.effectiveChoice(settings.raw.model)) throw new Error('This needs an AI: choose one in Settings \u203a AI. Everything else on this page works without one.');
+        const r = await jobs.turns({ kind: o.of ? (o.job ?? 'answers') : 'head', sources: (o.of ?? []).map((path) => ({ path })), system: o.system, messages: (given) => [{ role: 'user', text: o.of ? given.fence(o.words, { from: 'your notes' }) : o.words }], signal: o.signal, timeoutMs: 60_000, maxTokens: o.maxTokens });
+        if (r.error) throw new Error(r.error);
+        return r.text;
+      },
+      aiMayRead: (paths, job = 'answers') => jobs.sift(job, paths.map((p) => ({ path: p }))).items.map((i) => i.path),
+      dayPlace: () => settings.raw.prefs.captureNoProject,
+      dayPath: () => dailyPath(),
+      dayNote: () => openDailyNote(),
+      remove: async (rel) => {
+        const v = requireVault();
+        await fsp.rm(v.absolute(cleanNotePath(rel)), { force: true });
+        index.delete(rel);
+        await refreshFiles(v);
+        notifyChanged([rel]);
+        filesChanged();
+      },
       log: (words) => host.log?.(words),
     });
     registerShareLinksIpc(handle, {

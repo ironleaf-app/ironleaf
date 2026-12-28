@@ -10,6 +10,8 @@ import type { SheetProps } from '../sheet';
 import { NEW_THINGS, SMALL_THINGS, type NewId } from './new/things';
 
 const TRIES = {
+  ahead: lazy(() => import('./ahead/Try').then((m) => ({ default: m.AheadTry }))),
+  head: lazy(() => import('./head/Try').then((m) => ({ default: m.HeadTry }))),
   design: lazy(() => import('./design/Try').then((m) => ({ default: m.DesignTry }))),
   arrange: lazy(() => import('./arrange/Try').then((m) => ({ default: m.ArrangeTry }))),
   draw: lazy(() => import('../../parts/figure/Try').then((m) => ({ default: m.DrawTry }))),

@@ -234,6 +234,11 @@ export function loadCore(work) {
           `export { registerDays } from ${JSON.stringify(path.join(root, 'src/main/parts/days.ts'))};`,
           `export { registerTrial } from ${JSON.stringify(path.join(root, 'src/main/parts/trial.ts'))};`,
           `export { registerMake } from ${JSON.stringify(path.join(root, 'src/main/parts/make.ts'))};`,
+          `export { registerAgain } from ${JSON.stringify(path.join(root, 'src/main/parts/again.ts'))};`,
+          `export { registerAnswers } from ${JSON.stringify(path.join(root, 'src/main/parts/answers.ts'))};`,
+          `export { registerUsual } from ${JSON.stringify(path.join(root, 'src/main/parts/usual.ts'))};`,
+          `export { registerHead } from ${JSON.stringify(path.join(root, 'src/main/parts/head.ts'))};`,
+          `export { registerCarry } from ${JSON.stringify(path.join(root, 'src/main/parts/carry.ts'))};`,
           `export { WeeklyTidy } from ${JSON.stringify(path.join(root, 'src/main/weekly-tidy.ts'))};`,
           `export { buildRecordModel, findRecords, personOpenItems, meetingItems, projectAttention } from ${JSON.stringify(path.join(root, 'src/shared/records.ts'))};`,
           `export { DEFAULT_PREFS } from ${JSON.stringify(path.join(root, 'src/shared/prefs.ts'))};`,
@@ -444,6 +449,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     now: () => Date.now(),
   });
 
+  let hears = null; // what hears of every note written, as in the app
   async function writeNote(rel, text, base) {
     const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
     if (dir && !(await vault.any(dir))) await vault.makeFolder(dir);
@@ -451,6 +457,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     const r = await vault.writeChecked(rel, text, base !== undefined ? base : known === undefined ? null : core.textVersion(known));
     if (!r.ok) throw new Error(r.missing ? 'That note is no longer there.' : 'That note changed just now somewhere else, so this change didn’t land. Try it again.');
     await rescan(rel);
+    hears?.wrote(rel, known, text, 'you');
     return r;
   }
   async function movePath(from, to, updateLinks) {
@@ -938,6 +945,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('tasks:edit', (rel, line, text, rest) => tasks.edit(String(rel), Number(line), String(text ?? ''), String(rest ?? '')));
   on('tasks:due', (rel, line, text, iso, time) => tasks.setDue(String(rel), Number(line), String(text ?? ''), typeof iso === 'string' && iso ? iso : null, typeof time === 'string' && time ? time : null));
   on('tasks:remind', (rel, line, text) => tasks.remind(String(rel), Number(line), String(text ?? '')));
+  on('tasks:plan', (rel, line, text, op, value) => tasks.plan(String(rel), Number(line), String(text ?? ''), op, value));
   // Shared spaces, tidy, brief.
   on('shared-spaces:list', () => spaces.list());
   on('shared-spaces:home', (folder) => spaces.home(String(folder ?? '')));
@@ -952,7 +960,11 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('tidy:apply-all', () => tidy.applyAll());
   on('tidy:undo', (id) => tidy.undo(String(id)));
   on('dayStory:past', () => []); // Today's own past days: none here
-  on('dayStory:finished', () => ({ since: null, finished: [], wrote: {} }));
+  // A task with nowhere of its own goes to the end of the Inbox.
+  on('rules:add-task', (line) => { const at = path.join(vaultDir, 'Inbox.md'); const was = existsSync(at) ? readFileSync(at, 'utf8') : '# Inbox\n'; writeNote('Inbox.md', `${was.replace(/\n*$/, '\n')}${line}\n`); return 'Inbox.md'; });
+  // What was finished lately: a test says.
+  const past = { since: null, finished: [], wrote: {} };
+  on('dayStory:finished', () => past);
   on('pdf:page', () => ({ failed: true })); // No picture of a PDF's first page: its own sheet stays
   on('brief:get', () => brief.brief());
   // Templates and types (the real listTemplates over the test vault, as the app's
@@ -1688,6 +1700,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   recovery.use(vaultDir);
   on('recovery:versions', (rel) => recovery.versions(rel));
   on('recovery:read', (rel, id) => recovery.read(rel, id));
+  const ai = { says: null, asked: [], keptFrom: [] };
   const host = {
     root: () => vaultDir,
     dataDir,
@@ -1702,7 +1715,15 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     mayWrite: async () => {},
     send: (channel) => sent.push(channel),
     me: () => 'Sam Rivers',
+    isTemplate: (rel) => rel.startsWith('Templates/'),
+    dayPlace: () => settings.prefs.captureNoProject ?? 'inbox',
+    dayPath: () => 'Daily/2026-10-21.md',
+    dayNote: async () => 'Daily/2026-10-21.md',
+    remove: async (rel) => { rmSync(path.join(vaultDir, ...rel.split('/')), { force: true }); index.delete(rel); },
     log: () => {},
+    // Nobody is asked: a test says what the AI says, and sees what it was sent.
+    askAi: async (o) => { ai.asked.push(o); if (!ai.says) throw new Error('This needs an AI: choose one in Settings.'); return ai.says(o); },
+    aiMayRead: (paths) => paths.filter((p) => !ai.keptFrom.includes(p)),
   };
   // Arrange: the real store of what was kept, and its undo.
   const reshapes = new core.ReshapeStore(dataDir, {
@@ -1727,11 +1748,14 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     writeFileSync(to, made.data);
     return to;
   });
-  for (const register of [core.registerSums, core.registerStory, core.registerDays, core.registerTrial, core.registerMake]) register(on, host);
+  for (const register of [core.registerSums, core.registerStory, core.registerDays, core.registerTrial, core.registerMake, core.registerHead, core.registerAgain, core.registerAnswers, core.registerUsual]) register(on, host);
+  hears = core.registerCarry(on, host);
 
   return {
     vault,
     index,
+    ai,
+    past,
     calls,
     opened,
     errorReports,

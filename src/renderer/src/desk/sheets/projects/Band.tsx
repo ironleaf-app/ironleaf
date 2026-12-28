@@ -19,6 +19,7 @@ import { Btn } from '../../kit/parts';
 import type { Job } from '../../work/jobs';
 import { usePast } from '../../work/past';
 import { isoAs, isLate } from './cards';
+import { Ends, endWords, type Ending } from './Ends';
 
 const NONE: readonly Finished[] = [];
 const cap = (s: string) => s.charAt(0).toLocaleUpperCase('en-AU') + s.slice(1);
@@ -78,12 +79,14 @@ export function onLine(hub: HubModel, due: string | null, late: boolean): OnLine
   return dates;
 }
 
-export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate, onPerson }: { path: string; view: ProjectView; hub: HubModel; jobs: readonly Job[] | null; today: number; tone: Tone; canEdit: boolean; edit(e: ProjectEdit): void; onDate(id: string): void; onPerson(name: string): void }) {
+export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate, onPerson, ending }: { ending: Ending | null; path: string; view: ProjectView; hub: HubModel; jobs: readonly Job[] | null; today: number; tone: Tone; canEdit: boolean; edit(e: ProjectEdit): void; onDate(id: string): void; onPerson(name: string): void }) {
   const p = view.project;
   const g = useGoing(path, p, jobs, today);
   const own = useMemo(() => dashboard({ project: p, props: view.props, logs: view.logs, today: dateOf(isoDay(today)) }), [p, view.props, view.logs, today]);
   const load = useMemo(() => loadOf(g.open, hub.me || 'You'), [g.open, hub.me]);
   const dates = useMemo(() => onLine(hub, g.due, !g.over && !!g.due && g.due < g.iso), [hub, g.due, g.iso, g.over]);
+  // One answer to when it ends: what decides it when that is known, else its pace.
+  const when = ending && !g.over ? { leads: ending.is.likely, says: endWords(ending, g.iso) } : { leads: g.leads, says: paceWords(g) };
   const move = (id: string, iso: string) => {
     if (id === 'due') return edit({ kind: 'set', field: 'due', value: iso });
     const m = hub.milestones.find((x) => x.id === id);
@@ -93,7 +96,7 @@ export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate
   if (!jobs) return <div className="pj-band" data-waiting />;
   const ring = g.far || canEdit;
   const extra = own.map((m) => <Own key={m.type + ('section' in m ? m.section : '')} m={m} today={g.iso} />);
-  if (!g.far && !g.line && load.length < 2 && dates.length < 2 && !own.length) return null;
+  if (!g.far && !g.line && load.length < 2 && dates.length < 2 && !own.length && !ending) return null;
   return (
     <section className="pj-band" aria-label="How it is going">
       <div className="pj-band-top">
@@ -115,8 +118,8 @@ export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate
         {g.line && (
           <div className="pj-climb">
             <h2>Done over time</h2>
-            <Climb line={g.line} of={g.all} today={g.iso} due={g.over ? null : g.due} leads={g.leads} finished={g.finished} name={`${g.done} of ${plural(g.all, 'task')} done. ${paceWords(g)}`} />
-            {paceWords(g) && <p data-late={(g.leads && g.due && g.leads > g.due) || undefined}>{paceWords(g)}</p>}
+            <Climb line={g.line} of={g.all} today={g.iso} due={g.over ? null : g.due} leads={when.leads} finished={g.finished} name={`${g.done} of ${plural(g.all, 'task')} done. ${when.says}`} />
+            {when.says && !ending && <p data-late={(when.leads && g.due && when.leads > g.due) || undefined}>{when.says}</p>}
           </div>
         )}
         {load.length > 0 && (
@@ -127,6 +130,7 @@ export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate
         )}
       </div>
       {extra.some(Boolean) && own.some(draws) && <div className="pj-own">{extra}</div>}
+      {ending && !g.over && <Ends of={ending} path={path} today={g.iso} />}
       {dates.length > 1 && <Dates of={dates} start={g.started} today={g.iso} name="Its days on one line" onOpen={onDate} onMove={canEdit ? move : undefined} />}
     </section>
   );

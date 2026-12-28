@@ -110,7 +110,9 @@ export function VisitLook({ of }: { of: Visit }) {
     };
   }, [of, turn]);
   const again = () => setTurn((n) => n + 1);
-  const { lost, kind, made } = useMemo(() => ({
+  const { lost, kind, made, paths, words } = useMemo(() => ({
+    paths: (told ?? []).map((n) => n.path),
+    words: (told ?? []).map((n) => ({ path: n.path, was: n.now })),
     lost: (told ?? []).filter((n) => n.gone.length),
     kind: (told ?? []).filter((n) => !n.gone.length && !n.made),
     made: (told ?? []).filter((n) => n.made),
@@ -125,7 +127,7 @@ export function VisitLook({ of }: { of: Visit }) {
       {!told ? <Wait lines={5} name="Reading what changed" /> : (
         <>
           <p className="d-said pl-said">{lost.length ? `${plural(lines, 'line')} of ${lost.length === 1 ? 'one note is' : `${lost.length} notes are`} said nowhere in ${lost.length === 1 ? 'it' : 'them'} now. The rest was only added to or put another way.` : 'Nothing you had written went missing. It was only added to or put another way.'}</p>
-          <Plainer paths={told.map((n) => n.path)} onDone={again} />
+          <Plainer paths={paths} read={words} onDone={again} />
           {lost.map((n) => <OneNote key={n.path} of={n} day={day} canAct={canEdit} onDone={again} />)}
           {kind.length > 0 && <section className="pl-change"><header><h3>Changed, with nothing lost</h3><span className="d-count">{kind.length}</span></header>{list(kind)}</section>}
           {made.length > 0 && <section className="pl-change"><header><h3>New</h3><span className="d-count">{made.length}</span></header>{list(made)}</section>}

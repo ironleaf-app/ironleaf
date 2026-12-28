@@ -1,0 +1,7 @@
+/* Going away: the days, and what falls in them. */
+.aw-days { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-4); margin-bottom: var(--s-5); }
+.aw-days label { display: grid; gap: var(--s-1); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.aw-days label:last-of-type { flex: 1; min-width: 200px; }
+.aw-days input { height: 36px; }
+.aw-room { margin-block: var(--s-2) var(--s-4); font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+[data-fate] + [data-fate] { margin-top: var(--s-6); }

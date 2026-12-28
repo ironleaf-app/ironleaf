@@ -34,6 +34,16 @@ The page works these out from the file, and draws only what it knows:
   left or right arrow.
 - **Who has what**: open tasks by person, the late ones first.
 
+- **What decides the finish**: the few steps the last day hangs on, from the days on them, what waits on what, and how late
+  or early things with each person have usually been. It says when it is likely to end, and which step would bring that
+  forward most. A step with no day isn’t counted, and it says so.
+- **What your finished ones had**: steps that finished projects like this one had and it doesn’t, with the day each would
+  fall on. It needs two finished projects with several of the same steps. **Add it** writes the step; **Not here** puts it
+  out of sight for this project.
+
+When a day changes, Ironleaf looks for lines in other notes that still say the old one for the same thing, and offers to
+carry the new day through. You see each line before it changes.
+
 **Projects** lists them all with the same figures, as a list, a board, cards or over time.
 
 ## Sections

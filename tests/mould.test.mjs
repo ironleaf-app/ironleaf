@@ -169,7 +169,11 @@ test('an AI answers with steps; what the page does not say is left out', () => {
   const told = M.readSteps('Here you go:\n```json\n{"say":"Cost first — as asked","steps":[{"op":"move","id":"cost","before":"actions"},{"op":"new","title":"Savings","text":"We save $90,000","before":null},{"op":"turn","id":"Branches","to":"drawing:bars"},{"op":"turn","id":"actions","to":"drawing:rack"},{"op":"write","id":"odds-and-ends","text":"## Odds and ends\\nSomething with no place yet."},{"op":"explode"}]}\n```', start(), on);
   assert.equal(told.steps.length, 3);
   assert.equal(told.dropped, 3);
-  assert.equal(told.say, 'Cost first, as asked');
+  // Some of it couldn't be done, so it is told what was, not what the AI says it did.
+  assert.equal(told.say, 'Cost moved; Branches as bars; Odds and ends written again.');
+  assert.equal(told.why.length, 3);
+  assert.match(told.why.join('\n'), /doesn’t hold 90000/);
+  assert.equal(M.readSteps('{"say":"Cost first \u2014 as asked","steps":[{"op":"move","id":"cost","before":"actions"}]}', start(), on).say, 'Cost first, as asked');
   assert.equal(told.draft.page.parts[0].title, 'Cost');
   assert.match(M.draftText(told.draft), /## Odds and ends\n\nSomething with no place yet\./);
   assert.ok(M.lostFrom(told.draft).includes('Something nobody has a place for.'));

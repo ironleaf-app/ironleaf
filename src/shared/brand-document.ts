@@ -14,6 +14,7 @@
 // print) and files as words (never a file address in the bytes). The person's own words are never changed: the note on
 // disk is untouched.
 
+import { ownLines } from './lines-apart';
 import { stylesToHtml } from './text-style';
 import katex from 'katex';
 import { givenPicture, forPaper, saysNothing, tableAt, tableHtml } from './given-parts';
@@ -778,10 +779,11 @@ function parseBody(body: string, facts: DocFacts, title: string, o: ParseOpts): 
   let actionsPlaced = false;
   const flush = () => {
     if (!para.length) return;
-    const raw = para.join(' ');
+    const own = ownLines(para);
+    const raw = para.join(own ? '\n' : ' ');
     para = [];
     if (isSelfLinkPara(raw, title)) return;
-    const html = inline(raw, o);
+    const html = own ? inline(raw, o).replace(/\s*\n\s*/g, '<br>') : inline(raw, o);
     // Nothing left after the marks came out (a line of only %%comment%%): no empty block.
     if (!html.replace(/<[^>]+>/g, '').trim() && !html.includes('<img')) return;
     push(`<p class="blk" dir="auto">${html}</p>`);

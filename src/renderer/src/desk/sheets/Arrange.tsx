@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { isPrivatePath } from '../../../../shared/private';
 import { plural } from '../../../../shared/words';
 import { jobOf, jobSays, lookOver, lostFrom, readSteps, take, type Draft, type Step } from '../../../../shared/mould';
-import { saidStep } from '../../../../shared/mould/told';
+import { saidStep } from '../../../../shared/mould/said';
 import type { MenuItem } from '../../components/Menu';
 import { pickFile } from '../../components/Pickers';
 import { errorMessage } from '../../lib/errors';
@@ -182,7 +182,7 @@ function Bench({ tab, path, name, onNote }: { tab: W.TabState; path: string; nam
       if (request.current !== id) return;
       const told = readSteps(got.answer, draft, around(), words);
       if (told?.steps.length) kept.put(told.draft, told.steps);
-      const out = told?.dropped ? ` ${told.dropped === 1 ? 'One thing it wanted was' : `${told.dropped} things it wanted were`} left out: ${told.dropped === 1 ? 'it' : 'they'} couldn’t be done, or said something the note doesn’t.` : '';
+      const out = told?.dropped && told.steps.length ? ` ${told.dropped === 1 ? 'One thing it wanted was' : `${told.dropped} things it wanted were`} left out: ${told.dropped === 1 ? 'it' : 'they'} couldn’t be done, or said something the note doesn’t.` : '';
       setAi({ busy: false, wrong: '', said: `${told?.say || (told?.steps.length ? 'Done.' : 'It is already like that.')}${out}${got.left ? ` ${got.left.words}` : ''}` });
     } catch (err) {
       if (request.current === id) setAi({ busy: false, wrong: /^Stopped\.?$/.test(errorMessage(err)) ? '' : errorMessage(err), said: '' });

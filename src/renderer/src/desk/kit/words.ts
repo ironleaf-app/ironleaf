@@ -24,6 +24,6 @@ export function briefly(words: string, most = 56): string {
   const whole = (s: string) => s.split('(').length === s.split(')').length;
   const stop = [...line.matchAll(/[.;:,](?=\s)| [(–—]| which /g)].map((m) => m.index).findLast((at) => at >= 10 && at <= most && whole(line.slice(0, at)));
   const gap = line.lastIndexOf(' ', most);
-  const cut = line.slice(0, stop ?? (gap > 10 ? gap : most));
+  const cut = line.slice(0, stop ?? (gap > (most < 40 ? 0 : 10) ? gap : most));
   return tail(cut);
 }

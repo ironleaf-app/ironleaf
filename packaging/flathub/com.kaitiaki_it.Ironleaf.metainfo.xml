@@ -77,6 +77,19 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="10.4.0" date="2026-12-29">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.4.0</url>
+      <description>
+        <p>It plans with you now, from what your notes already say:</p>
+        <ul>
+          <li>Today opens with the one thing to do next, and why it is that one</li>
+          <li>Ahead lays the coming weeks out around your meetings, and says what won’t fit</li>
+          <li>Type everything on your mind, and each line finds its own place</li>
+          <li>Change a day once, and every note that still says the old one follows</li>
+          <li>A project says what decides its finish, and which steps it is missing</li>
+        </ul>
+      </description>
+    </release>
     <release version="10.3.0" date="2026-12-29">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.3.0</url>
       <description>

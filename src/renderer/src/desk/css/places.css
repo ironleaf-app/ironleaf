@@ -409,6 +409,9 @@ button.hl-colour:not(:disabled):hover { outline: 2px solid var(--ink-2); outline
 
 /* ── Tidy up: what is wrong, where, and what puts it right ── */
 .td-page .d-row .d-say { max-height: none; }
+/* Also: the first ten, the rest at a press. */
+.td-few[data-few] > .d-rows > :nth-child(n + 11) { display: none; }
+.td-few > .d-btn { margin-top: var(--s-2); }
 .td-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-1) var(--s-2); }
 
 /* ── The notes: the list on the left, what they are made of down the right ── */

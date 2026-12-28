@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 10.3.0. Free, open source, and every update is free.
+  Version 10.4.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
   <a href="https://github.com/ironleaf-app/ironleaf/discussions">Community</a>
 </p>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.webp"><img alt="Today in Ironleaf: the week above, the day drawn hour by hour, then what is late and for today beside the day's own note" src="docs/images/today-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.webp"><img alt="Today in Ironleaf: the one thing to do now and why, what comes after it, then the day drawn hour by hour with its meetings and tasks" src="docs/images/today-light.webp" width="100%"></picture>
 
 <p align="center"><sub>Every picture here is the real app, with the notes of a made-up coffee roastery and an example answer from its assistant.</sub></p>
 
@@ -59,6 +59,21 @@ Tick it in one place and it is ticked in all of them, because there is only one 
 Notes are sheets of paper. Open one and it comes to the front, lay another beside it, and close what you have finished
 with. The page in front always has the most of the window. What a note is linked to waits in one column beside it, with
 why in plain words, and a press hides the column.
+
+### The weeks ahead, as they will really go
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ahead-dark.webp"><img alt="Ahead: each day as tall as the hours it has, with its tasks laid in it and its meetings hatched off the top. Many are amber, on the last day they can start, and four are red because they won’t be done in time" src="docs/images/ahead-light.webp" width="100%"></picture>
+
+Everything with a day on it is laid into the hours you have, around your meetings and days off. Ahead says what won’t fit,
+and the last day each thing can be started. Drag a task to another day, or keep the whole week with one press. Today opens
+with the one thing to do next, and why it is that one.
+
+### Empty your head
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/head-dark.webp"><img alt="Eight lines typed fast, each with what it is and where it will go: a task for tomorrow, things to buy, a question for Mia, the dentist at three, an idea" src="docs/images/head-light.webp" width="100%"></picture>
+
+Type everything that is on your mind, a line each. Every line finds its own place: a project, a person, your shopping, a
+reminder. Nothing moves until you say so, and one Undo takes it all back.
 
 ### A page you can work by hand
 
@@ -148,14 +163,14 @@ becomes late and who has too much on. Keep it, or rub it out. Nothing is written
 
 ### Lines that are no longer true
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/gone-dark.webp"><img alt="Gone by: eleven lines that are probably no longer true, each with the day it was about and one press to say what became of it" src="docs/images/gone-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/gone-dark.webp"><img alt="Gone by: eight lines that are probably no longer true, each with the day it was about and one press to say what became of it" src="docs/images/gone-light.webp" width="100%"></picture>
 
 "Tomorrow" and "on Friday" say which day they meant once that day has changed. Gone by holds up the lines that have
 probably stopped being true, and one press says what became of each.
 
 ### Blocks of your own
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks-page-dark.webp"><img alt="The page of blocks: a countdown, a timer, a mood chart, habits, a loan and who brings what, each one working" src="docs/images/blocks-page-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks-page-dark.webp"><img alt="The page of blocks: a countdown of 14 days, a score between three people and a set of colours, each one working" src="docs/images/blocks-page-light.webp" width="100%"></picture>
 
 Small working things that stand in a note. Ten are ready to use, and each is a plain note you can change or write yourself.
 They run sealed: no internet, no files and no way to your notes. See [how to write one](docs/BLOCKS.md).
@@ -183,7 +198,7 @@ Searching looks inside pictures, scans and PDFs as well as notes, and opens a PD
 
 ### A map of how it all links
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.webp"><img alt="The map of a hundred and twenty-six notes, gathered into named regions by how they link" src="docs/images/map-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.webp"><img alt="The map of a hundred and forty notes, gathered into named regions by how they link" src="docs/images/map-light.webp" width="100%"></picture>
 
 Linked notes gather into regions, each named after the note at its heart. Press one to see its links, or find the way
 from one note to another. It stays quick with thousands of notes.
@@ -215,6 +230,12 @@ it stands or move its day right there, as a list, a board, cards or over time.
 
 A project's own page shows what was done over time and where that pace leads, with its key dates on one line you can drag.
 All of it is read from one file you can open anywhere.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/missing-dark.webp"><img alt="A cafe project with the steps two finished cafes had and this one doesn’t, each with the day it would fall on here and a button to add it" src="docs/images/missing-light.webp" width="100%"></picture>
+
+It says what decides the finish, going by how late things usually run. It also knows what your finished projects had that
+this one doesn’t, and the day each step would fall on here. Change a date once, and every note, letter and task that still
+says the old one is found and changed with it.
 
 ### Tasks, a fortnight at a time
 
@@ -350,6 +371,10 @@ where it came from. We couldn't find another notes app that does those four.
 - **Blocks of your own**, tabs in a note, and a filter on any table.
 - **Long tables print whole.** Every row is there on paper and in a PDF, with the headings again on each page.
 
+**In 10.4:** it plans with you, from what your notes already say. Now, Ahead, Empty your head, a moved day carried through, what
+decides a project’s finish and what it is missing. Going away writes your handover, and the notes you write every week are
+started for you.
+
 **In 10.3:** Design makes eighteen kinds of document as PDF, Word, PowerPoint or Excel. Arrange takes any page apart and puts it
 together another way. There are thirty-nine kinds of drawing, sixteen new looks, and files that open as they were made.
 
@@ -408,8 +433,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.3.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-10.3.0.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.4.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-10.4.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

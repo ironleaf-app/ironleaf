@@ -256,6 +256,21 @@ export function extractAtMentions(words: string): { title: string; mentions: str
   return { title: stripped || raw.trim(), mentions };
 }
 
+/** Whose it is when the line starts with them: "Priya to confirm the date", "Tom Bradley will send the drawings". Only a
+ *  person the vault knows, so "Bus to town" is nobody's. */
+export function leadOwner(words: string, known?: readonly string[] | null, memo?: Map<string, boolean>): string | null {
+  if (!known?.length) return null;
+  const m = /^(?:\[\[(?:[^\]|]*\|)?)?(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+){0,2})(?:\]\])?\s+(?:is\s+to|to|will|must|needs\s+to|has\s+to)\s+\p{Ll}/u.exec(String(words ?? '').trim());
+  return m && isKnownOwner(m[1], known, memo) ? wholeName(m[1], known) : null;
+}
+/** "Mia" is Mia Tran when she is the only Mia there is, so one person is never counted as two. */
+function wholeName(name: string, known: readonly string[]): string {
+  const is = name.toLowerCase();
+  if (known.some((k) => k?.toLowerCase() === is)) return name;
+  const like = new Set(known.filter((k) => k?.toLowerCase().startsWith(`${is} `)));
+  return like.size === 1 ? [...like][0] : name;
+}
+
 /**
  * Whether a task or reminder line's words are the person's own (round 2: no owner filter meant Needs you counted
  * other people's tasks). No owner written is theirs; "me" is theirs; a name is theirs when it is them (isPerson).
@@ -293,5 +308,6 @@ export function isOwnText(words: string, me: string | null | undefined, now: Dat
   if (mentions.length > 0) {
     return mentions.some((m) => isPerson(m, me ?? undefined));
   }
-  return true;
+  const lead = leadOwner(text, known, memo);
+  return !lead || isPerson(lead, me ?? undefined);
 }

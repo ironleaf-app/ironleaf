@@ -6,7 +6,13 @@ import { openDesign } from '../design/tab';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isFinished } from '../../../../../shared/finished';
 import { addTableRow, itemParts } from '../../../../../shared/layouts';
+import { lineOf } from '../../../../../shared/capture';
+import { isoOf } from '../../../../../shared/hub';
 import { bareWords } from '../../../../../shared/plain-text';
+import { openOnes, useAnswers } from '../../../parts/answers/answers';
+import { LookFor, MayActs, MayAnswer } from '../../../parts/answers/MayAnswer';
+import { useMissing } from '../../../parts/usual/usual';
+import { LookHarder, Missing } from './Missing';
 import { projectOwnsFolder, type ProjectEdit } from '../../../../../shared/project-file';
 import { projectWhere } from '../../../../../shared/project-folder';
 import { STAGE_HEADING, stageOf, type Stage as At } from '../../../../../shared/project-hub';
@@ -46,8 +52,9 @@ import { Jobs } from '../../work/JobRows';
 import { Jump } from './Jump';
 import { endings, standingMenu } from './acts';
 import { Kept, Meetings, useKeptFor, Waiting } from './Around';
+import { useEnding } from './Ends';
 import { Band } from './Band';
-import { isLate, isMine, soonest } from './cards';
+import { isLate, isMine, isoAs, soonest } from './cards';
 import { Changed, Exported, TidyUp } from './slips';
 import { useProjectCloser } from './closing';
 import { AddLine, Fold, plain, Prose, Some, Write } from './edit';
@@ -85,6 +92,8 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
   const rested = useRestingJobs(path, resting);
   const jobs = resting ? rested : tasks.jobs;
   const { data: work } = useWork<MeetingsView>('meetings');
+  const ending = useEnding(tasks, resting ? null : jobs, view?.project.due);
+  const lacks = useMissing(path, !resting && !!view);
   const [adding, setAdding] = useState('');
   const [slip, setSlip] = useState<'' | 'tidy' | 'export' | 'changed'>('');
   const [naming, setNaming] = useState(false);
@@ -138,6 +147,7 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
   /** What the page says already, wherever it is written: not offered again from its notes. */
   const told = useMemo(() => jobs && new Set([...jobs.map((j) => j.info.title || j.t.words), ...meetings.flatMap((m) => m.decisions.map((d) => d.text))].map(alike)), [jobs, meetings]);
   const questions = useMemo(() => meetings.flatMap((m) => m.questions.filter((q) => !q.answered).map((q) => ({ m, q }))).sort((a, b) => a.m.date.localeCompare(b.m.date)), [meetings]);
+  const found = useAnswers(openOnes(questions));
 
   /** Goes to a line or a part of the page, and marks it for a moment; false while it isn't drawn. */
   const show = useCallback((key: string): boolean => {
@@ -235,12 +245,17 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
       id: 'whats-next',
       has: !finished || all.mine.length + all.further.length + all.done.length > 0,
       draw: () => (
-        <Part name="Next steps" count={all.mine.length || all.further.length || undefined} acts={!resting && all.mine.length + all.further.length > 0 && <Btn kind="quiet" onClick={(e) => A.openTasks(A.whereOf(e), { project: path })}>All its tasks</Btn>}>
+        <Part name="Next steps" count={all.mine.length || all.further.length || undefined} acts={<>{canEdit && !resting && (lacks?.past ?? 0) > 1 && !lacks?.found.length && <LookHarder path={path} looking={!!lacks?.looking} words="What is missing?" />}{!resting && all.mine.length + all.further.length > 0 && <Btn kind="quiet" onClick={(e) => A.openTasks(A.whereOf(e), { project: path })}>All its tasks</Btn>}</>}>
           {!jobs ? <Wait lines={4} name="Reading the tasks" /> : all.mine.length + all.further.length ? <Jobs jobs={all.mine.length ? all.mine : all.further} api={tasks} name="Next steps" where={false} limit={all.mine.length ? 10 : 5} glance={tab.id} /> : <p className="d-said">{all.done.length ? 'Nothing left for you to do.' : 'Nothing written down yet. What is the first thing to do?'}</p>}
           {canEdit && !finished && <AddLine say="Add a step, like Order the tins by Friday" onAdd={addStep} />}
           {all.done.length > 0 && <Fold name="Done" n={all.done.length}><Jobs jobs={all.done} api={tasks} name="Done" where={false} limit={10} /></Fold>}
         </Part>
       ),
+    },
+    {
+      id: 'missing',
+      has: canEdit && !!lacks?.found.length,
+      draw: () => <Missing path={path} looking={lacks!.looking} found={lacks!.found} due={isoAs(p.due, today)} today={isoOf(today)} onAdd={(words, day) => edit({ kind: 'add', list: 'next', item: { what: words, ...(day ? { when: lineOf(new Date(`${day}T12:00:00`)) } : {}) } })} />,
     },
     {
       id: 'waiting',
@@ -253,14 +268,15 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
       id: 'questions',
       has: questions.length > 0,
       draw: () => (
-        <Part name="Open questions" count={questions.length}>
-          <Some of={questions} limit={4} name="Open questions" className="pj-words">
+        <Part name="Open questions" count={questions.length} acts={canEdit && <LookFor of={openOnes(questions)} looking={found.looking} />}>
+          <Some of={questions.toSorted((a, b) => Number(!!found.at({ path: b.m.path, raw: b.q.raw })) - Number(!!found.at({ path: a.m.path, raw: a.q.raw })))} limit={4} name="Open questions" className="pj-words">
             {({ m, q }) => {
               const answer = async () => {
                 const a = await prompt('What is the answer?', { message: plain(q.what), ok: 'Keep it' });
                 if (a?.trim()) await workDid(workCall<string>('meetings', 'answer-question', m.path, q.line, q.raw, a.trim()));
               };
-              return <Row key={`${m.path}:${q.line}`} name={plain(q.what)} facts={<>{q.askedBy && <span>Asked by {q.askedBy}</span>}{q.owner && <span>For {q.owner}</span>}<span>{dayWords(m.date, today, false)}</span></>} onOpen={(e) => A.openAtLine(m.path, q.line, A.whereOf(e))} acts={canEdit && <Btn kind="quiet" onClick={() => void answer()}>Answer it</Btn>} menu={() => [{ label: 'Answer it', icon: 'check', disabled: !canEdit, run: () => void answer() }, { label: 'Open the meeting', icon: 'forward', run: () => A.openAtLine(m.path, q.line) }]} />;
+              const may = found.at({ path: m.path, raw: q.raw });
+              return <Row key={`${m.path}:${q.line}`} name={plain(q.what)} say={may && <MayAnswer f={may} />} always={!!may} facts={<>{q.askedBy && <span>Asked by {q.askedBy}</span>}{q.owner && <span>For {q.owner}</span>}<span>{dayWords(m.date, today, false)}</span></>} onOpen={(e) => A.openAtLine(m.path, q.line, A.whereOf(e))} acts={canEdit && (may ? <MayActs q={{ ...q, path: m.path }} f={may} /> : <Btn kind="quiet" onClick={() => void answer()}>Answer it</Btn>)} menu={() => [{ label: 'Answer it', icon: 'check', disabled: !canEdit, run: () => void answer() }, { label: 'Open the meeting', icon: 'forward', run: () => A.openAtLine(m.path, q.line) }]} />;
             }}
           </Some>
         </Part>
@@ -366,11 +382,12 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
     if (id.startsWith('kept:')) return [kept.find((k) => id === `kept:${k.id}`)!.tile.title.split(' · ')[0]];
     const at: Record<string, [string, number?]> = {
       'whats-next': ['Next steps', all.mine.length || all.further.length], waiting: ['Waiting', all.waiting.length], questions: ['Questions', questions.length], meetings: ['Meetings', meetings.length], log: ['Log'], 'key-dates': ['Key dates', hub.milestones.length],
-      decisions: ['Decisions', decidedHere(p.decisions, meetings).length], risks: ['Risks', p.risks.length], updates: ['Updates', p.updates.length], people: ['People', hub.people.length], notes: ['Notes', held.notes.length], files: ['Files', held.files.length], money: ['Money'],
+      decisions: ['Decisions', decidedHere(p.decisions, meetings).length], risks: ['Risks', p.risks.length], missing: ['What is missing', lacks?.found.length], updates: ['Updates', p.updates.length], people: ['People', hub.people.length], notes: ['Notes', held.notes.length], files: ['Files', held.files.length], money: ['Money'],
     };
     return at[id] ?? null;
   };
   const drawn = body.filter((b) => b.has || adding === b.id).map((b, i) => ({ ...b, i }));
+  const stops = drawn.flatMap((b) => { const [name, n] = NAMES(b.id) ?? []; return name ? [{ id: b.id, name, n }] : []; });
   const put = (of: typeof drawn) => of.map((b) => <div key={b.id} data-part={b.id} style={{ order: b.i }}>{b.draw()}</div>);
   const column = (side: boolean) => put(drawn.filter((b) => !b.under && !!b.side === side));
   return (
@@ -395,9 +412,9 @@ export function Project({ path, tab }: { path: string; tab: W.TabState }) {
       tools={<><PublishedMark path={path} /><Doors path={path} /></>}
     >
       {!over && <StageLine api={api} value={looking} onPick={pickStage} />}
-      {!over && <Band path={path} view={view} hub={hub} jobs={jobs} today={today} tone={standing.open ? standing.tone : 'none'} canEdit={canEdit} edit={(e) => void edit(e)} onDate={(id) => visit(id === 'due' ? 'facts' : id)} onPerson={(name) => A.openTasks('current', { project: path, ...(name === (hub.me || 'You') ? { ownership: 'mine' as const } : {}) })} />}
+      {!over && <Band ending={ending} path={path} view={view} hub={hub} jobs={jobs} today={today} tone={standing.open ? standing.tone : 'none'} canEdit={canEdit} edit={(e) => void edit(e)} onDate={(id) => visit(id === 'due' ? 'facts' : id)} onPerson={(name) => A.openTasks('current', { project: path, ...(name === (hub.me || 'You') ? { ownership: 'mine' as const } : {}) })} />}
       {!over && drawn.length > 5 && (
-        <Jump to={drawn.flatMap((b) => { const [name, n] = NAMES(b.id) ?? []; return name ? [{ id: b.id, name, n }] : []; })} onGo={visit} />
+        <Jump to={stops} onGo={visit} />
       )}
       {over ? (
         <div ref={page}>

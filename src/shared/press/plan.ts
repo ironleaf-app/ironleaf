@@ -8,6 +8,7 @@ import { turned } from '../figure/find';
 import type { DocKind } from './kinds';
 import type { Recipe } from './made';
 import { sayFigure } from './say';
+import { cleaned, sectioned } from './sections';
 import { saysAll } from './set';
 import { gridOf, plainRun, wordsOf, type Block, type FigureBlock, type Item, type Part, type Story } from './story';
 
@@ -64,13 +65,16 @@ export function orderOf(story: Story, kind: DocKind, recipe: Recipe): Part[] {
 /** A figure's id: its part, and which of the part's figures it is. */
 export const figureId = (part: string, n: number) => `${part}.${n}`;
 
-export function planOf(story: Story, kind: DocKind, recipe: Recipe): Plan {
+export function planOf(note: Story, kind: DocKind, recipe: Recipe): Plan {
+  const story = sectioned(note, recipe.sections);
   const data: Plan['data'] = [];
   const parts = orderOf(story, kind, recipe)
     .filter((p) => !recipe.hide?.includes(p.id))
     .map((p): Planned => {
       let figures = 0;
-      const blocks = p.blocks.map((b): Planned['blocks'][number] => {
+      const given = recipe.sections?.find((x) => x.title === p.title && p.id.startsWith('s-'));
+      const clean = given && !given.own && recipe.points?.[p.id];
+      const blocks = (clean ? cleaned(p.blocks, clean, given.as) : p.blocks).map((b): Planned['blocks'][number] => {
         if (b.k !== 'figure') return b;
         const id = figureId(p.id, ++figures);
         // A runbook's steps are ticked off, not admired; and a figure nobody is sure of waits to be asked for.

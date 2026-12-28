@@ -83,6 +83,8 @@ export interface Facts {
   time?: string | null;
   /** Off the plan for today: it was put on a later day. */
   unplan?: boolean;
+  /** The day it is planned for, which leaves the day it is due alone. */
+  planned?: string | null;
 }
 export const BOX: Record<Step, ' ' | '/' | 'x'> = { todo: ' ', doing: '/', done: 'x' };
 /** A line's words after its box. */
@@ -103,10 +105,11 @@ function rewritten(t: VaultTask, { words, who, pressing, waits }: Facts): string
   return taskEditableRest(line) ?? wordsOf(t);
 }
 /** What those facts are now, to put them back. */
-const factsNow = (t: VaultTask, { step, words, who, pressing, waits, due, unplan }: Facts): Facts => ({
+const factsNow = (t: VaultTask, { step, words, who, pressing, waits, due, unplan, planned }: Facts): Facts => ({
   ...(step && { step: boardStatus(t) }),
   ...((words ?? who ?? waits ?? pressing ?? (unplan || undefined)) !== undefined && { words: wordsOf(t) }),
   ...(due !== undefined && { due: t.due, time: t.time ?? null }),
+  ...(planned !== undefined && { planned: t.scheduled ?? null }),
 });
 /** Writes facts on the line. Each write gives the words the next one finds it by; the day goes last, as it gives none. */
 async function put(t: VaultTask, to: Facts): Promise<void> {
@@ -119,7 +122,7 @@ async function put(t: VaultTask, to: Facts): Promise<void> {
   }
   const words = rewritten(t, to);
   if (words !== wordsOf(t)) await write(window.nv.tasks.edit(t.path, t.line, text, words));
-  if (to.unplan) await write(window.nv.tasks.plan(t.path, t.line, text, 'scheduled', null));
+  if (to.unplan || to.planned !== undefined) await write(window.nv.tasks.plan(t.path, t.line, text, 'scheduled', to.planned ?? null));
   if (to.due !== undefined) await window.nv.tasks.setDue(t.path, t.line, text, to.due, to.time ?? null);
 }
 

@@ -5,6 +5,7 @@
 import { isFigureKind } from '../figure/spec';
 import { KINDS } from './kinds';
 import type { Recipe } from './made';
+import type { Section } from './sections';
 import { STYLES } from './styles';
 
 export const PLAIN_RECIPE: Recipe = { kind: 'report', style: 'blueprint' };
@@ -20,6 +21,17 @@ const map = <T>(v: unknown, one: (x: unknown) => T | undefined): Record<string, 
   return out.length ? Object.fromEntries(out) : undefined;
 };
 
+const sections = (v: unknown): Section[] | undefined =>
+  Array.isArray(v)
+    ? v.slice(0, 40).flatMap((x: unknown): Section[] => {
+        const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+        const title = str(o.title, 200);
+        const words = strs(o.words, 400, 80);
+        const take = Array.isArray(o.take) ? o.take.filter((n): n is number => Number.isInteger(n)).slice(0, 400) : [];
+        return title && words ? [{ title, take, words, ...(o.as === 'steps' || o.as === 'bullets' ? { as: o.as } : {}), ...(o.own === true ? { own: true } : {}) }] : [];
+      })
+    : undefined;
+
 export function cleanRecipe(raw: unknown): Recipe {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const out: Record<string, unknown> = {
@@ -30,6 +42,7 @@ export function cleanRecipe(raw: unknown): Recipe {
     title: str(r.title, 300),
     // Emptied on purpose is a choice: no words under the title.
     dek: r.dek === '' ? '' : str(r.dek, 800),
+    sections: sections(r.sections),
     order: strs(r.order, 300, 80),
     hide: strs(r.hide, 300, 80),
     heads: map(r.heads, (x) => str(x, 300)),

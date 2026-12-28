@@ -235,7 +235,7 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
   const history = (of: NonNullable<typeof away>) => <PutAway record={of} today={today} canEdit={canEdit} back={(x) => void inbox.back(x)} near={(path) => n && setGlance(tab.id, path ? { path } : null)} />;
 
   return (
-    <SheetPage tab={tab} title="Inbox" className="pp-inbox" lede={lede} acts={<Btn kind={inbox.items && !n ? 'main' : undefined} onClick={catchIt}>Catch something</Btn>} menu={menu}>
+    <SheetPage tab={tab} title="Inbox" className="pp-inbox" lede={lede} acts={<><Btn kind="quiet" onClick={() => A.openSingle('head', 'current')}>Empty your head</Btn><Btn kind={inbox.items && !n ? 'main' : undefined} onClick={catchIt}>Catch something</Btn></>} menu={menu}>
       <div
         ref={root}
         onKeyDown={onKeyDown}

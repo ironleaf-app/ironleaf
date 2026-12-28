@@ -178,9 +178,12 @@ const nameCol = (g: Grid, not: number[] = []) => {
 };
 
 /** The columns that are numbers all the way down, with their unit. */
+export const NAMES_IT = /^(?:v-?lans?|vlan ids?|ids?|(?:\w+ )?id|no\.?|nr\.?|#|(?:\w+ )?(?:code|ref|reference|extension|postcode|zip)|refs?\.?|ports?|tcp|udp|asn|as number|phones?|mobiles?|tel\.?|telephone|versions?|serial|serial (?:no\.?|number)|account(?: (?:no\.?|number))?|rooms?|racks?|units? (?:no\.?|number)|slots?|years?|invoice(?: (?:no\.?|number))?|order (?:no\.?|number)|ticket|step)$/i;
 export function numberCols(g: Grid): { i: number; unit: string }[] {
   const out: { i: number; unit: string }[] = [];
-  g.head.forEach((_, i) => {
+  g.head.forEach((h, i) => {
+    // A number that names something (a VLAN, a port, a phone number) measures nothing: it is not drawn or added up.
+    if (NAMES_IT.test(h.trim())) return;
     const cells = g.rows.map((r) => r[i]).filter((c) => c && !/^(?:-|\u2013|\u2014|n\/a|na|nil|tbc|tbd)$/i.test(c));
     if (cells.length < Math.max(1, g.rows.length * 0.6)) return;
     const all = cells.map(amount);

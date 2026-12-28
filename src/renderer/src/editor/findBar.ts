@@ -105,7 +105,7 @@ function findBar(view: EditorView): Panel {
   };
   const second = row(label(swap), swapOne, swapAll);
   second.hidden = true;
-  const more = button('swap', 'Replace', () => open(second.hidden));
+  const more = button('swap', 'Replace', () => open(!!second.hidden));
   const open = (yes: boolean) => {
     second.hidden = !yes;
     more.setAttribute('aria-expanded', String(yes));

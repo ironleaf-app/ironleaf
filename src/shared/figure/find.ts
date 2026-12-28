@@ -5,7 +5,7 @@
 
 import { loses, missing } from './draw';
 import { FIGURE_KINDS, type FigureKind, type FigureShelf, type FigureSpec } from './spec';
-import { amount, fromGrid, gridAt, isJoin, isTimeLabel, isTotal, level, nodeFrom, numberCols, plainWords, readFigure, spanIs, stateOf, whenIs, writeFigure, type Grid } from './text';
+import { NAMES_IT, amount, fromGrid, gridAt, isJoin, isTimeLabel, isTotal, level, nodeFrom, numberCols, plainWords, readFigure, spanIs, stateOf, whenIs, writeFigure, type Grid } from './text';
 
 export interface FoundFigure {
   id: string;
@@ -104,7 +104,16 @@ export function kindsOf(g: Grid): { kind: FigureKind; sure: number }[] {
       if (alike.length === 2 && !timed && /^(?:before|20\d\d|last|old|q\d)/i.test(g.head[alike[0].i])) say('slope', 0.9);
       if (alike.length > 4 && rows.length > 2) say('heat', 0.88);
       if (alike.length > 1 && alike.length < 6 && rows.length < 13) {
-        const whole = alike.length > 2 || timed;
+        // Sales, costs and what is left are not parts of one whole: they stand beside each other, never on top.
+        const value = (r: string[], c: { i: number }) => amount(r[c.i] ?? '')?.v ?? NaN;
+        const sums = alike.length > 2 && alike.some((c) => g.rows.every((r) => {
+          const others = alike.filter((x) => x !== c).map((x) => value(r, x));
+          const v = value(r, c);
+          const near = (n: number) => Math.abs(n - v) <= Math.abs(v) * 0.02 + 1;
+          return near(others.reduce((t, n) => t + n, 0)) || (others.length === 2 && near(Math.abs(others[0] - others[1])));
+        }));
+        const apart = sums || alike.filter((c) => /\b(?:profit|margin|net|gross|balance|target|budget|plan(?:ned)?|actual|forecast|total|average|mean|median|min|max|price|revenue|turnover|costs?|sales|income|expenses?|spen[dt])\b/i.test(g.head[c.i])).length > 1;
+        const whole = !apart && (alike.length > 2 || timed);
         say(whole ? 'stacked' : 'columns', timed && n > 4 ? 0.6 : 0.84);
         say(whole ? 'columns' : 'gap', 0.6);
       }
@@ -114,7 +123,7 @@ export function kindsOf(g: Grid): { kind: FigureKind; sure: number }[] {
     }
   } else if (n > 1 && n < 8 && g.head.length < 4) {
     const v = g.head.findIndex((_, i) => i < 2 && g.rows.every((r) => amount(r[i])));
-    if (v >= 0) say('numbers', 0.75);
+    if (v >= 0 && !NAMES_IT.test(g.head[v].trim())) say('numbers', 0.75);
   }
   if (/^(?:step|#|stage|phase)\b|^#$/i.test(g.head[0]) && n < 13) say('steps', 0.75);
   return out.sort((a, b) => b.sure - a.sure);

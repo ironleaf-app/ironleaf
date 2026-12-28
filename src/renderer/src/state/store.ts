@@ -21,7 +21,7 @@ export interface AppState {
   canSend: boolean;
   /** Whether notes can be changed (without a licence, Ironleaf reads and exports only). */
   canEdit: boolean;
-  toast: { words: string; action?: { label: string; run(): void }; leaving?: boolean } | null;
+  toast: { words: string; action?: { label: string; run(): void }; /** What else can be done about it, before the action. */ also?: { label: string; run(): void }; leaving?: boolean } | null;
 }
 
 let state: AppState = {
@@ -133,12 +133,12 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => toastTime.poke(), true);
   window.addEventListener('keydown', () => toastTime.poke(), true);
 }
-export function toast(words: string, action?: { label: string; run(): void }, ms = 5000): void {
+export function toast(words: string, action?: { label: string; run(): void }, ms = 5000, also?: { label: string; run(): void }): void {
   if (toastTimer) {
     clearTimeout(toastTimer);
     toastTimer = null;
   }
-  setState({ toast: { words, action } });
+  setState({ toast: { words, action, also } });
   toastTime.show(ms);
 }
 /** The pointer resting on the message (true) or leaving it (false). */

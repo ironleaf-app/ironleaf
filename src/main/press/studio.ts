@@ -8,7 +8,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { LeftOut } from '../../shared/ai-jobs';
-import { faceRules, FILES, kindOf, makePages, pageSvg, pressAsk, pressSystem, outlineOf, printHtml, readSuggestion, savesAs, storyOf, type Check, type DesignInput, type FileKind, type Made, type MakeExtra, type Suggestion } from '../../shared/press';
+import { askDesign, faceRules, FILES, kindOf, makePages, pageSvg, pressAsk, pressSystem, outlineOf, printHtml, savesAs, storyOf, type Check, type DesignInput, type FileKind, type Made, type MakeExtra, type Suggestion } from '../../shared/press';
 import type { Jobs } from '../ai/jobs';
 import { fenceTag } from '../ai/fence';
 import type { BrandPrinter } from '../brand-print';
@@ -142,14 +142,8 @@ export class PressStudio {
       if (r.error) throw new Error(r.error);
       return { text: r.text, ...(r.left ? { left: r.left } : {}) };
     };
-    let got = await turn('');
-    let read = readSuggestion(got.text, story, input.recipe, choose);
-    // An answer that isn't what was asked for is asked for once more, plainly.
-    if (!read) {
-      got = await turn('\n\nYour last answer could not be used. Answer with the JSON object only: no words before or after it.');
-      read = readSuggestion(got.text, story, input.recipe, choose);
-    }
-    if (!read) throw new Error('The AI’s answer couldn’t be used, so nothing was changed. Try again, or say it another way.');
-    return { ...read, ...(got.left ? { left: got.left } : {}) };
+    const got = await askDesign(turn, story, input.recipe, words, choose);
+    if (!got) throw new Error('The AI’s answer couldn’t be used, so nothing was changed. Try again, or say it another way.');
+    return { ...got.read, ...(got.left ? { left: got.left } : {}) };
   }
 }

@@ -11,6 +11,9 @@
 @import './blocks.css';
 @import './note.css';
 @import './today.css';
+@import './ahead.css';
+@import './head.css';
+@import './away.css';
 @import './settings.css';
 @import './projects.css';
 @import './people.css';
@@ -39,4 +42,5 @@
 @import './part-trial.css';
 @import './part-figure.css';
 @import './part-make.css';
+@import './part-carry.css';
 @import './part-new.css';

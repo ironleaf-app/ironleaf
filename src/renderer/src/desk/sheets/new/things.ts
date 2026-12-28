@@ -1,6 +1,6 @@
 // What is new, in words: the newest first. The command opens the real one; `where` says how to start when nothing is open to do it on.
 
-export type NewId = 'design' | 'arrange' | 'draw' | 'lean' | 'sums' | 'story' | 'send' | 'days' | 'pen' | 'trial' | 'make';
+export type NewId = 'ahead' | 'head' | 'design' | 'arrange' | 'draw' | 'lean' | 'sums' | 'story' | 'send' | 'days' | 'pen' | 'trial' | 'make';
 
 export interface NewThing {
   id: NewId;
@@ -17,6 +17,8 @@ export interface NewThing {
 const none = (bit: string) => `${bit}: as far as we could find, no other notes app does this.`;
 
 export const NEW_THINGS: readonly NewThing[] = [
+  { id: 'ahead', name: 'The weeks ahead, laid out', words: 'Everything with a day on it, laid into the hours you really have, around your meetings and days off. It says what won’t fit, and the last day each thing can be started. Keep the week in one press.', command: 'ahead', go: 'Open Ahead', where: 'Type “ahead” in the line below.' },
+  { id: 'head', name: 'Empty your head', words: 'Type everything that’s on your mind, a line each. Every line finds its own place: a project, a person, your shopping, a reminder. One press puts it all away, and one takes it back.', command: 'head', go: 'Empty your head', where: 'Type “empty your head” in the line below.' },
   { id: 'design', name: 'Designed, from the note you have', words: 'Pick what it should be and how it should look. Your headings, tables and lists become finished pages with real charts and drawings, and save as PDF, Word, PowerPoint or Excel. Eighteen kinds, fifteen styles, and it works without an AI.', command: 'design', go: 'Open Design', where: 'Type “design” in the line below.' },
   { id: 'arrange', name: 'Take a page apart and put it back together', words: 'Every part of a note is a card. Drag it, turn a list into a table or a drawing, send it to another note, or make the whole page into a project. It looks the page over for you too, and says what would tidy it. It counts every line, says when one is missing, and one press puts it all back.', command: 'arrange', go: 'Open Arrange', where: 'Open a note, then Arrange at the top.' },
   { id: 'draw', name: 'A table that draws itself', words: 'Plans, charts, networks, org charts, risk maps: thirty-nine kinds. It stays a small table in your note that any other app can read, so change a word and the drawing changes.', command: 'figure:add', go: 'Add a drawing', where: 'Type /drawing in a note, or right click a table.' },
@@ -31,6 +33,14 @@ export const NEW_THINGS: readonly NewThing[] = [
 ];
 
 export const SMALL_THINGS: readonly { name: string; words: string; command: string }[] = [
+  { name: 'Now', words: 'Today opens with the one thing to do next, why it’s that one, and how long it takes.', command: 'today' },
+  { name: 'A moved day, carried through', words: 'Change a date once. Every note, letter and task that still says the old one is found and changed with it.', command: 'carry' },
+  { name: 'Going away', words: 'Pick the days. It sorts what fits before, who could have the rest, and writes the note you leave behind.', command: 'away' },
+  { name: 'Questions, answered since', words: 'The AI reads your later notes against each open question, and shows the line that answers it.', command: 'open-questions' },
+  { name: 'The next note, already started', words: 'A note you write every week or month is ready the day before, with what was still open last time.', command: '' },
+  { name: 'What decides the finish', words: 'A project says when it will really end, and which steps that hangs on. It’s near the top of the project’s page.', command: '' },
+  { name: 'What a project is missing', words: 'The steps your finished ones like it all had, and this one doesn’t. They’re on the project’s page.', command: '' },
+  { name: 'What comes round', words: 'You do it every three weeks and never wrote that down. Today says when it’s about due.', command: '' },
   { name: 'Put it down, pick it up', words: 'When the phone goes, one line clears the desk. Later it all comes back as it lay.', command: 'put-down' },
   { name: 'I have 2 minutes', words: 'Keeps what you can read of a long note in the time you have.', command: 'lean-2' },
   { name: 'Who wrote what', words: 'How much of a note is yours, the AI’s or pasted in, with a mark beside each line.', command: 'who-wrote-what' },

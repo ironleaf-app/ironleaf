@@ -6,6 +6,24 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 10.4.0 — 2026-12-29
+
+- Now: Today opens with the one thing to do next, why it is that one, how long it takes, and what comes after it.
+- Ahead: the weeks to come laid out around your meetings and days off, with what won’t fit, the last day each thing can start, and a week kept in one press.
+- A moved day, carried through: change a date once and the letters, notes and tasks that still say the old one are found and changed together, with one Undo.
+- Empty your head: type everything on your mind, a line each, and every line finds its own place: a project, a person, your shopping or a reminder.
+- The next note, already started: a note you write every week or month is ready the day before, with what was still open last time.
+- What decides the finish: a project says when it will really end, from how late things usually run, and which step is worth pressing.
+- Going away: pick the days and it sorts what fits before, who could have the rest and what is coming in, and writes the note you leave behind.
+- Questions, answered since: the AI reads your later notes against each open question, and what it finds stands under the question with the note it came from.
+- What comes round: do a thing every few weeks and Today says when it is about due again, with nothing set up.
+- What a project is missing: the steps your finished projects like it had and this one doesn’t, with the day each would fall on here. The AI finds the ones that were put in other words.
+- A task that starts with somebody’s name, “Priya to confirm the date”, is theirs wherever tasks are counted.
+- Today’s Also shows its first ten lines, and the rest at a press.
+- What’s new in 10 has the weeks ahead and Empty your head to play with, on made-up lines.
+- A long name in a small space is cut at a word, never in the middle of one.
+- Newer parts underneath, among them the diagram, sign-in and build packages.
+
 ## 10.3.0 — 2026-12-29
 
 - Design is made again. One note becomes any of eighteen kinds of document: a report, proposal, brief, handout, newsletter, slides, one-pager, poster, dashboard, status report, project plan, minutes, decision record, technical design, runbook, data sheet, drawing sheet or workbook.

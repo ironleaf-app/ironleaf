@@ -5,6 +5,8 @@
 import { safeName as safeFileName } from '../project-file';
 import { readyPart } from './catalog';
 import { lostLines } from './lost';
+import { bitsOf, sorted, without, wordsOfPile, type Pile } from './bits';
+import { boldLine } from './bold';
 import { mergeEdits } from '../merge-text';
 import { insideOf, newId, partLines, piecesOf, readPage, wordsIn, writePage, type Page, type Part } from './page';
 import { isLong, paragraphsOf, sentences, turn, type Shape } from './turn';
@@ -32,7 +34,8 @@ export type Step =
   | { op: 'add'; part: string; before: string | null }
   /** `over`: the words it was written over, so what is written there meanwhile isn't lost. */
   | { op: 'write'; id: string; text: string; over?: string }
-  | { op: 'new'; title: string; text: string; before: string | null }
+  /** `instead`: words on the page that it says again, which go to the bin as they were. */
+  | { op: 'new'; title: string; text: string; before: string | null; instead?: string[] }
   | { op: 'turn'; id: string; to: Shape }
   | { op: 'under'; id: string }
   | { op: 'apart'; id: string }
@@ -45,6 +48,8 @@ export type Step =
   | { op: 'scatter' }
   | { op: 'join'; id: string; to: string }
   | { op: 'heads'; id: string }
+  /** Numbered bits of the page put under headings (./bits). */
+  | { op: 'sort'; into: Pile[] }
   | { op: 'tidy'; id: string; what: 'blank' | 'long' };
 
 export const startDraft = (path: string, text: string): Draft => ({ path, title: path.split('/').pop()!.replace(/\.md$/i, ''), was: text, page: readPage(text), others: {}, binned: [] });
@@ -78,11 +83,10 @@ const shorter = (lines: readonly string[]): string[] => {
   }
   return out;
 };
-const BOLD_LINE = /^ {0,3}(?:\*\*|__)([^*_\s](?:.{0,68}?[^*_\s])?)(?:\*\*|__)\s*:?\s*$/;
 /** Lines wholly in bold, a gap over them and words under them: headings in all but name. Where they stand. */
 export function boldHeads(lines: readonly string[]): number[] {
   const inside = insideOf(lines);
-  return lines.flatMap((l, i) => (!inside[i] && BOLD_LINE.test(l) && !/[.!?](?:\*\*|__)/.test(l) && !(lines[i - 1] ?? '').trim() && lines.slice(i + 1).some((x) => x.trim()) ? [i] : []));
+  return lines.flatMap((l, i) => (!inside[i] && boldLine(l) !== null && !(lines[i - 1] ?? '').trim() && lines.slice(i + 1).some((x) => x.trim()) ? [i] : []));
 }
 /** Every heading in some lines moved down (or up) by `by`, never past the sixth. */
 export function ranked(lines: readonly string[], by: number): string[] {
@@ -133,6 +137,10 @@ const followed = (r: Remade): Page => r.moved.filter((m) => m.from).reduce((p, m
 
 /** A step with what it was made over, so it can be taken again on a page somebody has written in since. */
 export function based(d: Draft, s: Step): Step {
+  if (s.op === 'sort') {
+    const bits = bitsOf(d.page);
+    return { ...s, into: s.into.map((p) => (p.words ? p : { ...p, words: wordsOfPile(bits, p.take) })) };
+  }
   if (s.op !== 'write') return s;
   const lines = s.id === 'top' ? d.page.top : d.page.parts.find((p) => p.id === s.id)?.body;
   return lines ? { ...s, over: lines.join('\n').trim() } : s;
@@ -159,7 +167,7 @@ export function take(d: Draft, s: Step, on: Around): Draft | null {
       const at_ = new Set(boldHeads(lines));
       if (!at_.size) return null;
       const mark = '#'.repeat(Math.min(6, s.id === 'top' ? rankOf(page) : part.level + 1));
-      const body = lines.map((l, i) => (at_.has(i) ? `${mark} ${BOLD_LINE.exec(l)![1].replace(/:$/, '')}` : l));
+      const body = lines.map((l, i) => (at_.has(i) ? `${mark} ${boldLine(l)}` : l));
       if (s.id !== 'top') return swap({ body });
       return { ...d, page: readPage(writePage({ ...page, top: body })) };
     }
@@ -184,8 +192,11 @@ export function take(d: Draft, s: Step, on: Around): Draft | null {
     case 'new': {
       const title = s.title.replace(/\s+/g, ' ').trim();
       if (!title) return null;
-      const to = placeOf(parts, s.before);
-      return put({ parts: [...parts.slice(0, to), { id: newId(title, ids), title, level: rankOf(page), body: ranked(spaced(s.text.split('\n')), 0) }, ...parts.slice(to)] });
+      const out = s.instead?.length ? without(page, s.instead) : null;
+      const now = out?.page ?? page;
+      const to = placeOf(now.parts, s.before);
+      const own: Part = { id: newId(title, ids), title, level: rankOf(page), body: ranked(spaced(s.text.split('\n')), 0) };
+      return { ...d, page: { ...now, parts: [...now.parts.slice(0, to), own, ...now.parts.slice(to)] }, ...(out?.gone.length ? { binned: [...d.binned, { id: `${own.id}-was`, title: `${title}, as it was written`, level: 2, body: out.gone }] } : {}) };
     }
     case 'write': {
       const now = (s.id === 'top' ? page.top : part.body).join('\n').trim();
@@ -258,6 +269,10 @@ export function take(d: Draft, s: Step, on: Around): Draft | null {
     }
     case 'drop':
       return put({ parts: parts.filter((p) => p !== part) }, { binned: [...d.binned, part] });
+    case 'sort': {
+      const next = sorted(page, s.into, rankOf(page));
+      return next && { ...d, page: next };
+    }
     case 'whole': {
       const w = WHOLES.find((x) => x.id === s.to);
       return w ? { ...d, page: followed(remake(page, w, on.today)) } : null;
