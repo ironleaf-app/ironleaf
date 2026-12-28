@@ -50,10 +50,10 @@ path.
 
 ## Dependency updates
 
-Dependabot opens grouped pull requests every Monday ([.github/dependabot.yml](../.github/dependabot.yml)): one for
-all minor and patch npm updates, one per major update, one for GitHub Actions. They go through CI and a maintainer's
-review like any other change. Security alerts and automatic security updates are on. `@earendil-works/pi-ai` is
-left out on purpose: it is patched by `tools/patch-pi-ai.mjs` and upgraded by hand.
+Packages are brought up to date by hand as part of a release. Dependabot opens a pull request only for a security fix
+([.github/dependabot.yml](../.github/dependabot.yml)): its weekly updates are off, because each one ran every check and
+wrote to every maintainer. Security alerts and automatic security updates are on. `@earendil-works/pi-ai` is left out
+on purpose: it is patched by `tools/patch-pi-ai.mjs` and upgraded by hand.
 
 Workflows pin every action to a full commit SHA, and the repository only allows GitHub's own actions, the CLA
 action and Dependabot's. Adding another action means allowing it in GitHub’s Settings › Actions › General (or in
