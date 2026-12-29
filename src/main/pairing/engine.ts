@@ -33,7 +33,8 @@ import { extractZip, zipItems } from '../zip';
 import { readEnex } from './enex';
 import { isKeepNote, keepFolder, readKeep } from './keep';
 import { looksLikeNotion, readNotion } from './notion';
-import { isLogseqGraph, isRoamExport, readLogseq, readRoam } from './outliner';
+import { isLogseqDatabase, isLogseqGraph, readLogseq } from './logseq';
+import { isRoamExport, readRoam } from './outliner';
 import { isReadwiseCsv, readReadwise } from './readwise';
 import { listRoamSiblings } from './roam-assets';
 import { bytesHash, fileSafe, isoDay, textHash, TOKEN, type SourceItem, type SourceRead } from './source';
@@ -265,6 +266,7 @@ export async function readSource(source: string, vaultRoot: string, o: ReadOptio
     if (read && unpackSkipped.length) read.skipped.unshift(...unpackSkipped);
     const want = o.kind;
     if (!read || (want && read.kind !== want)) {
+      if (!isFile && (await isLogseqDatabase(path))) throw new Error('That folder is from Logseq’s database version, which keeps every note in one file Ironleaf can’t read yet. Choose the folder of Markdown files you had before it: the one with pages and journals in it.');
       const how = want ? ` ${sourceHow(want).how}` : '';
       throw new Error(want ? `That doesn’t look like ${/^[aeiou]/i.test(SOURCE_APPS[want]) ? 'an' : 'a'} ${SOURCE_APPS[want]} export.${how}` : 'Ironleaf can’t tell which app that came from. It reads exports from Evernote (.enex), Notion (.zip), Google Keep (Takeout), Readwise (.csv), Logseq (a graph folder) and Roam (.json).');
     }
@@ -292,10 +294,10 @@ export async function planOf(vaultRoot: string, read: SourceRead, o: { sourceFil
     sourceFile: o.sourceFile,
     into,
     notes: notes.length,
-    files: kept.reduce((s, i) => s + i.files.length, 0),
+    files: new Set(kept.flatMap((i) => i.files.map((f) => f.key))).size,
     views: read.views.length,
     daily: kept.length - notes.length,
-    sample: kept.slice(0, 6).map((i) => i.title),
+    sample: kept.slice(0, 6).map((i) => (i.day ? pairDay(new Date(`${i.day}T12:00:00`)) : i.title)),
     skipped: [...read.skipped, ...leftOut.map((i) => ({ what: i.title.trim() || i.id, why: 'Empty: nothing to bring in' }))],
     again: state ? { lastRun: pairDay(new Date(state.lastRun)), notes: Object.keys(state.items).length } : null,
   };
@@ -557,12 +559,16 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
   const titleOf = new Map(live.map((i) => [i.id, i.title]));
   /** Link tokens made into vault links (an item not brought in: its name as words). */
   const resolve = (s: string): string =>
-    s.replace(TOKEN, (_, kind: string, target: string, label: string) => {
+    s.replace(TOKEN, (_, kind: string, target: string, label: string, at: number) => {
+      // In a table's row the bar before a link's words is written so it doesn't end the cell.
+      const bar = s[s.lastIndexOf('\n', at) + 1] === '|' ? '\\|' : '|';
       if (kind === 'file' || kind === 'embed-file') {
         const rel = fileRel.get(target);
         if (!rel) return label;
-        return kind === 'embed-file' ? `![[${rel}]]` : `[[${rel}${label && label !== rel.split('/').pop() ? `|${label}` : ''}]]`;
+        if (kind === 'embed-file') return `![[${rel}${label ? `${bar}${label.replace(/\|/g, bar)}` : ''}]]`;
+        return `[[${rel}${label && label !== rel.split('/').pop() ? `${bar}${label}` : ''}]]`;
       }
+      if (kind === 'day') return `[[${linkPath(dailyRel(target, o.daily))}${label && label !== target ? `${bar}${label}` : ''}]]`;
       const hash = target.indexOf('#');
       const itemId = hash >= 0 ? target.slice(0, hash) : target;
       const frag = hash >= 0 ? target.slice(hash) : '';
@@ -570,7 +576,7 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
       if (!rel || gone.has(itemId)) return label || titleOf.get(itemId) || '';
       if (kind === 'embed-note') return `![[${linkPath(rel)}${frag}]]`;
       const shown = label || (frag ? '' : titleOf.get(itemId) ?? '');
-      return `[[${linkPath(rel)}${frag}${shown && shown !== rel.split('/').pop()!.replace(/\.md$/i, '') ? `|${shown}` : ''}]]`;
+      return `[[${linkPath(rel)}${frag}${shown && shown !== rel.split('/').pop()!.replace(/\.md$/i, '') ? `${bar}${shown}` : ''}]]`;
     });
   /** A vault link ("[[From Notion/Team/Ana|Ana]]") back to the source's id for it, for sending a relation back. */
   const byRel = new Map([...relOf.entries()].map(([id, rel]) => [linkPath(rel).toLowerCase(), id]));

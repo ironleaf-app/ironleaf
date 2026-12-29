@@ -349,20 +349,29 @@ function buildInline(view: EditorView, ctx: PreviewContext): { decorations: Deco
               markRange(linkMark, innerFrom + pipe + 1, node.to - 2);
             } else {
               const hash = inner.indexOf('#');
-              if (hash > 0 && /^page=\d/.test(inner.slice(hash + 1))) {
-                markRange(linkMark, innerFrom, innerFrom + hash);
-                replaceWith(Decoration.replace({ widget: new TextWidget(partWords(inner.slice(hash + 1)), cls, fullTarget) }), innerFrom + hash, node.to - 2);
+              // The note's name, as reading says it: the folders before it are where it is, not what it is called.
+              const name = innerFrom + inner.slice(0, hash < 0 ? inner.length : hash).lastIndexOf('/') + 1;
+              if (name > innerFrom) hideRange(innerFrom, name);
+              const part = hash > 0 ? partWords(inner.slice(hash + 1)) : '';
+              if (hash > 0 && !part.startsWith(' › ')) {
+                markRange(linkMark, name, innerFrom + hash);
+                if (part) replaceWith(Decoration.replace({ widget: new TextWidget(part, cls, fullTarget) }), innerFrom + hash, node.to - 2);
+                else hideRange(innerFrom + hash, node.to - 2);
               } else if (hash > 0) {
-                markRange(linkMark, innerFrom, innerFrom + hash);
+                markRange(linkMark, name, innerFrom + hash);
                 // A block reference's caret ([[Note#^id]]) is the link's mark, not its words (V12, 28 Oct 2026).
                 const caret = inner[hash + 1] === '^' ? 1 : 0;
                 replaceWith(Decoration.replace({ widget: new TextWidget(' › ', `${cls} cm-nv-wikilink-sep`, fullTarget) }), innerFrom + hash, innerFrom + hash + 1 + caret);
                 markRange(linkMark, innerFrom + hash + 1 + caret, node.to - 2);
               } else if (hash === 0) {
-                hideRange(innerFrom, innerFrom + 1);
-                markRange(linkMark, innerFrom + 1, node.to - 2);
+                const line = inner[1] === '^' ? partWords(inner.slice(1)).replace(' › ', '') || 'this line' : null;
+                if (line) replaceWith(Decoration.replace({ widget: new TextWidget(line, cls, fullTarget) }), innerFrom, node.to - 2);
+                else {
+                  hideRange(innerFrom, innerFrom + 1);
+                  markRange(linkMark, innerFrom + 1, node.to - 2);
+                }
               } else {
-                markRange(linkMark, innerFrom, node.to - 2);
+                markRange(linkMark, name, node.to - 2);
               }
             }
             hideRange(node.to - 2, node.to);

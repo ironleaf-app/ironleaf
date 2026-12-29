@@ -6,6 +6,19 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 10.5.1 — 2026-12-30
+
+- Bring your Logseq folder in as it was: tasks with their days, times, repeats and time spent, links to a page or a single line, pictures at their size, PDF highlights, quotes, tips, tables and numbered lists. Pages inside pages become folders, and journals become your daily notes.
+- Before anything is written, the import lists what it will leave out and why. The folder it reads is never changed.
+- Bring the same Logseq folder in again later: new pages come in, changed ones are brought up to date, and what you wrote here is kept.
+- A link to one line says the note’s name, never its folder or a code.
+- Time spent on a task reads “45 min spent” on its line.
+- A note’s facts keep to even rows: no empty line under the tags.
+- A wide picture gives way in a narrow window, so no line runs off the edge.
+- A folded line’s mark matches the page, light or dark.
+- Adding a task and then changing a price or a day in another note are said as two things, never joined into one message.
+- Ironleaf is not affiliated with or endorsed by the makers of other notes apps.
+
 ## 10.5.0 — 2026-12-29
 
 - Enough for today: when what is left won’t fit before you stop, Today says so and offers a day with room for each. When it is all done, it says that instead.

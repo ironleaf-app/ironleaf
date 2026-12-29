@@ -11,7 +11,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Document } from 'yaml';
 import { asStrings, changeProps, isMachineProp, propKind, propsReadable, readProps, type PropKind, type PropValue } from '../../../shared/frontmatter';
-import { inlineFields, setInlineField } from '../../../shared/inline-fields';
+import { factsInWords, setInlineField } from '../../../shared/inline-fields';
 import { factKind, fieldRows, isEmptyValue, keyWords, linkOf, linksOnly, type FieldKindHint, type FieldLink, type FieldRow } from '../../../shared/note-page';
 import { DatePill } from './plan/DatePill';
 import { OwnerChip } from './plan/OwnerChip';
@@ -174,7 +174,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
     // One pass (t102, 9 Nov 2026): the counts and the properties read the note's fields together, not twice.
     const counts = new Map<string, number>();
     const merged: Record<string, PropValue> = {};
-    for (const f of inlineFields(text)) {
+    for (const f of factsInWords(text)) {
       counts.set(f.key, (counts.get(f.key) ?? 0) + 1);
       if (f.value === null) continue;
       const had = merged[f.key];

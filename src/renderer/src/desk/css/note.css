@@ -49,7 +49,7 @@
 .field-value { min-width: 0; font: 400 var(--f-3)/22px var(--prose); color: var(--ink); padding-block: 7px 8px; }
 .field-text { display: flex; }
 .field-value textarea, .field-value input:not([type='checkbox']), .field-key-input { font: inherit; color: inherit; field-sizing: content; min-width: 40px; max-width: 100%; border-radius: var(--r-s); caret-color: var(--leaf); }
-.field-value textarea { flex: 1; min-height: 22px; resize: none; overflow: hidden; }
+.field-value textarea { display: block; flex: 1; min-height: 22px; resize: none; overflow: hidden; }
 :is(.field-value, .field-row) :is(textarea, input:not([type='checkbox'])):focus { box-shadow: 0 0 0 2px var(--leaf); outline: none; }
 .field-offer, .field-add { grid-column: auto; display: flex; align-items: center; gap: 6px; min-height: 30px; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); text-align: start; border-radius: var(--r-s); }
 .field-offer { border-bottom: 1px solid var(--rule-2); }
@@ -75,14 +75,16 @@
 .prop-item.is-tag .prop-item-text { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-2); }
 .prop-item.is-tag .prop-item-text:hover { color: var(--leaf); }
 .prop-item-remove { align-self: center; }
+/* The place to add one takes no room until it is pressed, or a full line would stand over an empty one. */
 .prop-add-wrap { position: relative; display: inline-flex; align-items: baseline; }
-.field-value .prop-add-input { width: 54px; max-width: 54px; min-width: 0; field-sizing: fixed; }
+.prop-add-wrap:not(:focus-within) { width: 0; margin-inline-start: -10px; }
+.field-value .prop-add-input { flex: none; width: 54px; max-width: 54px; min-width: 0; field-sizing: fixed; }
 .prop-suggest { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; display: grid; min-width: 150px; padding: 4px; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-2); }
 .prop-suggest button { padding: 5px 9px; border-radius: var(--r-s); font: 400 var(--f-3)/1.35 var(--prose); }
 .prop-suggest button:hover { background: var(--wash); }
 .field-value > .d-tick { appearance: none; display: block; margin-block: 2px; }
 .field-note { flex-basis: 100%; font: 400 var(--f-1)/1.5 var(--fact); color: var(--amber); }
-.field-where { font: 400 var(--f-0)/1.5 var(--fact); color: var(--ink-4); }
+.field-where { margin-inline-start: var(--s-1); font: 400 var(--f-0)/1.5 var(--fact); color: var(--ink-4); }
 .field-fact-empty { color: var(--ink-4); }
 .properties.is-broken { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-3); padding: 10px 12px 10px 14px; border-radius: var(--r-s); background: var(--red-wash); color: var(--red); font: 400 var(--f-3)/1.4 var(--prose); }
 .properties.is-broken > span { flex: 1 1 26ch; min-width: 0; }

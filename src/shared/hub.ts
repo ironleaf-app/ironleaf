@@ -156,8 +156,9 @@ const QUIET_MARKS = [
   /\s*⏱\uFE0F?\s*\d{1,3}\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?)(?:\s*\d{1,2}\s*(?:m|min|mins|minutes?))?(?![\p{L}])/giu,
   /\s*\[spent::[^\]]*\]/giu,
 ];
-/** The words without them. */
-export const stripQuietMarks = (text: string): string => QUIET_MARKS.reduce((words, re) => words.replace(re, ''), text);
+/** The words without them. A mark that ran up to the next word leaves the space it took: what comes after (a line's own
+ *  ^name) is still a word of its own. */
+export const stripQuietMarks = (text: string): string => QUIET_MARKS.reduce((words, re) => words.replace(re, (mark) => (/\s$/.test(mark) ? ' ' : '')), text);
 
 function fromWritten(text: string, ref: Date): string | null {
   const r = readDay(text, ref);

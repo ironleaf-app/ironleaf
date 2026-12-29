@@ -1,5 +1,6 @@
 // A note's own words as they are read, not as they are typed: for the lines shown beside a name.
 
+import { wikiWords } from '../../../shared/markdown';
 import { unmarked } from '../../../shared/step-marks';
 
 /** A day written in a note, said: "13 Mar 2027". */
@@ -14,7 +15,7 @@ export const plainLine = (s: string): string =>
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<\/?[a-z][a-z0-9]*(?:\s[^<>]*)?>/gi, '')
     .replace(/!\[\[[^\]|]+\.\w{2,7}(?:[|#][^\]]*)?\]\]/g, '')
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, (_, name: string) => name.replace(/^.*\/(?=[^/])/, ''))
+    .replace(/!?\[\[([^\]]+)\]\]/g, (_, inner: string) => wikiWords(inner))
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/^[\s>*#+-]*(?:\[[^\]]\]\s+)?/i, '')
     .replace(/[*_`~=]{1,3}/g, '')

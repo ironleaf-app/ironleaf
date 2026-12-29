@@ -374,7 +374,7 @@ textarea.nv-pic-say { width: 100%; padding: var(--s-2) 0 0; border: 0; backgroun
 .cm-nv-fold { display: inline-grid; place-items: center; width: 16px; height: 100%; color: var(--ink-4); opacity: 0; transition: opacity var(--fast), rotate var(--fast); }
 .cm-nv-fold.is-open { rotate: 90deg; }
 .cm-gutters:hover .cm-nv-fold, .cm-nv-fold:not(.is-open) { opacity: 1; }
-.cm-foldPlaceholder { background: var(--sheet-3); border: 0; color: var(--ink-3); border-radius: var(--r-s); padding: 0 6px; margin-inline-start: 6px; }
+.cm-editor .cm-content .cm-foldPlaceholder { background: var(--sheet-3); border: 0; color: var(--ink-3); border-radius: var(--r-s); padding: 0 6px; margin-inline-start: 6px; }
 .cm-nv-block-gutter { min-inline-size: 40px; user-select: none; }
 .cm-nv-block-gutter .cm-gutterElement { display: flex; align-items: center; justify-content: flex-end; padding: 0 8px 0 0; }
 /* A narrow sheet has room for one: the handle's menu adds a block too. */

@@ -12,7 +12,7 @@ import { blockOf, matchesHeading } from '../../../../shared/blocks';
 import { isoDay } from '../../../../shared/days';
 import { DOCS_FOLDER, isDocNote } from '../../../../shared/doc-file';
 import { propsReadable, readProps } from '../../../../shared/frontmatter';
-import { inlineFields } from '../../../../shared/inline-fields';
+import { factsInWords } from '../../../../shared/inline-fields';
 import { setTableLineCell, tableLineCell } from '../../../../shared/layouts';
 import { displayTitle } from '../../../../shared/markdown';
 import { withSpeakerNames } from '../../../../shared/meeting-speakers';
@@ -581,7 +581,7 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
   const legible = useMemo(() => text === null || propsReadable(text), [text]);
   const hasFacts = useMemo(() => {
     if (text === null) return false;
-    return fieldRows(readProps(text), []).some((r) => r.show !== 'add') || inlineFields(text).length > 0;
+    return fieldRows(readProps(text), []).some((r) => r.show !== 'add') || factsInWords(text).length > 0;
   }, [text]);
   const hasPageConnections = useMemo(() => {
     if (isPrivate || !noteEntry) return false;

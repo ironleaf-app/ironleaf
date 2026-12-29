@@ -20,10 +20,13 @@ export interface ParsedWikilink {
   alias?: string;
 }
 
-/** What a link to a part of something says after its name: " › Decisions", or ", page 4" in a PDF. */
+/** What a link to a part of something says after its name: " › Decisions", or ", page 4" in a PDF. A line named in words
+ *  ("^tiles") says them; one named by a machine ("^65a1b2c3") says nothing, as nobody can read it. */
 export function partWords(part: string): string {
   const page = /^page=(\d+)/.exec(part);
-  return page ? `, page ${page[1]}` : ` › ${part.replace(/^\^/, '')}`;
+  if (page) return `, page ${page[1]}`;
+  if (part.startsWith('^') && /\d/.test(part)) return '';
+  return ` › ${part.replace(/^\^/, '')}`;
 }
 
 /** Splits the inside of a [[...]] link into target, heading and alias. In a table its bar is often written "\|". */

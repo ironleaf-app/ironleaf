@@ -9,6 +9,14 @@ import type { Came, Found, Way } from './ways';
 
 type Step = { at: 'how' | 'looking' } | { at: 'found'; found: Found } | { at: 'coming'; found: Found; say: string; part: number } | { at: 'done'; came: Came; undone?: string } | { at: 'wrong'; why: string };
 
+/** What was left out, combined or kept beside, each under its own name with why. */
+const Lists = ({ of }: { of: Came['lists'] }) => of.filter((l) => l.of.length).map((l) => (
+  <details key={l.name} className="pl-more">
+    <summary>{l.name} <span className="d-count">{l.of.length}</span></summary>
+    <ul className="pl-names">{l.of.slice(0, 50).map((o, i) => <li key={i}>{A.titleOf(o.what)}{o.why && <small>{o.why}</small>}</li>)}</ul>
+  </details>
+));
+
 export function Bring({ way, onClose, onMade }: { way: Way; onClose(): void; onMade(made: { paths: string[]; where: string }): void }) {
   const [step, setStep] = useState<Step>({ at: 'how' });
   const [into, setInto] = useState('');
@@ -64,6 +72,7 @@ export function Bring({ way, onClose, onMade }: { way: Way; onClose(): void; onM
             <p className="d-slip-say">{step.found.say}</p>
             {step.found.into !== undefined && <Field name="They go in" help="A folder in your notes. It is made if it isn’t there."><input className="d-box" value={into} onChange={(e) => setInto(e.target.value)} /></Field>}
             {step.found.sample.length > 0 && <ul className="pl-names" aria-label="Some of them">{step.found.sample.slice(0, 6).map((n) => <li key={n}>{n.replace(/\.md$/i, '').replaceAll('/', ' / ')}</li>)}{step.found.more > 0 && <li>and {step.found.more.toLocaleString('en-AU')} more</li>}</ul>}
+            {step.found.lists && <Lists of={step.found.lists} />}
             {step.found.warn && <p className="d-said">{step.found.warn}</p>}
             <p className="d-said">Nothing has been written yet.</p>
             <div className="d-slip-acts">
@@ -89,12 +98,7 @@ export function Bring({ way, onClose, onMade }: { way: Way; onClose(): void; onM
                 <ul className="pl-names">{step.came.both.map((b) => <li key={b.theirs}><button type="button" className="d-link" title="Open both, side by side" onClick={() => open(b.yours, b.theirs)}>{A.titleOf(b.yours)}</button></li>)}</ul>
               </div>
             )}
-            {!step.undone && step.came.lists.filter((l) => l.of.length).map((l) => (
-              <details key={l.name} className="pl-more">
-                <summary>{l.name} <span className="d-count">{l.of.length}</span></summary>
-                <ul className="pl-names">{l.of.slice(0, 50).map((o, i) => <li key={i}>{A.titleOf(o.what)}{o.why && <small>{o.why}</small>}</li>)}</ul>
-              </details>
-            ))}
+            {!step.undone && <Lists of={step.came.lists} />}
             <div className="d-slip-acts">
               {step.came.undo && !step.undone && <Btn kind="quiet" onClick={() => attempt(step.came.undo!().then((undone) => ({ ...step, undone })))}>Undo</Btn>}
               {step.came.first && !step.undone && <Btn onClick={() => open(step.came.first!)}>Open the first</Btn>}

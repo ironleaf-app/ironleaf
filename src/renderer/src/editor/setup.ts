@@ -133,7 +133,8 @@ const theme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--ink)' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--prose)', lineHeight: '1.6', overflowX: 'hidden' },
-  '.cm-content': { caretColor: 'var(--leaf)', padding: '0 0 34vh' },
+  // A wide picture gives way to the sheet; the words never widen to hold it and run off the edge.
+  '.cm-content': { caretColor: 'var(--leaf)', padding: '0 0 34vh', minWidth: '0' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--leaf)', borderLeftWidth: '2px' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--pick) !important' },
   '.cm-gutters': { backgroundColor: 'transparent', border: 'none', color: 'var(--ink-4)' },
