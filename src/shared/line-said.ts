@@ -4,6 +4,7 @@
 import { diffSeq } from './note-diff';
 import { bareLine, wordings, type LineChange, type LineStory, type Stories } from './line-story';
 import { lineMark, originSaid, siteOf, spoken, type Origin, type Pasted } from './line-source';
+import { wikiWords } from './markdown';
 import { joinNames } from './words';
 import { cleanAuthor, type VersionAuthor } from './versions';
 
@@ -59,7 +60,7 @@ const until = (at: number, now: number) => onDay(at, now).replace(/^on \w+ /, ''
 export function plainLine(line: string): string {
   const said = (/^\s*\|/.test(line) ? line : bareLine(line))
     .replace(/<[^<>]{0,200}>|\*\*|__|==|~~|`/g, '')
-    .replace(/!?\[\[(?:[^\]|]{0,300}\|)?([^\]|]{0,300})\]\]/g, '$1')
+    .replace(/!?\[\[([^\]]{0,600})\]\]/g, (_m, inner: string) => wikiWords(inner))
     .replace(/\[([^\]]{0,300})\]\([^)]{0,900}\)/g, '$1');
   const cells = /^\s*\|/.test(line) ? said.split('|').map((c) => c.trim()).filter(Boolean).join(', ') : said;
   return cells.replace(/\s+/g, ' ').trim();

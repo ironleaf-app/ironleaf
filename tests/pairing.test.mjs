@@ -296,16 +296,16 @@ test('a Logseq graph: properties up top, tasks as ticks, block references and em
   assert.deepEqual(gp.tags, ['home', 'outdoors']);
   assert.deepEqual(gp.aliases, ['Veggie patch']);
   assert.match(garden, /^\s+- \[ \] Tomatoes in bed 2$/m);
-  assert.match(garden, /^\s+- \[x\] Compost turned \^6530a1b2-0000-4000-8000-000000000001$/m);
-  assert.match(garden, /!\[\[From Logseq\/graph\/Files\/Garden\/plot_1698\.png\]\]/);
+  assert.match(garden, /^\s+- \[x\] Compost turned \^00000001$/m);
+  assert.match(garden, /!\[\[From Logseq\/graph\/Files\/Garden\/plot_1698\.png\|plot\]\]/);
   assert.match(garden, /\[\[From Logseq\/graph\/Projects\/Shed\]\]/);
   const shed = read(v, 'From Logseq/graph/Projects/Shed.md');
-  assert.match(shed, /Ask about iron sheets \[\[From Logseq\/graph\/Garden#\^6530a1b2-0000-4000-8000-000000000001\|Compost turned\]\]/);
-  assert.match(shed, /!\[\[From Logseq\/graph\/Garden#\^6530a1b2-0000-4000-8000-000000000001\]\]/);
+  assert.match(shed, /Ask about iron sheets \[\[From Logseq\/graph\/Garden#\^00000001\|Compost turned\]\]/);
+  assert.match(shed, /!\[\[From Logseq\/graph\/Garden#\^00000001\]\]/);
   assert.match(shed, /#weekend-jobs/);
   assert.doesNotMatch(shed, /collapsed::/);
   // The reference resolves to the block.
-  assert.equal(B.blockOf(garden, '^6530a1b2-0000-4000-8000-000000000001').text.trim(), '- [x] Compost turned');
+  assert.equal(B.blockOf(garden, '^00000001').text.trim(), '- [x] Compost turned');
   const day = read(v, 'Journal/27 10 2026.md');
   assert.match(day, /^My own words for the day\./);
   assert.match(day, /Merged from Logseq/);

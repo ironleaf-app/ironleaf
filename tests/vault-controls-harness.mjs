@@ -9,10 +9,10 @@
 // Part of tests/vault-controls.test.mjs; not a test itself.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clockAt } from './clock-script.mjs';
@@ -334,17 +334,22 @@ export async function buildRenderer(work) {
   const key = h.digest('hex').slice(0, 16) + (process.env.NV_CONTROLS_SOURCEMAP ? '-map' : '');
   // Namespaced by worktree (p11, 4 Nov 2026): the box runs several coders' sweeps at once, and the old shared
   // `nv-controls-dist-*` name meant one coder's build deleted another's bundle mid-sweep (ENOENT on re-navigation).
-  // Our clean-up touches our namespace only, and the name no longer matches the old shared prefix.
+  // The name no longer matches the old shared prefix, and clean-up takes only bundles unused for a day.
   const ns = createHash('sha256').update(root).digest('hex').slice(0, 8);
   const mine = `nvctrl-dist-${ns}-${key}`;
-  const dir = path.join(tmpdir(), mine);
+  // Kept on disk, not in the temp folder (30 Dec 2026): /tmp is held in memory on the box, and 292 of these
+  // bundles had filled 5.6 GB of it. NV_CONTROLS_DIST puts them somewhere else.
+  const store = process.env.NV_CONTROLS_DIST || path.join(homedir(), '.cache', 'ironleaf-tests');
+  mkdirSync(store, { recursive: true });
+  const dir = path.join(store, mine);
   if (!existsSync(path.join(dir, 'index.html'))) {
-    // Only finished bundles of other keys go; a bundle still being built (its own suffix below) is left alone.
-    const done = new RegExp(`^nvctrl-dist-${ns}-[0-9a-f]{16}(-map)?$`);
+    // Every worktree's bundles over a day old go, not only ours: a worktree that is gone never comes back to clear
+    // its own. A half-built one (its own suffix below) that old was left by a run that was stopped.
+    const done = /^nvctrl-dist-[0-9a-f]{8}-[0-9a-f]{16}(-map)?(\.\d+\.\d+)?$/;
     // An older revision can still be serving lazy chunks to an open walkthrough.
-    for (const e of readdirSync(tmpdir())) {
+    for (const e of readdirSync(store)) {
       if (!done.test(e) || e === mine) continue;
-      const previous = path.join(tmpdir(), e);
+      const previous = path.join(store, e);
       if (Date.now() - statSync(previous, { throwIfNoEntry: false })?.mtimeMs > 86400000) {
         rmSync(previous, { recursive: true, force: true });
       }
@@ -364,6 +369,8 @@ export async function buildRenderer(work) {
       rmSync(aside, { recursive: true, force: true });
     }
   }
+  // Marked as used now, so another worktree's clean-up leaves it alone.
+  utimesSync(dir, new Date(), new Date());
   return dir;
 }
 
@@ -1937,7 +1944,9 @@ export function stubScript(map) {
       if (data.code) e.code = data.code;
       throw e;
     }
-    for (const [channel, payload] of data.sent || []) setTimeout(() => (told.get(channel) || []).forEach((listener) => listener(payload)), 0);
+    // A time said by the other side is by the real clock; a window with one of its own (tests/clock-script.mjs) hears it by that.
+    const off = window.__RealDate ? Date.now() - window.__RealDate.now() : 0;
+    for (const [channel, payload] of data.sent || []) setTimeout(() => (told.get(channel) || []).forEach((listener) => listener(channel === 'carry:found' ? payload + off : payload)), 0);
     if (data.changed && data.changed.length) setTimeout(() => window.__nvVaultChanged(data.changed), 30);
     return decResult(data.result ?? null);
   };

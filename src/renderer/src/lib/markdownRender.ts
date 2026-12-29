@@ -649,7 +649,7 @@ function makeRenderer(): MarkdownIt {
     // A link reads as the note's name, never its path (5 Nov 2026, the audit: Reading showed "People/Alex Chen"
     // where Live Preview chips "Alex Chen"); the address stays the full target.
     const name = target.includes('/') ? target.slice(target.lastIndexOf('/') + 1) : target;
-    const label = alias ?? (!heading && ISO_DAY.test(name) ? dayWords(name) : heading ? (target ? `${name}${partWords(heading)}` : heading.replace(/^\^/, '')) : name);
+    const label = alias ?? (!heading && ISO_DAY.test(name) ? dayWords(name) : heading ? (target ? `${name}${partWords(heading)}` : heading.startsWith('^') ? partWords(heading).replace(' › ', '') || 'this line' : heading) : name);
     const resolved = target ? resolveAny(target, env?.from) : env?.from ?? null;
     const href = target + (heading ? `#${heading}` : '');
     return `<a class="internal-link${resolved ? '' : ' is-unresolved'}" data-href="${esc(href)}" href="#">${esc(label)}</a>`;

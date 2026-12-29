@@ -53,15 +53,16 @@ export interface SourceRead {
 // ── Link tokens ──────────────────────────────────────────────────────────────────────────────────────────────────────
 // \uE000 kind \uE001 target \uE001 label \uE002 — private-use marks no export contains.
 
-export type LinkKind = 'note' | 'embed-note' | 'file' | 'embed-file';
+export type LinkKind = 'note' | 'embed-note' | 'day' | 'file' | 'embed-file';
 const clean = (s: string) => s.replace(/[\uE000-\uE002]/g, '');
 
-/** A link to another item (`target` its id, with "#heading" or "#^block" after it when it names a part). */
+/** A link to another item (`target` its id, with "#heading" or "#^block" after it when it names a part), to a day's note
+ *  (`target` the day, YYYY-MM-DD), or to a file. A shown file's label is its words and width ("The beds|480"). */
 export function linkToken(kind: LinkKind, target: string, label = ''): string {
-  return `\uE000${kind}\uE001${clean(target)}\uE001${clean(label).replace(/[|\]\n]/g, ' ').trim()}\uE002`;
+  return `\uE000${kind}\uE001${clean(target)}\uE001${clean(label).replace(kind === 'embed-file' ? /[\]\n]/g : /[|\]\n]/g, ' ').trim()}\uE002`;
 }
 
-export const TOKEN = /\uE000(note|embed-note|file|embed-file)\uE001([^\uE001\uE002]*)\uE001([^\uE002]*)\uE002/g;
+export const TOKEN = /\uE000(note|embed-note|day|file|embed-file)\uE001([^\uE001\uE002]*)\uE001([^\uE002]*)\uE002/g;
 
 // ── Small shared helpers ─────────────────────────────────────────────────────────────────────────────────────────────
 

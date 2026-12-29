@@ -220,8 +220,8 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-slip[open]::backdrop { opacity: 1; }
 @starting-style { .d-slip[open]::backdrop { opacity: 0; } }
 .d-slip-in { display: grid; gap: var(--s-4); padding: var(--s-5); }
-.d-slip-in > h2 { font: 650 var(--f-5)/1.25 var(--head); letter-spacing: -.018em; text-wrap: balance; }
-.d-slip-in > .d-slip-say { font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); }
+:is(.d-slip-in, .pl-form) > h2 { font: 650 var(--f-5)/1.25 var(--head); letter-spacing: -.018em; text-wrap: balance; }
+:is(.d-slip-in, .pl-form) > .d-slip-say { font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); }
 .d-slip-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-2); }
 /* A long slip scrolls under its foot: the button that does the work is always in reach, with a line above it while there is more. */
 .d-slip { scroll-padding-bottom: 84px; }

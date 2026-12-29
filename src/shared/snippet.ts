@@ -128,20 +128,25 @@ export function plainLine(line: string, rawRanges: [number, number][]): { text: 
       i = end;
       continue;
     }
-    // A link under another name ([[Winter blend recipe|the blend]]) reads as that name.
-    if (two === '[[') {
-      const shut = raw.indexOf(']]', i + 2);
-      const bar = raw.indexOf('|', i + 2);
-      if (shut > 0 && bar > 0 && bar < shut) {
-        for (let k = i; k <= bar; k++) where[k] = out.length;
-        i = bar + 1;
+    // A link under another name ([[Winter blend recipe|the blend]]) reads as that name, and one without reads as the
+    // note's: never the folders before it, nor the name a machine gave the line it goes to.
+    if (two === '[[' || (c === '!' && raw.startsWith('[[', i + 1))) {
+      const open = two === '[[' ? i + 2 : i + 3;
+      const shut = raw.indexOf(']]', open);
+      const bar = raw.indexOf('|', open);
+      if (shut > 0) {
+        const hash = raw.slice(open, shut).indexOf('#');
+        const from = bar > 0 && bar < shut ? bar + 1 : Math.max(open, raw.lastIndexOf('/', hash < 0 ? shut : open + hash) + 1);
+        for (let k = i; k < from; k++) where[k] = out.length;
+        i = from;
         continue;
       }
     }
+    const lineName = c === '#' ? /^#\^[\w-]*\d[\w-]*(?=\]\])/.exec(raw.slice(i, i + 70))?.[0].length ?? 0 : 0;
     const before = raw[i - 1] ?? ' ';
     const after = raw[i + 1] ?? ' ';
     const tag = c === '<' ? MARK_TAG.exec(raw.slice(i, i + 220))?.[0].length ?? 0 : 0;
-    const drop = tag ? tag : PAIRS.includes(two) ? 2 : c === '`' ? 1 : c === '*' && !(/\s/.test(before) && /\s/.test(after)) ? 1 : 0;
+    const drop = tag ? tag : lineName ? lineName : PAIRS.includes(two) ? 2 : c === '`' ? 1 : c === '*' && !(/\s/.test(before) && /\s/.test(after)) ? 1 : 0;
     if (drop) {
       for (let k = 0; k < drop; k++) where[i + k] = out.length;
       i += drop;

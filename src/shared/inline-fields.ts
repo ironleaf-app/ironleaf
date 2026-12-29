@@ -62,6 +62,9 @@ export function inlineFields(text: string): InlineField[] {
   return out;
 }
 
+/** The fields a note shows as its own facts: the minutes spent on a task are that task's, and said on its line. */
+export const factsInWords = (text: string): InlineField[] => inlineFields(text).filter((f) => f.key.toLowerCase() !== 'spent');
+
 /** The fields as properties: a name written twice becomes a list; empty ones are left out. Names are kept as written. */
 export function fieldProps(text: string): Record<string, PropValue> {
   const props: Record<string, PropValue> = {};

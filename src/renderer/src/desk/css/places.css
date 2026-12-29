@@ -187,7 +187,7 @@ video.pl-large { width: 100%; }
 .pl-names > li { overflow-wrap: anywhere; }
 .pl-names small { display: block; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
 .pl-more > summary { padding-block: var(--s-1); font: 550 var(--f-3)/1.5 var(--head); cursor: default; }
-.pl-more > .pl-names { padding: var(--s-0) 0 var(--s-2) var(--s-4); }
+.pl-more > .pl-names { max-height: none; padding: var(--s-0) 0 var(--s-2) var(--s-4); }
 .pl-photo { position: relative; width: fit-content; touch-action: none; user-select: none; }
 .pl-photo > img { display: block; max-width: 100%; max-height: calc(100vh - 360px); border-radius: var(--r-s); }
 .pl-photo > svg { position: absolute; inset: 0; width: 100%; height: 100%; }

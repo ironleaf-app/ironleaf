@@ -65,16 +65,15 @@ export function registerCarry(handle: PartHandle, host: PartHost): CarryPart {
 
   const isRecord = (rel: string): boolean => { const m = host.index.get(rel); const day = m && recordDay(m); return !!m && (isEmailProps(m.props) || (!!day && day < today())); };
 
-  const waiting = new Map<string, { before: string; after: string }>();
+  /** `at`: when the first change to that note was written. */
+  const waiting = new Map<string, { before: string; after: string; at: number }>();
   /** Notes being changed by what is carried: not themselves moves to carry. */
   const own = new Set<string>();
   let timer: NodeJS.Timeout | null = null;
   let latest: Carry[] = [];
-  /** When the first of what waits was written: a message said before that was about something else. */
-  let since = 0;
   const found = async () => {
     timer = null;
-    const [notes, at] = [[...waiting], since];
+    const notes = [...waiting];
     waiting.clear();
     if (!notes.length || notes.length > BY_HAND || !host.root()) return;
     const had = await kept.read();
@@ -90,6 +89,8 @@ export function registerCarry(handle: PartHandle, host: PartHost): CarryPart {
     const open = all.filter((c) => c.places.some(isSure));
     await kept.change((was) => [...open.map((c) => ({ ...c.moved, on: today() })), ...was.filter((w) => !moves.some((m) => sameMove(m, w)))].slice(0, MOST));
     latest = open;
+    // When what moved was written, not whatever else was written near it: a message said before that is about something else.
+    const at = Math.min(...notes.filter(([rel]) => open.some((c) => c.moved.path === rel)).map(([, t]) => t.at));
     if (open.length) host.send('carry:found', at);
     host.send('carry:changed');
   };
@@ -131,8 +132,8 @@ export function registerCarry(handle: PartHandle, host: PartHost): CarryPart {
   return {
     wrote(rel, before, after, by, typed) {
       if (own.has(rel) || before === undefined || before === after || !/\.md$/i.test(rel) || isPrivatePath(rel) || (by && by !== 'you')) return;
-      if (!waiting.size) since = Date.now();
-      waiting.set(rel, { before: waiting.get(rel)?.before ?? before, after });
+      const had = waiting.get(rel);
+      waiting.set(rel, { before: had?.before ?? before, after, at: had?.at ?? Date.now() });
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void found().catch((e) => host.log(`Carry: ${String(e)}`)), typed ? AFTER_TYPING : AFTER_A_PRESS);
       timer.unref();

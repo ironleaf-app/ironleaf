@@ -2,7 +2,7 @@
 // with where its notes came from, and a folder or another vault merged in); here each says the same few things.
 
 import type { MigratorKind } from '../../../../../shared/migrate-apps';
-import { SOURCE_APPS, SOURCE_HOW, type FileKind, type PairProgress } from '../../../../../shared/pairing/types';
+import { SOURCE_APPS, SOURCE_HOW, planWords, summaryWords, type FileKind, type PairProgress } from '../../../../../shared/pairing/types';
 import { sizeWords } from '../../../../../shared/vault-place';
 import { joinNames } from '../../../../../shared/words';
 import { docs } from '../../../state/docs';
@@ -22,6 +22,8 @@ export interface Found {
   say: string;
   sample: readonly string[];
   more: number;
+  /** What won't come in, or won't come in as it is, with why. */
+  lists?: Came['lists'];
   warn?: string;
   /** Where they go, when that can be chosen; `again` looks once more with another folder. */
   into?: string;
@@ -73,7 +75,9 @@ const paired = (kind: FileKind, mode?: 'file' | 'folder') => async (): Promise<F
   const total = plan.notes + plan.daily;
   return {
     title: `${count(total, 'note')} from ${plan.app}`,
-    say: plan.words,
+    // What is left out has its own list, so the words stop before it.
+    say: planWords({ ...plan, skipped: [] }),
+    lists: [{ name: 'Left out', of: plan.skipped }],
     sample: plan.sample,
     more: Math.max(0, total - plan.sample.length),
     stop: () => void window.nv.pairing.cancel(),
@@ -82,7 +86,7 @@ const paired = (kind: FileKind, mode?: 'file' | 'folder') => async (): Promise<F
       try {
         const s = await window.nv.pairing.bring();
         return {
-          words: s.words,
+          words: summaryWords({ ...s, skipped: [] }),
           first: s.written[0],
           both: s.conflicts.map((c) => ({ yours: c.rel, theirs: c.copy })),
           lists: [{ name: 'Left out', of: s.skipped }],

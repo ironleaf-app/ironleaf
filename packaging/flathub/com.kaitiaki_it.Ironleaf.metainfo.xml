@@ -77,6 +77,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="10.5.1" date="2026-12-30">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.5.1</url>
+      <description>
+        <p>Notes from Logseq come in as they were, and a few lines sit where they should:</p>
+        <ul>
+          <li>Tasks keep their days, times, repeats and time spent, and links land on the same page or line</li>
+          <li>Pictures, PDF highlights, quotes, tables and numbered lists come across, and what is left out is listed first</li>
+          <li>The Logseq folder is never changed, and can be brought in again later</li>
+          <li>A note’s facts keep to even rows, and a wide picture gives way in a narrow window</li>
+        </ul>
+      </description>
+    </release>
     <release version="10.5.0" date="2026-12-29">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.5.0</url>
       <description>
