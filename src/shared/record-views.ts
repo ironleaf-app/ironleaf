@@ -11,6 +11,7 @@
 
 import { isoDay, startOfDay } from './days';
 import { isFault } from './formula';
+import { keyWords } from './key-words';
 import { relationTargets } from './relation-links';
 import { aggregateRollup, CHART_TYPES, computeFormulas, formulaName, isFormulaKey, ROLLUP_OPS, summarize, SUMMARY_KINDS, valueOf as rowValueOf, type ChartSpec, type ChartType, type RollupDef, type Summary, type SummaryKind, type ViewRow } from './views';
 import { KIND_WORDS, RECORD_KINDS, type FieldValue, type RecordKind, type WsRecord } from './workspace-records';
@@ -592,7 +593,7 @@ const TYPES: Record<string, FieldType> = {
 
 export function fieldLabel(key: string): string {
   if (LABELS[key]) return LABELS[key];
-  const s = key.replace(/[_-]+/g, ' ').trim();
+  const s = keyWords(key.replace(/-+/g, ' ')).trim();
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : key;
 }
 

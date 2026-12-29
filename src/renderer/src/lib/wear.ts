@@ -48,6 +48,11 @@ export async function inHouseInk<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The colours of a page have changed, though the window's haven't: what is drawn by hand is told as if they had. */
+export function wornAgain(root = document.documentElement): void {
+  if (root.dataset.look) root.dataset.look = `${root.dataset.look}`;
+}
+
 /** Told whenever the colours or the letters change. Returns how to stop. */
 export function onWorn(then: () => void): () => void {
   const watch = new MutationObserver(then);

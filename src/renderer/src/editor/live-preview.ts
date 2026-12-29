@@ -139,6 +139,9 @@ function lineDeco(cls: string) {
 }
 
 const HELD = Decoration.mark({ class: 'cm-nv-hold' });
+/** Words up to a mark and the stop after it, or an opening bracket and the marked words that follow. One that would begin in the
+ *  middle of a piece of code is left: it would be drawn as two pieces. */
+const HOLDS = /\S*(?:[*_=~`)>]|\]\])[,.;:!?)’”]+|[([“‘]+(?:`[^`\n]{1,24}`|(?:[*_=~]{1,3}|\[\[)[^\s`]*)\S*/g;
 /** A bold word, a link or a highlight stays on the line of the comma after it: hidden marks would let the two part. */
 const holdTogether: Extension = Prec.lowest(
   ViewPlugin.fromClass(
@@ -152,7 +155,7 @@ const holdTogether: Extension = Prec.lowest(
       }
       build(view: EditorView): DecorationSet {
         const out: Range<Decoration>[] = [];
-        for (const { from, to } of view.visibleRanges) for (const m of view.state.sliceDoc(from, to).matchAll(/\S*(?:[*_=~`)>]|\]\])[,.;:!?)’”]+/g)) if (m[0].length < 48) out.push(HELD.range(from + m.index, from + m.index + m[0].length));
+        for (const { from, to } of view.visibleRanges) for (const m of view.state.sliceDoc(from, to).matchAll(HOLDS)) if (m[0].length < 48 && m[0].split('`').length % 2) out.push(HELD.range(from + m.index, from + m.index + m[0].length));
         return Decoration.set(out);
       }
     },
@@ -201,7 +204,8 @@ function buildInline(view: EditorView, ctx: PreviewContext): { decorations: Deco
           const line = doc.lineAt(node.from);
           if (!seenLines.has(line.from)) {
             seenLines.add(line.from);
-            out.push(lineDeco(`cm-nv-heading cm-nv-h${m[1]}`).range(line.from));
+            const close = line.number === doc.lines || doc.line(line.number + 1).length > 0;
+            out.push(lineDeco(`cm-nv-heading cm-nv-h${m[1]}${close ? ' cm-nv-close' : ''}`).range(line.from));
           }
           if (!linesShow(state, node.from, node.to)) {
             const marks = node.node.getChildren('HeaderMark');
@@ -215,7 +219,7 @@ function buildInline(view: EditorView, ctx: PreviewContext): { decorations: Deco
         }
         if ((m = SETEXT.exec(name))) {
           const first = doc.lineAt(node.from);
-          out.push(lineDeco(`cm-nv-heading cm-nv-h${m[1]}`).range(first.from));
+          out.push(lineDeco(`cm-nv-heading cm-nv-h${m[1]} cm-nv-close`).range(first.from));
           const last = doc.lineAt(node.to);
           if (last.number !== first.number && !linesShow(state, node.from, node.to)) {
             out.push(lineDeco('cm-nv-setext-underline').range(last.from));

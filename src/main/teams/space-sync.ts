@@ -34,7 +34,7 @@ export async function checkTeamVault(api: SyncApi, scope: NoteSyncScope, access:
   }
 }
 
-interface SpaceSyncDeps extends Pick<SyncServiceDeps, 'dataDir' | 'device' | 'mayWrite' | 'applied' | 'log' | 'needsKey' | 'protect' | 'keepVersions'> {
+interface SpaceSyncDeps extends Pick<SyncServiceDeps, 'dataDir' | 'device' | 'mayWrite' | 'applied' | 'leaveBack' | 'log' | 'needsKey' | 'protect' | 'keepVersions'> {
   api: SyncApi;
   token(): Promise<string | null>;
   apiBase(): string;
@@ -165,6 +165,7 @@ export class SpaceSync {
         await fs.rm(abs);
       } }),
       store: new FileStateStore(state),
+      arriving: async (rel) => !/\.md$/i.test(rel) || !(await this.d.leaveBack?.(inLibrary(rel))),
       applied: (rels, moves) => this.d.applied(rels.map(inLibrary), moves.map(([from, to]) => [inLibrary(from), inLibrary(to)])),
       log: this.d.log,
       ...active.hooks(keys, this.d.keepVersions),

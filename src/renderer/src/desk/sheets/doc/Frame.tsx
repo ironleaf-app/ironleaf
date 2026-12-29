@@ -32,7 +32,7 @@ export function useSpare(test: boolean | ((wide: number) => boolean)): void {
 const KEY = 'nv-file-details';
 /** About how wide the details stand. */
 const DETAILS = 400;
-export function FileFrame({ tab, name, crumb, menu, acts, look, children }: { tab: TabState; name: string; crumb?: ReactNode; menu(): MenuItem[]; acts?: ReactNode; look: ReactNode; children: ReactNode }) {
+export function FileFrame({ tab, name, crumb, menu, acts, look, foot, children }: { tab: TabState; name: string; crumb?: ReactNode; menu(): MenuItem[]; acts?: ReactNode; look: ReactNode; /** Under the file: what can be done with what it says. */ foot?: ReactNode; children: ReactNode }) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [spare, setSpare] = useState(false);
   const [asked, setAsked] = useState(() => localStorage.getItem(KEY));
@@ -59,6 +59,7 @@ export function FileFrame({ tab, name, crumb, menu, acts, look, children }: { ta
           {children}
           {look && open && <aside className="pl-pdf-marks rd-about pl-look d-scroll" aria-label="What is known about it">{look}</aside>}
         </div>
+        {foot}
       </div>
     </Slot>
   );

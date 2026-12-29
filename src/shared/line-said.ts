@@ -65,6 +65,20 @@ export function plainLine(line: string): string {
   return cells.replace(/\s+/g, ' ').trim();
 }
 
+/** What a row of a table says about a note named in it: the cell that names it, or, where that holds only the name, the
+ *  fullest of the others. Every cell in a row of commas reads as nothing. Null when the line is no table row. */
+export function rowSaid(line: string, name: string): string | null {
+  if (!/^\s*\|/.test(line)) return null;
+  const cells = line.replace(/\[\[([^\]|\\]{0,300})\\?\|([^\]|]{0,300})\]\]/g, '[[$1\u0001$2]]').split('|').map((c) => c.replaceAll('\u0001', '|').trim()).filter(Boolean);
+  const words = (c: string) => c.split(/[^\p{L}]+/u).filter((w) => w.length > 1);
+  const naming = cells.find((c) => c.toLowerCase().includes(name.toLowerCase()));
+  const said = naming ? plainLine(naming) : '';
+  const linked = naming ? plainLine((/\[\[[^\]]{0,600}\]\]/.exec(naming) ?? [name])[0]) : name;
+  if (words(said.replace(linked, ' ')).length) return said;
+  const others = cells.filter((c) => c !== naming).map(plainLine).filter((c) => words(c).length > 1);
+  return others.sort((x, y) => words(y).length - words(x).length)[0] ?? '';
+}
+
 /** Words short enough to say in a sentence, in quotes; null for more than that. */
 function quoted(line: string): string | null {
   const said = plainLine(line);

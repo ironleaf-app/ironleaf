@@ -59,7 +59,7 @@ test('said once when due: a notification that opens the line, a notice with Done
   assert.equal(s.shown.length, 0);
   s.clock.now = at(19, 10, 31) + 5000;
   await s.svc.check();
-  assert.deepEqual(s.shown, [{ title: 'Reminder: Order 20 bags of flour from Laucke', body: '10:31 am · Shop', path: 'Shop.md', line: 2 }]);
+  assert.deepEqual(s.shown, [{ title: 'Reminder: Order 20 bags of flour from Laucke', body: '10:31 am · Shop', path: 'Shop.md', line: 2, timed: true }]);
   const [n] = s.svc.notices();
   assert.equal(n.kind, 'reminder');
   assert.equal(n.title, 'Order 20 bags of flour from Laucke');

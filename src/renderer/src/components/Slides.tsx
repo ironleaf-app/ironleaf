@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Btn, None, Slip, Tool, Wait } from '../desk/kit/parts';
 import { hydrate } from '../lib/hydrate';
 import { renderMarkdown } from '../lib/markdownRender';
+import { frontOf } from '../../../shared/page-back';
 import { docs } from '../state/docs';
 
 export function Slides({ path, onClose }: { path: string; onClose(): void }) {
@@ -13,7 +14,7 @@ export function Slides({ path, onClose }: { path: string; onClose(): void }) {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const text = (docs.text(path) ?? (await window.nv.notes.read(path).catch(() => ''))).replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*\r?\n/, '');
+      const text = frontOf(docs.text(path) ?? (await window.nv.notes.read(path).catch(() => ''))).replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*\r?\n/, '');
       const ruled = text.split(/\r?\n-{3,}\s*\r?\n/);
       if (live) setSlides((ruled.length > 1 ? ruled : text.split(/\r?\n(?=#{1,2}\s)/)).map((p) => p.trim()).filter(Boolean));
     })();

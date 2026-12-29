@@ -1,14 +1,15 @@
 // Family opens on who is where, day by day, with each person beside it.
 
-import { useState, type KeyboardEvent } from 'react';
+import { Fragment, useRef, useState, type KeyboardEvent } from 'react';
+import { clashes, doesSay } from '../../../../../../shared/duties';
 import { ageOn, daysFrom, forPerson, nextBirthday, type Happening, type Member } from '../../../../../../shared/family';
 import { addDays, timeWords, todayIso } from '../../../../../../shared/health';
 import * as A from '../../../../state/actions';
 import { openModule, usePartOn } from '../../../../state/modules';
-import { toast, useApp } from '../../../../state/store';
+import { showError, toast, useApp } from '../../../../state/store';
 import { dayShort as dayFig, Ways, Who } from '../../../kit/figures';
 import { Numbers, PackStart } from '../../../kit/pack';
-import { Btn, Part, Pick, Row, Rows, Tool } from '../../../kit/parts';
+import { Btn, Part, Pick, Row, Rows, Tool, Word } from '../../../kit/parts';
 import { briefly } from '../../../kit/words';
 import { DayLine } from '../dayline';
 import { cap } from '../../today/Line';
@@ -17,6 +18,7 @@ import { keep, kept } from '../../view/book';
 import { Ledger } from '../ledger';
 import { dayLong, dayShort, whenSaid } from '../self/days';
 import { AlbumPrints } from './Albums';
+import { Everyone } from './Everyone';
 import { albumForm, eventForm, memberForm, milestoneForm } from './forms';
 import { moveTo, onDay, Seven } from './Seven';
 import { AddTo, FamilySheet, Names, papersOf, same, type FamilyProps } from './Sheet';
@@ -52,7 +54,8 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
   const today = todayIso();
   const [from, setFrom] = useState(today);
   const [who, setWho] = useState('');
-  const [way, setWay] = useState<'days' | 'list'>(() => kept('nv-family-way', 'days'));
+  const [way, setWay] = useState<'days' | 'list' | 'people'>(() => kept('nv-family-way', 'days'));
+  const table = useRef<HTMLDivElement>(null);
   const week = daysFrom(state.calendar, state.members, from, 7);
   const days = who ? week.map((d) => ({ ...d, items: forPerson(d.items, who) })) : week;
   const on = (name?: string) => week.reduce((n, d) => n + (name ? forPerson(d.items, name) : d.items).length, 0);
@@ -60,10 +63,23 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
   const now = ahead[0]?.items ?? [];
   const next = ahead.slice(1).find((d) => d.items.length);
   const said = (h: Happening, on = '') => `${briefly(h.what, 64) || 'Something'}${on && `, ${on}`}${h.time ? ` at ${timeWords(h.time)}` : ''}`;
-  const lede = [
+  // What can't both be so in the days shown is said first, and opens the line that says it.
+  const clash = calendar ? clashes(state.calendar, state.members, state.duties, week.map((d) => d.day)) : [];
+  const openClash = (c: (typeof clash)[number]) => (c.from ? void A.openAtLine(c.from.path, c.from.line) : (setWay('people'), keep('nv-family-way', 'people')));
+  const span = `${dayFig(week[0].day)} to ${dayFig(week[6].day)}`;
+  const print = async () => {
+    try {
+      const saved = await (await import('../../dashboard/paper')).printPage(table.current!, `Everyone’s week, ${span}`, clash.map((c) => c.words).join(' '));
+      if (saved) toast(`Saved ${saved.split(/[\\/]/).pop()}.`, { label: 'Show it', run: () => void window.nv.exports.reveal(saved) });
+    } catch (e) {
+      showError(e);
+    }
+  };
+  const comes = [
     now.length ? `${cap(now.slice(0, 2).map((h) => said(h)).join(', and '))}${now.length > 2 ? `, with ${many(now.length - 2)} more,` : ''} today.` : 'Nothing is on today.',
     next && `${now.length ? 'Then' : 'Next is'} ${said(next.items[0], next.day <= addDays(today, 6) && next.day > addDays(today, 1) ? dayLong(next.day).split(' ')[0] : whenSaid(next.day))}.`,
   ].filter(Boolean).join(' ');
+  const lede = clash.length ? <>{clash.slice(0, 3).map((c) => <Fragment key={c.words}><Word plain onClick={() => openClash(c)}>{c.words}</Word> </Fragment>)}{comes}</> : comes;
 
   if (!state.members.length && !state.calendar.events.length && !state.calendar.activities.length && !state.calendar.milestones.length && !mem?.albums.length)
     return (
@@ -117,6 +133,7 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
       tab={tab}
       state={state}
       lede={lede}
+      menu={() => (way === 'people' && calendar && state.members.length ? [{ label: 'Print it on one page', icon: 'download', run: () => void print() }] : [])}
       acts={<AddTo state={state} mem={mem} />}
       top={
         <>
@@ -137,11 +154,11 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
                   {from !== today && <Btn kind="quiet" onClick={() => setFrom(today)}>Back to today</Btn>}
                   <Tool icon="back" name="The week before" onClick={() => setFrom(addDays(from, -7))} />
                   <Tool icon="forward" name="The week after" onClick={() => setFrom(addDays(from, 7))} />
-                  <Ways of={[{ id: 'days', label: 'Side by side', icon: 'calendar' }, { id: 'list', label: 'List', icon: 'list' }]} value={way} onChange={(id) => { setWay(id); keep('nv-family-way', id); }} />
+                  <Ways of={[{ id: 'days', label: 'Side by side', icon: 'calendar' }, { id: 'list', label: 'List', icon: 'list' }, ...(state.members.length ? [{ id: 'people' as const, label: 'By person', icon: 'people' as const }] : [])]} value={way} onChange={(id) => { setWay(id); keep('nv-family-way', id); }} />
                 </>
               }
             >
-              {way === 'days' ? <Seven days={days} state={state} today={today} /> : (
+              {way === 'people' && state.members.length ? <Everyone days={week} state={state} today={today} only={who || undefined} page={table} /> : way !== 'list' ? <Seven days={days} state={state} today={today} only={who || undefined} /> : (
                 <ol className="ps-days" aria-label="Day by day" onKeyDown={walk}>
                   {days.map((d) => (
                     <li key={d.day} data-today={d.day === today || undefined}>
@@ -150,6 +167,7 @@ export function WeekPage({ tab, state, mem }: FamilyProps) {
                         {dayShort(d.day, d.day)}
                       </h4>
                       <div>
+                        {doesSay(state.duties, d.day, who || undefined) && <p className="d-say">{doesSay(state.duties, d.day, who || undefined)}</p>}
                         {d.items.length > 0 && <Rows name={dayLong(d.day, today)}>{d.items.map((h, i) => <OnDay key={`${h.kind}${h.row ?? h.what}${i}`} h={h} state={state} day={d.day} />)}</Rows>}
                         {canEdit && <button type="button" className="ps-day-add" aria-label={`Add to ${dayLong(d.day, today)}`} onClick={() => eventForm(state, undefined, d.day)}>Add</button>}
                       </div>

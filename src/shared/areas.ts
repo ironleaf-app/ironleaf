@@ -33,7 +33,12 @@ export interface Area {
   quiet?: boolean;
   /** Not shown in the side bar (its things stay where they are). */
   hidden?: boolean;
+  /** The look its pages wear (life-paper.ts). */
+  look?: string;
 }
+
+/** A look's name as it is kept; whether this PC has that look is for the window to say. */
+export const cleanLook = (v: unknown): string | undefined => (typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v.trim()) ? v.trim() : undefined);
 
 export interface AreasConfig {
   version: 1;
@@ -113,6 +118,8 @@ function cleanArea(raw: unknown, seen: Set<string>): Area | null {
   };
   if (r.quiet === true) area.quiet = true;
   if (r.hidden === true) area.hidden = true;
+  const look = cleanLook(r.look);
+  if (look) area.look = look;
   return area;
 }
 
@@ -148,6 +155,7 @@ export function writeAreas(config: AreasConfig): string {
     const out: Record<string, unknown> = { id: a.id, name: a.name, folder: a.folder, icon: a.icon, color: a.color, about: a.about };
     if (a.quiet) out.quiet = true;
     if (a.hidden) out.hidden = true;
+    if (a.look) out.look = a.look;
     return out;
   });
   return `${JSON.stringify({ version: 1, ...(config.home ? { home: config.home } : {}), areas }, null, '\t')}\n`;
@@ -191,6 +199,7 @@ export function changeArea(config: AreasConfig, id: string, patch: Partial<Omit<
   };
   if (!next.quiet) delete next.quiet;
   if (!next.hidden) delete next.hidden;
+  if (!next.look) delete next.look;
   const areas = [...config.areas];
   areas[at] = next;
   return { ...config, areas };
@@ -300,6 +309,22 @@ export function projectFolders(notes: readonly { path: string; props?: Record<st
     .filter((n) => isProjectProps(n.props) && n.path.includes('/'))
     .map((n) => n.path.slice(0, n.path.lastIndexOf('/')))
     .sort((a, b) => b.length - a.length);
+}
+
+/** The folder that is each project's alone: the one named after it, or the one it is the only project in. */
+export function projectDirs(notes: readonly { path: string; props?: Record<string, unknown> }[]): Map<string, string> {
+  const by = new Map<string, string[]>();
+  for (const { path, props } of notes) {
+    if (!isProjectProps(props) || !path.includes('/')) continue;
+    const dir = path.slice(0, path.lastIndexOf('/'));
+    by.set(dir, [...(by.get(dir) ?? []), path]);
+  }
+  const out = new Map<string, string>();
+  for (const [dir, paths] of by) {
+    const own = paths.length === 1 ? paths[0] : paths.find((p) => p.toLowerCase() === `${dir}/${dir.slice(dir.lastIndexOf('/') + 1)}.md`.toLowerCase());
+    if (own) out.set(own, dir);
+  }
+  return out;
 }
 
 /** The project folder a path is inside (not the project file itself), or undefined. */

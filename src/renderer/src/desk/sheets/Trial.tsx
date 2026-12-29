@@ -1,7 +1,7 @@
 // Try it in pencil: a project's plan in ink, a try laid over it, and what that does. Nothing is written into the project
 // until Keep this; the tries themselves wait on this PC (parts/trial/tries.ts).
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isProjectProps } from '../../../../shared/project-file';
 import { change, changeMoney, dayName, fit, inInk, move, pencilled, slip, comesAfter, type Follow, type Trial, type TrialChange } from '../../../../shared/trial';
 import { effects } from '../../../../shared/trial-effects';
@@ -18,8 +18,9 @@ import { Add, Facts, Gone, Lose } from '../../parts/trial/Facts';
 import { KeepSlip } from '../../parts/trial/KeepSlip';
 import { Purses } from '../../parts/trial/Purses';
 import { SideBySide } from '../../parts/trial/SideBySide';
-import { newTry, saveTries, useTries } from '../../parts/trial/tries';
+import { newTry, saveTries, takeAskedTry, useTries } from '../../parts/trial/tries';
 import { usePlan, type Read } from '../../parts/trial/usePlan';
+import { cutDown } from '../../parts/ways/commands';
 import * as A from '../../state/actions';
 import { setWorkspace } from '../../state/layout';
 import { showError, toast, useApp } from '../../state/store';
@@ -65,6 +66,8 @@ function Desk({ tab, focused, read, tries, crumb, edit, undo }: SheetProps & { r
   const [at, setAt] = useState<string | null>(() => tries.at(-1)?.id ?? null);
   const [live, setLive] = useState<Live>(null);
   const [open, setOpen] = useState('');
+  // One made elsewhere (a plan cut down) is the one to look at, though the sheet was open already.
+  useEffect(() => { const id = takeAskedTry(tries); if (id) setAt(id); }, [tries]);
   const [form, setForm] = useState<'' | 'lose' | 'add'>('');
   const [keeping, setKeeping] = useState(false);
   const [follow, setFollow] = useState<Follow>(() => (plan.things.some((t) => t.after.length) ? 'waits' : 'just'));
@@ -213,6 +216,7 @@ function Desk({ tab, focused, read, tries, crumb, edit, undo }: SheetProps & { r
             <span className="x-trial-follow"><span>When something moves</span><PickOne name="When something moves" value={follow} onChange={setFollow} of={[{ id: 'just', label: 'only it moves' }, { id: 'waits', label: 'so does what waits on it' }, { id: 'later', label: 'so does everything after it' }]} /></span>
             <span className="x-trial-more">
               <Btn kind="quiet" aria-expanded={form === 'lose'} onClick={() => setForm(form === 'lose' ? '' : 'lose')}>Lose days</Btn>
+              <Btn kind="quiet" title="What could go, or be done smaller, when there is less time than it needs" onClick={() => cutDown(path)}>Cut it down</Btn>
               <Btn kind="quiet" aria-expanded={form === 'add'} onClick={() => setForm(form === 'add' ? '' : 'add')}>Add something</Btn>
             </span>
           </div>

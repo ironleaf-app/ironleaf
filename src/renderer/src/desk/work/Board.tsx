@@ -234,7 +234,7 @@ export function Board({ api, board, jobs, picked, onPick, waits, partOf, doneOn,
           const beside = rows[rows.indexOf(j) + up];
           if (beside) place(c, [j], beside, up > 0);
         },
-        head: api.canEdit && c.facts && <Quick name={`A new task in ${c.label}${row ? `, ${row}` : ''}`} hint="New task" onAdd={(titles) => add(titles, c, row)} />,
+        head: api.canEdit && c.facts && c.key !== 'done' && <Quick name={`A new task in ${c.label}${row ? `, ${row}` : ''}`} hint="New task" onAdd={(titles) => add(titles, c, row)} />,
         foot: !older && kept.length > 0 && <Btn kind="quiet" className="rc-lane-add" onClick={() => setOlder(true)}>{kept.length} more, done before that</Btn>,
       };
     });

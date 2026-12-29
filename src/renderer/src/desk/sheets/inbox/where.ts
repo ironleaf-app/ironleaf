@@ -23,7 +23,7 @@ export function placeWords({ target: t, why }: InboxSuggestion): { place: string
     : t.kind === 'project' ? `Goes with the project ${t.name}`
     : t.kind === 'person' ? `Goes on ${t.name}’s page`
     : t.kind === 'area' ? `A note of its own in ${t.name}`
-    : t.kind === 'module' ? t.label ?? `${t.path ? 'Update the bill' : 'Add as a bill'}: ${t.name}`
+    : t.kind === 'module' ? t.type === 'receipt' ? 'A payment in Money' : t.label ?? `${t.path ? 'Update the bill' : 'Add as a bill'}: ${t.name}`
     : `Goes in the note ${t.name}`;
   const reason = t.kind === 'module' ? because : why;
   return { place, why: /^about /i.test(reason) && reason.slice(6).toLowerCase() === t.name.toLowerCase() ? '' : `${reason.replace(/^./, (c) => c.toLocaleUpperCase('en-AU')).replace(/[.\s]*$/, '')}.` };
@@ -32,6 +32,7 @@ export function placeWords({ target: t, why }: InboxSuggestion): { place: string
 /** The same place on a button that puts it there. */
 export function placeOnButton({ target: t }: InboxSuggestion): { lead: string; name: string } {
   if (t.kind === 'reminder') return { lead: '', name: `Remind me ${t.when ?? 'later'}` };
+  if (t.kind === 'module' && t.type === 'receipt') return { lead: 'Put in', name: 'Money' };
   if (t.kind === 'module') return { lead: '', name: t.label ?? `${t.path ? 'Update the bill' : 'Add as a bill'}: ${t.name}` };
   if (t.kind === 'area') return { lead: 'Make a note in', name: t.name };
   return t.kind === 'person' ? { lead: 'Put on', name: `${t.name}’s page` } : { lead: 'Put in', name: dailyPageTitle(t.name) || bare(t.name) };

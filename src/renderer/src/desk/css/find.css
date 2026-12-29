@@ -15,7 +15,7 @@
 .f-found mark { padding: .06em 1px; background: var(--hi); color: inherit; border-radius: 1px; }
 .f-body { flex: 1; min-width: 0; }
 .f-body > .d-row-main { display: block; width: 100%; }
-.f-line { display: block; max-height: 2lh; overflow: hidden; width: 100%; max-width: 74ch; margin-top: 3px; text-align: start; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); border-radius: var(--r-s); }
+.f-line { display: block; overflow-wrap: anywhere; width: 100%; max-width: 74ch; margin-top: 3px; text-align: start; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); border-radius: var(--r-s); }
 .f-line:hover { color: var(--ink); }
 .f-line > small { margin-inline-end: 8px; font: 400 var(--f-1)/1 var(--fact); color: var(--ink-3); }
 .f-body > .d-facts { margin-top: 5px; }

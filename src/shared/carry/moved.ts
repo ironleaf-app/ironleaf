@@ -10,9 +10,12 @@ export interface Moved {
   words: string;
   from: string;
   to: string;
-  kind: 'line' | 'project';
+  /** For a figure, `from` and `to` are the two as they were written. */
+  kind: 'line' | 'project' | 'figure';
   /** The line as it is now, when it is one line. */
   line?: string;
+  /** Which of the line's figures it is. */
+  at?: number;
 }
 
 const REPEATS = /🔁|\brepeat(?:s|ing)?::/u;

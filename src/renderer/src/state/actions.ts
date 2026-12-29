@@ -384,7 +384,7 @@ export function openTeam(focus?: 'join' | 'start' | 'space' | 'channels' | `chan
 }
 
 /** A tab there is only one of: brought forward when it is open already, else opened where asked. */
-export function openSingle(type: 'review' | 'timeline' | 'tasks' | 'home' | 'changes' | 'tidy' | 'shared-spaces' | 'rewind' | 'gone-by' | 'put-down' | 'blocks' | 'new' | 'ahead' | 'head' | 'away', where: W.Where): void {
+export function openSingle(type: 'review' | 'timeline' | 'tasks' | 'home' | 'changes' | 'tidy' | 'shared-spaces' | 'rewind' | 'gone-by' | 'put-down' | 'blocks' | 'new' | 'ahead' | 'head' | 'away' | 'seen' | 'will' | 'margins', where: W.Where): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
   if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
@@ -828,7 +828,7 @@ export async function askMove(path: string): Promise<void> {
   await movePath(path, folder ? `${folder}/${nameOf(path)}` : nameOf(path));
 }
 
-export async function trashPath(path: string, opts: { quiet?: boolean } = {}): Promise<boolean> {
+export async function trashPath(path: string, opts: { quiet?: boolean; /** Made a moment ago and taken back with Undo: nothing to ask. */ sure?: boolean } = {}): Promise<boolean> {
   if (isPrivatePath(path)) {
     if (prefs().confirmDelete && !(await confirm(`Delete “${titleOf(path)}”?`, { message: 'It goes to Recently deleted still encrypted: only your private notes can open it.', ok: 'Delete', danger: true }))) return false;
     try {
@@ -851,7 +851,7 @@ export async function trashPath(path: string, opts: { quiet?: boolean } = {}): P
   // open note first, the disk second.
   const kept = !isFolder && /\.(md|canvas|json|txt|csv)$/i.test(path) ? (docs.text(path) ?? (await api().files.readText(path).catch(() => null))) : null;
   try {
-    if (prefs().confirmDelete && (isFolder || kept === null || kept.length >= 5_000_000)) {
+    if (!opts.sure && prefs().confirmDelete && (isFolder || kept === null || kept.length >= 5_000_000)) {
       const inside = isFolder ? getState().files.filter((f) => f.rel.startsWith(`${path}/`)).length : 0;
       const { links } = await api().files.linksInto(path).catch(() => ({ links: 0, notes: 0 }));
       const words = [

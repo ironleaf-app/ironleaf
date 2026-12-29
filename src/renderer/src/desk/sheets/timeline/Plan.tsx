@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { longDay } from '../../../../../shared/hub';
 import { isoDay, PX_PER_DAY, span, ticks, ZOOMS, type TimelineProject, type Zoom } from '../../../../../shared/timeline';
 import { openMenu, type MenuItem } from '../../../components/Menu';
+import { useOwnBar } from '../../kit/bar';
 import { Run } from '../../kit/figures';
 import { briefly } from '../../kit/words';
 import { away } from '../projects/say';
@@ -74,6 +75,7 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
   fill?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  useOwnBar(box, !!fill);
   const [drag, setDrag] = useState<{ row: string; mark?: string; by: number; keys?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [near, setNear] = useState('');
@@ -230,9 +232,9 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
           {r.say && <span>{r.say}</span>}
         </button>
         <div className="pj-plan-line" data-beside={beside || undefined} style={{ width, minHeight: beside ? undefined : 34 + deep * LANE }}>
-          {lo !== undefined && hi !== undefined && (
+          {lo !== undefined && hi !== undefined && hi > lo && (
             <span className="pj-plan-run" data-pull={!!onShift && r.from !== undefined && r.to !== undefined} style={{ left: x(lo), width: Math.max(2, (hi - lo) * ppd) }} {...(onShift && r.from !== undefined && r.to !== undefined ? pull(r.key) : {})}>
-              {hi > lo && fills(r, lo, hi, today).map((f) => <i key={f.is} data-is={f.is} style={{ left: `${f.at * 100}%`, width: `${f.long * 100}%` }} />)}
+              {fills(r, lo, hi, today).map((f) => <i key={f.is} data-is={f.is} style={{ left: `${f.at * 100}%`, width: `${f.long * 100}%` }} />)}
             </span>
           )}
           {r.marks.map((m) => {
@@ -268,6 +270,8 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
     );
   };
 
+  /** How far a month's name moves along to stand clear of the word on today. */
+  const under = (t: { day: number }): number => ((past) => (past > 0 && past < 62 ? past : 0))(x(today) + 28 - (t.day - from) * ppd);
   return (
     <div className="pj-plan-box" data-fill={fill || undefined}>
       <div ref={box} className="pj-plan" data-sideways="" role="group" aria-label={name} onKeyDown={keys} onKeyUp={(e) => e.key === 'Alt' && drag?.keys && void drop()} data-dragging={!!drag || undefined}>
@@ -275,7 +279,7 @@ export function Plan({ parts, today, zoom, onZoom, onOpen, onMove, onShift, menu
           <div className="pj-plan-top" aria-hidden="true">
             <div className="pj-plan-corner" />
             <div className="pj-plan-scale">
-              {scale.major.map((t, i) => <span key={t.day} className="pj-plan-major" style={{ left: (t.day - from) * ppd, width: ((scale.major[i + 1]?.day ?? to + 1) - t.day) * ppd }}><b>{t.label}</b></span>)}
+              {scale.major.map((t, i) => <span key={t.day} className="pj-plan-major" style={{ left: (t.day - from) * ppd, width: ((scale.major[i + 1]?.day ?? to + 1) - t.day) * ppd }}><b style={under(t) ? { marginInlineStart: under(t) } : undefined}>{t.label}</b></span>)}
               {scale.minor.map((t) => <span key={t.day} className="pj-plan-minor" style={{ left: (t.day - from) * ppd }}>{t.label}</span>)}
               <span className="pj-plan-today" style={{ left: x(today) }}>Today</span>
             </div>

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { memberTone } from '../../../../../shared/biz-team-helpers';
 import { mentionsIn, panelThreads, type CommentThread } from '../../../../../shared/comments';
+import { isMargin } from '../../../../../shared/margins';
 import { isPersonNote } from '../../../../../shared/tasks';
 import { personLabel } from '../../../../../shared/team-people';
 import { openMenu } from '../../../components/Menu';
@@ -141,7 +142,7 @@ export function Comments({ path }: { path: string }) {
     editorsOf(path)[0]?.view()?.focus();
   };
   const text = editorsOf(path)[0]?.view()?.state.doc.toString() ?? docs.text(path);
-  const all = panelThreads(text, threadsOf(path));
+  const all = panelThreads(text, threadsOf(path).filter((t) => !isMargin(t)));
   const open = all.filter((p) => !p.thread.resolved);
   const settled = all.length - open.length;
   const shown = state.showResolved ? all : open;

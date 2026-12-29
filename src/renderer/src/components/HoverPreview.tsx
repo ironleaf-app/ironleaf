@@ -7,7 +7,11 @@ import { bytesWords } from '../../../shared/agent-files';
 import { stripRepeatHeading } from '../../../shared/notes-list';
 import { parsePdfAnchor } from '../../../shared/pdf-highlights';
 import { isPrivatePath } from '../../../shared/private';
-import { Tool } from '../desk/kit/parts';
+import { Tool, Word } from '../desk/kit/parts';
+import { saidTitle } from '../desk/work/notes';
+import type { Meaning } from '../../../shared/noticed/find/short';
+import { watchShortForms } from '../parts/find/short';
+import { openAtLine } from '../state/actions';
 import { called } from '../desk/sheets/places/parts';
 import { some } from '../desk/sheets/today/say';
 import { saidName } from '../lib/fileNames';
@@ -24,6 +28,8 @@ interface HoverState {
   target: string;
   from?: string;
   rect: DOMRect;
+  /** The target is a short form in the words, and this is what the notes say it means. */
+  means?: readonly Meaning[];
 }
 
 let current: HoverState | null = null;
@@ -60,6 +66,10 @@ export function hoverLink(target: string, anchor: HTMLElement, from?: string, de
   }, delay);
 }
 
+/** What a short form stands for, on the same sheet. */
+const showMeaning = (target: string, means: readonly Meaning[], rect: DOMRect): void => { clearTimeout(showTimer); clearTimeout(hideTimer); current = { target, means, rect }; emit(); };
+const leaveMeaning = (): void => { hideTimer = setTimeout(close, 300); };
+
 /** What is known of where a link leads: drawn (`html`, `picture`) or said in a line. */
 interface Look {
   name: string;
@@ -68,11 +78,13 @@ interface Look {
   say?: string;
   /** Nothing is there to open yet. */
   missing?: boolean;
+  means?: readonly Meaning[];
 }
 
 const nameOf = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '');
 
-async function lookAt({ target, from }: HoverState, show: (look: Look) => void): Promise<void> {
+async function lookAt({ target, from, means }: HoverState, show: (look: Look) => void): Promise<void> {
+  if (means) return show({ name: target, means, missing: true });
   const cut = target.indexOf('#');
   const name = cut < 0 ? target : target.slice(0, cut);
   const part = cut < 0 ? '' : target.slice(cut + 1);
@@ -112,6 +124,7 @@ export function HoverHost({ onOpen }: { onOpen(target: string, from: string | un
   );
   const body = useRef<HTMLDivElement>(null);
   const [look, setLook] = useState<Look | null>(null);
+  useEffect(() => watchShortForms(showMeaning, leaveMeaning), []);
 
   useEffect(() => {
     if (!state) return;
@@ -137,13 +150,13 @@ export function HoverHost({ onOpen }: { onOpen(target: string, from: string | un
   if (!state || !look) return null;
   const { rect, target, from } = state;
   const open = (to: string, e: { ctrlKey: boolean; metaKey: boolean }, tab = e.ctrlKey || e.metaKey) => (onOpen(to, from, tab), close());
-  const wide = 440;
+  const wide = look.means ? 340 : 440;
   const under = rect.bottom + 8 + 320 < window.innerHeight;
   return (
     <aside
       className="rd-look"
       role="dialog"
-      aria-label={`What “${look.name}” says`}
+      aria-label={look.means ? `What “${look.name}” stands for` : `What “${look.name}” says`}
       style={{ width: wide, left: Math.max(8, Math.min(rect.left, window.innerWidth - wide - 8)), ...(under ? { top: Math.max(minPopupTop(), rect.bottom + 6) } : { bottom: window.innerHeight - rect.top + 6 }) }}
       // Every move, not only the first: a quick one jumps from the link to the sheet, and is told of leaving last.
       onMouseMove={() => clearTimeout(hideTimer)}
@@ -173,6 +186,7 @@ export function HoverHost({ onOpen }: { onOpen(target: string, from: string | un
         </div>
       )}
       {look.say && <p className="d-said">{look.say}</p>}
+      {look.means?.map((m) => <p key={m.from.path + m.means}>{m.means.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase('en-AU'))}<small>Written in <Word onClick={() => (close(), void openAtLine(m.from.path, m.from.line ?? 0, 'current'))}>{saidTitle(m.from.title)}</Word></small></p>)}
     </aside>
   );
 }

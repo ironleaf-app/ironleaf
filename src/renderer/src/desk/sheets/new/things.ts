@@ -32,6 +32,19 @@ export const NEW_THINGS: readonly NewThing[] = [
   { id: 'make', name: 'Blocks of your own', words: 'A countdown, a score, a wheel to choose with. Ten come ready, and you can make more. Each is a plain note, run in a sealed box that can’t reach your notes or the internet.', command: 'blocks', go: 'See the blocks', where: 'Type “blocks” in the line below.' },
 ];
 
+/** What came last, by what it is for: each is said by the Index's own entry, so it reads the same in both and opens the same. */
+export const NEW_NOW: readonly { id: string; label: string; of: readonly string[] }[] = [
+  { id: 'day', label: 'Your day', of: ['enough', 'tomorrow-walk', 'good-hours', 'alike', 'door', 'before-leaving', 'read-week', 'moving'] },
+  { id: 'projects', label: 'Projects', of: ['first-plan', 'last-day', 'cut-down', 'pull-thread', 'how-sure', 'took', 'bad-sign', 'delay-cost', 'lesson', 'reason-changed', 'weather', 'done-when', 'hand-over', 'watch-built'] },
+  { id: 'people', label: 'People', of: ['quiet', 'their-week', 'they-like', 'thanks', 'not-asked', 'two-of-one', 'everyones-week'] },
+  { id: 'meetings', label: 'Meetings', of: ['start-there', 'agenda-clock', 'not-what-we-said', 'who-spoke-for-it', 'three-times', 'needless-meeting'] },
+  { id: 'writing', label: 'Writing', of: ['hard-part', 'they-ask', 'half-long', 'my-way', 'turn-over', 'to-the-back', 'one-for', 'margins', 'split-note', 'summary-true', 'two-notes', 'quiet-page'] },
+  { id: 'finding', label: 'Finding', of: ['last-seen', 'last-time', 'same-thing', 'short-forms', 'how-it-changed', 'no-page', 'stands-on'] },
+  { id: 'capture', label: 'Bringing in', of: ['take-apart', 'email-asks', 'picture-says', 'talk-in-order', 'fill-form'] },
+  { id: 'home', label: 'Money and home', of: ['crept', 'uncancelled', 'odd-number', 'carry-figure', 'still-true', 'diary'] },
+  { id: 'trust', label: 'Looks and trust', of: ['life-paper', 'left-desk', 'ai-seen', 'will'] },
+];
+
 export const SMALL_THINGS: readonly { name: string; words: string; command: string }[] = [
   { name: 'Now', words: 'Today opens with the one thing to do next, why it’s that one, and how long it takes.', command: 'today' },
   { name: 'A moved day, carried through', words: 'Change a date once. Every note, letter and task that still says the old one is found and changed with it.', command: 'carry' },

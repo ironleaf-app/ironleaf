@@ -10,7 +10,7 @@ export const dayWords = (iso: string): string => {
 
 /** Links by their words, a table's row by its cells, and none of the marks or the tags of a web page. */
 export const plainLine = (s: string): string =>
-  unmarked(/^\s*\|/.test(s) ? s.split('|').map((c) => c.trim()).filter(Boolean).join(', ') : s)
+  unmarked(/^\s*\|/.test(s) ? s.replace(/\[\[[^\]|]*\|([^\]|]+)\]\]/g, '$1').split('|').map((c) => c.trim()).filter(Boolean).join(', ') : s)
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<\/?[a-z][a-z0-9]*(?:\s[^<>]*)?>/gi, '')
     .replace(/!\[\[[^\]|]+\.\w{2,7}(?:[|#][^\]]*)?\]\]/g, '')

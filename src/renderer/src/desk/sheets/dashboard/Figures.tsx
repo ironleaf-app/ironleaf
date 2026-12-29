@@ -53,7 +53,7 @@ export function Figure({ piece: w, set, snapshot, filters, onFound }: Own) {
       {!goal && r.sparkline.length > 1 && <EachDay of={r.sparkline.map((n) => ({ n }))} name={w.title} ahead={source === 'tasks' && taskStatus !== 'done' && !late} say={fmt} />}
       <strong>{w.title}</strong>
       {!goal && w.kind === 'goal' && <span>No target set yet.</span>}
-      {r.deltaLabel && <span data-tone={r.deltaTone === 'bad' ? 'late' : undefined}>{by ? `${formatFigure(Math.abs(by))} ${by > 0 ? 'more' : 'fewer'} than last week` : 'The same as last week'}</span>}
+      {r.deltaLabel && <span data-tone={r.deltaTone === 'bad' ? 'late' : undefined}>{by ? `${formatFigure(Math.abs(by), { prefix: w.prefix, unit: w.unit })} ${by > 0 ? 'more' : w.prefix || w.unit ? 'less' : 'fewer'} than last week` : 'The same as last week'}</span>}
       {w.subtitle && <span>{w.subtitle}</span>}
       {w.ignoreFilters && <span>Not narrowed by the words above</span>}
     </button>

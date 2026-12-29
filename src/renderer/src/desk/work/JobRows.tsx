@@ -46,10 +46,10 @@ export function jobKey(e: KeyboardEvent, job: Job, api: JobsApi, change: () => v
   return act;
 }
 
-export function JobRow({ job, api, where = true, picked, editing, onEdit, glance }: { job: Job; api: JobsApi; where?: boolean; picked?: { on: boolean; press(shift: boolean): void }; editing?: boolean; onEdit(on: boolean): void; glance?: string }) {
+export function JobRow({ job, api, where = true, more, picked, editing, onEdit, glance }: { job: Job; api: JobsApi; where?: boolean; more?: ReactNode; picked?: { on: boolean; press(shift: boolean): void }; editing?: boolean; onEdit(on: boolean): void; glance?: string }) {
   const { t, info } = job;
   const done = api.ticked.get(t.key) ?? t.done;
-  const facts = jobFacts(job, where ? whereWords(job) : '');
+  const facts = [...(more && !done ? [more] : []), ...jobFacts(job, where ? whereWords(job) : '')];
   return (
     <Row
       name={editing ? <Words job={job} api={api} done={() => onEdit(false)} /> : <TaskWords shown={info.title || t.words} written={t.words} from={t.path} />}
@@ -100,7 +100,7 @@ export function Words({ job, api, done }: { job: Job; api: JobsApi; done(): void
 }
 
 /** A run of tasks. `limit` shows that many and offers the rest. */
-export function Jobs({ jobs, api, name, where, limit, picked, onPick, glance }: { jobs: readonly Job[]; api: JobsApi; name: string; /** Whether to say the note each is written in. */ where?: boolean | ((job: Job) => boolean); limit?: number; picked?: ReadonlySet<string>; onPick?(key: string, shift: boolean): void; glance?: string }) {
+export function Jobs({ jobs, api, name, where, more, limit, picked, onPick, glance }: { jobs: readonly Job[]; api: JobsApi; name: string; /** Whether to say the note each is written in. */ where?: boolean | ((job: Job) => boolean); /** One thing more to say of one, before the rest. */ more?(job: Job): ReactNode; limit?: number; picked?: ReadonlySet<string>; onPick?(key: string, shift: boolean): void; glance?: string }) {
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const next = useRef<string | null>(null);
@@ -135,6 +135,7 @@ export function Jobs({ jobs, api, name, where, limit, picked, onPick, glance }: 
             job={job}
             api={api}
             where={typeof where === 'function' ? where(job) : where}
+            more={more?.(job)}
             glance={glance}
             editing={editing === job.t.key}
             onEdit={(on) => setEditing(on ? job.t.key : null)}

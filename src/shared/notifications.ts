@@ -9,6 +9,7 @@ import type { CommentMention } from './comments';
 import type { EntityRef } from './entity-ref';
 import type { TaskNotice } from './notices';
 import { doneWords, type VaultTask } from './tasks';
+import { passage } from './words';
 
 export type NotificationCategory =
   | 'overdue-task'
@@ -30,6 +31,8 @@ export interface UnifiedNotification {
   title: string;
   body: string;
   at: number;
+  /** Nobody knows when it came: `at` is only when the list was made. */
+  undated?: boolean;
   read: boolean;
   ref?: EntityRef;
   badge?: string;
@@ -126,10 +129,7 @@ function dayEpoch(iso: string): number {
 }
 
 function cleanSnippet(raw: string, max = 160): string {
-  return String(raw ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max);
+  return passage(String(raw ?? '').replace(/\s+/g, ' ').trim(), max);
 }
 
 const HOW_FAR = /,? (?:today|tomorrow|yesterday|in \d+ days|\d+ days ago)( at [^,(]+)?(?: \([^)]*\))?$/;
@@ -203,7 +203,7 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
     if (task.due > todayIso || task.due < since) continue;
     const overdue = task.due < todayIso;
     if (!overdue && task.reminder && saidToday.has(`${task.path}:${task.line}`)) continue;
-    const label = cleanSnippet(doneWords(task.words) || task.words, 120);
+    const label = cleanSnippet(doneWords(task.words) || task.words, 200);
     if (!label) continue;
     const dueInfo = dayDue(task.due, todayIso);
     push({
@@ -267,6 +267,7 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
       title,
       body,
       at: Number.isFinite(at) ? at : now,
+      ...(!Number.isFinite(at) && { undated: true }),
       badge: 'Mention',
       note: mention.note,
       line: 0,
@@ -290,6 +291,7 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
       title: `Phone meeting waiting: ${title}`,
       body: phone.state === 'writing' ? 'Write-up is in progress on this PC.' : 'Ready to transcribe and write up.',
       at: phone.recordedAt && Number.isFinite(phone.recordedAt) ? phone.recordedAt : now,
+      ...(!(phone.recordedAt && Number.isFinite(phone.recordedAt)) && { undated: true }),
       badge: 'Phone recording',
       note: phone.note,
       line: 0,
@@ -312,6 +314,7 @@ export function buildUnifiedNotifications(input: NotificationInputs): UnifiedNot
       title: `${chLabel} has ${ch.unread === 1 ? '1 unread message' : `${ch.unread} unread messages`}`,
       body: 'Open Team channels to catch up.',
       at: ch.lastMessageAt || now,
+      ...(!ch.lastMessageAt && { undated: true }),
       badge: chLabel,
       channelId: ch.id,
     });

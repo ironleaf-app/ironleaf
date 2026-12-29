@@ -3,7 +3,7 @@
 // nothing; and when the note changes underneath, the same steps are taken again over how it is now.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { based, startDraft, take, type Around, type Draft, type Step } from '../../../../../shared/mould';
+import { based, linksOf, startDraft, take, type Around, type Draft, type Job, type Step } from '../../../../../shared/mould';
 import { isoDay } from '../../../../../shared/journal';
 import { projectsFolder } from '../../../../../shared/project-file';
 import { docs } from '../../../state/docs';
@@ -62,6 +62,35 @@ export async function reread(path: string, all = false): Promise<void> {
   tell();
 }
 
+/** Steps taken one after another from there, and those that could be. */
+function onFrom(draft: Draft, steps: readonly Step[]): { draft: Draft; done: Step[] } {
+  const done: Step[] = [];
+  for (const s of steps) {
+    const next = take(draft, s, around());
+    if (next) {
+      done.push(based(draft, s));
+      draft = next;
+    }
+  }
+  return { draft, done };
+}
+/** Some steps laid out ready to be looked at, unless something is being done to the note already. */
+export async function layOut(path: string, steps: readonly Step[]): Promise<void> {
+  await reread(path);
+  const at = lines.get(path)!;
+  if (at.now.steps.length) return;
+  const { draft, done } = onFrom(at.now.draft, steps);
+  lines.set(path, { past: [at.now], now: { draft, steps: done }, next: [], missed: 0 });
+  tell();
+}
+/** The other notes with a link into what has moved, as they will be once it follows. */
+export async function linksInto(draft: Draft): Promise<Job['files']> {
+  if (!Object.keys(draft.others).length) return [];
+  const from = new Set((await window.nv.index.backlinks(draft.path)).flatMap((b) => (b.context.includes('#') && /\.md$/i.test(b.source) ? [b.source] : [])));
+  const notes = await Promise.all([...from].slice(0, 150).map(async (path) => ({ path, text: await window.nv.notes.read(path).catch(() => '') })));
+  return linksOf(draft, notes);
+}
+
 export interface Kept {
   draft: Draft;
   steps: readonly Step[];
@@ -98,15 +127,7 @@ export function useKept(path: string | undefined): Kept | null {
     canRedo: line.next.length > 0,
     put,
     go: (...steps) => {
-      let { draft } = lines.get(path)!.now;
-      const done: Step[] = [];
-      for (const s of steps) {
-        const next = take(draft, s, around());
-        if (next) {
-          done.push(based(draft, s));
-          draft = next;
-        }
-      }
+      const { draft, done } = onFrom(lines.get(path)!.now.draft, steps);
       if (done.length) put(draft, done);
       return done.length > 0;
     },

@@ -1,6 +1,8 @@
 // Everything that says the words, from every place words are kept: notes and the lists in them, documents in a project's
 // folder, pictures and PDFs, boards, comments, people, and what the app itself can do. One question, one answer, in parts.
 
+import type { BackHit } from '../../../../../shared/before/types';
+import { openBack } from '../../../parts/back/state';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { wanted } from '../../../../../shared/areas';
 import { isBillsTablePath } from '../../../../../shared/bills-table';
@@ -15,6 +17,7 @@ import type { MenuItem } from '../../../components/Menu';
 import { fileChainNodes, noteChainNodes } from '../../../lib/docNodes';
 import { isDocPath } from '../../../lib/docPath';
 import { errorMessage } from '../../../lib/errors';
+import { saidName } from '../../../lib/fileNames';
 import * as A from '../../../state/actions';
 import { areaPlaces, quietPath, useAreas, usePick } from '../../../state/areas';
 import { hotkeyOf, listedCommands, rememberSearch, runCommand } from '../../../state/commands';
@@ -54,7 +57,7 @@ export interface Found {
   menu?(): MenuItem[];
 }
 export interface FoundPart {
-  id: 'people' | 'notes' | 'near' | 'files' | 'named' | 'pictures' | 'boards' | 'comments' | 'does';
+  id: 'people' | 'notes' | 'near' | 'files' | 'named' | 'pictures' | 'boards' | 'comments' | 'backs' | 'does';
   name: string;
   say?: string;
   list: Found[];
@@ -66,7 +69,7 @@ const cut = (raw: string, ranges: Range[], line?: number, where?: string): Said 
   // A row of a table reads as its cells, one after another. As long as it was, so what was found stays marked.
   const bars = (plain.text.match(/(?:^|\s)\|/g) ?? []).length > 1;
   const text = bars ? plain.text.replace(/\s\|\s/g, ',  ').replace(/^\s*\|/, (s) => ' '.repeat(s.length)).replace(/\|\s*$/, (s) => ' '.repeat(s.length)) : plain.text;
-  return { ...windowSnippet(text, plain.ranges, 210, 70), ...(line === undefined ? {} : { line }), ...(where ? { where } : {}) };
+  return { ...windowSnippet(text, plain.ranges, 170, 60), ...(line === undefined ? {} : { line }), ...(where ? { where } : {}) };
 };
 const PROPERTY = /^([a-z][\w-]*):\s+(\S.*)$/;
 /** A line of a note as it is read: a property in words ("Tags: roaster, maintenance"), and nothing that only repeats the note's own name. */
@@ -211,6 +214,13 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
   const asTyped = useFileHits(asked, { limit: 80 });
   const putRight = useFileHits(meant && !asTyped.busy && !asTyped.hits.length ? meant : '', { limit: 80 });
   const fileHits = asTyped.hits.length || !meant ? asTyped : putRight;
+  const [backs, setBacks] = useState<BackHit[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (!q) setBacks([]);
+    else void window.nv.before.backs(q).then((r) => live && setBacks(r), () => live && setBacks([]));
+    return () => void (live = false);
+  }, [q, revision]);
   const pictures = useOcrHits(asked, { limit: 12 });
   const [fileNodes, setFileNodes] = useState<DocNode[]>([]);
   useEffect(() => {
@@ -292,7 +302,7 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
         name: 'Files in your projects',
         list: files.map((h) => ({
           key: `${h.project}|${h.rel}`,
-          name: h.name,
+          name: saidName(h.name),
           lines: h.snippets.slice(0, 3).map((s) => cut(s.text, s.ranges, undefined, s.where)),
           facts: [h.projectName, ...(h.rel.includes('/') ? [folderWords(h.rel)] : []), ...times(h.matches)],
           at: h.modified,
@@ -320,13 +330,14 @@ export function useFound({ query, capitals, filters, order, library }: Looking, 
           menu: () => fileMenu(h.path),
         })),
       },
+      { id: 'backs', name: 'On the back of a page', say: 'Only you read these.', list: !every ? [] : backs.map((h) => ({ key: `back|${h.path}`, name: saidTitle(h.title, byPath.get(h.path)?.label), lines: h.lines.flatMap((l) => { const say = sayWords(l, h.title); return say ? [cut(say, markRanges(say, words))] : []; }), facts: [folderWords(h.path) || 'Your notes'], title: h.path, note: h.path, open: (e) => openBack(h.path, { where: A.whereOf(e) }), menu: () => fileMenu(h.path) })) },
       { id: 'boards', name: 'On canvases', list: every ? things(['canvas']).map(fromThing) : [] },
       { id: 'comments', name: 'In comments', list: every ? things(['comment']).map(fromThing) : [] },
       ...(exact ? [] : [actions]),
     ];
     return all.filter((p) => p.list.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- typeOf and metaOf read the notes beside the hits
-  }, [q, raw, omni, named, fileHits.hits, pictures.hits, filters, order, library, areas, area, byPath, fileNodes, words]);
+  }, [q, raw, omni, named, backs, fileHits.hits, pictures.hits, filters, order, library, areas, area, byPath, fileNodes, words]);
 
   return {
     parts,

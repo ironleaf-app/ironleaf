@@ -1,0 +1,54 @@
+/* The day: what the slips and the small bars there need, over the desk's own rows. */
+
+/* A slip of rows in parts: long ones turn under its edge, and its buttons stay where they are. */
+.dy-list { max-height: min(56vh, 600px); margin-inline: calc(-1 * var(--s-3)); padding-inline: var(--s-3); overflow: auto; overscroll-behavior: contain; }
+.dy-list > .d-part:first-child { margin-top: 0; }
+.dy-list > .d-part { margin-top: var(--s-5); }
+
+/* The next day in its order: when at the left, what it is beside it, and under that what stands in its way with its press. */
+.dy-walk { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.dy-walk > li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--s-3); align-items: baseline; padding: var(--s-3) 0; border-bottom: 1px solid var(--rule); }
+.dy-walk time { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.dy-walk b { display: block; font: 600 var(--f-3)/1.5 var(--head); overflow-wrap: anywhere; }
+.dy-walk small { display: block; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); overflow-wrap: anywhere; }
+.dy-hitch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); min-height: 34px; padding-top: var(--s-1); }
+.dy-hitch > p { flex: 1 1 16rem; min-width: 0; margin: 0; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
+.dy-hitch > span { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.dy-hitch[data-done] > p { color: var(--ink-3); }
+.dy-also { padding-top: var(--s-3); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); overflow-wrap: anywhere; }
+/* One more name, on the line of its button. */
+.dy-add { display: flex; align-items: flex-end; gap: var(--s-2); padding-top: var(--s-3); }
+.dy-add > .d-field { flex: 1; min-width: 0; margin: 0; }
+/* The week read out: what is being said, over its buttons, which stay where they are as the words change. */
+.dy-read { gap: var(--s-1); }
+.dy-read > small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.dy-read > p { min-height: 2lh; margin: 0; font: 400 var(--f-4)/1.5 var(--prose); color: var(--ink); overflow-wrap: anywhere; }
+.dy-read > .d-slip-acts { margin-top: var(--s-2); }
+
+/* Everyone's week: a day to a line, a column to each person. A whole cell is pressed, however little it says. */
+.fm-everyone { table-layout: fixed; }
+.fm-everyone th:first-child { width: 9.5rem; }
+.fm-everyone thead th { white-space: normal; overflow-wrap: anywhere; }
+.fm-everyone tbody th { font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
+.fm-everyone tbody th > :is(b, small) { display: block; }
+.fm-everyone tbody th > b { font: 550 var(--f-3)/1.5 var(--head); color: var(--ink); }
+.fm-everyone [data-today] th > b { color: var(--leaf-2); }
+.fm-everyone small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.fm-everyone td { height: 1px; padding: 0; }
+.fm-everyone td > :is(button, div) { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; width: 100%; height: 100%; min-height: 48px; padding: var(--s-2) var(--s-3) var(--s-2) 0; font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); text-align: start; overflow-wrap: anywhere; }
+.fm-everyone .fm-all > td { height: auto; border-bottom: 0; }
+.fm-everyone .fm-all > td > :is(button, div) { display: block; height: auto; min-height: 0; padding-bottom: 0; }
+.fm-everyone td b { display: block; font: 550 var(--f-3)/1.5 var(--head); color: var(--ink); }
+/* Where it is goes first when a person's column is narrow. */
+@container sheet (width < 1000px) { .fm-everyone td:not([colspan]) .fm-where { display: none; } .fm-everyone th:first-child { width: 7.5rem; } }
+.fm-everyone td b > span { white-space: nowrap; }
+.fm-everyone tbody > :is(tr:last-child, .fm-all:nth-last-child(2)) > th { border-bottom: 0; }
+/* On paper no day is today. */
+.rc-paper .fm-now { display: none; }
+.rc-paper .fm-everyone [data-today] th > b { color: inherit; }
+.fm-everyone td > button:is(:hover, .menu-open) { background: var(--sheet-3); }
+.fm-seven > li > p { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); padding: 0 var(--s-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-2); overflow-wrap: anywhere; }
+@container sheet (width < 1160px) { .fm-seven > li > p { grid-column: 2; } }
+
+/* Finishing the day: five places to go stand on one line. */
+.sl-fates .d-aside { max-width: 58%; }

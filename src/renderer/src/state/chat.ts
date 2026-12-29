@@ -32,6 +32,8 @@ export interface ChatMessage {
   note?: string;
   only?: boolean;
   sources?: ChatSource[];
+  /** What of it is from no note of theirs. */
+  none?: ChatResult['none'];
   steps?: ChatStep[];
   did?: ChatTurn['did'];
   used?: ChatResult['used'];

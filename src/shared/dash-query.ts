@@ -691,7 +691,10 @@ export function resolveWidgetDataset(
 
   // Reuse Ironleaf's saved-view query engine directly!
   const rawRows = runView(def, sourceNotes, { exclude: [...snapshot.excludeFolders], where, now: snapshot.now });
-  const rows = rawRows.filter((row) => rowMatchesDashFilters(row, undefined, activeFilters, range, cfg.dateProp ?? def.dateProp, snapshot));
+  const kept = rawRows.filter((row) => rowMatchesDashFilters(row, undefined, activeFilters, range, cfg.dateProp ?? def.dateProp, snapshot));
+  // A table left in its own order says what it has first: a note with nothing in any of its columns comes after the rest.
+  const blank = (row: ViewRow) => def.columns.every((c) => row.props[c] === undefined || row.props[c] === null || row.props[c] === '');
+  const rows = def.sort || !def.columns.length ? kept : [...kept.filter((row) => !blank(row)), ...kept.filter(blank)];
   const items = rows.map((row) => rowToDrillItem(row, taskByKey, cfg.measureProp));
 
   return { rows, tasks: [], taskByKey, viewDef: def, items };

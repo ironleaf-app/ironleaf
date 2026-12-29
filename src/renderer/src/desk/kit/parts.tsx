@@ -1,7 +1,7 @@
 // The small parts every sheet is made of. Styles in css/kit.css.
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject } from 'react';
-import { bared, briefly } from './words';
+import { bared, briefly, passage } from './words';
 import { Icon, type IconName } from '../../components/Icon';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import { formatHotkey } from '../../lib/hotkeys';
@@ -211,11 +211,13 @@ export function useMore(total: number, of: unknown, step = 60): [number, ReactNo
 /** A line of a list. `name` is what it is, `say` what it says (prose), `facts` where and whose, `aside` when. Right
  *  click and the Menu key open `menu`; it is offered as a button under the pointer too. `always` shows its buttons without
  *  the pointer, on a list that is there for them. In a `Ledger`, `cells` are its facts, a `Cell` for each column. */
+/** About three lines of a wide row: what is longer ends at a stop, never where the line happens to be full. */
+const SAID = 260;
 export function Row({ name, say, facts, aside, late, tick, done, on, title, onOpen, onNear, menu, acts, always, lead, drag, data, cells }: { name: ReactNode; say?: ReactNode; facts?: ReactNode; aside?: ReactNode; late?: boolean; tick?: ReactNode; done?: boolean; on?: boolean; title?: string; onOpen?(e: MouseEvent): void; onNear?(): void; menu?: () => MenuItem[]; acts?: ReactNode; always?: boolean; lead?: ReactNode; cells?: ReactNode; drag?(e: React.DragEvent): void; data?: Record<`data-${string}`, string | undefined> }) {
   const words = (
     <>
       <b>{bared(name)}</b>
-      {say && <span className="d-say">{bared(say)}</span>}
+      {say && <span className="d-say">{typeof say === 'string' && say.length > SAID ? bared(passage(say, SAID)) : bared(say)}</span>}
       {facts && <span className="d-facts">{bared(facts)}</span>}
     </>
   );
@@ -289,8 +291,8 @@ export function Find({ value, onChange, placeholder = 'Find', autoFocus, onDown,
 }
 
 /** What is chosen, in words; pressing it offers the others. */
-export function Pick({ children, menu, name, ...rest }: Press & { menu(): MenuItem[]; name: string }) {
-  return <button type="button" className="d-pick" aria-haspopup="menu" aria-label={typeof children !== 'string' ? name : children.startsWith(name) ? children : `${name}: ${children}`} title={name} onClick={(e) => openMenu(e.currentTarget, menu())} {...rest}>{children}</button>;
+export function Pick({ children, menu, name, className, ...rest }: Press & { menu(): MenuItem[]; name: string }) {
+  return <button type="button" className={className ? `d-pick ${className}` : 'd-pick'} aria-haspopup="menu" aria-label={typeof children !== 'string' ? name : children.startsWith(name) ? children : `${name}: ${children}`} title={name} onClick={(e) => openMenu(e.currentTarget, menu())} {...rest}>{children}</button>;
 }
 
 /** How far along, said and drawn. */

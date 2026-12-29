@@ -21,7 +21,7 @@
 @container sheet (width >= 1240px) { .x-days-acts > [data-wide] { display: inline-flex; } }
 
 /* The tick on a note that was checked. */
-.x-days-check { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; font: 400 var(--f-1)/1.3 var(--fact); color: var(--ink-3); }
+.x-days-check { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; min-height: 26px; gap: var(--s-1); font: 400 var(--f-1)/1.3 var(--fact); color: var(--ink-3); }
 .x-days-check > svg { flex: none; color: var(--leaf); }
 .x-days-check:hover:enabled { color: var(--leaf); }
 .x-days-check[data-tone='due'] > svg { color: var(--amber); }

@@ -47,7 +47,7 @@ const forGood = (g: Gone) => call(g, 'purge').then((r) => r !== false && (r as {
 const forYou = (g: Gone) => !!g.by && g.by !== 'You';
 const folderOf = (g: Gone) => g.where?.split('/').slice(0, -1).join(' / ');
 /** What it is and where it was, said once each. */
-const facts = (g: Gone) => [g.kind !== 'note' && g.kindWords, g.where ? folderOf(g) && `From ${folderOf(g)}` : g.detail !== g.kindWords && g.detail, forYou(g) && `Taken out by ${g.by}`].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>);
+const facts = (g: Gone) => [g.kind !== 'note' && g.kindWords, g.where ? folderOf(g) && `From ${folderOf(g)}` : g.detail !== g.kindWords && g.detail, forYou(g) && `Taken out by ${g.by!.replace(/^The(?= )/, 'the')}`].filter(Boolean).map((f) => <span key={String(f)}>{f}</span>);
 const leftOf = (g: Gone) => (g.daysLeft <= 1 ? 'Last day' : `${g.daysLeft} days left`);
 const KEPT = 30;
 const SOON = 7;

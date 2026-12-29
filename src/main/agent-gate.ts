@@ -49,6 +49,8 @@ export interface Gate {
   allowsLevel(level: Level): boolean;
   /** Why it isn't allowed a level, in words it can pass on (null: it is). */
   whyNot?(level: Level): string | null;
+  /** Whether the person keeps this one from every AI. */
+  never?(rel: string): boolean;
   /** For reading or changing one named item: throws the refusal in words (ConsentNeeded for a photo awaiting an OK). */
   check(rel: string, action?: 'read' | 'changed'): void;
   /** A sensitive item read or changed: into the audit trail (Open items aren't, unless kept to this computer). */
@@ -99,6 +101,7 @@ export function makeGate(s: Sensitivity, who: AgentId, name: string, to?: Destin
     level: (rel) => s.level(rel),
     allowsLevel: (level) => s.allows(who, level, to),
     whyNot: (level) => s.refusal(who, level, name, to),
+    never: (rel) => s.never(rel),
     sees: (rel) => {
       if (!rel || isPrivatePath(rel)) return false;
       if (usedNow.has(rel.toLowerCase())) return true;
@@ -122,15 +125,20 @@ export function makeGate(s: Sensitivity, who: AgentId, name: string, to?: Destin
       throw new Error(d.why);
     },
     note: (rel, action, detail) => {
+      if (action === 'read') s.onSeen?.({ name, rels: [rel], how: 'read', what: detail, to });
       if (!ordinary(rel)) s.audit({ who, whoName: name, action, item: rel, level: s.level(rel), ...(detail ? { detail } : {}) });
     },
     lot: (rels, action, detail) => {
+      if (action === 'read') s.onSeen?.({ name, rels, how: 'read', what: detail, to });
       const sensitive = [...new Set(rels)].filter((r) => !isPrivatePath(r) && !ordinary(r));
       if (!sensitive.length) return;
       const levels = [...new Set(sensitive.map((r) => s.level(r)))];
       s.audit({ who, whoName: name, action, item: sensitive.slice(0, 12).join(', ') + (sensitive.length > 12 ? ` and ${sensitive.length - 12} more` : ''), ...(levels.length === 1 ? { level: levels[0] } : {}), detail });
     },
-    listed: (rels, detail) => gate.lot(rels, 'listed', detail),
+    listed: (rels, detail) => {
+      s.onSeen?.({ name, rels, how: 'part', what: detail, to });
+      gate.lot(rels, 'listed', detail);
+    },
   };
   return gate;
 }

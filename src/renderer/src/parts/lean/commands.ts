@@ -5,7 +5,7 @@ import { prefs } from '../../state/store';
 import { leaningOf, leanFor, leanStep, leanTo, places } from './state';
 
 /** On a note that is read or written as a page. */
-const onPage = ({ tab }: CommandContext) => !['source', 'page'].includes(tab.mode ?? prefs().defaultMode);
+const onPage = ({ tab, back }: CommandContext) => !back && !['source', 'page'].includes(tab.mode ?? prefs().defaultMode);
 const back = (ctx: CommandContext) => onPage(ctx) && !!leaningOf(ctx.tab.id);
 const to = (level: number) => ({ tab, path }: CommandContext) => path && leanTo(tab.id, path, level);
 const minutes = (many: number) => ({ tab, path }: CommandContext) => path && leanFor(tab.id, path, many);

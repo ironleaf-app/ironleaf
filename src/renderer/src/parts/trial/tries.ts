@@ -28,6 +28,11 @@ function begin(fn: () => void): () => void {
 
 /** A project's tries; null until they have been read. */
 export const useTries = (path: string): Trial[] | null => useSyncExternalStore(begin, () => all && (all[path] ?? NONE));
+/** The same, for what asks once and isn't drawn. */
+export async function readTries(path: string): Promise<Trial[]> {
+  if (!all) await read();
+  return all?.[path] ?? NONE;
+}
 /** Shown at once, and written behind. */
 export function saveTries(path: string, tries: Trial[]): void {
   all = { ...all, [path]: tries };
@@ -35,3 +40,12 @@ export function saveTries(path: string, tries: Trial[]): void {
   void window.nv.trial.saveTries(path, tries).catch(showError);
 }
 export const newTry = (changes: Trial['changes'] = []): Trial => ({ id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: '', made: isoOf(new Date()), changes });
+
+/** The try to show first, asked for by whatever made it; read once. */
+let asked = '';
+export const askTry = (id: string): void => void (asked = id);
+export const takeAskedTry = (tries: readonly Trial[]): string | null => {
+  const id = tries.some((t) => t.id === asked) ? asked : null;
+  if (id) asked = '';
+  return id;
+};

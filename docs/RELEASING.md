@@ -77,6 +77,7 @@ Everything in `dist/release/` (git-ignored):
 | `Ironleaf-<version>.AppImage`, `Ironleaf-Setup-<version>.exe` | The same files, kept by version. |
 | `Ironleaf-Setup-<version>.exe.blockmap` | The installer's block map: the in-app updater downloads only the blocks that changed. |
 | `latest.json` | `{"version","date","notes","windows":{"file","size","sha256","versioned","blockmap"},"linux":{...,"blockMapSize"}}`: the website and the app read it. |
+| `latest.json`, `"places": false` | Optional, added by hand. Stops every copy looking up towns by name on OpenStreetMap (Settings › Today and calendars, Weather for outside jobs) without an update: their rules ask for a way to. Add it to the published file, sign it again (below) and put both up. Each copy obeys from its next daily check, and offers latitude and longitude instead. The next release leaves it out, so add it again while it is still wanted. |
 | `versions.json` | `{"versions":[{"version","date","notes","sizes":{"linux","windows"}}]}`, newest first: every release. Settings › About shows it as the version history, merged with the `CHANGELOG.md` the app was built with. |
 | `Ironleaf-<version>.notes.txt` | The notes as plain text. |
 

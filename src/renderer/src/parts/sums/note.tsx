@@ -9,5 +9,5 @@ const Strip = lazy(() => import('./Strip'));
 export const sumsNote: NotePart = {
   // While a note is written its numbers are written as they are let go, so there is nothing to keep.
   Above: (at: NotePlace) => (/\d[^\n]{0,24}<!--/.test(at.text) && (at.mode === 'reading' || !at.canEdit) ? <Strip {...at} /> : null),
-  menu: ({ canEdit }) => (canEdit ? { page: [{ label: 'Make a number work', icon: 'sum', run: () => runCommand('sums:number') }] } : {}),
+  menu: ({ canEdit }) => (canEdit ? { put: [{ label: 'Make a number work', icon: 'sum', run: () => runCommand('sums:number') }] } : {}),
 };

@@ -41,6 +41,8 @@ export const LINT = `(() => {
       // A name that stops after so many lines hides its end without a sign, unless what holds it says the whole of it.
       const told = el.closest('[title], [aria-label]');
       if (/(hidden|clip)/.test(s.overflowY) && el.matches('b, strong, h1, h2, h3, h4, th') && el.scrollHeight > el.clientHeight + (px(s.lineHeight) || 18) / 2 && !((told?.getAttribute('title') ?? '') + ' ' + (told?.getAttribute('aria-label') ?? '')).includes(text)) say('cut', el, 'after ' + Math.round(el.clientHeight / (px(s.lineHeight) || 18)) + ' lines');
+      // Words that end where a line happens to be full: whatever holds them back, no title makes up for it.
+      if (/(hidden|clip)/.test(s.overflowY) && el.matches('.d-say, .d-said, p, q, small, dd') && !el.closest('.cm-content, .d-near, [class*=thumb], [class*=page], [data-lint=quiet]') && el.scrollHeight > el.clientHeight + (px(s.lineHeight) || 18) / 2) say('stops', el, 'after ' + Math.round(el.clientHeight / (px(s.lineHeight) || 18)) + ' lines');
       const plain = !el.closest('[aria-hidden=true], [disabled], [aria-disabled=true], .cm-content, .hljs, code, pre, [data-lint=quiet]');
       if (plain && text.length > 1) {
         const back = paper(el);

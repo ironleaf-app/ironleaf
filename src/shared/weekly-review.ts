@@ -75,6 +75,8 @@ export interface ReviewDraft {
   to: string;
   title: string;
   projects: ProjectReview[];
+  /** What went well, in sentences, for the week’s note. */
+  well?: string[];
 }
 
 const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
@@ -327,6 +329,7 @@ export function reviewNote(draft: ReviewDraft, outcomes: ReviewOutcome[], now: D
     '---',
     `${WEEKDAYS[from.getDay()]} ${dayWords(from, now)} to ${WEEKDAYS[now.getDay()]} ${dayWords(now, now)}. ${applied ? `${applied} ${applied === 1 ? 'change' : 'changes'} made` : 'No changes made'} across ${draft.projects.length} ${draft.projects.length === 1 ? 'project' : 'projects'}.`,
     '',
+    ...(draft.well?.length ? ['## What went well', '', ...draft.well.map((w) => `- ${w}`), ''] : []),
   ];
   const item = (i: ReviewItem) => `- ${i.words}${i.detail ? ` — ${i.detail}` : ''}`;
   const quiet: string[] = [];

@@ -27,6 +27,8 @@ export interface CommentThread {
   anchor: CommentAnchor;
   resolved: boolean;
   messages: CommentMessage[];
+  /** Written in the margin beside its line (shared/margins.ts): not a comment to answer. */
+  margin?: true;
 }
 
 export interface NoteComments {
@@ -195,6 +197,7 @@ export function readComments(raw: unknown): NoteComments {
       anchor: { quote: a.quote, prefix: typeof a.prefix === 'string' ? a.prefix : '', suffix: typeof a.suffix === 'string' ? a.suffix : '', start: typeof a.start === 'number' && Number.isFinite(a.start) && a.start >= 0 ? Math.floor(a.start) : 0 },
       resolved: t.resolved === true,
       messages,
+      ...(t.margin === true ? { margin: true as const } : {}),
     });
   }
   return { version: 1, threads };

@@ -1,9 +1,11 @@
-// Carry it through: a day that moved in one note, and the other places that still say the old one. Every write passes here;
+// Carry it through: a day that moved in one note, or a figure that changed, and the other places that still say the old one. Every write passes here;
 // when the writing rests, what moved is found, then where else it is said. Nothing is changed until it is asked for, and
 // then each line only if it still says what was shown.
 
 import path from 'node:path';
-import { carryOf, isSure, movedIn, putChanges, type Carry, type CarryChange, type CarryNote, type Moved } from '../../shared/carry';
+import { carryOf, isSure, movedIn, putChanges, type Carry, type CarryChange, type Moved } from '../../shared/carry';
+import { carryFigure, figuresMovedIn, type FigureNote } from '../../shared/carry/figures';
+import { isEmailProps } from '../../shared/email-note';
 import { isIsoDay, isoOf, meetingDay } from '../../shared/hub';
 import { isoDay, readDay } from '../../shared/days';
 import { noteKindOf } from '../../shared/notes-list';
@@ -28,7 +30,7 @@ interface Waiting extends Moved {
 }
 const isWaiting = (v: unknown): v is Waiting => {
   const w = v as Waiting;
-  return !!w && typeof w.path === 'string' && typeof w.words === 'string' && isIsoDay(w.from) && isIsoDay(w.to) && isIsoDay(w.on) && (w.kind === 'line' || w.kind === 'project') && (w.line === undefined || typeof w.line === 'string');
+  return !!w && typeof w.path === 'string' && typeof w.words === 'string' && isIsoDay(w.on) && (w.kind === 'figure' ? /\d/.test(String(w.from)) && /\d/.test(String(w.to)) : isIsoDay(w.from) && isIsoDay(w.to) && (w.kind === 'line' || w.kind === 'project')) && (w.line === undefined || typeof w.line === 'string');
 };
 /** The day a note is a record of: a meeting's, or a daily note's. */
 export const recordDay = (m: NoteMeta): string | null => {
@@ -52,33 +54,43 @@ export function registerCarry(handle: PartHandle, host: PartHost): CarryPart {
     const rels = index.relations();
     const project = projectOfNote(index, moved.path, rels);
     const links = new Set([...index.backlinks(moved.path).map((l) => l.source), ...index.outgoing(moved.path).flatMap((l) => (l.resolved ? [l.resolved] : []))]);
-    const notes: CarryNote[] = [];
+    const notes: FigureNote[] = [];
     for (const m of index.allMeta()) {
       const text = isPrivatePath(m.path) || index.isExcluded(m.path) || host.isTemplate(m.path) ? undefined : index.content(m.path);
       if (text === undefined) continue;
-      notes.push({ path: m.path, title: m.label || m.title, text, day: recordDay(m), near: !!project && projectOfNote(index, m.path, rels) === project, linked: links.has(m.path) });
+      notes.push({ path: m.path, title: m.label || m.title, text, day: recordDay(m), near: !!project && projectOfNote(index, m.path, rels) === project, linked: links.has(m.path), letter: isEmailProps(m.props) });
     }
-    return carryOf(moved, notes, today());
+    return moved.kind === 'figure' ? carryFigure(moved, notes, today()) : carryOf(moved, notes, today());
   };
+
+  const isRecord = (rel: string): boolean => { const m = host.index.get(rel); const day = m && recordDay(m); return !!m && (isEmailProps(m.props) || (!!day && day < today())); };
 
   const waiting = new Map<string, { before: string; after: string }>();
   /** Notes being changed by what is carried: not themselves moves to carry. */
   const own = new Set<string>();
   let timer: NodeJS.Timeout | null = null;
   let latest: Carry[] = [];
+  /** When the first of what waits was written: a message said before that was about something else. */
+  let since = 0;
   const found = async () => {
     timer = null;
-    const notes = [...waiting];
+    const [notes, at] = [[...waiting], since];
     waiting.clear();
     if (!notes.length || notes.length > BY_HAND || !host.root()) return;
-    const moves = notes.flatMap(([rel, t]) => movedIn(rel, t.before, t.after, today()));
+    const had = await kept.read();
+    const moves = notes.flatMap(([rel, t]) => [
+      ...movedIn(rel, t.before, t.after, today()),
+      // A day's record is what was said that day: a figure put right in it is that record's own. One typed a digit at a time,
+      // with a rest between, moved from what it was before the first.
+      ...(isRecord(rel) ? [] : figuresMovedIn(rel, t.before, t.after, today()).map((m) => { const was = had.find((w) => sameMove(w, m) && w.kind === 'figure' && w.to === m.from); return was && was.on === today() ? { ...m, from: was.from } : m; })),
+    ]).filter((m) => m.from !== m.to);
     // A whole list moved along at once is a plan made again, not a day to chase.
     if (!moves.length || moves.length > BY_HAND) return;
     const all = moves.map(look);
     const open = all.filter((c) => c.places.some(isSure));
     await kept.change((was) => [...open.map((c) => ({ ...c.moved, on: today() })), ...was.filter((w) => !moves.some((m) => sameMove(m, w)))].slice(0, MOST));
     latest = open;
-    if (open.length) host.send('carry:found');
+    if (open.length) host.send('carry:found', at);
     host.send('carry:changed');
   };
 
@@ -119,6 +131,7 @@ export function registerCarry(handle: PartHandle, host: PartHost): CarryPart {
   return {
     wrote(rel, before, after, by, typed) {
       if (own.has(rel) || before === undefined || before === after || !/\.md$/i.test(rel) || isPrivatePath(rel) || (by && by !== 'you')) return;
+      if (!waiting.size) since = Date.now();
       waiting.set(rel, { before: waiting.get(rel)?.before ?? before, after });
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void found().catch((e) => host.log(`Carry: ${String(e)}`)), typed ? AFTER_TYPING : AFTER_A_PRESS);

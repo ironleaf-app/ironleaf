@@ -9,7 +9,10 @@ import { doneWords } from '../../../../../shared/tasks';
 import type { ProjectReview, ReviewItem } from '../../../../../shared/weekly-review';
 import * as A from '../../../state/actions';
 import { openPersonByName } from '../../../state/openRef';
-import { showError, toast } from '../../../state/store';
+import { showError, toast, useApp } from '../../../state/store';
+import type { Well as WellLine } from '../../../../../shared/noticed/day/went-well';
+import { showWell } from '../../../parts/day/week';
+import { useReading } from '../../kit/reading';
 import { Against, dayShort, Shape, State, type Sum, Tally, Weeks, Who } from '../../kit/figures';
 import { Btn, None, Part, Row, Rows, Tool, Word } from '../../kit/parts';
 import { saidTitle } from '../../work/notes';
@@ -92,6 +95,7 @@ export function Back({ draft, past, api, ...look }: Look & { past: PastWork | nu
               <Net pairs={pairs} />
             </div>
           )}
+          {!counted && <Well from={draft.from} />}
           {!draft.projects.length && <p className="d-said rv-says">There are no projects yet. Once a week this goes over every one of them: what moved, what slipped and who to chase. <Word onClick={() => A.openProjects()}>Projects</Word></p>}
           {draft.projects.length > 0 && !active.length && <p className="d-said rv-says">Every project was quiet this week.</p>}
           {only ? <div className="rv-did">{at.map((r) => <One key={r.path} r={r} only={only} {...look} />)}</div> : at.map((r) => <One key={r.path} r={r} {...look} />)}
@@ -100,6 +104,18 @@ export function Back({ draft, past, api, ...look }: Look & { past: PastWork | nu
         </>
       )}
     </>
+  );
+}
+
+/** What of it went well, in sentences to show somebody. */
+function Well({ from }: { from: string }) {
+  const revision = useApp((s) => s.revision);
+  const well = useReading(from, [revision], () => window.nv.noticed.ask<WellLine[]>('well', from));
+  if (!well?.length) return null;
+  return (
+    <Part name="What went well" acts={<Btn kind="quiet" onClick={() => void showWell(from)}>Send it</Btn>}>
+      <Rows name="What went well">{well.map((w) => <Row key={w.key} name={w.words} onOpen={(e) => (w.from.line === undefined ? A.openPath(w.from.path, { where: A.whereOf(e) }) : A.openAtLine(w.from.path, w.from.line, A.whereOf(e)))} />)}</Rows>
+    </Part>
   );
 }
 

@@ -23,9 +23,10 @@ import { isMeetingNote } from '../../shared/meetings';
 import { parseProject } from '../../shared/project-file';
 import { personOpenItems, projectNeeds } from '../../shared/records';
 import { setNoteProp } from '../../shared/views';
-import { ACTIONS_HEADING, addToSection, closedPrepWords, splitTranscript, AGENDA_HEADING, DECISIONS_HEADING, QUESTIONS_HEADING, findMeeting, followUpDraft, isoOf, lineInAgenda, linkName, meetingDay, meetingProjectLink, meetingsModel, meetingWords, newMeetingText, prepPaths, prepProjectFirst, prepSheetWords, prepWords, readMeeting, readTranscriptText, setTick, splitPrep, transcriptSeconds, type MeetingInput, type MeetingRec, type PrepItem, type PrepPack } from '../../shared/work-meetings';
+import { ACTIONS_HEADING, addToSection, closedPrepWords, splitTranscript, AGENDA_HEADING, DECISIONS_HEADING, QUESTIONS_HEADING, findMeeting, followUpDraft, isoOf, lineInAgenda, linkName, meetingDay, meetingProjectLink, meetingsModel, meetingWords, newMeetingText, prepPaths, prepProjectFirst, prepSheetWords, prepWords, readMeeting, readTranscriptText, setTick, splitPrep, transcriptSeconds, type MeetingInput, type MeetingRec, type PrepItem, type PrepPack, type StoppedAt } from '../../shared/work-meetings';
 import { answerQuestionLine, questionDecisionLine, questionLine, questionTaskLine, splitQuestionTails } from '../../shared/questions';
 import { questionPeople } from '../../shared/task-links';
+import { itself, lastOfRun, notReached, whereItStopped } from '../../shared/meets/stopped';
 import { withSectionText } from '../../shared/goals';
 import { ownerCompatible } from '../../shared/today-count';
 import { SERIES_CADENCES, WEEKDAYS } from '../../shared/work-modules';
@@ -374,6 +375,19 @@ export function makeMeetings(w: WorkModules): WorkPart {
 
   // ── The prep pack ────────────────────────────────────────────────────────────────────────────────────────────────
 
+  /** Where the meeting before it stopped, as this one's page says it. */
+  function stoppedIn(m: MeetingRec, prev: MeetingRec, index: VaultIndex): StoppedAt | null {
+    const at = whereItStopped(prev, index.content(prev.path) ?? '');
+    return at && { ...at, path: prev.path, title: prev.title, date: prev.date, first: !!m.agenda[0] && sameWhat(itself(m.agenda[0].text)) === sameWhat(at.words) };
+  }
+  /** The same with nothing else gathered, for somebody who isn't made ready for each meeting. */
+  async function stopped(rel: string): Promise<StoppedAt | null> {
+    const { model: all } = await read();
+    const m = all.meetings.find((x) => x.path === rel);
+    const prev = m && lastOfRun(m, all.meetings);
+    return m && prev ? stoppedIn(m, prev, w.d.index) : null;
+  }
+
   async function prep(rel: string, index: VaultIndex = w.d.index): Promise<PrepPack> {
     const { model: all, projects } = await read(index);
     const m = all.meetings.find((x) => x.path === rel);
@@ -397,9 +411,10 @@ export function makeMeetings(w: WorkModules): WorkPart {
     const fromOf = (p: string) => all.meetings.find((x) => x.path === p)?.title ?? w.d.projects().find((x) => x.path === p)?.name ?? index.get(p)?.title ?? p.split('/').pop()!.replace(/\.md$/i, '');
     // The series' last meeting first: what it left open is the first thing to pick up.
     let last: PrepPack['last'] = null;
-    if (m.series) {
-      const prev = all.meetings.filter((x) => x.series.toLowerCase() === m.series.toLowerCase() && x.date < m.date).sort((a, b) => b.date.localeCompare(a.date))[0];
-      if (prev) last = { path: prev.path, title: prev.title, date: prev.date, open: prev.actions.filter((a) => !a.done).map((a) => ({ what: a.what, ...(a.who ? { who: a.who } : {}), ...(a.due ? { due: a.due, overdue: a.due < today } : {}), path: prev.path, from: prev.title })).filter(fresh), notReached: prev.agenda.filter((a) => !a.done).map((a) => a.text) };
+    const prev = lastOfRun(m, all.meetings);
+    if (prev) {
+      const stopped = stoppedIn(m, prev, index);
+      last = { path: prev.path, title: prev.title, date: prev.date, open: prev.actions.filter((a) => !a.done).map((a) => ({ what: a.what, ...(a.who ? { who: a.who } : {}), ...(a.due ? { due: a.due, overdue: a.due < today } : {}), path: prev.path, from: prev.title })).filter(fresh), notReached: notReached(prev, index.content(prev.path) ?? '').map((a) => a.text), ...(stopped && { stopped }) };
     }
     const proj = projects.find((candidate) => candidate.path === m.projectPath);
     const ppl = m.people.map((name) => {
@@ -687,6 +702,7 @@ export function makeMeetings(w: WorkModules): WorkPart {
       'pick-transcript': () => pickTranscript(),
       transcript: (rel: unknown, text: unknown, from: unknown) => transcript(str(rel), typeof text === 'string' ? text : '', str(from, 120)),
       prep: (rel: unknown) => prep(str(rel)),
+      stopped: (rel: unknown) => stopped(str(rel)),
       'set-field': (input: unknown) => setField((input ?? {}) as { path?: string }),
       'prep-sheet': (rel: unknown) => {
         w.need('meetings');

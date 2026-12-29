@@ -141,6 +141,7 @@ test('only changed relation keys sync; kind siblings and type, tags and aliases 
 
 test('a page above is one way: naming it never makes it sit under this one', () => {
   assert.deepEqual(R.diffRelationProps({}, { parent: '[[Shop fit-out]]', project: '[[Harbour]]' }).map((c) => c.key), ['project']);
+  assert.deepEqual(R.diffRelationProps({}, { from_page: '[[Shop fit-out]]' }), [], 'a page made for a reader never writes in the page it came from');
   assert.deepEqual(R.diffRelationProps({ Parent: 'Shop fit-out' }, {}), []);
 });
 

@@ -257,7 +257,10 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
   const goesBy = asked && firsts[0]?.p.aliases?.some((name) => fold(name) === bareWords);
   const said = goesBy ? go.slice(0, 1) : (firsts[0]?.s ?? 0) >= (opening ? 84 : firsts[0]?.p.of ? 97 : 100) ? go.slice(0, 1) : dos[0]?.s === 100 ? run.slice(0, 1) : opening && best >= 88 ? open.slice(0, 1) : [];
   // A note's own name, whole, is that note, though it starts as an ask does ("List catch-up", "Plan for June").
-  const titled = !said.length && !/\?$/.test(text) && !!opens[0] && fold(opens[0].n.title) === fold(text) ? open.slice(0, 1) : said;
+  // Three words or more that begin what a command is called are that command so far, though they begin as a question does
+  // ("What went well", for "What went well this week").
+  const begun = asked && count > 2 && !/\?$/.test(text) && !!dos[0] && fold(dos[0].c.name).startsWith(fold(text));
+  const titled = !said.length && !/\?$/.test(text) && !!opens[0] && fold(opens[0].n.title) === fold(text) ? open.slice(0, 1) : !said.length && begun ? run.slice(0, 1) : said;
   if (asked) return [...titled, ...ask, ...run.filter((i) => i !== titled[0]), ...open.slice(0, 4).filter((i) => i !== titled[0]), ...find, ...jot, ...add];
   if (lines) return [...jot, ...ask, ...add];
   // A place or a command said by its whole name beats a note that merely starts with it.

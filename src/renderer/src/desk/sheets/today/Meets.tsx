@@ -17,6 +17,7 @@ import { Btn, Part, Row, Rows } from '../../kit/parts';
 import { isDone, type Meet, type MeetingsView } from '../meetings/data';
 import { openItems, PrepRows } from '../meeting/Prep';
 import { listWords } from '../meeting/say';
+import { goesOn, mayGoOn } from './ran';
 import type { DayMeet } from './useDay';
 
 /** What came of one that is over. */
@@ -27,7 +28,7 @@ function cameOf(rec: Meet | undefined): string {
   return said.length ? `${said.join(', ')}.` : rec.summary ? '' : 'Nothing written down from it yet.';
 }
 
-function One({ m, rec, day, today, prepOn }: { m: DayMeet; rec?: Meet; day: string; today: string; prepOn: boolean }) {
+function One({ m, rec, day, today, minute, prepOn }: { minute?: number; m: DayMeet; rec?: Meet; day: string; today: string; prepOn: boolean }) {
   const canEdit = useApp((s) => s.canEdit);
   const [ready, setReady] = useState(false);
   const ahead = m.is !== 'over';
@@ -46,6 +47,7 @@ function One({ m, rec, day, today, prepOn }: { m: DayMeet; rec?: Meet; day: stri
     ...(m.path ? [{ separator: true as const }, ...fileMenu(m.path)] : []),
   ];
   const acts = [
+    minute !== undefined && m.is !== 'next' && mayGoOn(m, minute) && <Btn key="on" kind="quiet" title="What it runs into is laid out again" onClick={() => goesOn(day, m.id, minute)}>{m.meant !== undefined && m.is === 'now' ? 'Another 15 minutes' : 'Still going'}</Btn>,
     join && ahead && <Btn key="join" onClick={record}>Join and record</Btn>,
     ahead && open > 0 && <Btn key="ready" kind="quiet" aria-expanded={ready} onClick={() => setReady(!ready)}>{ready ? 'Put it away' : 'Prepare'}</Btn>,
     !m.path && canEdit && <Btn key="notes" kind="quiet" onClick={notes}>Take notes</Btn>,
@@ -73,14 +75,14 @@ function One({ m, rec, day, today, prepOn }: { m: DayMeet; rec?: Meet; day: stri
   );
 }
 
-export function Meets({ day, today, meets }: { day: string; today: string; meets: readonly DayMeet[] }) {
+export function Meets({ day, today, meets, minute }: { minute?: number; day: string; today: string; meets: readonly DayMeet[] }) {
   const { data: view } = useWork<MeetingsView>('meetings', 'model', [], meets.length > 0);
   const prepOn = usePartOn('meetings', 'prep');
   if (!meets.length) return null;
   return (
     <Part name="Meetings" count={meets.length}>
       <Rows name="Meetings" className="t-meets">
-        {meets.map((m) => <One key={m.id} m={m} rec={view?.meetings.find((x) => x.path === m.path)} day={day} today={today} prepOn={prepOn} />)}
+        {meets.map((m) => <One key={m.id} m={m} rec={view?.meetings.find((x) => x.path === m.path)} day={day} today={today} minute={minute} prepOn={prepOn} />)}
       </Rows>
     </Part>
   );

@@ -26,7 +26,6 @@
 .lk-small-task > i { flex: none; width: 4.2cqi; height: 4.2cqi; border-radius: var(--r-s); border: 1px solid var(--ink-3); }
 .lk-small-task[data-done] { color: var(--ink-3); text-decoration: line-through; }
 .lk-small-task[data-done] > i { background: var(--leaf); border-color: var(--leaf); }
-.lk-small-sheet > em { justify-self: start; margin-top: 3.6cqi; padding: 1.5cqi 4cqi 1.8cqi; border-radius: var(--r); background: var(--leaf); color: var(--on-leaf); font: 600 4.2cqi/1.2 var(--head); }
 .lk-small[data-room='regular'] .lk-small-task { margin-top: 1.7cqi; }
 .lk-small[data-room='close'] .lk-small-task { margin-top: 1cqi; }
 

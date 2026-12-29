@@ -1,3 +1,4 @@
+import { passage } from './words';
 // The bell's notices (inside the former host app): finished tasks, approvals and questions waiting, automations that ran
 // and work handed to the former host app, kept by the former host app (its src/task-tray.cjs) for both apps' bells.
 // Reminders that came due (19 Oct 2026, src/main/reminders.ts) are Ironleaf's own: kept by Ironleaf, shown with the
@@ -82,7 +83,7 @@ export function cleanNotices(value: unknown): NoticesView {
       id: i.id,
       at: Number(i.at) || 0,
       kind: String(i.kind || 'done'),
-      title: String(i.title).slice(0, 120),
+      title: passage(String(i.title), 200),
       body: String(i.body || '').slice(0, 400),
       sessionId: typeof i.sessionId === 'string' ? i.sessionId : '',
       read: i.read === true,

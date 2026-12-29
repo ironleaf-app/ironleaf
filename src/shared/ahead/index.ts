@@ -4,5 +4,8 @@ export * from './takes';
 export * from './room';
 export * from './lay';
 export * from './now';
+export * from './gap';
 export * from './gather';
 export * from './say';
+export * from './alike';
+export * from './good-hours';

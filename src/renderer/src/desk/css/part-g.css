@@ -1,0 +1,51 @@
+/* Finding and catching. */
+
+/* Something taken apart: each thing with the words it came from under it, and where it will go. */
+.gf-apart .d-part { margin-top: 0; }
+.gf-here { margin: 0 0 var(--s-4); }
+.gf-pieces > li { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--rule-2); }
+.gf-pieces > li > .d-tick { margin-top: var(--s-1); }
+.gf-pieces > li > div { flex: 1; min-width: 0; }
+.gf-pieces textarea { display: block; width: 100%; padding: var(--s-0) 0; field-sizing: content; resize: none; overflow: hidden; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink); background: none; border: 0; border-radius: var(--r-s); outline: none; }
+.gf-pieces textarea:focus { background: var(--wash-2); }
+.gf-pieces p { font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.gf-pieces small { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-0) var(--s-3); font: 400 var(--f-1)/1.6 var(--fact); color: var(--ink-3); overflow-wrap: anywhere; }
+.gf-pieces small a { padding-block: var(--s-1); }
+/* A point of a talk: pressed, it plays or opens where it was said. */
+.gf-said { padding: 0; font: inherit; color: inherit; text-align: start; }
+.gf-said:hover { color: var(--leaf); text-decoration: underline; text-underline-offset: var(--s-1); }
+.gf-pieces q { display: block; font: 400 var(--f-2)/1.5 var(--prose); font-style: italic; color: var(--ink-3); overflow-wrap: anywhere; }
+.gf-pieces .hd-goes { margin-inline-start: calc(-1 * var(--s-1)); }
+.gf-pieces .hd-goes > [data-kind] { min-width: 0; }
+.gf-pieces > li[data-off] :is(textarea, p, .hd-goes > *) { color: var(--ink-3); }
+.gf-rest { margin: var(--s-2) 0 0 calc(-1 * var(--s-2)); }
+
+/* A short form under the pointer, or each of them while Ctrl is held. */
+::highlight(gf-short) { text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+.rd-look > p { font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.rd-look > p > small { display: block; font: 400 var(--f-2)/1.6 var(--prose); color: var(--ink-3); }
+.rd-look > p > small a { padding-block: var(--s-1); }
+
+/* What a picture says, beside the picture. */
+.gf-under { margin-top: var(--s-2); }
+.gf-photo-two { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-4); }
+.gf-photo-two > img { flex: 1 1 220px; min-width: 0; max-width: 300px; max-height: 400px; object-fit: contain; object-position: top left; border-radius: var(--r-s); box-shadow: var(--lift-0); }
+.gf-photo-two > div { flex: 2 1 320px; min-width: 0; display: grid; gap: var(--s-3); }
+.gf-pair { display: flex; align-items: center; gap: var(--s-3); }
+.gf-pair > * { flex: 1; min-width: 0; }
+.gf-pair[data-fact] { gap: var(--s-2); }
+.gf-pair[data-fact] > .d-tool { flex: none; }
+.gf-goes, .gf-will { font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.gf-will { color: var(--ink-2); }
+
+/* A form, a box at a time: what it asks, what goes in it, and where that is written. */
+.gf-pieces > li[data-form] { display: grid; gap: var(--s-0); }
+.gf-pieces > li[data-form] > h3 { margin: var(--s-3) 0 var(--s-1); font: 650 var(--f-3)/1.4 var(--head); }
+.gf-pieces > li[data-form] > label { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; align-items: center; gap: var(--s-3); }
+.gf-pieces > li[data-form='flat'] > label { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) var(--s-5); }
+.gf-pieces > li[data-form] > label > span { font: 400 var(--f-3)/1.4 var(--prose); overflow-wrap: anywhere; }
+.gf-pieces > li[data-form] textarea.d-box { min-height: 0; padding: var(--s-1) var(--s-2); background: var(--sheet); border-radius: var(--r); }
+.gf-pieces > li[data-form] > small { padding-inline-start: calc(40% + var(--s-2)); }
+.gf-pieces > li[data-form='flat'] > small { padding-inline-start: 40%; }
+@container sheet (width < 600px) { .gf-pieces > li[data-form] > label { grid-template-columns: minmax(0, 1fr) auto; } .gf-pieces > li[data-form] > label > span { grid-column: 1 / -1; } }
+.gf-photo .gf-rest { justify-self: start; }

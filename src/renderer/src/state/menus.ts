@@ -180,6 +180,7 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
   const parts = partMenus({ path, tabId: tab.id, canEdit });
   const viewSub: MenuItem[] = [
     { label: 'Focus writing', icon: 'pencil', checked: prefs().focusWriting, run: () => void import('./commands').then((c) => c.runCommand('focus-writing')) },
+    { label: 'Quieter as you write', icon: 'eye', checked: prefs().quietWriting, run: () => void savePrefs({ quietWriting: !prefs().quietWriting }) },
     { label: 'Present as slides', icon: 'present', run: () => openModal({ kind: 'slides', path }) },
     // Read aloud (the AI plans, 10 Dec 2026): the selection or the whole note, in Ironleaf AI's voice with a plan and
     // this PC's own voice otherwise.
@@ -206,8 +207,11 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
   const noteSub: MenuItem[] = [
     { label: 'New page under this one', icon: 'plus', disabled: !canEdit, run: () => void A.newPageUnder(path) },
     ...(isDaily || isProject ? [] : [{ label: 'Start the next one like this', icon: 'forward' as const, disabled: !canEdit, run: () => void import('../parts/again/again').then((m) => m.startLike(path)) }]),
-    { label: 'Add a property', icon: 'properties', disabled: !canEdit, run: () => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: tab.id })) },
+    { separator: true },
     { label: 'Put a template on it…', icon: 'template', disabled: !canEdit || mode === 'reading', run: () => void import('./commands').then((c) => c.runCommand('insert-template')) },
+    ...parts.put,
+    { separator: true },
+    { label: 'Add a property', icon: 'properties', disabled: !canEdit, run: () => window.dispatchEvent(new CustomEvent('nv-add-property', { detail: tab.id })) },
     ...(canEdit ? [levelMenuEntry(path)] : []),
     {
       label: 'Document status',
@@ -216,7 +220,6 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
       disabled: !canEdit || isProject,
       submenu: [...DOC_STATUSES.map((s): MenuItem => ({ label: STATUS_WORDS[s], checked: docFacts.status === s, run: () => setDocStatus(s) })), { label: 'None', checked: !docFacts.status, run: () => setDocStatus(null) }],
     },
-    { label: 'Earlier versions', icon: 'history', run: () => openModal({ kind: 'recovery', path }) },
     ...parts.page,
     { label: isBookmarked(path) ? 'Remove the bookmark' : 'Bookmark', icon: 'bookmark', run: () => toast(toggleBookmark(path) ? 'Bookmarked.' : 'Bookmark removed.') },
   ];

@@ -226,7 +226,7 @@ test('F6: desktop customers click and choose, never tap (the widened N15 guard)'
     const src = readFileSync(file, 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(^|[^:"'])\/\/[^\n]*/g, '$1')
-      .replace(/tap-worklet|nv-tap|\btap washers?\b/gi, '');
+      .replace(/tap-worklet|nv-tap|\btap washers?\b|\btap faucet\b|\|taps\?(?=\|mixer)/gi, '');
     const m = src.match(/\b(double[ -]?tap(ping|ped|s)?|tap(ping|ped|s)?)\b/i);
     if (m) {
       const line = src.slice(0, m.index).split('\n').length;

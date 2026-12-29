@@ -20,7 +20,8 @@
 .reading-page { max-width: var(--measure); margin-inline: auto; padding: 0 0 22vh; width: calc(100% - 2 * var(--pad)); }
 
 /* ── Paragraphs, headings, lists ── */
-.markdown { font-family: var(--prose); line-height: 1.64; overflow-wrap: break-word; }
+/* However long a code or an address in it is, a note is never wider than what holds it. */
+.markdown { min-width: 0; font-family: var(--prose); line-height: 1.64; overflow-wrap: break-word; }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
 .markdown p { margin: .62em 0; text-wrap: pretty; }
@@ -34,12 +35,14 @@
 .markdown :is(h3, h4, h5, h6) { margin: 1.35em 0 .25em; }
 .cm-editor .cm-line:is(.cm-nv-h1, .cm-nv-h2) { padding-block: .62em .06em; }
 .cm-editor .cm-line:is(.cm-nv-h3, .cm-nv-h4, .cm-nv-h5, .cm-nv-h6) { padding-block: .5em .04em; }
+/* Words straight under a heading, with no empty line between, stand clear of it as they do on a printed page. */
+.cm-editor .cm-line.cm-nv-close { padding-bottom: .32em; }
 .cm-nv-heading :is(.cm-nv-hl-h1, .cm-nv-hl-h2, .cm-nv-hl-h3, .cm-nv-hl-h4) { font: inherit; letter-spacing: inherit; }
 .markdown :is(ul, ol) { margin: .55em 0; padding-inline-start: 1.5em; }
 .markdown ul { list-style: none; padding-inline-start: 1.35em; }
 .markdown ol { list-style: decimal; }
 .markdown ul > li { position: relative; }
-.markdown ul > li:not(.task-list-item, :has(> .task-checkbox, > p > .task-checkbox))::before { content: ''; position: absolute; left: -1.02em; top: .71em; width: .36em; height: .36em; border-radius: 50%; background: var(--ink-3); }
+.markdown ul > li:not(.task-list-item, :has(> .task-checkbox, > p > .task-checkbox))::before { content: ''; position: absolute; left: -1.02em; top: calc(.5lh - .15em); width: .36em; height: .36em; border-radius: 50%; background: var(--ink-3); }
 .markdown ul ul > li:not(.task-list-item, :has(> .task-checkbox))::before { background: none; box-shadow: inset 0 0 0 1px var(--ink-3); }
 .markdown ol > li::marker, .cm-nv-list-number { font-family: var(--fact); font-size: .84em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .markdown li { margin: .22em 0; min-height: 1lh; }
@@ -215,9 +218,10 @@
 .nv-wordy[data-needs='2'] { --needs: 2; }
 .nv-wordy[data-needs='3'] { --needs: 3; }
 .nv-wordy[data-needs='4'] { --needs: 4; }
+.nv-wordy[data-needs='5'] { --needs: 5; }
 .markdown :is(.nv-wordy, .nv-wide) { overflow-x: auto; overflow-y: hidden; }
 @media print { .markdown :is(.nv-wordy, .nv-wide) { overflow: visible; } .markdown table.has-widths { min-width: 0; } }
-@container ruled ((width < 480px) or ((width < 640px) and (not style(--needs: 0))) or ((width < 960px) and (style(--needs: 2) or style(--needs: 3) or style(--needs: 4))) or ((width < 1180px) and (style(--needs: 3) or style(--needs: 4))) or ((width < 1400px) and style(--needs: 4))) {
+@container ruled ((width < 480px) or ((width < 640px) and (not style(--needs: 0))) or ((width < 800px) and style(--needs: 2)) or ((width < 960px) and (style(--needs: 3) or style(--needs: 4) or style(--needs: 5))) or ((width < 1180px) and (style(--needs: 4) or style(--needs: 5))) or ((width < 1400px) and style(--needs: 5))) {
   .nv-wordy table {
     &, &.has-widths { min-width: 0; }
     &, & > tbody { display: block; }
@@ -232,12 +236,14 @@
     &[data-totals] > tbody > tr:last-child > td { border-top: 0; &:empty { display: none; } }
     & > tbody > tr > td:first-child { grid-column: 1 / -1; }
     & > tbody > tr > td:first-child { font: 600 1.05em/1.4 var(--head); }
-    /* A fact nobody gave says nothing. Where it can be written in, its place is kept. */
+    /* A fact nobody gave says nothing. Where it can be written in, its place is kept, after the ones that were. */
+    & > tbody > tr > td[data-none] { order: 1; }
+    & > tbody > tr:not(:has(> :is(.is-editing, .is-found))):has(> td:not(:first-child, [data-none])) > td[data-none] { display: none; }
     &:not(.cm-nv-table *) > tbody > tr > td[data-name]:empty { display: none; }
     & > tbody > tr > td[data-name]::before { content: attr(data-name); display: block; font: 400 .78em/1.6 var(--fact); color: var(--ink-3); }
   }
 }
-@container ruled ((width < 480px) or ((width < 640px) and (not style(--needs: 0))) or ((width < 960px) and (style(--needs: 2) or style(--needs: 3) or style(--needs: 4))) or ((width < 1180px) and (style(--needs: 3) or style(--needs: 4))) or ((width < 1400px) and style(--needs: 4))) {
+@container ruled ((width < 480px) or ((width < 640px) and (not style(--needs: 0))) or ((width < 800px) and style(--needs: 2)) or ((width < 960px) and (style(--needs: 3) or style(--needs: 4) or style(--needs: 5))) or ((width < 1180px) and (style(--needs: 4) or style(--needs: 5))) or ((width < 1400px) and style(--needs: 5))) {
   /* Written in, a card's facts are as tall as their words, and the one being typed in is ringed with room round it. */
   .cm-nv-table > .nv-wordy td { height: auto; }
   .cm-nv-table > .nv-wordy tbody tr:hover td:not(.nv-fill) { background: none; }

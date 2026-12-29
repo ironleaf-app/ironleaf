@@ -159,7 +159,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'shut-down', group: 'projects', title: 'Finish the day', words: 'Close it off: tick what got done and move the rest to tomorrow.', target: cmd('shut-down') },
   { id: 'find-tasks', group: 'projects', title: 'Find tasks in any note', words: 'The jobs in a note, a selection or pasted text, checked by you before they are added.', target: cmd('find-tasks-paste') },
   { id: 'project-timeline', group: 'projects', title: 'Project timelines', words: 'Every project’s dates on one line, dragged to move, with clashes called out.', target: cmd('timeline') },
-  { id: 'week-review', group: 'projects', title: 'Weekly review', words: 'What was finished, what slipped and who to chase. Put it right, then set up next week.', target: cmd('weekly-review') },
+  { id: 'week-review', group: 'projects', title: 'Weekly review', words: 'What was finished, what went well, what slipped and who to chase. Put it right, then set up next week.', target: cmd('weekly-review') },
   { id: 'workspace', group: 'projects', title: 'Project workspaces', words: 'A project’s actions, files, people and notes as views.', target: cmd('project-workspace') },
   { id: 'portfolio', group: 'projects', title: 'Portfolio board', words: 'Every project on one canvas.', target: cmd('portfolio-board') },
   { id: 'project-canvas', group: 'projects', title: 'Projects as canvases', words: 'A project’s pieces laid out to move by hand.', target: cmd('project-canvas') },
@@ -172,6 +172,10 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'event-to-note', group: 'meetings', title: 'Turn events into meeting notes', words: 'Any event becomes a meeting note with one click.', target: cmd('meetings') },
   // Find and ask
   { id: 'search-notes', group: 'find', title: 'Search everything', words: 'Inside notes too, with filters for kind and day.', target: cmd('search') },
+  { id: 'last-time', group: 'find', title: 'What did we do last time', words: 'Ask what was done the last time something failed, and Find lays out the lines that say it: day by day, in order, to the one that put it right. Your AI gets the same lines when you ask it.', target: cmd('search') },
+  { id: 'same-thing', group: 'find', title: 'The same thing by another name', words: 'When your notes call one thing two names, looking for either finds both, and says which line joins them.', target: cmd('search') },
+  { id: 'no-page', group: 'find', title: 'Subjects with no page', words: 'Something you have written about in six notes and never given a page is named on the Map’s menu, and now and then on Today, with its first page already begun from your own lines.', target: cmd('graph') },
+  { id: 'short-forms', group: 'find', title: 'Short forms explain themselves', words: 'Rest the pointer on a short form or a code and it says what your notes say it stands for, and where. Hold Ctrl to see each one on the page.', target: page('settings', 'look') },
   { id: 'replace-all', group: 'find', title: 'Find and replace in all notes', words: 'Every change shown first, ticked one by one, and one Undo.', target: cmd('replace-all') },
   { id: 'picture-words', group: 'find', title: 'Find words in pictures and PDFs', words: 'Photos of receipts, scanned pages and PDFs are read and searched, down to the page and the line.', target: cmd('ocr-settings') },
   { id: 'jump', group: 'find', title: 'Jump to any note', words: 'Find a note by its name, or start a new one.', target: cmd('switcher') },
@@ -184,6 +188,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'autolink', group: 'find', title: 'Suggested links', words: 'Links this note should probably make.', target: cmd('autolink') },
   { id: 'outline', group: 'find', title: 'Headings', words: 'A long note’s headings, down its edge, to jump between.', target: cmd('outline') },
   { id: 'line-story', group: 'find', title: 'Every line’s story', words: 'When a line was written and who wrote it, what it said before and where it was pasted from.', target: cmd('line-story') },
+  { id: 'stands-on', group: 'find', title: 'Where did that come from', words: 'Any line your AI wrote opens to the lines of yours it stands on, and says so when it stands on none. In an answer, a paragraph that is from no note of yours says that too.', target: cmd('line-story') },
   { id: 'who-wrote-what', group: 'find', title: 'Who wrote what', words: 'A note with its lines marked: yours, written for you, pasted in, or somebody else’s.', target: cmd('who-wrote-what') },
   { id: 'rewind', group: 'find', title: 'Rewind', words: 'All your notes as they stood on any day kept, side by side with now.', target: cmd('rewind') },
   // Capture and import
@@ -248,7 +253,83 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'carry', group: 'projects', title: 'A moved day, carried through', words: 'Move a day anywhere and Ironleaf finds the other places that still say the old one, letters and notes as well as tasks, and what waits on it. One press changes them, one Undo takes it back.', target: cmd('carry') },
   { id: 'head', group: 'capture', title: 'Empty your head', words: 'Type everything on your mind, a line each. Every line shows what it is and where it will go: a project, a person, your shopping, a reminder. One press puts it all away.', target: cmd('head') },
   { id: 'ahead', group: 'projects', title: 'Now and Ahead', words: 'The one thing to do next and why, and the six weeks to come laid out around your meetings and days off: what will not fit, the last day each thing can start, and a week kept in one press.', target: cmd('ahead') },
+  { id: 'mend', group: 'projects', title: 'The day mends itself', words: 'A meeting runs over, or a job’s time goes by: what is left of the day is laid out again on Today, with what still fits, what moves to a day with room, and a message written for whoever is kept waiting. One press keeps it.', target: cmd('today') },
+  { id: 'promised', group: 'projects', title: 'What you said you would do', words: '“I’ll send it on Friday”, in a letter you wrote or in the minutes, stands on Today with where it was said until it is done. Put it on your list with a press, or write to whoever is waiting.', target: cmd('today') },
+  { id: 'two-answers', group: 'projects', title: 'Two answers to one fact', words: 'One note says 60 guests and another says 65. Both stand on Today, and above either note, with where they were said; say which is right and the other is put right.', target: cmd('today') },
+  { id: 'settled', group: 'projects', title: 'You decided this before', words: 'Write about something already settled and the decision stands under the page: what, when and with whom. Put it in with a press.', target: cmd('today') },
+  { id: 'told-early', group: 'projects', title: 'Late, said early', words: 'When your weeks show that something you promised won’t be done in time, Today says so days before, with the message to whoever is waiting already written and the day it will really be done.', target: cmd('today') },
+  { id: 'then-now', group: 'projects', title: 'Then and now', words: 'A project’s plan as it was first agreed, beside the plan today: what was added, what moved, what grew and what went, with the day of each and the meeting that said so.', target: cmd('projects') },
+  { id: 'back', group: 'projects', title: 'Back at your desk', words: 'After two working days away, Today opens on the five that matter, who is waiting and what moved without you. The whole day is one press away.', target: cmd('today') },
+  { id: 'carrying', group: 'projects', title: 'Who is carrying too much', words: 'Everybody’s next four weeks across every project, against what they really finish in one. Whoever has too much is said first, with what could go to somebody who has room and is on the same project.', target: cmd('carrying') },
+  { id: 'update-written', group: 'projects', title: 'The update, written on the day', words: 'The status note you write every week is already written on its morning: what was done, what is late, what moved and what comes next, in the shape of your last ones. Read it, change it and send it yourself.', target: cmd('today') },
+  { id: 'gap', group: 'projects', title: 'The ten-minute gap', words: 'In the last minutes before a meeting, Today offers the one small job that truly fits, going by how long you really take, with what there is to raise in that meeting beside it.', target: cmd('today') },
+  { id: 'last-day', group: 'projects', title: 'The last safe day to ask', words: 'When a step waits for somebody else, the last day to ask them: the day you need it, less how long they usually take. It stands on the step, and Today says so in time.', target: cmd('projects') },
+  { id: 'lesson', group: 'projects', title: 'The lesson at the right moment', words: '“Next time, order the glass first” comes back when another project gets to the glass, in your own words, with where you wrote it. Add it as a step with a press.', target: cmd('projects') },
+  { id: 'moving', group: 'projects', title: 'The thing you keep moving', words: 'A job put off five times is asked about once: make it smaller, give it to somebody, give it a day that holds, or let it go.', target: cmd('today') },
+  { id: 'three-times', group: 'projects', title: 'Said three times', words: 'Something that comes up in three meetings running, with nothing done about it, is said once, with the three days. Give it a day with a press.', target: cmd('meetings') },
+  { id: 'bad-sign', group: 'projects', title: 'The first bad sign', words: 'A project that looks the way your late ones looked says so weeks before its day does, and names them. It goes only by projects you have finished.', target: cmd('projects') },
+  { id: 'quiet', group: 'projects', title: 'Quiet for too long', words: 'Somebody you usually hear from every fortnight, and haven’t for seven weeks, is said on Today with the last thing between you, and a letter that picks up from it.', target: cmd('people') },
+  { id: 'not-asked', group: 'projects', title: 'Who hasn’t been asked', words: 'A plan counts on the finance team, and nobody from there is in one note about it. Its page says so, with who you know there and a letter to them.', target: cmd('projects') },
+  { id: 'two-of-one', group: 'projects', title: 'Two people on one job', words: 'Two people in two projects ordering the same boards: both are shown side by side, with whose each is and when it is for, and a letter to tell them.', target: cmd('today') },
+  { id: 'thanks', group: 'projects', title: 'Somebody to thank', words: 'When somebody finishes what you were waiting for, a line of thanks is ready to send, saying what they did and what can go ahead now. Never twice in a week.', target: cmd('today') },
+  { id: 'done-when', group: 'projects', title: 'What done looks like', words: 'One plain sentence on a project says when it is finished. With an AI, a press shows which steps seem to be for something else.', target: cmd('projects') },
+  { id: 'first-plan', group: 'projects', title: 'A first plan from how you did it before', words: 'Name the job in a new project and it finds the finished ones like it: the steps they share, in the order they were really done, how long each took, and days worked back from the day it is due.', target: cmd('new-project') },
+  { id: 'pull-thread', group: 'projects', title: 'Pull one thread', words: 'From a step’s own menu: everything that hangs from it, day by day, with who has it, the letters and the money. See what a week’s slip would move, then try it in pencil.', target: cmd('pull-thread') },
+  { id: 'how-sure', group: 'projects', title: 'How sure a day is', words: 'Each key date on a project is drawn sure, likely or doubtful, from the steps before it, whose they are and how their days usually go. Where nobody’s record speaks for a day, nothing is said.', target: cmd('projects') },
+  { id: 'hand-over', group: 'projects', title: 'A hand-over without a meeting', words: 'Give a project to somebody else with a page of what you know: where it stands, what is next, who to ask for what, what was tried and dropped, what is decided and why. Each line says which note it is from.', target: cmd('hand-over') },
+  { id: 'watch-built', group: 'projects', title: 'Watch a project built', words: 'Its life played in about a minute from its own notes: the days run along, steps are ticked, people come in, pictures and decisions appear. Pause it, move about in it, or save it as one web page for the last meeting.', target: cmd('watch-built') },
+  { id: 'cut-down', group: 'projects', title: 'Cut a plan down', words: 'Less time than it needs: what nobody would miss, what could go and what could be done smaller, each with its reason. It is tried in pencil first, over the real plan.', target: cmd('cut-down') },
+  { id: 'reason-changed', group: 'projects', title: 'A decision whose reason has changed', words: 'When the price, the day or the person a decision stood on changes in your notes, it is said once, with the line that says otherwise.', target: cmd('projects') },
+  { id: 'half', group: 'write', title: 'The half-finished pile', words: 'Notes you stopped in the middle of, with the line you stopped at and what it seems to be waiting for. When that turns up in another note, Today says you can finish it now.', target: cmd('put-down') },
+  { id: 'odd-number', group: 'write', title: 'That number looks wrong', words: '1,200 in March, where every other month is about 120. A figure ten times its neighbours, or with two digits swapped, is asked about above its note: put it right with a press, or say it is right.', target: cmd('today') },
+  { id: 'took', group: 'projects', title: 'What the last ones like it took', words: 'Before you promise a day or a price: the last three finished projects like this one, with the days, hours and money each really took and what ran over.', target: cmd('took') },
+  { id: 'crept', group: 'projects', title: 'The bill that crept up', words: 'The same bill, dearer each time, with every price and the day it began, what it will be next year if nothing is said, and a letter asking for the old price.', target: cmd('today') },
+  { id: 'uncancelled', group: 'projects', title: 'What you never cancelled', words: 'A free trial or a subscription in your notes or mail stands on Today in the last week it can be stopped, with a job for the day before and a letter to cancel it.', target: cmd('today') },
+  { id: 'delay-cost', group: 'projects', title: 'What a delay costs', words: 'A project running late shows what each week costs, from the hire, rent and wages its own notes say it pays. Every figure opens where it is written, and any of them can be left out.', target: cmd('delay-cost') },
+  { id: 'carry-figure', group: 'write', title: 'Numbers that know where they came from', words: 'Change a price or a rate in one note, and what still says the old one is offered with the new, along with every total worked out from it. What was said on a day gone is left as it was.', target: cmd('carry') },
+  { id: 'diary', group: 'organise', title: 'The house keeps its own diary', words: 'What was done to the house and the cars, from wherever you wrote it: ticked tasks, a day’s note, a receipt. The part’s number or size, how long ago, and “Again” to put it on your list.', target: pack('house') },
+  { id: 'still-true', group: 'write', title: 'One year ago, still true?', words: 'A price, a phone number, opening hours or a rule nobody has touched for a year is asked about once: above its own note, and five at a time on Today on a Friday. Say it is still true, or put it right there.', target: cmd('today') },
+  { id: 'weather', group: 'projects', title: 'Steps that wait for weather', words: 'Off until you turn it on and choose your town. Then a step done outside that falls on a wet or windy day is said on Today, with the nearest day that suits, and one press moves it.', target: page('settings', 'home') },
+  { id: 'last-seen', group: 'write', title: 'Where did I put it?', words: 'Type “where is the ladder” and the first answer is where your notes last said it was: with Tom, since 3 October. A later line saying it came back wins.', target: cmd('search') },
+  { id: 'start-there', group: 'meetings', title: 'Start where you stopped', words: 'The next meeting of a run opens with the item the last one didn’t get to and the last line written in it. One press puts it first on the agenda, another opens the old note right there.', target: cmd('meetings') },
+  { id: 'not-what-we-said', group: 'meetings', title: 'That isn’t what we said', words: 'Write a line in a meeting that goes against something settled before, another price, day, name or colour, and it is underlined while everyone is still there, with the old words and when they were settled.', target: cmd('meetings') },
+  { id: 'agenda-clock', group: 'meetings', title: 'A clock on the agenda', words: 'Write “(10 min)” after a thing on the agenda, or let them share the hour. While the meeting runs, the one being talked about says how long it has left and when it eats into the next. Next time, each says what it really took.', target: cmd('meetings') },
+  { id: 'who-spoke-for-it', group: 'meetings', title: 'Who spoke for it', words: 'Each decision can keep who wanted it, who didn’t and why. Where the minutes or the recording say so it is filled in for you, kept at a press.', target: cmd('who-spoke-for-it') },
+  { id: 'how-it-changed', group: 'find', title: 'What changed your mind', words: 'One subject from the first time you wrote about it to now: what you thought, what you think, and the note where it turned. Ask from the menu of a line, or beside what you looked for.', target: cmd('how-it-changed') },
+  { id: 'needless-meeting', group: 'meetings', title: 'The meeting that needn’t happen', words: 'When everything on a meeting’s agenda is settled in the notes already, it says so, shows what settled each thing, and drafts the note to send instead.', target: cmd('meetings') },
+  { id: 'split-note', group: 'write', title: 'The note splits itself', words: 'A long note that has become three subjects says so, and lays itself out divided for you to look at. Kept, each is a note of its own and every link still works, with one Undo.', target: cmd('split-note') },
+  { id: 'summary-true', group: 'write', title: 'The page that keeps itself true', words: 'A summary at the top of a long note says when it has gone out of date: the line it was written from, as it was and as it is. One press puts the sentence right.', target: cmd('lean-top') },
+  { id: 'two-notes', group: 'write', title: 'Two notes, one argument', words: 'Two notes laid side by side with only what differs showing. What both say folds away, and one press puts the right one into the other.', target: cmd('two-notes') },
+  { id: 'next-talk', group: 'projects', title: 'Next time you talk to them', words: 'Everything to raise with one person, gathered from their card, your list and your meetings. It stands above today’s note with them, ticked as you talk.', target: cmd('people') },
+  { id: 'margins', group: 'write', title: 'Margins', words: 'Write beside a line without touching it, as in a book. It stands level with its line, is in no export and nothing you share, and every margin is gathered on one page.', target: cmd('margins') },
+  { id: 'quiet-page', group: 'write', title: 'The page gets quieter as you write', words: 'While you type, everything but the paragraph you are on steps back. It returns when you stop or reach for the mouse.', target: page('settings', 'writing') },
+  { id: 'life-paper', group: 'write', title: 'A paper for each part of life', words: 'Work, home and the project you love each have their own page colours, so you know where you are without reading.', target: page('settings', 'look') },
+  { id: 'left-desk', group: 'projects', title: 'A desk you can leave as it was', words: 'Come back to a project and one press lays its pages out where you had them, at the line you had them on. Nothing to save first.', target: cmd('projects') },
+  { id: 'ai-seen', group: 'spark', title: 'What the AI has seen', words: 'Every note an AI has read, when and for what, with one press that keeps a note from all of them.', target: cmd('ai-seen') },
+  { id: 'will', group: 'private', title: 'A will for your notes', words: 'Who gets which part if you can’t open them. Each person has one sealed file and a card of words, and it opens in any browser.', target: cmd('will') },
+  { id: 'enough', group: 'projects', title: 'Enough for today', words: 'When what is left won’t fit before you stop, Today says so and offers a day with room for each. When it is all done, it says that instead.', target: cmd('today') },
+  { id: 'tomorrow-walk', group: 'projects', title: 'Tomorrow, tried tonight', words: 'Finish the day and it walks through tomorrow with you: two things at once, a place with no time to get there, a paper you will need, an earlier start than usual. Each is put right there.', target: cmd('shut-down') },
+  { id: 'alike', group: 'projects', title: 'A day like this one', words: 'Now, Plan my day and Ahead say how much you really got done on days like it, once your notes hold six weeks of them.', target: cmd('ahead') },
+  { id: 'good-hours', group: 'projects', title: 'Your good hours', words: 'The hours you finish the hard things in, read from six weeks of your own ticks, so Plan my day puts the big one there and the small ones around it.', target: cmd('plan-my-day') },
+  { id: 'door', group: 'projects', title: 'Deep work with a door', words: 'Start something and shut the door: notices wait, except for your own reminders and the people you let in, and whatever knocked is told in one go when you come out.', target: cmd('today') },
+  { id: 'read-week', group: 'projects', title: 'Read me the week', words: 'Your week read out loud, four minutes at most: what was done, what was settled, who is waiting and what is coming. Pause it, go back a line, or keep it as a note.', target: cmd('read-week') },
+  { id: 'before-leaving', group: 'projects', title: 'Before you leave the house', words: 'What to take, gathered from where you are going today: the papers, what you said you would bring back, what the meeting note asks for. Tick each as it goes in the bag.', target: cmd('before-leaving') },
+  { id: 'everyones-week', group: 'packs', title: 'Everyone’s week, one page', words: 'The family’s week by person: who has the car, cooks, does pick-up and the bins, with what clashes said first. Press a day to change it, and print it on one page.', target: pack('family') },
   { id: 'arrange', group: 'write', title: 'Arrange', words: 'A note as its parts: look it over for what is doubled, empty or too long, move them, turn a list into a table or a drawing, send one to another note, or make the whole page into a project, a report or a checklist. Nothing is lost.', target: cmd('arrange') },
+  { id: 'hard-part', group: 'write', title: 'Say the hard part first', words: 'Before it goes: the line your reader most needs (something you ask of them, a price, a delay, a no) is found when it is buried down the page, and one press puts it at the top.', target: cmd('before-it-goes') },
+  { id: 'they-ask', group: 'write', title: 'What they will ask', words: 'Before it goes: the questions a page or a message leaves its reader with, a missing total, day, time or name, and the answer put in from your notes. Your AI can read it as they will.', target: cmd('before-it-goes') },
+  { id: 'half-long', group: 'write', title: 'Shorter, and nothing lost', words: 'Before it goes: a page made about half as long, with every fact that would go listed first and put back with a press. It takes the page’s place or is a copy.', target: cmd('before-it-goes') },
+  { id: 'their-week', group: 'write', title: 'Their time and their week', words: 'Writing to somebody, you see when it is 2 in the morning where they are, that they are away until the 12th, or which days they work, as your notes say it. One press keeps the message and reminds you then.', target: cmd('before-it-goes') },
+  { id: 'they-like', group: 'write', title: 'How they like it', words: 'What your notes say somebody likes, hates or always asks stands beside the message you are writing them, and one press keeps it on their page.', target: cmd('before-it-goes') },
+  { id: 'my-way', group: 'write', title: 'Put it my way', words: 'Choose up to six pages you wrote, or your last letters. Your AI reads them once and says how you write in a few plain lines you can change. After that any draft is put the way you would put it, with the facts held.', target: cmd('put-my-way') },
+  { id: 'one-for', group: 'write', title: 'One page, another reader', words: 'Make one of a page for somebody else: your AI picks the lines they need and says them plainly, in a page beside it. When the first page changes, theirs shows which lines did, old and new, with one press to take each.', target: cmd('make-one-for') },
+  { id: 'turn-over', group: 'write', title: 'A page you can turn over', words: 'The front is for others and the back is for you: doubts, prices, what they said. The back is never sent, shared, printed or read by AI, and only you see that it is there. Ctrl+Alt+B turns it.', target: cmd('turn-over') },
+  { id: 'to-the-back', group: 'write', title: 'Move lines to the back', words: 'The lines you choose go to the back of the page, where only you read them.', target: cmd('to-the-back') },
+  { id: 'picture-says', group: 'capture', title: 'What a picture says', words: 'A photo of a receipt, a label or a whiteboard is read on this PC. You see what it says beside it, put it right, and one press makes it a payment, facts on a page or things to do.', target: cmd('inbox') },
+  { id: 'fill-form', group: 'write', title: 'Forms filled from your notes', words: 'Open a PDF form and the boxes your notes can answer are filled in, each saying where it was written. You check them, a filled copy is made beside it, and what is yours to sign or tick is left to you.', target: cmd('files') },
+  { id: 'talk-in-order', group: 'capture', title: 'Talk while you walk', words: 'Think aloud into a note and have it back in order: what you said about each thing, what there is to do, and what you left open, all in your own words.', target: cmd('dictate') },
+  { id: 'take-apart', group: 'write', title: 'Paste anything, and take it apart', words: 'Paste an email, a chat or a table and one quiet line says what it holds: two asks, a day, three amounts. One press puts each where it goes, with the sentence it came from. In a note, on the Inbox, in the line at the foot, or in Empty your head.', target: cmd('head') },
+  { id: 'email-asks', group: 'projects', title: 'The email that is really a task', words: 'An email in your notes says what it asks of you, not of the others it went to. One press makes each a task with its day, the sentence under it and a link back.', target: cmd('inbox') },
   { id: 'figures', group: 'write', title: 'Drawings from a table', words: 'Thirty-nine kinds of chart, plan and diagram that stand in a note as a small table and draw themselves.', target: cmd('figure:add') },
   { id: 'present', group: 'spark', title: 'Present as slides', words: 'A note as slides, straight from the page.', target: cmd('present') },
   { id: 'publish-site', group: 'spark', title: 'Publish as a website', words: 'Chosen pages as a finished site, in a folder or on your own host.', target: cmd('publish') },
@@ -308,8 +389,16 @@ const wordsOf = (a: Ability): string => {
 
 /** The abilities matching plain words (every word must appear in the title, line or group). */
 /** What the AI does, or what is only about it: not in the Index while the AI is switched off (Settings › AI). */
-const BY_AI = new Set(['client-get-ready', 'ask-help', 'chat-notes', 'notebooks', 'flashcards', 'privacy-levels', 'agents-page', 'other-ai-apps', 'writing-rules', 'ai-fields', 'answers']);
-export const abilitiesHere = (ai: boolean): Ability[] => (ai ? [...ABILITIES] : ABILITIES.filter((a) => !BY_AI.has(a.id)));
+const BY_AI = new Set(['client-get-ready', 'ask-help', 'chat-notes', 'notebooks', 'flashcards', 'privacy-levels', 'agents-page', 'other-ai-apps', 'writing-rules', 'ai-fields', 'answers', 'ai-seen', 'stands-on', 'my-way']);
+/** What does its work without an AI, and more with one: only the first is said while it is off. */
+const WITHOUT_AI: Readonly<Record<string, readonly [string, string]>> = {
+  'last-time': [' Your AI gets the same lines when you ask it.', ''],
+  'done-when': [' With an AI, a press shows which steps seem to be for something else.', ''],
+  'one-for': [': your AI picks the lines they need and says them plainly, in a page beside it.', ', in a page beside it.'],
+  'they-ask': [' Your AI can read it as they will.', ''],
+  'turn-over': ['shared, printed or read by AI', 'shared or printed'],
+};
+export const abilitiesHere = (ai: boolean): Ability[] => (ai ? [...ABILITIES] : ABILITIES.filter((a) => !BY_AI.has(a.id)).map((a) => (WITHOUT_AI[a.id] ? { ...a, words: a.words.replace(...(WITHOUT_AI[a.id] as [string, string])) } : a)));
 
 export function searchAbilities(query: string, ai = true): Ability[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -329,8 +418,10 @@ export function searchAbilities(query: string, ai = true): Ability[] {
 export const NON_FEATURE_COMMANDS: string[] = [
   // Version 10: the steps of what is listed above, each reached from it.
   'lean-in', 'lean-all', 'lean-key', 'lean-short', 'lean-jobs', 'lean-line', 'lean-1', 'lean-2', 'lean-5', 'lean-copy', 'lean-top',
-  'sums:solve', 'pen-highlighter', 'pen-ring', 'pen-play', 'send-back', 'send-gap', 'write-day-in', 'day-words', 'put-down-page',
+  'sums:solve', 'pen-highlighter', 'pen-ring', 'pen-play', 'send-back', 'send-gap', 'write-day-in', 'day-words', 'put-down-page', 'how-you-write',
   'insert-own-block', 'block-new', 'tabs-next', 'tabs-before',
+  // What done looks like, for the project that is open: its entry above opens the projects.
+  'done-when',
   // The registry's own opener (More, the palette, Settings, Home): the page lists abilities, not itself.
   'abilities',
   // Window chrome
@@ -365,6 +456,8 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'files-move-attachments',
   // Design for the open note (the Design entry covers it)
   'design-note',
+  // One margin on the line you are on (the Margins entry covers it)
+  'margin-note',
   // Arrange for the open note (the Arrange entry covers it)
   'arrange-note',
   // Find tasks on the open note (the Find tasks entry covers it with pasted text)
@@ -389,7 +482,9 @@ export const NON_FEATURE_COMMANDS: string[] = [
  *  page). A page added later belongs here or in ABILITIES; the test fails otherwise. */
 export const NON_FEATURE_PAGES: string[] = [
   'head', // opened through its command
+  'beside', // opened through its command
   'away', // opened through its command, which the registry covers
+  'seen', 'will', 'margins', // each opened through its command, which the registry covers
   'ahead', // opened through its command, which the registry covers
   'gone-by', 'rewind', 'trial', 'put-down', 'blocks', // version 10: each opened through its command, which the registry covers
   'new', // what is new, not a thing to do

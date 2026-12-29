@@ -76,7 +76,6 @@
 .x-story-sum { margin-bottom: var(--s-2); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
 .x-story-run { width: 90px; flex: none; }
 .x-story-known { max-width: 68ch; margin-top: var(--s-6); padding-top: var(--s-3); border-top: 1px solid var(--rule-2); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
-.x-story-rewind .d-page-top { min-height: 108px; }
 
 /* ── One note, then and now ── */
 .x-story-one { outline: none; }

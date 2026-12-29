@@ -2,6 +2,7 @@
 // dragged to another to move it, or moved from its menu.
 
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { doesList } from '../../../../../../shared/duties';
 import { ageOn, type Happening } from '../../../../../../shared/family';
 import { addDays, timeWords } from '../../../../../../shared/health';
 import { openMenu, type MenuItem } from '../../../../components/Menu';
@@ -48,7 +49,7 @@ const EVERYONE = /^(everyone|everybody|family|all|us)$/i;
 export const goes = (h: Happening, state: FamilyProps['state']): string[] =>
   h.who.some((w) => EVERYONE.test(w)) && state.members.length ? state.members.map((m) => m.name) : h.who.map((w) => state.members.find((m) => same(m.name, w) || same(m.name.split(/\s+/)[0], w))?.name ?? w);
 
-export function Seven({ days, state, today }: { days: readonly Day[]; state: FamilyProps['state']; today: string }) {
+export function Seven({ days, state, today, only }: { days: readonly Day[]; state: FamilyProps['state']; today: string; /** One person's week: what they do of what is shared out, and nobody else's. */ only?: string }) {
   const canEdit = useApp((s) => s.canEdit);
   const [over, setOver] = useState('');
   const walk = (e: KeyboardEvent<HTMLElement>) => {
@@ -75,6 +76,7 @@ export function Seven({ days, state, today }: { days: readonly Day[]; state: Fam
           onDrop={(e) => { e.preventDefault(); setOver(''); const row = e.dataTransfer.getData(DRAG); if (row) void moveTo(state, Number(row), day); }}
         >
           <h4><b>{day === today ? 'Today' : dayLong(day, day).split(' ')[0]}</b><span>{dayFig(day)}</span></h4>
+          {doesList(state.duties, day, only).length > 0 && <p>{doesList(state.duties, day, only).map(([what, who]) => <span key={what}>{only ? what : `${what}: ${who}`}</span>)}</p>}
           {items.map((h, i) => {
             const { change, menu } = canEdit ? onDay(h, state, today) : {};
             const who = goes(h, state);

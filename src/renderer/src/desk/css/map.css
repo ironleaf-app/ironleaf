@@ -37,7 +37,7 @@
 .m-card > :is(ul, ol) button:hover { background: var(--sheet-2); }
 .m-card > :is(ul, ol) b { display: block; font: 550 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; }
 .m-card > :is(ul, ol) small { display: block; font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-3); }
-.m-card > ul q { display: block; max-height: 3lh; margin-top: var(--s-0); overflow: hidden; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); quotes: none; }
+.m-card > ul q { display: block; overflow-wrap: anywhere; margin-top: var(--s-0); font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); quotes: none; }
 .m-way { margin-top: var(--s-3); border-inline-start: 2px solid var(--leaf); padding-inline-start: var(--s-4); }
 .m-hint { font-size: var(--f-2); }
 /* The key on a narrow sheet: the colours along the foot. */

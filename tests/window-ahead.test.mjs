@@ -23,7 +23,8 @@ const TEXT = `# Boat shed
 const FRONT = '.d-sheet[data-front]';
 let w;
 before(async () => {
-  w = await openWindow({ notes: (dir) => writeFileSync(path.join(dir, REL), TEXT) });
+  // Late in the afternoon there is no room left to start on three days of work, and something short goes first.
+  w = await openWindow({ clock: '09:30', notes: (dir) => writeFileSync(path.join(dir, REL), TEXT) });
   await w.size(1920, 1100);
 }, { timeout: 200000 });
 after(() => w?.close());

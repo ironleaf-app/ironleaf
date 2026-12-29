@@ -56,7 +56,7 @@ export function PutAway({ record, today, canEdit, back, near }: { record: AwayRe
   };
   return (
     <>
-      {weeks.length > 1 && <Bars name="Put away each week" of={weeks.map((w) => ({ id: w.week, label: w.week === now ? 'Now' : dayShort(w.week), n: w.n, part: w.week === now }))} say={(n) => `${n} put away`} value={week} onPick={setPicked} height={72} />}
+      {weeks.filter((w) => w.n > 0).length > 1 && <Bars name="Put away each week" of={weeks.map((w) => ({ id: w.week, label: w.week === now ? 'Now' : dayShort(w.week), n: w.n, part: w.week === now }))} say={(n) => `${n} put away`} value={week} onPick={setPicked} height={72} />}
       <section className="pj-group">
         <h2 className="d-sub">{week === now ? 'This week' : `Week of ${dayShort(week)}`} <span className="d-count">{shown.length || ''}</span></h2>
         {shown.length ? <Ledger name="Put away" cols={COLS} bare short>{shown.map(row)}</Ledger> : <p className="d-said">Nothing was put away.</p>}

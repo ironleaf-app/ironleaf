@@ -9,6 +9,9 @@ import { Btn, Pick, Tool, Word } from '../../kit/parts';
 import { linesSaid } from '../../words';
 import { Marked } from '../../work/Marked';
 
+/** What a part is called, read: its marks show only while it is being changed. */
+const plainName = (s: string): string => s.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/`+|\*\*|==/g, '');
+
 const KIND: Record<PieceKind, string> = { words: 'Words', bullets: 'A list', tasks: 'Things to do', steps: 'Steps', table: 'A table', drawing: 'A drawing', code: 'Code', box: 'A box', columns: 'Columns', picture: 'A picture' };
 /** What a part is, by the thing in it that matters most. */
 export function kindOfPart(body: readonly string[]): string {
@@ -55,6 +58,7 @@ export function Card({ part, n, path, top, fresh, lines, held, over, menu, onTur
   const [all, setAll] = useState(false);
   const [more, setMore] = useState(false);
   const [name, setName] = useState(part.title);
+  const [typing, setTyping] = useState(false);
   const [words, setWords] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -70,7 +74,7 @@ export function Card({ part, n, path, top, fresh, lines, held, over, menu, onTur
   }, [all, lines, words, part.body]);
   useEffect(() => void (fresh && card.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })), [fresh]);
   const text = part.body.join('\n').trim();
-  const said = top ? 'Before the first heading' : part.title;
+  const said = top ? 'Before the first heading' : plainName(part.title);
   const write = () => setWords(text);
   return (
     <article
@@ -97,10 +101,11 @@ export function Card({ part, n, path, top, fresh, lines, held, over, menu, onTur
             className="ar-name"
             rows={1}
             aria-label={`What part ${n} is called`}
-            value={name}
+            value={typing ? name : plainName(name)}
+            onFocus={() => setTyping(true)}
             spellCheck
             onChange={(e) => setName(e.target.value.replace(/\n/g, ' '))}
-            onBlur={() => (name.trim() ? name !== part.title && onName(name) : setName(part.title))}
+            onBlur={() => (setTyping(false), name.trim() ? name !== part.title && onName(name) : setName(part.title))}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (e.key === 'Enter') e.preventDefault();

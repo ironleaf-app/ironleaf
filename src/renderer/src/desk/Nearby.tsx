@@ -10,7 +10,7 @@ import { dayStarters, suggestQuestions } from '../../../shared/search-ask-87';
 import { isNotebookChatPath } from '../../../shared/notebook-chats';
 import { likeWords } from '../../../shared/linked-list';
 import { isHistoryNote, isThing, latestFirst, namedAs, oneEach, onlyLinks, toldApart, type NearOne } from '../../../shared/note-side';
-import { changedWords } from '../../../shared/notes-list';
+import { changedWords, opening } from '../../../shared/notes-list';
 import { saysParent } from '../../../shared/page-tree';
 import { folderOfPath } from '../../../shared/paths';
 import { historyPathFor } from '../../../shared/project-tidy';
@@ -28,6 +28,7 @@ import { LOOKS } from './looks';
 import { withoutProps } from './sheets/note/changes';
 import { Side } from './sheets/note/Side';
 import { daysSaid, dayWords, plainLine } from './words';
+import { rowSaid } from '../../../shared/line-said';
 import { saidName, saidTitle, useNoteRows, usePackNotes } from './work/notes';
 
 const LISTS = new Set<TabState['type']>(['tasks', 'type', 'tag', 'bookmarks', 'find', 'highlights', 'inbox', 'meetings', 'tidy']);
@@ -54,7 +55,7 @@ function Cards({ cards }: { cards: Card[] }) {
   return cards.map((c) => (
     <button key={c.path} type="button" className="d-card" onClick={(e) => A.openPath(c.path, { where: where(e) })}>
       <b>{c.title}</b>
-      {c.say && <span>{daysSaid(c.say)}</span>}
+      {c.say && <span>{opening(daysSaid(c.say), 120)}</span>}
       <small>{c.why}</small>
     </button>
   ));
@@ -109,6 +110,8 @@ function Neighbours({ path, held, whole }: { path: string; held?: boolean; whole
       const own = saidTitle(byPath.get(path)?.title ?? A.titleOf(path));
       /** The line this is named on; nothing when it only names it ("Project: Bakery partnership"). */
       const line = (b: { source: string; context: string }): string => {
+        const row = rowSaid(b.context, byPath.get(path)?.title ?? A.titleOf(path));
+        if (row !== null) return plainLine(row);
         const said = plainLine(b.context);
         return said.replace(own, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean).length > 1 ? said : '';
       };

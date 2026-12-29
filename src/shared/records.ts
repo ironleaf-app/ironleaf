@@ -36,6 +36,7 @@ import { readDay as readTimelineDay, isoDay as isoOfDay } from './timeline';
 import { STOP_WORDS as STOP } from './stop-words';
 import { isFinished } from './finished';
 import { fieldLabel } from './record-views';
+import { passage } from './words';
 
 export type RecordType = 'project' | 'action' | 'milestone' | 'workstream' | 'meeting' | 'decision' | 'risk' | 'file' | 'person' | 'org' | 'note';
 export const RECORD_TYPES: RecordType[] = ['project', 'action', 'milestone', 'workstream', 'meeting', 'decision', 'risk', 'file', 'person', 'org', 'note'];
@@ -1053,7 +1054,7 @@ function readProjectRecords(b: Builder, k: NoteKind, _resolve: (t: string, f: st
     if (d.link) {
       for (const t of linksIn(d.link)) {
         const id = recordOfTarget(t, path);
-        if (id) b.link(pid, id, id.startsWith('file:') ? 'file' : 'link', d.what ? plain(d.what).slice(0, 90) : 'In its documents', 'In the project’s documents');
+        if (id) b.link(pid, id, id.startsWith('file:') ? 'file' : 'link', d.what ? passage(plain(d.what), 90) : 'In its documents', 'In the project’s documents');
       }
       return;
     }

@@ -23,7 +23,7 @@ import { Btn, Pick, PickOne, SheetPage, Tool, Wait, Word } from '../kit/parts';
 import type { SheetProps } from '../sheet';
 import { saidTitle } from '../work/notes';
 import { Card } from './arrange/Card';
-import { around, finished, reread, useKept } from './arrange/kept';
+import { around, finished, linksInto, reread, useKept } from './arrange/kept';
 import { Ask, Into, Look, Ready } from './arrange/Side';
 import { pageOf, SIDE } from './arrange/tab';
 
@@ -87,6 +87,15 @@ function Bench({ tab, path, name, onNote }: { tab: W.TabState; path: string; nam
   const recall = useCallback(() => void window.nv.arrange.jobs(path).then(setBefore, () => setBefore([])), [path]);
   useEffect(recall, [recall]);
   useEffect(() => () => void (request.current && window.nv.arrange.cancel(request.current)), []);
+
+  // Notes elsewhere with a link into a part that has gone: they follow it when it is kept.
+  const [links, setLinks] = useState(0);
+  const now = kept?.draft;
+  useEffect(() => {
+    let on = true;
+    void (now ? linksInto(now) : Promise.resolve([])).then((of) => on && setLinks(of.length), () => undefined);
+    return () => void (on = false);
+  }, [now]);
 
   // Each card takes the rows its words need, so a short part leaves no empty box beside a long one.
   useLayoutEffect(() => {
@@ -195,7 +204,7 @@ function Bench({ tab, path, name, onNote }: { tab: W.TabState; path: string; nam
     const said = [...new Set(kept.steps.map((s) => saidStep(s, (id) => names.get(id) ?? 'A part')))].slice(0, 4).join(', ');
     try {
       await docs.settle();
-      const got = await window.nv.arrange.keep({ ...job, said });
+      const got = await window.nv.arrange.keep({ ...job, links: await linksInto(draft), said });
       finished(path);
       await reread(path);
       setDone({ id: got.id, made: got.made });
@@ -309,7 +318,7 @@ function Bench({ tab, path, name, onNote }: { tab: W.TabState; path: string; nam
               <p className="dn-check">
                 {!changed ? 'Nothing is changed yet. What you do here is written only when you keep it.' : (
                   <>
-                    {plural(kept.steps.length, 'change')}{jobSays(job) ? `, ${jobSays(job)}` : ''}. {lost.length ? <><Pick name="What is gone" menu={() => [{ heading: 'No longer said anywhere' }, ...lost.slice(0, 20).map((l) => ({ label: l.slice(0, 120), run: () => void 0 }))]}>{plural(lost.length, 'line')}</Pick> {lost.length === 1 ? 'says' : 'say'} something else now.</> : 'Every word is still here.'}
+                    {plural(kept.steps.length, 'change')}{jobSays(job, links) ? `, ${jobSays(job, links)}` : ''}. {lost.length ? <><Pick name="What is gone" menu={() => [{ heading: 'No longer said anywhere' }, ...lost.slice(0, 20).map((l) => ({ label: l.slice(0, 120), run: () => void 0 }))]}>{plural(lost.length, 'line')}</Pick> {lost.length === 1 ? 'says' : 'say'} something else now.</> : 'Every word is still here.'}
                   </>
                 )}
                 {kept.missed > 0 && ` The note changed while this was open, and ${kept.missed === 1 ? 'one step no longer fits it' : `${kept.missed} steps no longer fit it`}.`}

@@ -85,9 +85,9 @@
 /* The words begin where the page's own column does; the handles hang in the fold. */
 .n-page.t-note { --pad: 0px; --measure: 100%; --wide: 0px; --out: 0px; --gut: 44px; display: flex; flex-direction: column; min-width: 0; }
 .t-note .note-editor { margin: var(--s-4) 0 0 calc(-1 * var(--gut)); flex: 1; }
-.t-note .note-editor .cm-editor { height: auto; min-height: 180px; }
+.t-note .note-editor .cm-editor { height: auto; min-height: 96px; }
 .t-note .note-editor .cm-scroller { padding-inline: 0; overflow: visible; }
-.t-note .note-editor .cm-content { padding-bottom: var(--s-5); min-height: 180px; }
+.t-note .note-editor .cm-content { padding-bottom: var(--s-5); min-height: 96px; }
 .d-spread[data-one] .t-note .cm-content { min-height: 320px; }
 
 /* ── The weekly review: three steps, a project at a time ── */
@@ -157,3 +157,14 @@
   .rv-col:not([data-is]), .rv-head > .g-weeks { display: none; }
   .rv-did { columns: 1; }
 }
+
+/* Back after days away. */
+.t-back-rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-5); }
+.t-back-rest > span { font: 400 var(--f-1)/1.4 var(--mono); color: var(--ink-3); }
+.t-back-none { margin: var(--s-2) 0; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.t-back-lead { display: grid; place-items: center; width: 18px; margin-top: var(--s-1); color: var(--ink-3); }
+.t-back .d-row .d-say { max-height: none; }
+/* The half-finished pile on Put down, clear of what stands above and under it. */
+.t-pile { margin: var(--s-6) 0; }
+.d-page-top + .t-pile { margin-top: 0; }
+.t-said .d-row .d-say { max-height: none; }

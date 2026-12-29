@@ -7,6 +7,8 @@
 import { senderAddress, senderName, splitAddresses, type EmailDoc } from './email-file';
 import { organisationFromEmail } from './people';
 import { cleanFileName } from './paths';
+import { isoDay } from './days';
+import { isIsoDay } from './hub';
 /** An email's fields as the note keeps them (a parsed file, the mail connection's, or pasted text read as one). */
 export interface EmailFields {
   from: string;
@@ -63,6 +65,24 @@ export function findEmailById(notes: readonly { path: string; props?: Record<str
 }
 /** Whether these properties are an email note's. */
 export const isEmailProps = (props: Record<string, unknown> | undefined): boolean => String(props?.type ?? '').toLowerCase() === 'email';
+const said = (v: unknown): string => (typeof v === 'string' ? v : v instanceof Date ? isoDay(v) : Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : '').trim();
+/** Who an email is from and to, and its day, whichever way its note says it: the fields it is brought in with (`email_from`),
+ *  or `from`, `to` and `date` as a person writes them. One read for all, so that no part knows a letter another doesn't. An
+ *  email from an address alone takes its name from the card it is linked to. */
+export function mailOf(props: Record<string, unknown> | undefined): { from: string; to: string; day: string | null } {
+  const from = said(props?.email_from) || said(props?.from);
+  const card = /^\[\[([^\]|]+)/.exec(said(props?.sender))?.[1].split('/').at(-1)!.trim();
+  const on = said(props?.email_date) || said(props?.date);
+  const at = new Date(on);
+  return {
+    from: card && !splitAddresses(from)[0]?.name ? `${card} <${senderAddress(from)}>` : from,
+    to: said(props?.email_to) || said(props?.to),
+    // A day alone is that day wherever it is read; a moment is the day it was here.
+    day: isIsoDay(on) ? on : on && !Number.isNaN(at.getTime()) && at.getFullYear() > 1970 ? isoDay(at) : null,
+  };
+}
+/** The names in an email's `from` or `to`; an address with no name to it is nobody known. */
+export const namesIn = (v: string): string[] => splitAddresses(v).map((a) => a.name.trim()).filter((n) => n && !n.includes('@'));
 /** A person card matched by the sender's address (exact, case-insensitive); null when no card carries it. */
 export function matchPersonByAddress<T extends { title: string; path: string; email?: string }>(people: readonly T[], from: string): T | null {
   const want = senderAddress(from);

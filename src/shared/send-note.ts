@@ -2,6 +2,7 @@
 // stays behind. Every part knows which line it came from. Pure; the page that is sent (send-page.ts) and what comes back
 // (send-lay.ts) both work from this, so an answer always finds the place it was asked.
 
+import { frontOf } from './page-back';
 import { trackFence } from './markdown';
 import { isContents, isPageBreak } from './page-parts';
 import { blanksIn, marksIn, type GapKind } from './send-gaps';
@@ -118,7 +119,7 @@ function hiddenIn(text: string, fences: Uint8Array, starts: number[]): [number, 
 }
 
 export function readNote(source: string, o: ReadOpts = {}): SentNote {
-  const text = lf(source);
+  const text = lf(frontOf(source));
   const lines = text.split('\n');
   const starts: number[] = [];
   let at = 0;

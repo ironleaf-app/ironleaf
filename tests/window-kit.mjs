@@ -21,7 +21,7 @@ export async function person(h) {
     for (;;) {
       const got = await ev(`((v) => v instanceof Node || v instanceof NodeList ? true : v)(${js})`).catch(() => undefined);
       if (got) return got;
-      if (Date.now() > end) throw new Error(`${what} (never, in ${ms / 1000} s): ${await ev(`JSON.stringify({ front: document.querySelector('.d-sheet[data-front]')?.getAttribute('aria-label'), keys: document.activeElement?.className || document.activeElement?.tagName, errors: window.__nvErrors.slice(-2) })`)}`);
+      if (Date.now() > end) throw new Error(`${what} (never, in ${ms / 1000} s): ${await ev(`JSON.stringify({ front: document.querySelector('.d-sheet[data-front]')?.getAttribute('aria-label'), keys: document.activeElement?.className || document.activeElement?.tagName, over: [...document.querySelectorAll('.d-slip, dialog[open], .d-toast')].map((x) => x.innerText.replace(/\\s+/g, ' ').slice(0, 220)), errors: window.__nvErrors.slice(-2) })`)}`);
       await wait(60);
     }
   };
@@ -78,6 +78,8 @@ export async function person(h) {
     }
   };
   /** Presses it, waiting for it to be there first. */
+  /** A page still sliding in: on a busy computer it can stand still for a moment half way. */
+  const sliding = () => ev(`[...document.querySelectorAll('.d-sheet, .d-slip')].some((e) => e.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)))`);
   const press = async (sel, words, { button = 'left', clicks = 1, ms = 9000 } = {}) => {
     const end = Date.now() + ms;
     let at = await spot(sel, words);
@@ -86,6 +88,14 @@ export async function person(h) {
       at = await spot(sel, words);
     }
     if (!at) throw new Error(`nothing to press: ${sel}${words ? ` saying ${words}` : ''}. There: ${await ev(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(sel)})].slice(0, 12).map((e) => (e.getAttribute('aria-label') || e.innerText || '').trim().slice(0, 40)))`)}`);
+    // What is still sliding in is pressed where it comes to rest, as a hand would.
+    for (let n = 0; n < 12; n++) {
+      await wait(40);
+      const now = await spot(sel, words);
+      const still = now && Math.hypot(now.x - at.x, now.y - at.y) < 1;
+      at = now ?? at;
+      if (still && !(await sliding())) break;
+    }
     await point(at, button, clicks);
     return at;
   };

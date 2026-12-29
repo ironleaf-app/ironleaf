@@ -14,6 +14,7 @@ import * as W from '../../state/workspace';
 import { ViewHeader } from '../../views/ViewHeader';
 import type { SheetProps } from '../sheet';
 import type { OnShelf } from '../kit/figures';
+import { openNoPage } from '../../parts/find/NoPage';
 import { Btn, Find, None, Pick, Tool, Wait } from '../kit/parts';
 import { LEADING, NAME, namePlaces, surveyed, wrap, type Drawn, type Scene } from '../map/draw';
 import { layMap, route, type MapLayout, type Place } from '../map/lay';
@@ -269,6 +270,7 @@ export function MapSheet({ tab }: SheetProps) {
   const menu = (): MenuItem[] => [
     { label: 'Lay it out afresh', icon: 'refresh', run: () => ((kept = Promise.resolve(NOWHERE)), setShow({ ...show }), stage.current?.home()) },
     { label: 'Save as a picture', icon: 'image', run: () => savePicture(canvas.current, Array.from(inks, ([sort, ink]) => ({ name: name(sort), ink: stage.current?.inks[ink] ?? '' }))) },
+    { label: 'Subjects with no page…', icon: 'search', run: openNoPage },
   ];
 
   return (

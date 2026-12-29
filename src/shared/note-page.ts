@@ -12,6 +12,7 @@
 
 import { isMachineProp } from './frontmatter';
 import { isPaperKey } from './paper';
+import { aiNever } from './sensitivity';
 import { isKindKey, kindKeyFor } from './relation-links';
 
 /** The calm colours a cover band can be, by the name written in `cover:`. Drawn from tokens in note-page.css. */
@@ -126,7 +127,7 @@ export function pageType(id: string | null): PageType | null {
   if (!id) return null;
   const known = PAGE_TYPES.find((t) => t.id === id);
   if (known) return known;
-  return { id, name: id.charAt(0).toUpperCase() + id.slice(1), icon: 'tag', fields: [] };
+  return { id, name: (id.charAt(0).toUpperCase() + id.slice(1)).replace(/(?<=\p{L})[-_](?=\p{L})/gu, ' '), icon: 'tag', fields: [] };
 }
 
 // ── Fields ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -140,8 +141,7 @@ export function isEmptyValue(value: unknown): boolean {
   return false;
 }
 
-/** A field's name as it is read: "payg" is PAYG, "made_from" is made from. The note keeps it as it is written. */
-export const keyWords = (key: string): string => key.replace(/_+/g, ' ').replace(/\b(abn|acn|bas|fbt|gst|ias|id|payg|pdf|qr|tpar|url)\b/gi, (m) => m.toLocaleUpperCase('en-AU'));
+export { keyWords } from './key-words';
 
 export interface FieldRow {
   key: string;
@@ -177,6 +177,10 @@ export function fieldRows(props: Record<string, unknown>, typeFields: readonly P
   for (const [key, value] of Object.entries(props)) {
     const lower = key.toLowerCase();
     if (PAGE_KEYS.includes(lower)) continue;
+    // A document's own head says what it is and what it is about.
+    if ((lower === 'about' || lower === 'type') && String(props.type ?? '').trim().toLowerCase() === 'doc') continue;
+    // Said at the top of the note, beside who may read it.
+    if (lower === 'ai' && aiNever(value)) continue;
     // The app's own keeping (its speaker-names map; a person's own "speakers" is theirs and shows) is never a
     // field row (6 Nov 2026, o3-meeting-page item 1; o6 moved the map to neuralvault-speaker-names, same hiding).
     if (isMachineProp(key)) continue;

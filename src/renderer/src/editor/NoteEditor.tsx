@@ -26,6 +26,7 @@ import { noteFootFor } from './noteFoot';
 import { buildExtensions, editableExtension, foldExtension, gutterExtension, indentExtension, modeExtension, newCompartments, pairsExtension, previewContext, spellExtension, type Compartments, type EditorHost } from './setup';
 import { quietScroll } from '../lib/quietScroll';
 import { focusWritingExtension } from './focusWriting';
+import { quietWritingExtension } from './quietWriting';
 import { headerMoved, keepFor, readKept } from './tabCache';
 
 interface Cached {
@@ -342,12 +343,13 @@ export function NoteEditor({ tabId, path, page = path, mode, header, mount, canE
         entry.compartments.spell.reconfigure(spellExtension(prefs.spellcheck)),
         entry.compartments.fold.reconfigure(foldExtension(prefs.foldHeadings)),
         entry.compartments.focus.reconfigure(focusWritingExtension(prefs.focusWriting)),
+        entry.compartments.quiet.reconfigure(quietWritingExtension(prefs.quietWriting)),
         entry.compartments.editable.reconfigure(editableExtension(canEdit)),
         entry.compartments.indent.reconfigure(indentExtension(prefs)),
         entry.compartments.vim.reconfigure(vimExtension(prefs.vimMode)),
       ],
     });
-  }, [prefs.lineNumbers, prefs.autoPair, prefs.spellcheck, prefs.foldHeadings, prefs.focusWriting, prefs.indentWithTabs, prefs.tabSize, prefs.vimMode, canEdit]);
+  }, [prefs.lineNumbers, prefs.autoPair, prefs.spellcheck, prefs.foldHeadings, prefs.focusWriting, prefs.quietWriting, prefs.indentWithTabs, prefs.tabSize, prefs.vimMode, canEdit]);
 
   // Properties shown as text (or not), Markdown marks shown (or not): Live Preview draws the note again.
   useEffect(() => {

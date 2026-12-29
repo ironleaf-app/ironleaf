@@ -11,6 +11,8 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { readAreas, AREAS_FILE } from '../shared/areas';
+import { doesSay, readDuties, type DutyLine } from '../shared/duties';
+import { isoOf } from '../shared/hub';
 import { cleanFileName } from '../shared/paths';
 import {
   addCalendarRow,
@@ -139,6 +141,8 @@ export interface FamilyState {
   folder: string;
   calendarPath: string;
   calendar: Calendar;
+  /** Who has the car, cooks and the rest, from the lines of the calendar and of the area's own plain notes. */
+  duties: DutyLine[];
   members: Member[];
   rewards: Reward[];
   /** Family's albums (Memories merged into Family, packs uplift item 5): those under the Family area or naming
@@ -393,7 +397,12 @@ export class Modules {
       albums.push({ folder: m.path, name: m.title, photos, ...(photos.length ? { cover: photos[0] } : {}) });
     }
     albums.sort((a, b) => a.name.localeCompare(b.name));
-    return { on: true, folder, calendarPath, calendar: readCalendar(calText), members, rewards: rewards.sort((a, b) => a.who.localeCompare(b.who) || a.title.localeCompare(b.title)), albums, legacy: legacy.filter((l) => !albums.some((a) => a.name.toLowerCase() === l.name.toLowerCase())), documents, photos: this.d.sensitivity.store().photos };
+    const plain = metas.filter((m) => m.path.startsWith(`${folder}/`) && m.path !== calendarPath && !m.props?.type && !isMemberProps(m.props) && !this.d.index.isExcluded(m.path));
+    const duties = [
+      ...readDuties(calText, { path: calendarPath, members, own: true, written: todayIso() }),
+      ...plain.flatMap((m) => readDuties(this.d.index.content(m.path) ?? '', { path: m.path, title: m.title, members, written: isoOf(m.mtime) })),
+    ];
+    return { on: true, folder, calendarPath, calendar: readCalendar(calText), duties, members, rewards: rewards.sort((a, b) => a.who.localeCompare(b.who) || a.title.localeCompare(b.title)), albums, legacy: legacy.filter((l) => !albums.some((a) => a.name.toLowerCase() === l.name.toLowerCase())), documents, photos: this.d.sensitivity.store().photos };
   }
 
   private async calendarChange(change: (text: string) => string, by?: string): Promise<string> {
@@ -798,7 +807,10 @@ export class Modules {
         const days = Math.round(num(a.days, 1, 31) ?? 7);
         const who = S(a.who, 80);
         const list = daysFrom(st.calendar, st.members, from, days).map((x) => ({ ...x, items: who ? forPerson(x.items, who) : x.items }));
-        const lines = list.filter((x) => x.items.length).map((x) => `${dayWords(x.day, today)}: ${x.items.map((h) => happeningWords(h)).join('; ')}`);
+        // Only what the calendar says of who does what: that is the note this was allowed to read.
+        const own = st.duties.filter((l) => l.own);
+        const one = st.members.find((m) => m.name.toLowerCase() === who.toLowerCase())?.name;
+        const lines = list.map((x) => ({ day: x.day, said: [...x.items.map((h) => happeningWords(h)), who && !one ? '' : doesSay(own, x.day, one)].filter(Boolean) })).filter((x) => x.said.length).map((x) => `${dayWords(x.day, today)}: ${x.said.join('; ')}`);
         return { text: lines.length ? `The week ahead${who ? ` for ${who}` : ''}:\n${lines.join('\n')}` : `Nothing on${who ? ` for ${who}` : ''} in the next ${plural(days, 'day')}.` };
       }
       case 'family_event_add': {

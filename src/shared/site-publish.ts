@@ -14,6 +14,7 @@ import { withoutNotes } from './sums';
 import { figurePage } from './figure/page';
 import { graphHtml } from './graph-html';
 import { stylesToHtml } from './text-style';
+import { frontOf } from './page-back';
 import { PRIVATE_STANDIN, SECRET_STANDIN, withoutPrivate, withoutSecrets } from './share';
 import { calendarDayOf } from './days';
 import { makeGiven } from './make-given';
@@ -625,7 +626,7 @@ ${o.description ? `<meta name="description" content="${esc(o.description)}">\n<m
 }
 
 /** Properties never published (privacy and machinery, never content). */
-const HIDDEN_PROPS = new Set(['sensitivity', 'publish', 'private', 'visibility', 'neuralvault-speaker-names']);
+const HIDDEN_PROPS = new Set(['sensitivity', 'publish', 'private', 'visibility', 'neuralvault-speaker-names', 'from_page', 'message_to']);
 
 /** A day as a reader says it: 24 December 2026. */
 const dateWords = (v: unknown): string =>
@@ -750,7 +751,7 @@ export function buildSite(input: BuildInput): BuiltSite {
     }
     // Secrets and private notes out first (src/shared/share.ts): a shared copy must never leak one.
     const resolve = { resolve: (t: string) => input.vault.resolve(t, cleanRel(p.path)) ?? t };
-    const noFm = String(p.text ?? '').replace(FRONTMATTER, '');
+    const noFm = frontOf(String(p.text ?? '')).replace(FRONTMATTER, '');
     const clean = withoutPrivate(withoutSecrets(noFm), resolve).replace(/^\s*\n/, '');
     const ready = rewriteLinks(clean, { from: cleanRel(p.path), url: p.url, urls, wantFile }, input.vault);
     const html = renderSiteBody(ready);

@@ -39,14 +39,14 @@ export const SHORT_CELL = 10;
 /** Set widths that need no more than this hold their words on a note's page. */
 const HOLDS = 700;
 
-/** How wide a page has to be before its table is shown as one (css/write.css): 960 px, 1180 or 1400 with whole sentences
- *  in it that no set widths hold; 480 or 640 for an ordinary one, which only a card or the look beside a list hasn't got:
+/** How wide a page has to be before its table is shown as one (css/write.css): 800 px, 960, 1180 or 1400 with whole
+ *  sentences in it that no set widths hold; 480 or 640 for an ordinary one, which only a card or the look beside a list hasn't got:
  *  a note's column of words is 680 wide beside its margin, and a table that fits there stays a table. */
-export function roomStep(head: readonly string[], rows: readonly (readonly string[])[], widths?: readonly number[] | null): '0' | '1' | '2' | '3' | '4' {
+export function roomStep(head: readonly string[], rows: readonly (readonly string[])[], widths?: readonly number[] | null): '0' | '1' | '2' | '3' | '4' | '5' {
   const least = widths ? leastRoom(head, rows, widths) : 0;
   const need = Math.max(tableRoom(head, rows), least);
   if (!isWordy(head, rows) || (widths && least <= HOLDS)) return (widths ? least : need) > 480 ? '1' : '0';
-  return need > 1120 ? '4' : need > 900 ? '3' : '2';
+  return need > 1120 ? '5' : need > 900 ? '4' : need > 780 ? '3' : '2';
 }
 
 /** The room a table of set widths needs before its longest words fit their columns: any less, and it is wider than the

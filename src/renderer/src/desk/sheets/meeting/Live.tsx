@@ -10,6 +10,7 @@ import { usePerson } from '../../../state/person';
 import { addTimedNote, bookmarkMoment, clearJobSpeakerName, levelsNow, liveClip, mergeJobVoices, pauseRecording, resumeRecording, setJobSpeakerName, stopRecording, switchMic, undoJobSpeakers, useElapsed, useMics, useRecorder, waveHistoryNow, type JobView } from '../../../state/recorder';
 import { prefs, showError, toast } from '../../../state/store';
 import { Btn } from '../../kit/parts';
+import { AgainstHeard } from '../../../parts/meets/GoesAgainst';
 import { Heard } from './Heard';
 import { NameSlip, voiceMenu, type Voices } from './voices';
 
@@ -144,6 +145,7 @@ export function Live({ path, job, known, call }: { path: string; job: JobView | 
           <p>{starting ? 'Starting.' : paused ? 'Paused. Nothing is being recorded.' : live.canTranscribe ? 'Listening. Let people know you’re recording.' : 'Recording. Nothing is set up to write it down, so only the sound is kept.'}</p>
         )}
       </div>
+      {live.canTranscribe && <AgainstHeard path={path} said={said} />}
       <input
         className="d-box"
         value={typing}

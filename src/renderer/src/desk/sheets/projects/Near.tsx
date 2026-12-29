@@ -19,9 +19,16 @@ export function NearProject({ path }: { path: string }) {
     window.nv.projects.view(path).then((v) => live && setView(v), () => live && setView(null));
     return () => void (live = false);
   }, [path, revision]);
+  // Whose it is when nobody is named, as its own page says it.
+  const [me, setMe] = useState<string | undefined>();
+  useEffect(() => {
+    let live = true;
+    window.nv.records.attention(path).then((a) => live && setMe(a?.me ?? undefined), () => undefined);
+    return () => void (live = false);
+  }, [path, revision]);
   const { jobs } = useJobs(useMemo<TaskFilter>(() => ({ ...DEFAULT_FILTER, project: path, status: 'all' }), [path]));
   const today = todayDay();
-  const hub = useMemo(() => (view ? hubModel({ project: view.project, props: view.props, today }) : null), [view, today]);
+  const hub = useMemo(() => (view ? hubModel({ project: view.project, props: view.props, today, ...(me ? { me } : {}) }) : null), [view, today, me]);
   if (!view || !hub || view.path !== path) return null;
   const day = readDay(view.project.due, today);
   const s = stands(view.project, { overdue: day !== null && day < today, lateMine: (jobs ?? []).filter((j) => !j.t.done && isMine(j) && isLate(j)).length });

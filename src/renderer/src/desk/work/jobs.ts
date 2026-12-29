@@ -24,6 +24,9 @@ import * as A from '../../state/actions';
 import { calendarName, connectedOf, putOnCalendar, useConnections } from '../../state/connections';
 import { openPersonByName } from '../../state/openRef';
 import { getState, showError, toast, useApp } from '../../state/store';
+import { askOf } from '../../../../shared/project-ways/asks';
+import { openAsked } from '../../parts/money/open';
+import { NO_THREAD } from '../../parts/money/asked';
 import { PRESSING, pressingOf, STEPS, type Step } from './marks';
 import { dayTyped, planInfo, planMenu, typedDay } from './plan';
 
@@ -408,6 +411,9 @@ export function useJobs(filter: TaskFilter = DEFAULT_FILTER) {
   const menu = (job: Job, more: { change?(): void } = {}): MenuItem[] => {
     const { t, info, who } = job;
     const on = t.done ? [] : waitingOn(t.text);
+    const own = taskIdsOf(t.text);
+    /** Something waits on it, or it is part of a bigger step. */
+    const hangs = !t.done && !t.reminder && !!t.project && (t.parentLine !== undefined || (own.length > 0 && (data?.tasks ?? []).some((x) => !x.done && x.waits?.some((id) => own.includes(id)))));
     return [
       { heading: 'Due' },
       ...whenMenu(job),
@@ -422,6 +428,7 @@ export function useJobs(filter: TaskFilter = DEFAULT_FILTER) {
       ...(t.done || t.reminder ? [] : [{ label: on.length ? 'Wait for one more task' : 'Wait for another task', icon: 'link' as const, disabled: !canEdit, run: () => void waitFor(t) }]),
       ...on.map((x) => ({ label: `Open “${doneWords(x.words)}”`, icon: 'forward' as const, run: () => A.openAtLine(x.path, x.line) })),
       ...(on.length ? [{ label: 'Stop waiting', icon: 'close' as const, disabled: !canEdit, run: () => void change([t], () => ({ waits: [] }), () => 'Waits on nothing now.') }] : []),
+      ...(hangs ? [{ label: 'Pull this thread', icon: 'branch' as const, run: () => void openAsked('thread', askOf(t.project!, t.key), NO_THREAD) }] : []),
       { separator: true },
       { label: 'Open its note', icon: 'forward', run: () => A.openAtLine(t.path, t.line) },
       { label: 'Open beside', icon: 'splitRight', run: () => A.openAtLine(t.path, t.line, 'beside') },

@@ -31,7 +31,7 @@ export const leanNote: NotePart = {
   menu: ({ tabId, canEdit }) => {
     const on = (leaningOf(tabId)?.level ?? 0) > 0;
     const view: MenuItem[] = [on ? { label: 'Lean in, every word', icon: 'expand', hotkey: 'Alt+=', run: run('lean-all') } : { label: 'Lean back', icon: 'collapse', hotkey: 'Alt+-', run: run('lean-back') }];
-    const page: MenuItem[] = [{ label: 'Put the short version at the top', icon: 'pin', disabled: !canEdit, run: run('lean-top') }];
-    return { view, page };
+    const put: MenuItem[] = [{ label: 'Put the short version at the top', icon: 'pin', disabled: !canEdit, run: run('lean-top') }];
+    return { view, put };
   },
 };

@@ -24,6 +24,14 @@ export interface Card extends ProjectCard {
   weeks: readonly WeekSum[];
 }
 
+/** Its own line, without what its ring and its standing beside it say already: "65% · at risk" is neither news nor a line. */
+export function lineOf(c: ProjectCard): ProjectCard['line'] {
+  if (!c.line || isFinished(c.status)) return undefined;
+  const health = c.health?.trim().toLowerCase();
+  const words = c.line.words.split(' · ').filter((x) => !/^\d+%$/.test(x) && x.toLowerCase() !== health).join(' · ');
+  return words ? { ...c.line, words } : undefined;
+}
+
 export const isLate = (j: Job) => j.info.group === 'late' || j.info.group === 'stale';
 export const isMine = (j: Job) => j.info.ownership !== 'others';
 export const soonest = (a: Job, b: Job) => (a.t.due ?? '9999').localeCompare(b.t.due ?? '9999') || a.t.path.localeCompare(b.t.path) || a.t.line - b.t.line;

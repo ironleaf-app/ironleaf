@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { longDay } from '../../../../../shared/hub';
+import { askWords } from '../../../../../shared/noticed/finders/last-day';
 import { moduleOn } from '../../../../../shared/life-modules';
 import type { HubModel } from '../../../../../shared/project-hub';
 import type { MeetingRec } from '../../../../../shared/work-meetings';
@@ -16,6 +17,8 @@ import { showError, useApp } from '../../../state/store';
 import { workCall, workDid } from '../../../state/workModules';
 import { Bricks, Leaf, Shape, Who, Whos, type Stands } from '../../kit/figures';
 import { Btn, Part, Row, Rows, Tick, Tool } from '../../kit/parts';
+import { useReading } from '../../kit/reading';
+import { useStill } from '../../kit/still';
 import { clock, type Job, type JobsApi } from '../../work/jobs';
 import { Jobs } from '../../work/JobRows';
 import { many } from '../today/say';
@@ -97,8 +100,10 @@ export function Meetings({ api, path, meetings, tasks, jobs }: { api: ProjectApi
 // ── Who it is waiting on ──
 
 /** What others are doing for it, person by person: how much, how late, and a nudge for each. */
-export function Waiting({ api, jobs, tasks, hub, name, glance }: { api: ProjectApi; jobs: readonly Job[]; tasks: JobsApi; hub: HubModel; name: string; glance: string }) {
+export function Waiting({ api, path, jobs, tasks, hub, name, glance }: { api: ProjectApi; path: string; jobs: readonly Job[]; tasks: JobsApi; hub: HubModel; name: string; glance: string }) {
   const { today } = api;
+  const revision = useApp((s) => s.revision);
+  const askBy = useStill(useReading(path, [revision], () => window.nv.noticed.ask<Record<string, string>>('askBy', path)));
   const people = useMemo(() => {
     const by = new Map<string, Job[]>();
     for (const j of jobs) {
@@ -130,7 +135,7 @@ export function Waiting({ api, jobs, tasks, hub, name, glance }: { api: ProjectA
               <Bricks late={x.late} open={x.own.length - x.late} most={8} />
               <Btn kind="quiet" title="Drafts the message for you to read and send" onClick={() => draftInChat(chaseWords(x.chase))}>Draft a nudge</Btn>
             </header>
-            <Jobs jobs={x.own} api={tasks} name={`Waiting on ${x.who}`} where={false} limit={4} glance={glance} />
+            <Jobs jobs={x.own} api={tasks} name={`Waiting on ${x.who}`} where={false} more={(j) => { const by = askBy?.[j.t.key]; return by && <span key="ask" data-tone={by <= isoDay(today) ? 'warn' : undefined}>{askWords(by, isoDay(today))}</span>; }} limit={4} glance={glance} />
           </section>
         ))}
       </div>

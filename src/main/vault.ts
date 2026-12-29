@@ -7,6 +7,7 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import { shell } from 'electron';
 import { isInkFile } from '../shared/note-ink';
+import { frontOf, keepBack } from '../shared/page-back';
 import { isPrivatePath } from '../shared/private';
 import { win32Abs } from '../shared/paths';
 import { AUDIO_EXT } from '../shared/assets';
@@ -399,6 +400,11 @@ export class Vault extends EventEmitter {
   // A note saved by some Windows programs (Windows PowerShell 5, older Notepad) starts with a byte-order mark; every
   // reader (front matter, projects, templates, the editor) expects the note's own first character, so it goes here.
   async readText(rel: unknown): Promise<string> {
+    return frontOf(await this.readWhole(rel));
+  }
+  /** A page with its back too: only for keeping, moving and indexing it on this person's own PC. Everything else reads
+   *  its front, which is all that may be sent, drawn, printed or read by AI (shared/page-back.ts). */
+  async readWhole(rel: unknown): Promise<string> {
     return withoutBom(await fsp.readFile(this.resolveText(rel), 'utf8'));
   }
 
@@ -422,9 +428,17 @@ export class Vault extends EventEmitter {
     const abs = this.resolveText(rel);
     await this.writes.run(abs, async () => {
       await this.ensureParent(abs);
-      this.putMine(abs, content);
-      await writeFileAtomic(abs, content);
+      const text = await this.withBack(abs, content);
+      this.putMine(abs, text);
+      await writeFileAtomic(abs, text);
     });
+  }
+
+  /** What is written over a page by whoever was only given its front: with the back the page has now. */
+  private async withBack(abs: string, content: string): Promise<string> {
+    if (!/\.md$/i.test(abs)) return content;
+    const now = await fsp.readFile(abs, 'utf8').catch(() => null);
+    return now === null ? content : keepBack(withoutBom(now), content);
   }
 
   /**
@@ -435,14 +449,16 @@ export class Vault extends EventEmitter {
    * `base` null is an explicit blind write (a maintenance write, an undo): it always lands. The check and the write
    * run inside the file's queue, so two saves can never interleave.
    */
-  async writeTextChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
+  async writeTextChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep', whole = false): Promise<CheckedWrite> {
     this.requireWritable(rel);
     if (typeof content !== 'string') throw new Error('The file’s content must be text.');
     const abs = this.resolveText(rel);
-    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveText(r), conflict));
+    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveText(r), conflict, whole));
   }
 
-  private async guarded(abs: string, rel: string, content: string, base: string | null, resolve: (rel: string) => string, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
+  /** `whole`: the writer had the page's back in front of them too, so a page that comes without one is meant to have none. */
+  private async guarded(abs: string, rel: string, given: string, base: string | null, resolve: (rel: string) => string, conflict: 'keep' | 'reject' = 'keep', whole = false): Promise<CheckedWrite> {
+    let content = given;
     if (Buffer.byteLength(content, 'utf8') > MAX_EDIT_BYTES) throw new Error(tooBigToSave());
     await this.ensureParent(abs);
     const current = await fsp.readFile(abs, 'utf8').then(
@@ -459,9 +475,11 @@ export class Vault extends EventEmitter {
       await writeFileAtomic(abs, content);
       return { ok: true };
     }
+    if (!whole && /\.md$/i.test(abs)) content = keepBack(current, content);
     // The very words already there are no conflict, whatever they were based on (3.1 saves, 9 Dec 2026): a save sent
-    // twice, or the same change made on both sides, lands as one with no copy beside it.
-    if (base !== null && textVersion(current) !== base && current !== content) {
+    // twice, or the same change made on both sides, lands as one with no copy beside it. Nor is a change made from the
+    // page's front, which is all most of the app is given.
+    if (base !== null && textVersion(current) !== base && current !== content && textVersion(frontOf(current)) !== base) {
       if (conflict === 'reject') return { ok: false };
       const copy = await this.conflictRel(rel);
       await writeFileAtomic(resolve(copy), content);
@@ -591,8 +609,9 @@ export class Vault extends EventEmitter {
     }
   }
 
+  /** A note's words: its front. */
   async read(rel: unknown): Promise<string> {
-    return withoutBom(await fsp.readFile(this.resolveNote(rel), 'utf8'));
+    return frontOf(withoutBom(await fsp.readFile(this.resolveNote(rel), 'utf8')));
   }
 
   /** A note opened in the editor: its words with the fingerprint a guarded save passes back (`writeChecked`). */
@@ -605,24 +624,25 @@ export class Vault extends EventEmitter {
     return { text, version: textVersion(text) };
   }
 
-  /** Writes through a temporary file and a rename, so a crash never leaves half a note. */
-  async write(rel: unknown, content: unknown): Promise<void> {
+  /** Writes through a temporary file and a rename, so a crash never leaves half a note. `whole`: its back is in `content`. */
+  async write(rel: unknown, content: unknown, whole = false): Promise<void> {
     this.requireWritable(rel);
     if (typeof content !== 'string') throw new Error('Note content must be text.');
     const abs = this.resolveNote(rel);
     await this.writes.run(abs, async () => {
       await this.ensureParent(abs);
-      this.putMine(abs, content);
-      await writeFileAtomic(abs, content);
+      const text = whole ? content : await this.withBack(abs, content);
+      this.putMine(abs, text);
+      await writeFileAtomic(abs, text);
     });
   }
 
   /** A note's guarded save: the check in `writeTextChecked`, for `.md` notes. */
-  async writeChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep'): Promise<CheckedWrite> {
+  async writeChecked(rel: unknown, content: unknown, base: string | null, conflict: 'keep' | 'reject' = 'keep', whole = false): Promise<CheckedWrite> {
     this.requireWritable(rel);
     if (typeof content !== 'string') throw new Error('Note content must be text.');
     const abs = this.resolveNote(rel);
-    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveNote(r), conflict));
+    return this.writes.run(abs, () => this.guarded(abs, this.toRel(abs), content, base, (r) => this.resolveNote(r), conflict, whole));
   }
 
   async create(rel: unknown, content = ''): Promise<void> {

@@ -139,11 +139,11 @@ function Asked() {
   );
 }
 
-/** Days that moved and are still said the old way elsewhere. */
+/** Days that moved, and figures that changed, still said the old way elsewhere. */
 function Moved() {
   const all = useCarryWaiting();
   const n = all.reduce((sum, c) => sum + c.places.filter(isSure).length, 0);
-  return n ? <Line say={`${cap(many(n))} ${n === 1 ? 'line still says' : 'lines still say'} a day that has moved.`} more={all.map((c) => c.moved.words).join(', ')} open={() => openCarry(all)} /> : null;
+  return n ? <Line say={`${cap(many(n))} ${n === 1 ? 'line still says' : 'lines still say'} ${all.every((c) => c.moved.kind === 'figure') ? 'a figure that has changed' : all.some((c) => c.moved.kind === 'figure') ? 'a day or a figure that has changed' : 'a day that has moved'}.`} more={all.map((c) => c.moved.words).join(', ')} open={() => openCarry(all)} /> : null;
 }
 
 function NoDay({ n }: { n: number }) {

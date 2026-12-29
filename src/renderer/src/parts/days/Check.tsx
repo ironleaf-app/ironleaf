@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { checkedOf, sameAgain, sayChecked } from '../../../../shared/checked';
 import { sayDay } from '../../../../shared/day-count';
 import { readProps } from '../../../../shared/frontmatter';
+import { nameInLine } from '../../../../shared/notes-list';
 import { Icon } from '../../components/Icon';
 import { openMenu } from '../../components/Menu';
 import { Btn } from '../../desk/kit/parts';
@@ -35,10 +36,12 @@ export function CheckedHead(at: NotePlace) {
   if (!c) return null;
   const due = !c.wrong && !!c.again && c.again <= today();
   const words = `${sayChecked(c, today(), me)}${changed ? ', and changed since' : ''}`;
+  // Beside the note's tools there is room for the day; the rest is said on resting there, and in the strip when it is due.
+  const short = c.wrong ? 'Out of date' : `Checked ${nameInLine(c.on)}${changed ? ', changed since' : ''}`;
   return (
-    <button type="button" className="x-days-check" data-tone={c.wrong ? 'late' : due || changed ? 'due' : undefined} title={words} disabled={!at.canEdit} aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, lengths(at.path))}>
+    <button type="button" className="x-days-check" data-tone={c.wrong ? 'late' : due || changed ? 'due' : undefined} title={words} aria-label={words} disabled={!at.canEdit} aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, lengths(at.path))}>
       <Icon name={c.wrong ? 'flag' : 'check'} size={14} />
-      <span>{words}</span>
+      <span>{short}</span>
     </button>
   );
 }

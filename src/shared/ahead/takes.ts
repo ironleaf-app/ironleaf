@@ -15,8 +15,10 @@ const SORTS: [Sort, number, RegExp][] = [
 const USUAL: Record<Sort, number> = { ...(Object.fromEntries(SORTS.map(([s, m]) => [s, m])) as Record<Sort, number>), other: 30 };
 /** What sort of work a task's first words say it is. */
 export function sortOf(words: string): Sort {
-  const w = words.replace(/^[^\p{L}]+/u, '').replace(/^\p{Lu}[\p{L}'\u2019-]+(?: \p{Lu}[\p{L}'\u2019-]+)? to\s+/u, '').replace(/^(?:please|then|also|and|must|need to|to|i(?:'|\u2019)ll|remember to)\s+/i, '');
-  return SORTS.find(([, , re]) => re.test(w))?.[0] ?? 'other';
+  const said = words.replace(/^[^\p{L}]+/u, '').replace(/^(?:please|then|also|and|must|need to|to|i(?:'|\u2019)ll|remember to)\s+/i, '');
+  const is = (w: string) => SORTS.find(([, , re]) => re.test(w))?.[0];
+  // "Ola to ring the council" is ringing; "Reply to the council" is a reply, not somebody called Reply.
+  return is(said) ?? is(said.replace(/^\p{Lu}[\p{L}'\u2019-]+(?: \p{Lu}[\p{L}'\u2019-]+)? to\s+/u, '')) ?? 'other';
 }
 
 export interface Known {

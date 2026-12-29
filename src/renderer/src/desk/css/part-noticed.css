@@ -1,0 +1,5 @@
+/* What is noticed: its lines are the desk's own rows, so only what its slips and its bar need stands here. */
+.nq-say { color: var(--ink-3); }
+.nq-names { display: grid; gap: var(--s-3); max-height: 52vh; overflow: auto; padding: var(--s-0); }
+/* What it stands on is read whole: it is why somebody would believe it. */
+.d-rows[aria-label=Noticed] .d-say { max-height: none; }

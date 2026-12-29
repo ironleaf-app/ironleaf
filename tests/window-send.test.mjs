@@ -109,3 +109,15 @@ test('what comes back stands in pencil, and is written only when it is kept', { 
   assert.equal(thread.messages[0].author, 'Sam Whitlock (by file)');
   assert.deepEqual(await w.errors(), []);
 });
+
+test('it can be looked at first, from there, and that comes back to it', { timeout: 60000 }, async () => {
+  await w.go('Send it to be filled in');
+  await w.until(`document.querySelector('.x-send-slip[open]')`, 'the slip');
+  await wait(500);
+  await w.press('.x-send-slip .d-btn', /^Before it goes$/);
+  await w.until(`document.querySelector('.x-bf-slip[open]')?.innerText.includes('Kitchen tap') || document.querySelector('.x-bf-slip[open] .x-bf-page')`, 'what is worth a look');
+  await wait(500);
+  await w.press('.x-bf-slip .d-btn', /^Close$/);
+  await w.until(`!document.querySelector('.x-bf-slip[open]') && document.querySelector('.x-send-slip[open]')`, 'and back');
+  await w.key('Escape');
+});

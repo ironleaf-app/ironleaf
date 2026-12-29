@@ -48,7 +48,7 @@ function Card({ r, hand, big }: { r: NoteListRow; hand: Hand; big?: boolean }) {
   );
 }
 
-/** One group runs on from the last, its heading over its first card: a month of two notes leaves no half line blank. */
+/** Each group starts a row of its own, its heading over its first card. */
 export function Cards({ sets, hand, big }: { sets: readonly NoteSet[]; hand: Hand; big?: boolean }) {
   return (
     <div className="lb-cards lb-run" data-big={big || undefined} data-picking={hand.chosen.size > 0 || undefined} onKeyDown={walkCards}>

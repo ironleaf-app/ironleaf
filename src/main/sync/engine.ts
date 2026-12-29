@@ -98,6 +98,8 @@ export interface EngineDeps {
   noteBases?: NoteBaseStore;
   keepVersions?(rel: string, mine: string, theirs: string): Promise<void>;
   mayUpload?(rel: string, hash?: string): boolean;
+  /** A file here that the others have never had: whether it may go as it stands. */
+  arriving?(rel: string): Promise<boolean>;
   liveSnapshot?(rel: string, local: string, remote: string): string | undefined;
   versionSeen?(change: ChangeOut, meta: Meta): void;
   activitySaved?(): Promise<void>;
@@ -673,6 +675,7 @@ export class SyncEngine {
       if (b && !b.excluded && b.sha === sha && b.path === f.rel) continue;
       if (b?.excluded && b.doubt) continue; // waiting for a change it can trust (reinclude)
       if (this.d.mayUpload?.(f.rel, sha) === false) continue;
+      if (!b && this.d.arriving && !(await this.d.arriving(f.rel))) continue;
       const j = this.state.journal.uploads[slot];
       // A file keeps its id; a new one reuses the id of its interrupted upload, so the chunks already sent still match.
       const id = b && b.sha !== null && !b.excluded ? b.id : j && j.sha === sha ? j.id : randomUUID();

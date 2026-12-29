@@ -15,6 +15,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { clockAt } from './clock-script.mjs';
 import { NO_SHELL, SHELL } from './test-browser.mjs';
 
 process.env.no_proxy = [process.env.no_proxy, '127.0.0.1,localhost'].filter(Boolean).join(',');
@@ -231,18 +232,41 @@ export function loadCore(work) {
           `export { ReshapeStore } from ${JSON.stringify(path.join(root, 'src/main/reshape.ts'))};`,
           `export { registerSums } from ${JSON.stringify(path.join(root, 'src/main/parts/sums.ts'))};`,
           `export { registerStory } from ${JSON.stringify(path.join(root, 'src/main/parts/story.ts'))};`,
+          `export { fromNoNote } from ${JSON.stringify(path.join(root, 'src/shared/stood.ts'))};`,
           `export { registerDays } from ${JSON.stringify(path.join(root, 'src/main/parts/days.ts'))};`,
           `export { registerTrial } from ${JSON.stringify(path.join(root, 'src/main/parts/trial.ts'))};`,
           `export { registerMake } from ${JSON.stringify(path.join(root, 'src/main/parts/make.ts'))};`,
           `export { registerAgain } from ${JSON.stringify(path.join(root, 'src/main/parts/again.ts'))};`,
           `export { registerAnswers } from ${JSON.stringify(path.join(root, 'src/main/parts/answers.ts'))};`,
           `export { registerUsual } from ${JSON.stringify(path.join(root, 'src/main/parts/usual.ts'))};`,
+          `export { registerSaid } from ${JSON.stringify(path.join(root, 'src/main/parts/said.ts'))};`,
+          `export { registerServes } from ${JSON.stringify(path.join(root, 'src/main/parts/serves.ts'))};`,
+          `export { registerNoticed } from ${JSON.stringify(path.join(root, 'src/main/parts/noticed.ts'))};`,
+          `export { registerWeather } from ${JSON.stringify(path.join(root, 'src/main/parts/weather.ts'))};`,
+          `export { registerSeen } from ${JSON.stringify(path.join(root, 'src/main/parts/seen.ts'))};`,
+          `export { registerDesks } from ${JSON.stringify(path.join(root, 'src/main/parts/desks.ts'))};`,
+          `export { registerWill, sealWill } from ${JSON.stringify(path.join(root, 'src/main/parts/will.ts'))};`,
+          `export { marginsIn } from ${JSON.stringify(path.join(root, 'src/shared/margins.ts'))};`,
+          `export { readAreas } from ${JSON.stringify(path.join(root, 'src/shared/areas.ts'))};`,
+          `export { willPage, WILL_ROUNDS } from ${JSON.stringify(path.join(root, 'src/shared/will-page.ts'))};`,
+          `export { registerBefore } from ${JSON.stringify(path.join(root, 'src/main/parts/before.ts'))};`,
+          `export { registerTheirs } from ${JSON.stringify(path.join(root, 'src/main/parts/theirs.ts'))};`,
+          `export { registerVoice } from ${JSON.stringify(path.join(root, 'src/main/parts/voice.ts'))};`,
+          `export { registerReaders } from ${JSON.stringify(path.join(root, 'src/main/parts/readers.ts'))};`,
+          `export { registerMeets } from ${JSON.stringify(path.join(root, 'src/main/parts/meets.ts'))};`,
+          `export { registerWays } from ${JSON.stringify(path.join(root, 'src/main/parts/ways.ts'))};`,
           `export { registerHead } from ${JSON.stringify(path.join(root, 'src/main/parts/head.ts'))};`,
           `export { registerCarry } from ${JSON.stringify(path.join(root, 'src/main/parts/carry.ts'))};`,
+          `export { Reviews } from ${JSON.stringify(path.join(root, 'src/main/reviews.ts'))};`,
+          `export { registerPhoto } from ${JSON.stringify(path.join(root, 'src/main/parts/photo.ts'))};`,
+          `export { registerSpoken } from ${JSON.stringify(path.join(root, 'src/main/parts/spoken.ts'))};`,
+          `export { registerForms } from ${JSON.stringify(path.join(root, 'src/main/parts/forms.ts'))};`,
+          `export { frontOf } from ${JSON.stringify(path.join(root, 'src/shared/page-back.ts'))};`,
           `export { WeeklyTidy } from ${JSON.stringify(path.join(root, 'src/main/weekly-tidy.ts'))};`,
           `export { buildRecordModel, findRecords, personOpenItems, meetingItems, projectAttention } from ${JSON.stringify(path.join(root, 'src/shared/records.ts'))};`,
           `export { DEFAULT_PREFS } from ${JSON.stringify(path.join(root, 'src/shared/prefs.ts'))};`,
           `export { parseProject, applyProjectEdit, serializeProject, textVersion, safeName, unclaimProjectText, claimFolderText } from ${JSON.stringify(path.join(root, 'src/shared/project-file.ts'))};`,
+          `export { projectFromTemplate } from ${JSON.stringify(path.join(root, 'src/shared/templates.ts'))};`,
           `export { planTidy } from ${JSON.stringify(path.join(root, 'src/shared/project-tidy.ts'))};`,
           `export { projectChanges, hubModel } from ${JSON.stringify(path.join(root, 'src/shared/project-hub.ts'))};`,
           `export { formatDate } from ${JSON.stringify(path.join(root, 'src/shared/dates.ts'))};`,
@@ -255,6 +279,7 @@ export function loadCore(work) {
           `export { moduleOn, partOn } from ${JSON.stringify(path.join(root, 'src/shared/life-modules.ts'))};`,
           `export { planCapture } from ${JSON.stringify(path.join(root, 'src/shared/capture.ts'))};`,
           `export { listTemplates } from ${JSON.stringify(path.join(root, 'src/main/templates.ts'))};`,
+          `export { personCards } from ${JSON.stringify(path.join(root, 'src/shared/people.ts'))};`,
           `export { GROUPS, noteFromTemplate, starterTemplate, templateFromNote, templateKind } from ${JSON.stringify(path.join(root, 'src/shared/templates.ts'))};`,
           `export { cleanAnswers, takeCursor, templateFields } from ${JSON.stringify(path.join(root, 'src/shared/template-fields.ts'))};`,
           `export { cleanFileName as sharedCleanFileName, isReservedName } from ${JSON.stringify(path.join(root, 'src/shared/paths.ts'))};`,
@@ -282,7 +307,7 @@ export function loadCore(work) {
       );
       const file = path.join(work, 'core.mjs');
       const electronStub = path.join(work, 'electron-stub.mjs');
-      writeFileSync(electronStub, `export const shell = { openPath: async () => {}, showItemInFolder: () => {}, openExternal: async () => {} };\nexport default { shell };\n`);
+      writeFileSync(electronStub, `export const shell = { openPath: async () => {}, showItemInFolder: () => {}, openExternal: async () => {} };\nexport const app = { isPackaged: false, getPath: () => ${JSON.stringify(work)} };\nexport default { shell, app };\n`);
       const noElectron = { name: 'no-electron', resolveId: (id) => (id === 'electron' ? electronStub : null) };
       await build({ input: entry, platform: 'node', plugins: [noElectron], output: { file, format: 'esm' }, logLevel: 'silent' });
       return import(pathToFileURL(file).href);
@@ -450,14 +475,14 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   });
 
   let hears = null; // what hears of every note written, as in the app
-  async function writeNote(rel, text, base) {
+  async function writeNote(rel, text, base, whole = false) {
     const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
     if (dir && !(await vault.any(dir))) await vault.makeFolder(dir);
     const known = index.content(rel);
-    const r = await vault.writeChecked(rel, text, base !== undefined ? base : known === undefined ? null : core.textVersion(known));
+    const r = await vault.writeChecked(rel, text, base !== undefined ? base : known === undefined ? null : core.textVersion(known), 'keep', whole);
     if (!r.ok) throw new Error(r.missing ? 'That note is no longer there.' : 'That note changed just now somewhere else, so this change didn’t land. Try it again.');
     await rescan(rel);
-    hears?.wrote(rel, known, text, 'you');
+    hears?.wrote(rel, known, core.frontOf(text), 'you');
     return r;
   }
   async function movePath(from, to, updateLinks) {
@@ -674,9 +699,11 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   });
   on('path:reveal', () => undefined);
   on('path:open-default', () => undefined);
-  on('note:read', (rel) => vault.read(rel));
-  on('note:open', (rel) => vault.readForEdit(rel));
-  on('note:write', (rel, content, by, base) => writeNote(String(rel), String(content ?? ''), typeof base === 'string' ? base : undefined).then((r) => r));
+  // Pages other people have too (services.othersHave), as the app says of a shared folder's.
+  const othersHave = new Set();
+  on('note:read', async (rel) => core.frontOf(await vault.read(rel)));
+  on('note:open', async (rel) => ({ ...(await vault.readForEdit(rel)), ...(othersHave.has(rel) ? { shared: true } : {}) }));
+  on('note:write', (rel, content, by, base, more) => writeNote(String(rel), String(content ?? ''), typeof base === 'string' ? base : undefined, more?.whole === true).then((r) => r));
   on('note:create', async (rel, content) => {
     if (rel) {
       const dir = String(rel).includes('/') ? String(rel).slice(0, String(rel).lastIndexOf('/')) : '';
@@ -777,6 +804,13 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('projects:all', () => projects.all());
   // Offered folders, never silent (5 Nov 2026, u3 moving-in: same checks and words as app.ts).
   on('projects:folder-offers', () => projects.folderOffers());
+  // A new one by its name, from no template (app.ts createProject).
+  on('project:create', async (name) => {
+    const file = `Projects/${name}/${name}.md`;
+    if (await vault.any(file)) throw new Error('A project with that name is already there.');
+    await writeNote(file, core.projectFromTemplate('', { name, title: name, dateFormat: 'D MMM YYYY', timeFormat: 'HH:mm', today: new Date().toLocaleDateString('en-CA') }).text);
+    return file;
+  });
   on('project:from-folder', async (folder) => {
     const dir = String(folder ?? '');
     const offer = projects.folderOffers().find((o) => o.folder === dir);
@@ -961,7 +995,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('tidy:undo', (id) => tidy.undo(String(id)));
   on('dayStory:past', () => []); // Today's own past days: none here
   // A task with nowhere of its own goes to the end of the Inbox.
-  on('rules:add-task', (line) => { const at = path.join(vaultDir, 'Inbox.md'); const was = existsSync(at) ? readFileSync(at, 'utf8') : '# Inbox\n'; writeNote('Inbox.md', `${was.replace(/\n*$/, '\n')}${line}\n`); return 'Inbox.md'; });
+  on('rules:add-task', async (line) => { const at = path.join(vaultDir, 'Inbox.md'); const was = existsSync(at) ? readFileSync(at, 'utf8') : '# Inbox\n'; await writeNote('Inbox.md', `${was.replace(/\n*$/, '\n')}${line}\n`); return 'Inbox.md'; });
   // What was finished lately: a test says.
   const past = { since: null, finished: [], wrote: {} };
   on('dayStory:finished', () => past);
@@ -1176,16 +1210,20 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('calendar:today', () => ({ connected: false, reason: 'not-set-up' }));
   // 3.1 (10 Dec 2026): Today's calendar-link events and the week strip read calendar:range, and the editor's citations
   // read citations:files; unhandled channels resolve undefined here, which threw in the page. Nothing set up in the harness.
-  on('calendar:range', () => ({ connected: false, reason: 'not-set-up', events: [] }));
+  // opts.events: what is on a calendar, where a test has one.
+  on('calendar:range', (from, to) => (opts.events ? { connected: true, from, to, events: opts.events, total: opts.events.length } : { connected: false, reason: 'not-set-up', events: [] }));
   on('citations:files', () => []);
   // 4.0 (r40-kit): whether a note may be edited here (iteams:can-edit, src/main/app.ts mayEditTeamPath). The harness has no
   // team or shared space, so every note is editable, as in a fresh vault; unhandled it resolved undefined and every note
   // page said it was in a read-only shared space.
   on('iteams:can-edit', () => true);
   // 3.1 (10 Dec 2026): a person's page lists the comments that name them (comments:mentions, src/main/waveA.ts);
-  // unhandled it resolved undefined and the page fell over reading its length. No comments in the harness.
+  // unhandled it resolved undefined and the page fell over reading its length. They are held here for as long as the window is open.
   on('comments:mentions', () => []);
-  on('comments:read', () => ({ threads: [] }));
+  const said = new Map();
+  on('comments:margins', () => [...said].flatMap(([rel, c]) => core.marginsIn(rel, c.threads)));
+  on('comments:read', (rel) => said.get(rel) ?? { version: 1, threads: [] });
+  on('comments:write', (rel, data) => void said.set(rel, data));
   // 3.1 (10 Dec 2026): Settings › Look lists the style snippets (snippets:list, src/main/css-snippets.ts); undefined
   // here made the Look page fall over reading its length. No snippets in the harness.
   // 3.1 (10 Dec 2026): More › Pages › Highlights reads the library (reading:highlights, src/main/reading.ts); unhandled
@@ -1292,7 +1330,8 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   on('agents:state', () => ({ host: 'standalone', activity: [], person: null, delivered: opts.agentDelivered ?? [], localMcp: { on: false, level: 'read' } }));
   // The model and the former host app, honestly stubbed (the app dereferences these; an undefined
   // answer crashes where a refusal runs the honest error path).
-  on('ai:chat', () => { throw new Error('No model is set up in the harness.'); });
+  // A test gives its own answers (`services.ai.chat`).
+  on('ai:chat', (...a) => { if (ai.chat) return ai.chat(...a); throw new Error('No model is set up in the harness.'); });
   on('ai:waiting', () => []);
   on('stickies:list', () => []);
   on('phone-recordings:take', () => []);
@@ -1323,6 +1362,12 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   });
   on('loose:pick', () => []);
   on('reviews:status', () => ({ last: null, putOff: null }));
+  // The week drafted as the app drafts it, from the notes as they stand; nothing here keeps or finishes one.
+  const reviews = new core.Reviews({
+    index, projects, history: { record: () => {}, peek: () => undefined, counts: () => ({}) }, exists: async () => false,
+    versions: async () => [], version: async () => { throw new Error('none'); }, finished: async () => null, load: async () => null, save: async () => {},
+  });
+  on('reviews:draft', () => reviews.draft());
   // A meeting note's context (the real Reviews.meetingContext's read-only shape, src/main/reviews.ts):
   // whether it is a meeting, its day, and the people it names. The minutes card, the word check and the
   // actions panel read this; without it they stay null, as if no note were a meeting. Filing and the
@@ -1383,6 +1428,8 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   // .length off hits, so an undefined answer crashes where [] stays honest).
   on('ocr:status', () => ({ on: false, available: false, reason: 'off', busy: false, done: 0, todo: 0, files: 0, withWords: 0, languages: null, lang: '' }));
   on('ocr:search', () => []);
+  // What a picture says, as its reading on this PC would give it.
+  on('ocr:lines', (rel) => opts.pictures?.[rel]?.map((text) => ({ text, box: [0, 0, 1, 1], words: [] })) ?? null);
   on('meaning:status', () => ({ mode: 'starting', busy: false, done: 0, todo: 0, embedded: 0, words: '' }));
   on('project:work', () => opts.projectWork ?? null);
   on('automations:list', () => ({ ready: false, why: 'not-connected', words: 'the host app isn’t connected in the harness.', canOpen: false }));
@@ -1700,30 +1747,56 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   recovery.use(vaultDir);
   on('recovery:versions', (rel) => recovery.versions(rel));
   on('recovery:read', (rel, id) => recovery.read(rel, id));
-  const ai = { says: null, asked: [], keptFrom: [] };
+  const ai = { says: null, asked: [], keptFrom: [], hear: () => {}, none: core.fromNoNote };
+  // The time of day the parts go by, where a test says one (opts.clock), and `clock` to move it on.
+  let clock = opts.clock ?? '';
   const host = {
+    now: () => { const d = new Date(); if (clock) d.setHours(...clock.split(':').map(Number), 0, 0); return d; },
+    events: async (from, to) => (await handlers.get('calendar:range')?.(from, to))?.events ?? [],
     root: () => vaultDir,
     dataDir,
     index,
     recovery,
     libraryKey: () => core.libraryKey(vaultDir),
     write: async (rel, text, by) => {
+      // What it said until now is kept with it, as the app does.
+      const was = { text: index.content(rel) ?? '', at: index.get(rel)?.mtime ?? 0 };
       await writeNote(rel, text);
-      if (by) await recovery.keep(rel, text, { by });
+      await recovery.keep(rel, text, { ...(by && { by }), was });
     },
-    freePath: async (folder, name) => `${folder}/${name}.md`,
+    freePath: async (folder, name, ext = '.md') => {
+      const at = (n) => [folder, `${name}${n > 1 ? ` ${n}` : ''}${ext}`].filter(Boolean).join('/');
+      let n = 1;
+      while (index.get(at(n)) || existsSync(path.join(vaultDir, ...at(n).split('/')))) n++;
+      return at(n);
+    },
+    changed: (paths) => { for (const p of paths) touched.add(p); rescanAll(); },
     mayWrite: async () => {},
-    send: (channel) => sent.push(channel),
+    send: (channel, payload) => sent.push([channel, payload]),
     me: () => 'Sam Rivers',
+    tasks: () => tasks.view(),
+    finished: async () => past,
+    people: () => core.personCards(index.records({ templatesFolder: 'Templates' }), (p) => index.get(p)?.props),
     isTemplate: (rel) => rel.startsWith('Templates/'),
     dayPlace: () => settings.prefs.captureNoProject ?? 'inbox',
     dayPath: () => 'Daily/2026-10-21.md',
     dayNote: async () => 'Daily/2026-10-21.md',
     remove: async (rel) => { rmSync(path.join(vaultDir, ...rel.split('/')), { force: true }); index.delete(rel); },
+    onSeen: (fn) => void (sensitivity.onSeen = fn),
+    neverAi: (rel) => sensitivity.never(rel),
+    areas: async () => ({ of: core.readAreas(existsSync(path.join(vaultDir, '.neuralvault/areas.json')) ? readFileSync(path.join(vaultDir, '.neuralvault/areas.json'), 'utf8') : null).config?.areas ?? [], places: {} }),
+    // The store is a stand-in: what matters here is that nothing is ever kept in the open.
+    protect: { ready: async () => true, seal: async (t) => Buffer.from(t).map((b) => b ^ 90), open: async (b) => Buffer.from(b.map((x) => x ^ 90)).toString() },
     log: () => {},
+    // The web is never asked for a forecast: a test makes one up.
+    fetch: opts.forecast ?? (async () => { throw new Error('No forecast here.'); }),
+    version: '10.0.0',
     // Nobody is asked: a test says what the AI says, and sees what it was sent.
-    askAi: async (o) => { ai.asked.push(o); if (!ai.says) throw new Error('This needs an AI: choose one in Settings.'); return ai.says(o); },
+    askAi: async (o) => { ai.asked.push(o); if (!ai.says) throw new Error('This needs an AI: choose one in Settings.'); const said = await ai.says(o); ai.hear({ rules: o.system, given: [o.words], said: String(said) }); return said; },
+    hearAi: (fn) => (ai.hear = fn),
     aiMayRead: (paths) => paths.filter((p) => !ai.keptFrom.includes(p)),
+    seesPictures: () => !!ai.sees,
+    pictureOf: async (rel) => ({ mediaType: 'image/png', data: readFileSync(path.join(vaultDir, ...rel.split('/'))).toString('base64') }),
   };
   // Arrange: the real store of what was kept, and its undo.
   const reshapes = new core.ReshapeStore(dataDir, {
@@ -1733,7 +1806,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     bin: async (rel) => rmSync(path.join(vaultDir, ...rel.split('/')), { force: true }),
     free: (beside, title) => uniqueRel(beside.includes('/') ? beside.slice(0, beside.lastIndexOf('/')) : '', core.safeName(title) || 'Part', '.md'),
   });
-  on('arrange:keep', (job) => reshapes.apply(job));
+  on('arrange:keep', ({ links = [], ...job }) => reshapes.apply({ ...job, files: [...job.files, ...links] }));
   on('arrange:undo', (id) => reshapes.undo(id));
   on('arrange:jobs', (note) => reshapes.list(note));
   // Design: the real files, built when one is first asked for. A drawing in them is a plain square: no printer here.
@@ -1748,16 +1821,22 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
     writeFileSync(to, made.data);
     return to;
   });
-  for (const register of [core.registerSums, core.registerStory, core.registerDays, core.registerTrial, core.registerMake, core.registerHead, core.registerAgain, core.registerAnswers, core.registerUsual]) register(on, host);
+  for (const register of [core.registerSums, core.registerStory, core.registerDays, core.registerTrial, core.registerMake, core.registerHead, core.registerAgain, core.registerAnswers, core.registerUsual, core.registerSaid, core.registerServes, core.registerDesks, core.registerWill, core.registerSeen, core.registerBefore, core.registerTheirs, core.registerVoice, core.registerReaders, core.registerMeets, core.registerWays]) register(on, host);
+  core.registerNoticed(on, host, core.registerWeather(on, host));
   hears = core.registerCarry(on, host);
+  core.registerPhoto(on, host);
+  core.registerForms(on, host);
+  core.registerSpoken(on, host);
 
   return {
     vault,
     index,
     ai,
     past,
+    clock: (hm) => void (clock = hm),
     calls,
     opened,
+    othersHave,
     errorReports,
     log,
     rescan,
@@ -1858,7 +1937,7 @@ export function stubScript(map) {
       if (data.code) e.code = data.code;
       throw e;
     }
-    for (const channel of data.sent || []) setTimeout(() => (told.get(channel) || []).forEach((listener) => listener()), 0);
+    for (const [channel, payload] of data.sent || []) setTimeout(() => (told.get(channel) || []).forEach((listener) => listener(payload)), 0);
     if (data.changed && data.changed.length) setTimeout(() => window.__nvVaultChanged(data.changed), 30);
     return decResult(data.result ?? null);
   };
@@ -1988,7 +2067,7 @@ export async function startServer(distDir, services, folders = []) {
 export { SHELL };
 
 // ── the browser, over CDP (the sweep tests' pattern, no extra packages) ─────────
-export async function startBrowser(origin) {
+export async function startBrowser(origin, clock) {
   if (!existsSync(SHELL)) throw new Error(NO_SHELL);
   const port = await new Promise((resolve) => {
     const s = net.createServer(() => {});
@@ -2046,6 +2125,8 @@ export async function startBrowser(origin) {
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    // A test that is about the time of day says what time it is (opts.clock, tests/clock-script.mjs).
+    if (clock) await send('Page.addScriptToEvaluateOnNewDocument', { source: clockAt(clock) });
     await send('Page.navigate', { url: `${origin}/harness.html` });
     return {
       ev,
@@ -2078,7 +2159,7 @@ export async function startHarness(opts = {}) {
   const distDir = await buildRenderer(work);
   const server = await startServer(distDir, () => box.current, [vaultDir, opts.projectFiles?.folder].filter(Boolean));
   // A browser that will not start closes what is already open, so the file fails and ends instead of hanging.
-  const browser = await startBrowser(server.origin).catch((e) => {
+  const browser = await startBrowser(server.origin, opts.clock).catch((e) => {
     server.close();
     rmSync(work, { recursive: true, force: true });
     throw e;

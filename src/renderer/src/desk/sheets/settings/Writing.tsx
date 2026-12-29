@@ -7,9 +7,12 @@ import { openMenu } from '../../../components/Menu';
 import { Btn, Part, PickOne, Switch } from '../../kit/parts';
 import { toolChoices } from '../note/Toolbar';
 import { Choice, More, OnOff, set, Setting } from './parts';
+import { WayFrom, WayWords } from '../../../parts/voice/Way';
+import { useAi } from '../../../state/ai';
 
 export function Writing() {
   const prefs = usePrefs();
+  const ai = useAi();
   return (
     <>
       <Part name="Tools for writing">
@@ -35,8 +38,15 @@ export function Writing() {
         <OnOff of="spellcheck" name="Check spelling" say="Marks words spelt wrong." />
         <OnOff of="pasteLinkTitles" name="Name pasted links" say="A web address pasted on its own takes its page’s title. Ctrl+Shift+V pastes it plain." />
         <OnOff of="focusWriting" name="Focus writing" say="The paragraph you are in stays bright and mid-sheet, and the rest eases back. Ctrl+Shift+Enter." />
+        <OnOff of="quietWriting" name="Quieter as you write" say="What lies around your words eases back while you are writing, and is back when you stop or move the pointer." />
         <OnOff of="foldHeadings" name="Fold headings" say="An arrow beside each heading folds what is under it." />
       </Part>
+      {ai && (
+        <Part name="How you write">
+          <Setting name="What it learns from" say="“Put it my way” then says any message or page Ironleaf drafted the way you would." below={<WayFrom />} />
+          <Setting name="What it has learnt" say="These lines go with a draft when you press, and are never sent otherwise." below={<WayWords />} />
+        </Part>
+      )}
       <Part name="Speaking">
         <OnOff of="dictation" name="Dictation microphone" say="Speak into any note, task, chat or box. Alt+Shift+D starts and finishes." />
         {prefs.dictation && (

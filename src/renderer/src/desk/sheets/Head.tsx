@@ -2,26 +2,23 @@
 // it is typed. Nothing is written into a note until it is asked for; then all of it is, in one step with one Undo.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { isFinished } from '../../../../shared/finished';
-import { soonDay } from '../../../../shared/ahead';
-import { sortHead, whereOf, whereWords, type HeadContext, type HeadHomes, type HeadItem, type HeadKind, type HeadPlace, type HeadSaid } from '../../../../shared/head';
-import { isPrivatePath } from '../../../../shared/private';
-import { isProjectProps } from '../../../../shared/project-file';
+import { sortHead, whereOf, whereWords, type HeadHomes, type HeadItem, type HeadKind, type HeadSaid } from '../../../../shared/head';
 import { plural } from '../../../../shared/words';
-import { prompt } from '../../components/Dialogs';
-import { openMenu, type MenuItem } from '../../components/Menu';
-import { today } from '../../parts/days/known';
 import { askedToStop } from '../../lib/errors';
 import * as A from '../../state/actions';
 import { showError, toast, useApp } from '../../state/store';
-import { clockOf, Tally } from '../kit/figures';
+import { holds } from '../../../../shared/heap/apart';
+import { isHeap } from '../../../../shared/heap/size';
+import { heapOf } from '../../../../shared/heap/what';
+import { takeItApart } from '../../parts/heap/open';
+import { readHeap } from '../../parts/heap/read';
+import { Tally } from '../kit/figures';
 import { Btn, Key, Part, SheetPage } from '../kit/parts';
 import type { SheetProps } from '../sheet';
-import { dayTyped, typedDay } from '../work/plan';
+import { Goes, NO_HOMES, when } from './head/Goes';
 import { KINDS } from './head/kinds';
-import { isPersonCard } from './inbox/where';
+import { useKnown } from './head/known';
 
-const DATED: readonly HeadKind[] = ['task', 'event', 'ask', 'waiting'];
 /** What the empty page shows of itself. */
 const SHOWS = ['ring the bank about the card terminals by Friday', 'milk, eggs and coffee filters', 'dentist Thursday 3pm', 'what if we opened late once a month'];
 
@@ -42,23 +39,6 @@ const readKept = (): Row[] => {
     return [row()];
   }
 };
-
-/** What the notes hold that a line may name. */
-function useKnown(): HeadContext {
-  const notes = useApp((s) => s.notes);
-  const now = today();
-  return useMemo(() => {
-    const seen = notes.filter((n) => !isPrivatePath(n.path));
-    const byName = new Map(seen.map((n) => [n.title.toLowerCase(), n.path]));
-    return {
-      today: new Date(),
-      projects: seen.filter((n) => isProjectProps(n.props) && !isFinished(n.props?.status)).map((n) => ({ path: n.path, name: n.label || n.title, people: [] as string[], tags: n.tags, modified: n.mtime })),
-      people: seen.filter((n) => isPersonCard(n.props?.type)).map((n) => ({ name: n.title, path: n.path, names: [...n.aliases, ...(n.title.includes(' ') ? [n.title.split(' ')[0]] : [])] })),
-      resolve: (t: string) => byName.get(t.toLowerCase()) ?? null,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, now]);
-}
 
 export function HeadSheet({ tab }: SheetProps) {
   const canEdit = useApp((s) => s.canEdit);
@@ -168,7 +148,10 @@ export function HeadSheet({ tab }: SheetProps) {
     setRows([...rows.slice(0, at), { ...rows[at], text: first }, ...rest, ...rows.slice(at + 1)]);
   };
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>, at: number) => {
-    const lines = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+    const pasted = e.clipboardData.getData('text/plain');
+    // An email, a chat or a table is read as what it is, not a line for each of its lines.
+    if (isHeap(pasted) && heapOf(pasted, known.today).is !== 'words' && holds(readHeap(pasted))) return e.preventDefault(), takeItApart({ text: pasted });
+    const lines = pasted.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
     if (lines.length < 2) return;
     e.preventDefault();
     const { selectionStart: from, selectionEnd: to, value } = e.currentTarget;
@@ -202,43 +185,11 @@ export function HeadSheet({ tab }: SheetProps) {
     }
   }, [items, rows, busy, canEdit]);
 
-  const kindMenu = (at: number, i: HeadItem): MenuItem[] => KINDS.map((k) => ({ label: k.pick, checked: k.id === i.kind, run: () => say(at, { kind: k.id }) }));
-  const dayMenu = (at: number, i: HeadItem): MenuItem[] => {
-    const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return typedDay(`${d.getDate()} ${d.toLocaleDateString('en-AU', { month: 'long' })} ${d.getFullYear()}`, today()); };
-    const set = (due: string | null) => say(at, { due });
-    return [
-      { label: 'Today', icon: 'sun', run: () => set(day(0)) },
-      { label: 'Tomorrow', icon: 'calendar', run: () => set(day(1)) },
-      { label: 'In a week', icon: 'calendar', run: () => set(day(7)) },
-      { label: 'Another day', icon: 'calendar', run: () => void prompt('Which day?', { value: i.due ? dayTyped(i.due) : '', message: 'Tomorrow, Friday, 24 Oct.', ok: 'Set the day' }).then((typed) => {
-        if (!typed?.trim()) return;
-        const iso = typedDay(typed, today());
-        if (iso) set(iso);
-        else toast('Ironleaf can’t read that as a day. Try 24 Oct.');
-      }) },
-      ...(i.due ? [{ label: 'No day', icon: 'close' as const, run: () => set(null) }] : []),
-    ];
-  };
-  const placeMenu = (at: number, i: HeadItem): MenuItem[] => {
-    const of = (p: { path: string; name: string }): HeadPlace => ({ path: p.path, name: p.name });
-    const projects = known.projects.toSorted((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).slice(0, 12);
-    return [
-      ...projects.map((p) => ({ label: p.name, icon: 'folder' as const, checked: i.project?.path === p.path, run: () => say(at, { project: of(p) }) })),
-      { separator: true as const },
-      ...known.people.slice(0, 10).map((p) => ({ label: p.name, icon: 'people' as const, checked: i.person?.path === p.path, run: () => say(at, { person: of(p) }) })),
-      { separator: true as const },
-      { label: 'No project or person', icon: 'close', run: () => say(at, { project: null, person: null }) },
-    ];
-  };
-  const press = (menu: MenuItem[]) => (e: { currentTarget: HTMLElement }) => openMenu(e.currentTarget, menu);
-
   const shown = only && items.some((i) => i.kind === only) ? only : '';
   const empty = rows.length === 1 && !rows[0].text;
   const examples = useMemo(() => sortHead(SHOWS.join('\n'), { ...known, projects: [], people: [] }).items, [known]);
-  const fallback: HeadHomes = homes ?? { day: '', dayIs: 'inbox', ideas: 'Ideas.md', questions: 'Questions.md', shopping: 'Shopping.md' };
+  const fallback = homes ?? NO_HOMES;
   const goes = (i: HeadItem) => whereWords(whereOf(i, fallback));
-  const clock = (t: string) => clockOf(Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
-  const when = (i: HeadItem) => [i.due && soonDay(i.due, today()), i.time && clock(i.time), i.repeat].filter(Boolean).join(', ');
 
   return (
     <SheetPage
@@ -272,9 +223,7 @@ export function HeadSheet({ tab }: SheetProps) {
                 {h && <span>{h.project || h.person ? 'Everything under it goes here' : 'A heading'}</span>}
                 {i && (
                   <>
-                    <button type="button" data-kind={i.kind} data-sure={i.sure || undefined} aria-haspopup="menu" onClick={press(kindMenu(at, i))}>{KINDS.find((k) => k.id === i.kind)!.one}{!i.sure && '?'}</button>
-                    <button type="button" aria-haspopup="menu" title="Send it somewhere else" onClick={press(placeMenu(at, i))}>{goes(i)}</button>
-                    {DATED.includes(i.kind) && <button type="button" data-day={i.due || i.time ? '' : undefined} aria-haspopup="menu" onClick={press(dayMenu(at, i))}>{when(i) || 'No day'}</button>}
+                    <Goes of={i} known={known} homes={fallback} say={(said) => say(at, said)} />
                     {ai.changed?.has(r.id) && <em>was {ai.changed.get(r.id)}</em>}
                   </>
                 )}

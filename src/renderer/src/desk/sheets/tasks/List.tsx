@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { TaskWords } from '../../../components/LinkParts';
+import { saidTitle } from '../../work/notes';
 import type { MenuItem } from '../../../components/Menu';
 import * as A from '../../../state/actions';
 import { setGlance } from '../../glance';
@@ -157,7 +158,8 @@ export function TaskList({ groups, order, onOrder, without, called = nameOf, ...
     e.stopPropagation();
   };
 
-  const row = (job: Job) => {
+  /** `placed`: the heading over it says where it is written already, so the words have that room. */
+  const row = (job: Job, placed = false) => {
     const { t } = job;
     const done = api.ticked.get(t.key) ?? t.done;
     const on = picked.has(t.key);
@@ -178,7 +180,7 @@ export function TaskList({ groups, order, onOrder, without, called = nameOf, ...
         done={done}
         on={on}
         tick={<Tick on={done} name={`${done ? 'Not done' : 'Done'}: ${called(job)}`} disabled={!api.canEdit} onChange={(to) => api.tick(t, to)} />}
-        cells={facts.map((f) => <Cell key={f} from={COLS[f].from} end={COLS[f].end} late={f === 'when' && isLateJob(job)}>{at.draw?.[f]?.(job) ?? draw[f]}</Cell>)}
+        cells={facts.filter((f) => !placed || f !== 'place').map((f) => <Cell key={f} from={COLS[f].from} end={COLS[f].end} late={f === 'when' && isLateJob(job)}>{at.draw?.[f]?.(job) ?? draw[f]}</Cell>)}
         onOpen={(e) => {
           if (editing === t.key) return;
           if (e.shiftKey || e.ctrlKey || e.metaKey) return onPick(t.key, e.shiftKey);
@@ -192,11 +194,11 @@ export function TaskList({ groups, order, onOrder, without, called = nameOf, ...
     );
   };
   /** Some of a group, the rest a press away. */
-  const some = (id: string, label: string, jobs: Job[], limit = 40) => {
+  const some = (id: string, label: string, jobs: Job[], limit = 40, placed = false) => {
     const shown = whole.has(id) || jobs.length <= limit + 1 ? jobs : jobs.slice(0, limit);
     return (
       <>
-        {shown.length > 0 && <Ledger name={label} cols={cols} bare short>{shown.map(row)}</Ledger>}
+        {shown.length > 0 && <Ledger name={label} cols={placed ? cols.filter((c) => c.id !== 'place') : cols} bare short>{shown.map((j) => row(j, placed))}</Ledger>}
         {shown.length < jobs.length && <Btn kind="quiet" className="d-rows-more" onClick={() => setWhole(new Set([...whole, id]))}>All {jobs.length}</Btn>}
       </>
     );
@@ -207,7 +209,7 @@ export function TaskList({ groups, order, onOrder, without, called = nameOf, ...
     const shown = whole.has(id) || of.length <= PLACES + 2 ? of : [...of.slice(0, PLACES), of.at(-1)!];
     return (
       <>
-        {shown.map((x) => <div key={x.name} className="t-where">{x.name && <h3>{x.name}</h3>}{some(`${id}:${x.name}`, x.name || label, x.items, x.limit)}</div>)}
+        {shown.map((x) => <div key={x.name} className="t-where">{x.name && <h3>{x.name}</h3>}{some(`${id}:${x.name}`, x.name || label, x.items, x.limit, x.items.length > 1 && x.items.every((j) => saidTitle(j.t.projectName || j.t.title) === x.name))}</div>)}
         {shown.length < of.length && <Btn kind="quiet" className="d-rows-more" onClick={() => setWhole(new Set([...whole, id]))}>{of.length - shown.length} more places</Btn>}
       </>
     );
@@ -228,7 +230,7 @@ export function TaskList({ groups, order, onOrder, without, called = nameOf, ...
 
   return (
     <div ref={root} className="tk-list" onKeyDownCapture={onKeyDownCapture} onFocusCapture={had}>
-      {all.length > 0 && <Ledger name="Tasks" cols={cols} order={order} onOrder={onOrder} short>{order && flat.slice(0, most).map(row)}</Ledger>}
+      {all.length > 0 && <Ledger name="Tasks" cols={cols} order={order} onOrder={onOrder} short>{order && flat.slice(0, most).map((j) => row(j))}</Ledger>}
       {foot}
       {!order && groups.map((g) => (
         <section key={g.id} className="tk-group" data-part={g.id} {...taking(g)}>

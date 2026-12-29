@@ -18,6 +18,7 @@ import type { Job, JobsApi } from '../../work/jobs';
 import type { MeetingsView } from '../meetings/data';
 import { NewMeeting } from '../meetings/New';
 import { addFor } from './add';
+import { goesOn, mayGoOn, runsTo } from './ran';
 import { minuteOf, type DayMeet } from './useDay';
 
 const idOf = (t: { path: string; line: number }) => `${t.path}:${t.line}`;
@@ -93,7 +94,11 @@ export function DayHours({ day, today, now, meets, api, waiting, held }: { day: 
     const j = jobOf(id);
     if (j) return [{ label: 'Take its time off', icon: 'close', disabled: !api.canEdit, run: () => api.setDue([j.t], day, null) }, { separator: true }, ...api.menu(j)];
     const m = meetOf(id);
-    return [{ label: m?.path ? 'Open its note' : 'Take notes', icon: 'forward', disabled: !m, run: () => m && (m.path ? A.openPath(m.path) : void openMeetingNoteFor(m.event!, day).catch(showError)) }];
+    return [
+      ...(m && minute !== undefined && m.is !== 'next' ? [{ label: m.is === 'now' && m.meant !== undefined ? 'Another 15 minutes' : 'It is still going', icon: 'clock' as const, disabled: !mayGoOn(m, minute), run: () => goesOn(day, m.id, minute) }] : []),
+      ...(m?.meant !== undefined ? [{ label: 'It ended on time', icon: 'undo' as const, run: () => runsTo(day, m.id, null) }] : []),
+      { label: m?.path ? 'Open its note' : 'Take notes', icon: 'forward', disabled: !m, run: () => m && (m.path ? A.openPath(m.path) : void openMeetingNoteFor(m.event!, day).catch(showError)) },
+    ];
   };
   return (
     <div ref={root}>

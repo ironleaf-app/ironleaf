@@ -10,6 +10,8 @@ import { projectOfNote } from '../one-task';
 import type { PartHandle, PartHost } from './host';
 import { CopyIndex, type NowNote } from './story-copies';
 import { LineStories, Pastes } from './story-lines';
+import { creditAi, StoodOn } from './stood';
+import { linesOf } from '../../shared/line-story';
 
 /** The clipboard's own forms for the page something was copied on: Windows', and Chromium's on each system. */
 const PAGE_FORMS = ['chromium/x-source-url', 'org.chromium.source-url', 'Chromium internal source URL'];
@@ -45,6 +47,9 @@ async function readClipboard(): Promise<{ html: string; page: string }> {
 
 export function registerStory(handle: PartHandle, host: PartHost): void {
   let open: { key: string; copies?: CopyIndex; pastes: Pastes; lines: LineStories } | null = null;
+  const stood = new StoodOn(host);
+  host.hearAi((q) => stood.answered(q));
+  host.index.changed = (rel, was, now) => stood.written(rel, was, now);
   const undos = new Map<string, { path: string; was: string | null; now: string }[]>();
 
   /** What is kept for the notes that are open; begun the first time it is needed. */
@@ -83,6 +88,7 @@ export function registerStory(handle: PartHandle, host: PartHost): void {
     it.lines.forget(from);
     it.lines.forget(to);
     void it.pastes.renamed(from, to);
+    void stood.renamed(from, to);
   };
 
   handle('story:note', async (rel, text): Promise<NoteTold> => {
@@ -91,8 +97,10 @@ export function registerStory(handle: PartHandle, host: PartHost): void {
     const disk = host.index.content(p);
     if (!it || typeof text !== 'string') return { oldest: null, copies: 0, changed: null, of: [], pasted: [] };
     const told = await it.lines.of(p, text, disk === undefined ? null : { text: disk, at: host.index.get(p)?.mtime ?? 0 });
-    return { ...told, pasted: await it.pastes.in(p) };
+    return { ...told, of: creditAi(told.of, linesOf(text), await stood.in(p)), pasted: await it.pastes.in(p) };
   });
+
+  handle('story:stands', (rel, wordings) => stood.of(note(rel), (Array.isArray(wordings) ? wordings : []).map(String).slice(0, 80)));
 
   handle('story:pasted', async (rel, seen) => {
     const p = note(rel);

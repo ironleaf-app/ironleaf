@@ -1,0 +1,33 @@
+/* Money, facts and the home: what the slips of what is noticed there need, over the desk's own table and rows. */
+.mo-took :is(td, th):not(:first-child) { white-space: nowrap; }
+.mo-took small { display: block; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.mo-took td > p { padding-top: var(--s-1); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
+.mo-tick { display: flex; align-items: baseline; gap: var(--s-3); }
+.mo-tick > .d-tick { flex: none; align-self: center; }
+.mo-delay tr[data-out] :is(td, .d-link) { color: var(--ink-3); }
+
+/* What was done: how long ago, beside its day. */
+.mo-ago, .mo-listed { color: var(--ink-3); }
+.mo-ago { font-size: inherit; }
+
+/* The town, the ones by its name, and its position typed by hand. */
+.mo-town { display: flex; align-items: center; gap: var(--s-2); }
+.mo-find { display: grid; justify-items: start; gap: var(--s-2); }
+.mo-find p { max-width: 62ch; }
+.mo-from { white-space: nowrap; }
+.mo-other { padding-block: var(--s-0); font: 400 var(--f-2)/1.6 var(--prose); }
+.mo-spot { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-2) var(--s-3); }
+.mo-spot > .d-field { flex: 0 1 11rem; min-width: 0; }
+.mo-spot > p { flex: 1 0 100%; }
+.mo-towns { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+
+/* Written a year ago: what a note says at the left, its answers beside it, and under it where there is no room. */
+.mo-still { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.mo-still > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-3) 0; border-bottom: 1px solid var(--rule); }
+.mo-still > li > div:first-child { flex: 1 1 18rem; min-width: 0; }
+.mo-still p { margin: 0; font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.mo-still small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.mo-still > li[data-done] p { color: var(--ink-3); }
+.mo-still-acts { display: flex; align-items: center; gap: var(--s-2) var(--s-3); }
+.mo-still-change { display: grid; flex: 1; gap: var(--s-3); }
+.mo-still-change textarea.d-box { field-sizing: content; min-height: 0; resize: none; }

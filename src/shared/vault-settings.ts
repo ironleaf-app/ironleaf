@@ -43,6 +43,7 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   autoPair: 'personal',
   foldHeadings: 'personal',
   focusWriting: 'personal',
+  quietWriting: 'personal',
   showMarks: 'personal',
   toolbar: 'personal',
   newPaper: 'personal',

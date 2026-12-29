@@ -74,7 +74,8 @@ test('a file is found by its name from the line, and opens as itself', { timeout
   await w.ev(`document.querySelector('.d-line textarea').focus()`);
   await w.type('second shop letter');
   await w.until(`[...document.querySelectorAll('.d-found-row')].some((r) => /Second Shop letter/.test(r.textContent) && /Word document/.test(r.textContent))`, 'it is offered, with what it is');
-  assert.match(await w.ev(`document.querySelector('.d-found-row').innerText`), /Second Shop letter/, 'its whole name puts it first');
+  // What the notes themselves say arrives a moment later, and then the best of both stands first.
+  await w.until(`/Second Shop letter/.test(document.querySelector('.d-found-row')?.innerText ?? '')`, 'its whole name puts it first');
   await w.key('Enter');
   await w.until(`/Opening the second shop/.test(document.querySelector('${FRONT}')?.innerText ?? '')`, 'and opens', 15000);
 });

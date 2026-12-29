@@ -1,0 +1,21 @@
+/* What is noticed about projects and people: "Done when …" on a project's page, and two jobs side by side in a slip. */
+.pj-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-4); max-width: 68ch; font: 400 var(--f-3)/1.62 var(--prose); color: var(--ink); overflow-wrap: anywhere; }
+.pj-prose + .pj-when { margin-top: var(--s-3); }
+.pj-when b { font-weight: 600; }
+.pj-when > .d-inplace { flex: 1 1 60%; }
+/* A quiet press stands under the words, its own words in line with them. */
+.pj-when > .d-btn { margin-inline-start: calc(-1 * var(--s-3)); }
+.nq-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--s-5); }
+.nq-two > section { display: grid; grid-template-rows: auto 1fr auto auto; justify-items: start; gap: var(--s-2); min-width: 0; padding-top: var(--s-3); border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.nq-two h3 { font: 600 var(--f-3)/1.4 var(--head); }
+.nq-two p { font: 400 var(--f-3)/1.55 var(--prose); }
+.nq-two dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s-0) var(--s-4); font: 400 var(--f-1)/1.6 var(--fact); }
+.nq-two dt { color: var(--ink-3); }
+/* A long message wraps; the presses beside it don't. */
+.d-toast > button { flex: none; white-space: nowrap; }
+.nq-marks { max-height: 52vh; overflow: auto; margin-inline: calc(-1 * var(--s-3)); padding-inline: var(--s-3); }
+.nq-marks > p + .d-rows { margin-top: var(--s-2); }
+/* In a narrow column the press goes under the words, so neither stands in a strip. */
+.d-rows[aria-label=Noticed] { container: noticed / inline-size; }
+@container noticed (width <= 600px) { .d-rows[aria-label=Noticed] .d-row > .d-row-main { flex-basis: 100%; } .d-rows[aria-label=Noticed] .d-row > .d-row-acts { margin-block: var(--s-1) 0; } }
+.nq-names > p, .nq-marks > p { font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); }

@@ -1,6 +1,7 @@
 // What the Meetings page reads: the meetings in the notes and the ones on the calendar, put together so each is there
 // once, whichever of the two it is in.
 
+import { isPerson, splitStood, type Stood } from '../../../../../shared/meets/stood';
 import { useEffect, useMemo, useState } from 'react';
 import { eventNow, type CalendarEvent } from '../../../../../shared/calendar';
 import { timeMinutes } from '../../../../../shared/clock';
@@ -171,11 +172,13 @@ export function foundIn(m: Meeting, words: readonly string[]): { before: string;
 /** The first sentence of a meeting's summary, else what was decided. */
 export function gist(m: Meet): string {
   const plain = m.summary.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1').replace(/[*_`#>]+/g, '').replace(/^\s*[-+]\s+/gm, '').replace(/\s+/g, ' ').trim();
-  return /^.+?[.!?](?=\s|$)/.exec(plain)?.[0] ?? (plain || decided(m.decisions[0]?.text ?? '').name);
+  const said = plain || decided(m.decisions[0]?.text ?? '').name;
+  return /^.+?[.!?][”"')]*(?=\s|$)/.exec(said)?.[0] ?? said;
 }
 
-/** What was decided, and apart from it by whom. */
-export function decided(text: string): { name: string; who?: string } {
-  const [, name, who] = /^(.*?)(?:\s*\(decided by ([^)]*)\))?$/i.exec(unmarked(text))!;
-  return { name, who: who && /^(all|everyone|everybody|all of us)$/i.test(who.trim()) ? 'Everyone' : who };
+/** What was decided, and apart from it by whom, and who wanted it and who didn't. */
+export function decided(text: string, people: readonly string[] = []): { name: string; who?: string; stood: Stood | null } {
+  const said = splitStood(unmarked(text), (p) => people.some((w) => isPerson(w, p)));
+  const [, name, who] = /^(.*?)(?:\s*\(decided by ([^)]*)\))?$/i.exec(said.words)!;
+  return { name, stood: said.stood, who: who && /^(all|everyone|everybody|all of us)$/i.test(who.trim()) ? 'Everyone' : who };
 }

@@ -17,7 +17,7 @@ function DayWords(at: NotePlace) {
 }
 
 export const daysNote: NotePart = {
-  Above: CheckedAbove,
+  Says: CheckedAbove,
   Head: CheckedHead,
   Over: DayWords,
   menu: ({ path, canEdit }) => ({

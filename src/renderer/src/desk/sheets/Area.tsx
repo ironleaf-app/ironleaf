@@ -11,6 +11,7 @@ import type { IconName } from '../../components/Icon';
 import { openMenu, type MenuItem } from '../../components/Menu';
 import * as A from '../../state/actions';
 import { areaOfTab, changeAreas, kindOfTab, renameArea, useAreaItems, useAreas, type ItemRow } from '../../state/areas';
+import { choosePaper } from '../../parts/life-paper/worn';
 import { openLife } from '../../state/life';
 import { openModal } from '../../state/modals';
 import { openModule, useModules } from '../../state/modules';
@@ -122,6 +123,7 @@ export function AreaSheet({ tab }: { tab: TabState; focused: boolean }) {
     { label: 'Rename it', icon: 'pencil', disabled: !canEdit, run: () => void prompt('Rename the area', { message: 'Its folder is renamed with it, and every link keeps working.', value: area.name, ok: 'Rename it' }).then((name) => void (name?.trim() && renameArea(id, name).then(() => toast(`The area is ${name.trim()} now.`), showError))) },
     { label: 'Its mark in lists', icon: area.icon as IconName, submenu: AREA_ICONS.map((ic) => ({ label: title(ic), icon: ic as IconName, checked: area.icon === ic, run: () => change({ icon: ic }) })) },
     { label: 'Its colour in lists', icon: 'palette', submenu: AREA_COLORS.map((c) => ({ label: title(c), checked: area.color === c, run: () => change({ color: c }) })) },
+    { label: 'Its paper…', icon: 'brush', disabled: !canEdit, run: () => choosePaper({ is: 'area', id }) },
     { separator: true },
     { label: 'New things go here', checked: config.home === id, disabled: area.quiet, run: () => void changeAreas((c) => ({ ...c, home: id })).catch(showError) },
     { label: 'Keep it out of Today and Find', checked: !!area.quiet, run: () => change({ quiet: !area.quiet }) },

@@ -6,6 +6,67 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 10.5.0 — 2026-12-29
+
+- Enough for today: when what is left won’t fit before you stop, Today says so and offers a day with room for each. When it is all done, it says that instead.
+- Finish the day and it walks through tomorrow with you: two things at once, a place with no time to get there, a paper you will need. Each is put right there.
+- Once your notes hold six weeks of ticks, Plan my day puts the hard thing in the hours you do hard things in, and says how much you really get done on a day like this one.
+- Deep work with a door: start something and shut the door. Notices wait, except your own reminders and the people you let in, and you are told in one go who knocked.
+- Before you leave the house, Today says what to take: the papers, what you said you would bring back, what the meeting note asks for.
+- Read me the week: what was done, what was settled, who is waiting and what is coming, read aloud in four minutes at most, or kept as a note.
+- A job put off five times is asked about once: make it smaller, give it to somebody, give it a day that holds, or let it go.
+- A new project’s first plan comes from your finished ones like it: the steps they share, in the order they were really done, with days worked back from the day it is due.
+- What the last ones like it took: the days, hours and money your last three like this really took, before you promise a day or a price.
+- The last safe day to ask somebody stands on each step that waits for them, less how long they usually take.
+- Cut a plan down: what could go, what could be done smaller and what nobody would miss, each with its reason, tried in pencil first.
+- Pull one thread: from a step’s menu, everything that hangs from it, and what a week’s slip would move.
+- Each key date is drawn sure, likely or doubtful, from the steps before it and how their days usually go.
+- A project that looks the way your late ones looked says so, and names them. One that is running late shows what each week costs, from what its own notes say it pays.
+- “Next time, order the glass first” comes back when another project gets to the glass.
+- When the price, the day or the person a decision stood on changes, it is said once.
+- Steps done outside can wait for weather. It is off until you turn it on and choose a town. The forecast comes from MET Norway and the town is looked up with OpenStreetMap; nothing in your notes is sent.
+- Hand a project over with a page of what you know, or watch one built from its own notes in about a minute and save it as a web page.
+- Somebody you usually hear from and haven’t is said on Today, with the last thing between you and a letter that picks up from it.
+- Writing to somebody, you see how they like it, when it is night where they are, and that they are away. The message can be kept until then.
+- When somebody finishes what you were waiting for, a line of thanks is ready to send.
+- A project’s page says when a team it counts on has never been asked, and when two people are doing one job.
+- Everyone’s week by person, for the family: the car, cooking, pick-up and the bins, what clashes, on one page to print.
+- The next meeting of a run opens where the last one stopped.
+- Give things on an agenda their minutes, and the one being talked about says how long it has left.
+- A line that goes against something settled before is underlined while the meeting is still on, with the old words and when they were settled.
+- Each decision can keep who wanted it, who didn’t and why.
+- Something raised in three meetings running with nothing done is said once, and a meeting whose agenda is already settled says it needn’t happen and drafts the note to send instead.
+- Before it goes: a page or a message is read for the hard part buried down the page, what its reader will ask, and what could go without losing a fact.
+- Turn a page over: the front is for others and the back is for you. The back is never sent, shared, printed or read by AI.
+- With an AI connected, a draft can be put the way you write, from pages of yours you choose, and one page can be made for another reader and kept in step with the first.
+- Write in the margin of a line without touching it, and find every margin on one page.
+- A long note that has become three subjects lays itself out divided, a summary says when it has gone out of date, and two notes can be laid side by side with only what differs showing.
+- While you type, everything but your paragraph steps back.
+- Type “where is the ladder” and the first answer is where your notes last said it was.
+- Ask what was done the last time something failed, and Find lays the lines out in order, to the one that put it right.
+- When your notes call one thing two names, looking for either finds both. Rest on a short form and it says what it stands for.
+- See what changed your mind: one subject from the first time you wrote about it to now, and the note where it turned.
+- Paste an email, a chat or a table and one quiet line says what it holds: asks, days, amounts. One press puts each where it goes.
+- A photo of a receipt, a label or a whiteboard is read on this PC, for you to check and put away.
+- Open a PDF form and the boxes your notes can answer are filled in on a copy, each saying where it was written. What is yours to sign is left to you.
+- Think aloud into a note and have it back in order, in your own words.
+- The bill that crept up, the trial you never cancelled and the number ten times its neighbours are each said once, with what to do about it.
+- Change a price or a rate once, and what still says the old one is offered with the new.
+- Prices, phone numbers and rules nobody has touched for a year are asked about: still true?
+- The house and the cars keep a diary from what you ticked and wrote, with the part’s number or size.
+- Work, home and the project you love can each have their own page colours, and a project’s desk can be laid out again as you left it.
+- What the AI has seen: every note an AI has read, when and what for, and a press that keeps one from all of them. Any line an AI wrote opens to the lines of yours it stands on.
+- A will for your notes: a sealed file for each person you choose, opened in any browser with a card of words.
+- The weekly review has what went well, in sentences you can send to somebody.
+- A big library costs less to keep up with after a change, and every part reads an email the same way, whoever wrote it down.
+- New in 10 opens with all of these, by what they are for.
+- The card beside a list keeps to the window whatever the note is called, and every word in it can be read.
+- A line that is too long ends at the end of a sentence, never where the room ran out, on Today, Meetings, Notices, Find and every list.
+- One scroll bar to a page. A wide table or a timeline no longer puts a second one beside it.
+- The list at the side always shows the page you are on, and a folder says the same number there as on its own page.
+- Amounts, months and short forms in a note’s fields read as people write them: $1,250, September 2026, GST.
+- Dashboards put what is still empty last, and a chart or a ring is drawn only once there is something to draw.
+
 ## 10.4.0 — 2026-12-29
 
 - Now: Today opens with the one thing to do next, why it is that one, how long it takes, and what comes after it.

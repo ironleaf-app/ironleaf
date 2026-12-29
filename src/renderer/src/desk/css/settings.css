@@ -12,6 +12,9 @@
 @container sheet (width >= 1300px) {
   .set-col:has(> .d-part ~ .d-part) { columns: 2; column-gap: clamp(var(--s-6), 5cqi, var(--s-7)); }
   .set-col:has(> .d-part ~ .d-part) > * { break-inside: avoid; margin-top: 0; padding-bottom: var(--s-6); }
+  .set-col:has(> .d-part ~ .d-part) > .set-row { padding-bottom: var(--s-4); }
+  .set-col:has(> .d-part ~ .d-part) > .d-part:has(+ .set-row) { padding-bottom: var(--s-4); }
+  .set-col:has(> .d-part ~ .d-part) > .set-row:has(+ .d-part) { padding-bottom: var(--s-6); }
   .set-col > .d-rows { columns: 2; column-gap: var(--s-7); }
   .set-col > .d-rows > li { break-inside: avoid; }
 }
@@ -23,9 +26,9 @@
 
 /* One setting: its name, what it does, its control. */
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-2) var(--s-5); align-items: start; padding-block: var(--s-4); border-bottom: 1px solid var(--rule-2); scroll-margin: var(--s-7); }
-.set-row:last-child { border-bottom-color: transparent; }
+.set-row:is(:last-child, :has(+ .d-part)) { border-bottom-color: transparent; }
 .set-col .d-part-in { padding-top: 0; }
-.set-col .d-part-in > .d-said { padding-block: var(--s-3); }
+.set-col .d-part-in > :is(.d-said, .set-lines) { padding-block: var(--s-3); }
 :is(.set-col, .set-col > .nv-protected:first-child) > .set-row:first-child { padding-top: 0; }
 .set-words { min-width: 0; padding-top: var(--s-0); }
 .set-words > h3 { font: 550 var(--f-3)/1.42 var(--head); letter-spacing: -.01em; overflow-wrap: anywhere; }
@@ -126,6 +129,8 @@
 .set-access tr[data-in] td:first-child { padding-inline-start: var(--s-4); }
 .set-access .d-tick:disabled { opacity: .5; }
 .set-access tfoot td { border-top: 1px solid var(--ink-3); border-bottom: 0; padding-top: var(--s-3); }
+/* In a narrow page who it is stands over its ticks, with the whole width for its words. */
+@container sheet (width < 800px) { .set-access tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } .set-access tr > :first-child { grid-column: 1 / -1; border-bottom: 0; padding-inline-end: 0; } .set-access thead th:first-child { display: none; } .set-access tfoot td:not(:first-child) { border-top: 0; } .set-access :is(th, td):not(:first-child) { width: auto; } }
 
 /* Words to copy: a key, a set-up, a report. */
 .set-key { display: block; width: fit-content; padding: var(--s-3) var(--s-4); border-radius: var(--r); background: var(--sheet-2); font: 500 var(--f-4)/1.6 var(--mono); letter-spacing: .04em; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
@@ -155,12 +160,12 @@
 .set-combo.keys-recording { background: var(--wash); color: var(--leaf-2); }
 
 /* A list pulled down from a box is a slip of the same paper. */
-:is(.set-box, .set-slot)::picker(select) { appearance: base-select; margin-top: var(--s-1); padding: var(--s-1); border: 0; border-radius: var(--r-l); background: var(--sheet); color: var(--ink); box-shadow: var(--lift-2); }
-:is(.set-box, .set-slot)::picker-icon { content: ''; width: 6px; height: 6px; margin-inline: var(--s-0); border: solid var(--ink-3); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
-:is(.set-box, .set-slot) option { padding: var(--s-2) var(--s-3); border-radius: var(--r); font: 400 var(--f-3)/1.35 var(--prose); }
-:is(.set-box, .set-slot) option:is(:hover, :focus) { background: var(--sheet-3); outline: none; }
-:is(.set-box, .set-slot) option:checked { background: var(--wash); }
-:is(.set-box, .set-slot) option::checkmark { display: none; }
+:is(.set-box, .set-slot, select.d-box)::picker(select) { appearance: base-select; margin-top: var(--s-1); padding: var(--s-1); border: 0; border-radius: var(--r-l); background: var(--sheet); color: var(--ink); box-shadow: var(--lift-2); }
+:is(.set-box, .set-slot, select.d-box)::picker-icon { content: ''; width: 6px; height: 6px; margin-inline: var(--s-0); border: solid var(--ink-3); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
+:is(.set-box, .set-slot, select.d-box) option { padding: var(--s-2) var(--s-3); border-radius: var(--r); font: 400 var(--f-3)/1.35 var(--prose); }
+:is(.set-box, .set-slot, select.d-box) option:is(:hover, :focus) { background: var(--sheet-3); outline: none; }
+:is(.set-box, .set-slot, select.d-box) option:checked { background: var(--wash); }
+:is(.set-box, .set-slot, select.d-box) option::checkmark { display: none; }
 
 /* The index at the back of the book: a letter, and under it what begins with it. */
 .set-index-top { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-5); padding-block: var(--s-2) var(--s-3); margin-bottom: var(--s-4); background: var(--sheet); border-bottom: 1px solid var(--rule); }

@@ -92,26 +92,74 @@ export interface Usual {
   /** How long before the last thing was done, in days, as it usually went. */
   before?: number;
 }
-type Known = { words: string; roots: Set<string>; done?: string };
+interface Known { words: string; roots: Set<string>; done?: string }
+const knownOf = (steps: PastProject['steps']): Known[] => steps.map((s): Known => ({ words: s.words, done: s.done, roots: new Set(rootsOf(s.words)) })).filter((s) => s.roots.size);
 const ended = (p: PastProject): string => p.steps.reduce((a, s) => ((s.done ?? '') > a ? s.done! : a), '');
 /** The one finished last is last, whichever file was read first: a step is said the same way every time it is looked for. */
 const inTurn = (past: readonly PastProject[]): PastProject[] => past.toSorted((a, b) => ended(a).localeCompare(ended(b)) || a.path.localeCompare(b.path));
-/** Steps the finished projects like this one had and this one doesn't. `said`: everything it does say, done or not, and its
- *  other words. */
-export function missing(mine: { name: string; steps: readonly string[]; said: string }, past: readonly PastProject[], most = 6): { found: Usual[]; like: { path: string; name: string }[] } {
-  const own = mine.steps.map((words): Known => ({ words, roots: new Set(rootsOf(words)) })).filter((s) => s.roots.size);
-  const all = inTurn(past).map((p) => ({ ...p, known: p.steps.map((s): Known => ({ words: s.words, done: s.done, roots: new Set(rootsOf(s.words)) })).filter((s) => s.roots.size) }));
-  // A word in most steps ("order", "send") says less than one in a few.
+/** Whether two steps are one job, weighed over all there are: a word in most of them ("order", "send") says less than one in a few. */
+function sameIn(lists: readonly (readonly Known[])[]): (a: ReadonlySet<string>, b: ReadonlySet<string>) => boolean {
   const seen = new Map<string, number>();
   let steps = 0;
-  for (const of of [own, ...all.map((p) => p.known)]) for (const s of of) { steps++; for (const r of s.roots) seen.set(r, (seen.get(r) ?? 0) + 1); }
+  for (const of of lists) for (const s of of) { steps++; for (const r of s.roots) seen.set(r, (seen.get(r) ?? 0) + 1); }
   const weigh = (r: string): number => Math.log(1 + steps / (seen.get(r) ?? 1));
   const sum = (of: Iterable<string>): number => [...of].reduce((t, r) => t + weigh(r), 0);
-  const same = (a: Set<string>, b: Set<string>): boolean => {
+  return (a, b) => {
     const both = sum([...a].filter((r) => b.has(r)));
     // Most of the shorter one, and a good half of all there is in the two.
     return both > 0 && both >= 0.75 * Math.min(sum(a), sum(b)) && both >= 0.5 * sum(new Set([...a, ...b]));
   };
+}
+interface Job<P> { words: string; roots: ReadonlySet<string>; in: Map<string, { p: P; at: number }> }
+/** The steps of several projects, each job once, as the last of them put it, with where each of them had it. */
+function jobsOf<P extends { path: string; known: readonly Known[] }>(of: readonly P[], same: ReturnType<typeof sameIn>): Job<P>[] {
+  const groups: Job<P>[] = [];
+  for (const p of of) for (const [at, s] of p.known.entries()) {
+    const g = groups.find((x) => same(x.roots, s.roots));
+    if (!g) groups.push({ words: s.words, roots: s.roots, in: new Map([[p.path, { p, at }]]) });
+    else if (!g.in.has(p.path)) { g.in.set(p.path, { p, at }); g.words = s.words; }
+  }
+  return groups;
+}
+/** Without the project's own name: "Measure the long hall" for the long hall is the measuring, wherever it was. */
+const withoutName = (p: PastProject): Known[] => { const its = new Set(rootsOf(p.name)); return knownOf(p.steps).map((s) => { const left = [...s.roots].filter((r) => !its.has(r)); return left.length ? { ...s, roots: new Set(left) } : s; }); };
+/** Which finished projects had several of the same steps as one of them, that one first. */
+export function madeLike(one: PastProject, others: readonly PastProject[]): PastProject[] {
+  const all = [one, ...inTurn(others)].map((p) => ({ p, known: withoutName(p) }));
+  const same = sameIn(all.map((x) => x.known));
+  const [mine, ...rest] = all;
+  return [one, ...rest.filter((x) => { const n = mine.known.filter((s) => x.known.some((k) => same(s.roots, k.roots))).length; return n >= 3 && n >= Math.min(mine.known.length, x.known.length) * 0.4; }).map((x) => x.p)];
+}
+/** Every job some finished projects had between them: in the words of the last, and which step of each it was. Two steps of
+ *  one project are never one job, and the ones most alike are put together first. */
+export function jobsAcross<P extends PastProject>(past: readonly P[]): { words: string; in: { p: P; at: number }[] }[] {
+  const all = (inTurn(past) as P[]).map((p) => ({ p, at: p.steps.flatMap((s, i) => (rootsOf(s.words).length ? [i] : [])), known: withoutName(p) }));
+  const same = sameIn(all.map((x) => x.known));
+  /** Or the whole of the shorter one is in the longer: "Order the paint", "Order the paint, two coats and one tin over". */
+  const alike = (a: ReadonlySet<string>, b: ReadonlySet<string>): number => {
+    const both = [...a].filter((r) => b.has(r)).length;
+    const part = both / new Set([...a, ...b]).size;
+    return same(a, b) || (both > 1 && both === Math.min(a.size, b.size)) ? 1 + part : 0;
+  };
+  const jobs: { words: string; roots: ReadonlySet<string>; in: { p: P; at: number }[] }[] = [];
+  for (const { p, at, known } of all) {
+    const pairs = known.flatMap((s, i) => jobs.map((j) => ({ i, j, by: alike(j.roots, s.roots) }))).filter((x) => x.by).sort((x, y) => y.by - x.by || x.i - y.i);
+    const mine = new Map<number, (typeof jobs)[number]>();
+    for (const { i, j } of pairs) if (!mine.has(i) && ![...mine.values()].includes(j)) mine.set(i, j);
+    known.forEach((s, i) => {
+      const j = mine.get(i);
+      if (j) (j.in.push({ p, at: at[i] }), (j.words = s.words));
+      else jobs.push({ words: s.words, roots: s.roots, in: [{ p, at: at[i] }] });
+    });
+  }
+  return jobs.map(({ words, in: of }) => ({ words, in: of }));
+}
+/** Steps the finished projects like this one had and this one doesn't. `said`: everything it does say, done or not, and its
+ *  other words. */
+export function missing(mine: { name: string; steps: readonly string[]; said: string }, past: readonly PastProject[], most = 6): { found: Usual[]; like: { path: string; name: string }[] } {
+  const own = knownOf(mine.steps.map((words) => ({ words })));
+  const all = inTurn(past).map((p) => ({ ...p, known: knownOf(p.steps) }));
+  const same = sameIn([own, ...all.map((p) => p.known)]);
   const name = new Set(rootsOf(mine.name));
   // Like it: it had several of the same steps, or a couple and the same words in its name.
   const like = all.filter((p) => {
@@ -121,13 +169,7 @@ export function missing(mine: { name: string; steps: readonly string[]; said: st
   });
   if (like.length < 2) return { found: [], like: like.map(({ path, name: n }) => ({ path, name: n })) };
   const saidRoots = new Set(rootsOf(mine.said));
-  const groups: { words: string; roots: Set<string>; in: Map<string, { p: (typeof like)[number]; at: number }> }[] = [];
-  for (const p of like) for (const [at, s] of p.known.entries()) {
-    const g = groups.find((x) => same(x.roots, s.roots));
-    if (!g) groups.push({ words: s.words, roots: s.roots, in: new Map([[p.path, { p, at }]]) });
-    else if (!g.in.has(p.path)) { g.in.set(p.path, { p, at }); g.words = s.words; }
-  }
-  const found = groups.flatMap((g): Usual[] => {
+  const found = jobsOf(like, same).flatMap((g): Usual[] => {
     // In all of two, in most of more.
     if (g.in.size < 2 || g.in.size < like.length * 0.6) return [];
     if (own.some((s) => same(s.roots, g.roots)) || (g.roots.size > 1 && [...g.roots].every((r) => saidRoots.has(r)))) return [];

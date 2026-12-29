@@ -5,6 +5,7 @@ import { mergeCommentSidecar } from '../shared/biz-live-comments';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { marginsIn, type MarginOf } from '../shared/margins';
 import { commentsFileFor, mentionsPerson, readComments, type CommentMention, type NoteComments } from '../shared/comments';
 import type { Job } from './ai/jobs';
 import { KeyedQueue } from './save-guard';
@@ -159,6 +160,22 @@ export function registerWaveA(handle: Handle, deps: WaveADeps): WaveAApi {
   handle('comments:move', async (from: unknown, to: unknown) => {
     need();
     await moveComments(from, to);
+  });
+  // Every note in a margin (shared/margins.ts). One whose note is gone, or is private, is left out.
+  handle('comments:margins', async () => {
+    const root = need();
+    const out: MarginOf[] = [];
+    const roots = [{ folder: '', dir: path.join(root, '.neuralvault', 'comments') }, ...(deps.spaces?.() ?? []).map((s) => ({ folder: s.folder, dir: path.join(root, s.folder, '.neuralvault', 'comments') }))];
+    for (const { folder, dir } of roots) {
+      for await (const file of sidecars(dir)) {
+        const rel = path.relative(dir, file).split(path.sep).join('/').replace(/\.json$/, '');
+        const note = folder ? `${folder}/${rel}` : rel;
+        if (isPrivatePath(rel) || isPrivatePath(note)) continue;
+        const found = marginsIn(note, readComments(await readFileJson(file)).threads);
+        if (found.length && (await fsp.stat(path.join(root, note)).catch(() => null))) out.push(...found);
+      }
+    }
+    return out;
   });
   // Every comment that names a person (their page's list), newest first.
   handle('comments:mentions', async (name: unknown) => {

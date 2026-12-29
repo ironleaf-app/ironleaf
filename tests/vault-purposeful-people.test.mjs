@@ -256,8 +256,8 @@ test('Today: a check-in draft for a work person carries no health words', async 
 
 test("Today: the brief's people lines run through the same filter", () => {
   const app = read('src/main/app.ts');
-  const line = app.split('\n').find((l) => l.includes('quietBriefPeople(personCards'));
-  assert.ok(line?.includes('purposefulCard'), `the brief filters its cards (got ${JSON.stringify(line?.trim())})`);
+  assert.match(app, /quietBriefPeople\(cardsOfAll\(\)\)/, 'the brief takes the cards everything takes');
+  assert.match(app, /cardsOfAll = [\s\S]{0,400}?personCards\(model, propsOf\)\.map\(\(c\) => purposefulCard\(c,/, 'and those are filtered');
 });
 
 // ── The assistant's people tools: the sensitivity gate, already ────

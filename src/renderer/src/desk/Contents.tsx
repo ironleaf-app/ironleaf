@@ -387,7 +387,7 @@ function Folders({ front }: { front: W.TabState }) {
               {isFolder || isRun ? <span className="d-twist" data-open={r.open || undefined}><Icon name="chevron" size={10} /></span> : r.kind === 'file' && r.at.ext ? <span className="d-twist"><Icon name={r.at.ext === 'canvas' ? 'canvas' : fileIcon(r.at.path)} size={13} /></span> : <span className="d-twist" />}
               <span className="d-toc-name">{r.kind === 'more' ? `${r.left} more` : breakable(r.at.name)}</span>
               <span className="d-leader" />
-              {isFolder && !r.open && r.at.notes > 0 && <span className="d-toc-n">{r.at.notes}</span>}
+              {isFolder && r.at.notes > 0 && <span className="d-toc-n">{r.at.notes}</span>}
               {isRun && !r.open && <span className="d-toc-n">{r.at.files.length}</span>}
             </button>
           );
@@ -401,9 +401,15 @@ export function Contents({ over }: { over?: boolean }) {
   const ws = useWorkspace();
   const front = useStands()(W.activeTab(ws));
   const files = useApp((s) => s.files.length);
+  const list = useRef<HTMLDivElement>(null);
+  // More packs and folders than fit: the page in front is never the one under the edge.
+  useEffect(() => {
+    const row = list.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [front.id, front.type, front.section, front.path, files]);
   return (
     <nav className={`d-contents${over ? ' d-contents-over' : ''}`} aria-label="Contents">
-      <div className="d-toc d-scroll">
+      <div ref={list} className="d-toc d-scroll">
         <Places front={front} />
         <LookBack front={front} />
         <Kept front={front} />

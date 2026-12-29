@@ -552,9 +552,9 @@ export function setTaskBox(line: string, done: boolean): string {
   return `${m[1]}${done ? 'x' : ' '}${m[3]}${m[4]}`;
 }
 
-/** A task line's box set to a mark (the Board, 3.1, 9 Dec 2026): " " to do, "/" doing, "x" done. Only the mark between
+/** A task line's box set to a mark (the Board, 3.1, 9 Dec 2026): " " to do, "/" doing, "x" done, "-" let go. Only the mark between
  *  the brackets moves; anything without a box is left alone. */
-export function setTaskMark(line: string, mark: ' ' | '/' | 'x'): string {
+export function setTaskMark(line: string, mark: ' ' | '/' | 'x' | '-'): string {
   const m = TASK_LINE.exec(line);
   if (!m) return line;
   return `${m[1]}${mark}${m[3]}${m[4]}`;

@@ -29,7 +29,8 @@ export function Links({ path, onClose }: { path: string; onClose(): void }) {
   const [asking, setAsking] = useState(false);
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
   const text = () => editorsOf(path)[0]?.getText() ?? '';
-  useEffect(() => void window.nv.index.mentions(path, text()).then(setNamed, () => setNamed([])), [path]);
+  // "Untitled" is no name yet: every note that happens to say the word is not about this one.
+  useEffect(() => void (/(?:^|\/)untitled(?: \d+)?\.md$/i.test(path) ? setNamed([]) : window.nv.index.mentions(path, text()).then(setNamed, () => setNamed([]))), [path]);
 
   const here: Could[] = (named ?? []).map((m) => ({ id: `${m.target}\n${m.phrase}`, phrase: m.phrase, title: m.targetTitle, target: m.target, line: m.line }));
   const known = new Set(here.map((c) => c.target));

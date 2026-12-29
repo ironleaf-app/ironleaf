@@ -13,6 +13,7 @@ import { keepUnread } from '../os-protect';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { textVersion } from '../../shared/project-file';
+import { plural } from '../../shared/words';
 import { docText, mergeDocs, readDoc } from '../../shared/vault-settings';
 import { libraryKey } from '../library-state';
 import { kindOf, withoutBom, type Vault } from '../vault';
@@ -70,6 +71,10 @@ export interface SyncServiceDeps {
   /** Whether this PC may write the vault now (one vault, one writer). */
   mayWrite(): Promise<boolean>;
   keepVersions?(rel: string, mine: string, theirs: string): Promise<void>;
+  /** A page put in a folder others share, on its way to them: what is on its back stays with this person. True when it had one. */
+  leaveBack?(rel: string): Promise<boolean>;
+  /** Pages with something on their back, by name: none of it may go to a team. */
+  backs?(): string[];
   apiBase?: string;
   /** A development build's fixed account token (IRONLEAF_SYNC_DEV_TOKEN; never in a packaged app). */
   devToken?: string;
@@ -673,6 +678,8 @@ export function registerSync(d: SyncServiceDeps): SyncService {
         if (!vault) throw new Error('Open your notes first.');
         if (!d.protect.available()) throw new Error('This PC can’t protect the team vault’s key (no system keyring), so it can’t be set up here.');
         if (prefs.on && prefs.vaultId && prefs.vaultId !== vaultId) throw new Error('These notes already sync. Turn sync off in Settings › Backup and sync first, or open another notes folder.');
+        const own = d.backs?.() ?? [];
+        if (own.length) throw new Error(`${own.length === 1 ? `“${own[0]}” has` : `${plural(own.length, 'page')} have`} something on the back, which only you read, and everything in these notes would go to the team. Share a folder with them instead, or move those words to other notes first.`);
         await begin(vaultId, ring, teamId);
         changed();
       },

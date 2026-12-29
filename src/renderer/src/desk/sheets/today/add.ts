@@ -1,4 +1,4 @@
-// A task written down for a day: in that day's own words, on today's note, or in its project when it has one.
+// A task written down for a day, or for no day: in that day's own words, on today's note, or in its project when it has one.
 
 import { timeText, timeWritten } from '../../../../../shared/day-hours';
 import { dueDayWords, midDay } from '../../../../../shared/hub';
@@ -8,7 +8,7 @@ import { showError, toast } from '../../../state/store';
 import { clock, readJobs } from '../../work/jobs';
 
 /** `at`: the minute it is to be done. A time at the end of the words says the same. False when it wasn't added. */
-export async function addFor(said: string, day: string, today: string, at: number | null = null): Promise<boolean> {
+export async function addFor(said: string, day: string | null, today: string, at: number | null = null): Promise<boolean> {
   const typed = at === null ? timeWritten(said) : { words: said.trim(), at };
   if (!typed.words) return false;
   const time = typed.at === null ? null : timeText(typed.at);
@@ -16,7 +16,7 @@ export async function addFor(said: string, day: string, today: string, at: numbe
   try {
     const path = await window.nv.waveB.addTask(line, null);
     await readJobs(true);
-    toast(`Added for ${midDay(dueDayWords(day, today))}${time ? ` at ${clock(time)}` : ''}.`, { label: 'Undo', run: () => void takeOut(path, line).then(() => readJobs(true), showError) });
+    toast(day ? `Added for ${midDay(dueDayWords(day, today))}${time ? ` at ${clock(time)}` : ''}.` : 'Added to your tasks.', { label: 'Undo', run: () => void takeOut(path, line).then(() => readJobs(true), showError) });
     return true;
   } catch (e) {
     showError(e);

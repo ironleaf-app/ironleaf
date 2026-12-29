@@ -97,7 +97,8 @@ export function owing(items: readonly Pick<PersonAction, 'date'>[], today: strin
 export type PeoplePart = 'people' | 'owe' | 'owed' | 'meet' | 'quiet' | 'orgs';
 /** Whether a card is one of those a number at the top counts. */
 export function isPart(card: PersonCard, part: PeoplePart, today: string, quiet: boolean): boolean {
-  if (part === 'people') return card.type === 'person';
+  // Those with a note of their own, as the list down the side counts them. Names only written in a project stand in the list.
+  if (part === 'people') return card.type === 'person' && !!card.path;
   if (part === 'orgs') return card.type === 'org';
   if (part === 'owe') return card.youOwe > 0;
   if (part === 'owed') return card.owesYou > 0;

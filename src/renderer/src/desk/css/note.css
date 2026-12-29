@@ -40,6 +40,7 @@
 @scope (.n-page) {
 /* The catalogue card: a name, what it holds, a ruled line. */
 .note-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0 var(--s-6); margin-top: var(--s-3); border-top: 1px solid var(--rule); }
+.note-fields:has(> .field-row[data-whole]) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 .field-row { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: start; gap: var(--s-3); }
 .field-row[data-long] { grid-column: 1 / -1; }
 .field-key { padding: 8px 0 7px; font: 400 var(--f-1)/22px var(--fact); color: var(--ink-3); overflow-wrap: anywhere; text-align: start; border-radius: var(--r-s); }
@@ -54,7 +55,7 @@
 .field-offer { border-bottom: 1px solid var(--rule-2); }
 .field-offer .field-key { display: inline-flex; align-items: center; gap: 6px; }
 .field-offer:hover .field-key, .field-add:hover { color: var(--leaf); }
-.note-fields .field-add:not(:only-child) { opacity: 0; margin-bottom: calc(-1 * var(--s-5)); }
+.note-fields .field-add:not(:only-child) { grid-column: 1 / -1; justify-self: start; opacity: 0; margin-bottom: calc(-1 * var(--s-5)); }
 .note-fields:is(:hover, :focus-within) .field-add { opacity: 1; }
 .field-link { color: var(--leaf); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--leaf) 38%, transparent); text-underline-offset: .19em; border-radius: var(--r-s); }
 .field-link:hover { text-decoration-color: currentColor; }
@@ -97,7 +98,7 @@
 .doc-fact { display: inline-flex; align-items: center; gap: 5px; }
 .doc-tag { color: var(--ink-2); border-radius: var(--r-s); }
 .doc-tag:hover { color: var(--leaf); }
-.cm-line.cm-nv-doc-summary { font-size: 1.05em; color: var(--ink-2); }
+.cm-line.cm-nv-doc-summary { font-size: 1.05em; }
 .cm-line.cm-nv-doc-change, .doc-changes { font-size: .92em; color: var(--ink-2); }
 
 /* A person's meetings, a meeting's people. */
@@ -161,7 +162,7 @@ button.n-about:not(:disabled):hover { color: var(--ink); }
 .n-page[data-hide-first] .cm-content > .cm-line.cm-nv-heading:first-of-type:not(.cm-activeLine):has(+ *) { display: none; }
 
 /* Bars above a note: something waits for you. */
-.n-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 6px 14px 0; padding: 6px 6px 6px 14px; background: var(--red-wash); border-radius: var(--r); }
+.n-bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1); margin: var(--s-2) var(--s-3) 0; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); background: var(--red-wash); border-radius: var(--r); }
 .n-bar[data-pencil] { background: var(--pencil-wash); }
 .n-bar > p { flex: 1; min-width: 200px; font: 400 var(--f-3)/1.4 var(--prose); color: var(--ink); }
 .n-bar[data-pencil] > p { color: var(--ink-2); font-style: italic; }
@@ -280,6 +281,10 @@ button.n-about:not(:disabled):hover { color: var(--ink); }
 .n-find-tool > input::placeholder { color: var(--ink-3); }
 .n-find-tool > input::-webkit-search-cancel-button { display: none; }
 @container tools (width < 620px) { .n-find-tool { width: 116px; } }
+/* Its mark alone, when that is what lets every tool stand in one row; pressed, it opens over the ones beside it. */
+.n-find-tool[data-brief]:not(:focus-within) { justify-content: center; gap: 0; width: 32px; padding: 0; }
+.n-find-tool[data-brief]:not(:focus-within) > input { position: absolute; width: 32px; opacity: 0; }
+.n-find-tool[data-brief]:focus-within { position: relative; z-index: 1; margin-inline-start: -118px; background: var(--sheet); }
 
 /* What a tool opens. */
 .n-drop { position: fixed; inset: auto; position-area: block-end span-inline-end; position-try-fallbacks: block-end span-inline-start, block-start span-inline-end; margin: var(--s-1) 0; min-width: 176px; max-height: min(560px, 80vh); padding: var(--s-1); border: 0; border-radius: var(--r-l); background: var(--sheet); color: var(--ink); box-shadow: var(--lift-2); overflow: auto; }

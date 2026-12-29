@@ -1,0 +1,101 @@
+/* How notes look, and what can be trusted: the page that gets quieter, margins, the AI's own list, a will. */
+
+/* Everything around the words eases back while somebody writes (editor/quietWriting.ts), and is back at once. */
+:is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush], [data-front][data-hush] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside) { transition: opacity 900ms ease; }
+:is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush='on'], [data-front][data-hush='on'] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside) { opacity: .28; }
+/* The other lines soften by their ink, not by being seen through: one number is eased, on the whole note, and every ink is
+   worked out from it. */
+@property --hush { syntax: '<percentage>'; inherits: true; initial-value: 100%; }
+[data-front][data-hush] .cm-content {
+  --h-ink: color-mix(in srgb, var(--ink) var(--hush), var(--sheet)); --h-ink-2: color-mix(in srgb, var(--ink-2) var(--hush), var(--sheet)); --h-ink-3: color-mix(in srgb, var(--ink-3) var(--hush), var(--sheet)); --h-ink-4: color-mix(in srgb, var(--ink-4) var(--hush), var(--sheet));
+  --h-leaf: color-mix(in srgb, var(--leaf) var(--hush), var(--sheet)); --h-red: color-mix(in srgb, var(--red) var(--hush), var(--sheet)); --h-amber: color-mix(in srgb, var(--amber) var(--hush), var(--sheet)); --h-rule: color-mix(in srgb, var(--rule) var(--hush), var(--sheet));
+  transition: --hush 900ms ease;
+}
+[data-front][data-hush='on'] .cm-focused .cm-content { --hush: 46%; }
+[data-front][data-hush] .cm-content > :not(.cm-quiet-on, :focus-within, .cm-gap) { --ink: var(--h-ink); --ink-2: var(--h-ink-2); --ink-3: var(--h-ink-3); --ink-4: var(--h-ink-4); --leaf: var(--h-leaf); --red: var(--h-red); --amber: var(--h-amber); --rule: var(--h-rule); color: var(--h-ink); }
+[data-front][data-hush] .cm-content > :not(.cm-quiet-on, :focus-within, .cm-gap) :is(mark, .cm-nv-highlight, .cm-nv-hl-highlight) { background: color-mix(in srgb, var(--hi) var(--hush), var(--sheet)); }
+:is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush='back'], [data-front][data-hush='back'] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside, .cm-content) { transition-duration: 220ms; }
+@media (prefers-reduced-motion: reduce) { :is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush], [data-front][data-hush] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside, .cm-content) { transition: none; } }
+
+/* What the AI has seen. */
+.h-seen { table-layout: fixed; }
+.h-seen th:first-child { width: 34%; }
+.h-seen th:last-child { width: 172px; }
+.h-seen ul { display: grid; gap: var(--s-2); list-style: none; }
+.h-seen-act { text-align: end; }
+.h-seen-act > .d-btn { margin-block: calc(-1 * var(--s-1)); margin-inline-end: calc(-1 * var(--s-3)); }
+.h-seen-for > .d-btn { margin-inline-start: calc(-1 * var(--s-3)); }
+@container sheet (width < 760px) {
+  .h-seen th:first-child { width: 40%; }
+  .h-seen th:last-child { width: 134px; }
+}
+
+/* A page on a paper of its own: its words take its ink, whatever they would have been handed. */
+.d-sheet[data-paper] { color: var(--ink); }
+.h-paper { display: inline-flex; align-items: center; gap: var(--s-3); min-height: 44px; padding: var(--s-1) var(--s-2) var(--s-1) var(--s-1); border-radius: var(--r-l); text-align: start; }
+.h-paper:hover { background: var(--sheet-2); }
+.h-paper > i { flex: none; display: grid; place-items: center; width: 52px; height: 36px; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-inline-start: 6px solid var(--leaf); border-radius: var(--r); font: 600 var(--f-3)/1 var(--head); }
+.h-paper > span:last-child { font: 400 var(--f-2)/1.35 var(--fact); }
+.h-papers > .lk-looks { padding: var(--s-1); }
+.d-table-box:has(> .h-seen) ~ .d-said { margin-top: var(--s-3); }
+
+/* In the margin: level with its line, in a smaller hand, with a fine rule between it and the words. */
+.n-page[data-margins='room'] { --out: 0px; --margins-w: 332px; }
+.n-page[data-margins='room'] .note-editor .cm-scroller { padding-inline: calc(min(max(var(--pad), (100cqi - var(--measure)) / 2), max(var(--pad), 100cqi - var(--measure) - var(--margins-w))) - var(--gut)) var(--pad); }
+.n-page[data-margins='room'] .reading-page { margin-inline: min(max(var(--pad), (100cqi - var(--measure)) / 2), max(var(--pad), 100cqi - var(--measure) - var(--margins-w))) auto; }
+.h-beside { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 3; }
+.h-beside-one { position: absolute; display: flex; align-items: flex-start; gap: var(--s-1); padding: var(--s-0) 0 var(--s-0) var(--s-3); border-inline-start: 1px solid var(--rule); color: var(--ink-2); }
+.h-beside-one:not([data-placed]) { visibility: hidden; }
+.h-beside-one > p { flex: 1; min-width: 0; font: 400 var(--f-2)/1.5 var(--prose); white-space: pre-wrap; overflow-wrap: break-word; text-wrap: pretty; }
+.h-beside-one > .d-tool { opacity: 0; margin-block-start: calc(-1 * var(--s-0)); }
+.h-beside-one:is(:hover, :focus-within) > .d-tool, .h-beside-one > .d-tool.menu-open { opacity: 1; }
+.h-beside-one:hover { border-color: var(--leaf); }
+.h-beside-one[data-writing] { display: grid; gap: var(--s-2); }
+.h-beside-one textarea { width: 100%; field-sizing: content; min-height: 62px; font: 400 var(--f-2)/1.5 var(--prose); }
+.h-beside-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); }
+.h-beside[data-in='float'] .h-beside-one { padding: var(--s-3); border: 0; border-radius: var(--r-l); background: var(--sheet-2); box-shadow: var(--lift-2); }
+.h-beside[data-in='float'] textarea { background: var(--sheet); }
+.h-beside-one small { display: block; margin-block-start: var(--s-0); }
+.h-beside-mark { position: absolute; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r); color: var(--leaf); }
+.h-beside-mark:is(:hover, [aria-expanded='true']) { background: var(--wash); }
+.cm-nv-margin[data-on] { background: var(--wash); border-radius: var(--r-s); }
+
+/* Margins: every one, by the note it is in. */
+.h-margins { list-style: none; margin-inline: calc(-1 * var(--s-2)); }
+.h-margins > li + li { border-top: 1px solid var(--rule-2); }
+.h-margins button { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-1) var(--s-4); width: 100%; padding: var(--s-3) var(--s-2); text-align: start; border-radius: var(--r); }
+.h-margins button:hover { background: var(--sheet-2); }
+.h-margins span { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); overflow-wrap: break-word; }
+.h-margins b { font: 400 var(--f-3)/1.5 var(--prose); white-space: pre-wrap; overflow-wrap: break-word; text-wrap: pretty; }
+@container sheet (width < 620px) { .h-margins button { grid-template-columns: minmax(0, 1fr); } }
+
+/* The desk a project was left with. */
+.h-desk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin-block: calc(-1 * var(--s-2)) var(--s-5); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); border-inline-start: 3px solid var(--leaf); background: var(--wash-2); border-radius: 0 var(--r) var(--r) 0; }
+.h-desk > p { flex: 1 1 320px; min-width: 0; font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: break-word; text-wrap: pretty; }
+.h-desk b { font-weight: 600; }
+
+/* A will: each person, what is theirs, and the words that open it. */
+.h-will { list-style: none; margin-block-end: var(--s-4); }
+.h-will-one { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-2) var(--s-5); padding-block: var(--s-4); border-block-end: 1px solid var(--rule); }
+.h-will-one > div:first-child { flex: 1 1 320px; min-width: 0; display: grid; gap: var(--s-1); overflow-wrap: break-word; }
+.h-will-one h3 { font: 600 var(--f-4)/1.35 var(--head); }
+.h-will-one p:not(.d-facts) { font: 400 var(--f-3)/1.5 var(--prose); }
+.h-will-one [data-late] { color: var(--red); }
+.h-will-acts { display: flex; align-items: center; gap: var(--s-1); }
+.h-will-from { max-width: 320px; }
+.h-will-know { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s-4) var(--s-6); font: 400 var(--f-3)/1.6 var(--prose); color: var(--ink-2); }
+.h-will-know b { font-weight: 600; color: var(--ink); }
+.h-will-gets { display: grid; gap: var(--s-2); min-width: 0; padding: 0; border: 0; }
+.h-will-gets > legend { padding: 0; margin-block-end: var(--s-1); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-2); }
+.h-will-gets > ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 0 var(--s-4); }
+.h-will-gets label { display: flex; align-items: flex-start; gap: var(--s-2); min-height: 32px; padding-block: var(--s-1); font: 400 var(--f-3)/1.45 var(--prose); cursor: pointer; }
+.h-will-gets label > span { min-width: 0; overflow-wrap: anywhere; }
+.h-will-gets label small { display: block; }
+.h-will-letter { min-height: 160px; font: 400 var(--f-3)/1.6 var(--prose); field-sizing: content; }
+.h-will-words { list-style: decimal; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s-1) var(--s-4); margin-block: var(--s-2); padding-inline-start: 1.6em; font: 500 var(--f-5)/1.6 var(--mono); }
+.h-will-words > li::marker { font: 400 var(--f-2) var(--fact); color: var(--ink-3); }
+.h-will-card { width: 640px; color: black; font: 400 13pt/1.6 var(--prose); }
+.h-will-card h1 { margin-block-end: 10pt; font: 600 26pt/1.2 var(--head); }
+.h-will-card ol:not(.h-will-words) { list-style: decimal; margin-block: 12pt; padding-inline-start: 18pt; }
+.h-will-card .h-will-words { grid-template-columns: 1fr 1fr; margin-block: 18pt; padding: 14pt 14pt 14pt 40pt; border: 1px solid; font-size: 17pt; }
+@media print { .h-will-card { width: auto; padding: 22mm; } }

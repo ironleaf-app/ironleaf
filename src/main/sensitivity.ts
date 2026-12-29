@@ -16,9 +16,12 @@
 import { promises as fsp, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { SeenBy } from '../shared/ai-seen';
+import { recordCandidates } from '../shared/file-records';
 import { libraryKey } from './library-state';
 import { renameWithRetry, writeFileAtomic } from './save-guard';
 import {
+  aiNever,
   allows,
   auditFileName,
   auditLine,
@@ -32,6 +35,7 @@ import {
   levelLabel,
   levelOf,
   marksAnything,
+  NEVER_REFUSAL,
   NOT_TOLD,
   privacyWords,
   readAuditLine,
@@ -101,6 +105,8 @@ export class Sensitivity {
   private grants: Grant[] = [];
   private writing: Promise<void> = Promise.resolve();
   private listeners = new Set<() => void>();
+  /** Told of everything an assistant or a program read, whatever its level. */
+  onSeen: ((s: SeenBy) => void) | null = null;
   readonly pc: string;
 
   constructor(private host: SensitivityHost) {
@@ -307,12 +313,19 @@ export class Sensitivity {
     return store.hereOnly ? fileKeptHere(store, rel, this.level(rel), (r) => this.host.props(r)) : null;
   }
 
+  /** Whether the person keeps this one from every AI: a note by its own `ai: never`, a file by the note it is kept with. */
+  never(rel: string): boolean {
+    const says = (p: string) => aiNever(this.host.props(p)?.ai);
+    return /\.md$/i.test(rel) ? says(rel) : recordCandidates(rel).some(says);
+  }
+
   /** Whether an agent may have this item now, for words that go `to` there (a Family-private photo: only with the
    *  person's OK for this use). Not told where: refused. */
   decide(who: AgentId, rel: string, name: string, to: Destination | undefined): Decision {
     const level = this.level(rel);
     const store = this.store();
     const no = (why: string): Decision => ({ ok: false, level, consent: false, why });
+    if (this.never(rel)) return no(NEVER_REFUSAL);
     if (!store.closed && !isDestination(to)) return no(NOT_TOLD);
     const d = decide(store, who, rel, level, name);
     if (!d.ok && !d.consent) return d;

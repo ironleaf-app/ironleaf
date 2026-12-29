@@ -280,7 +280,7 @@ export function isStructuralProp(key: string): boolean {
 
 /** A property that says where a note sits (src/shared/page-tree.ts): the page above does not sit under this one for it,
  *  so no link is ever written back. */
-const ONE_WAY = /^parent$/i;
+const ONE_WAY = /^(?:parent|from_page)$/i;
 /** Who was at a meeting, who wasn't and who was named in it. Somebody's own page finds its meetings by these, so a meeting
  *  written up never writes in the notes of the people it names. */
 const AT_A_MEETING = /^(?:people|attendees|present|absent|also|mentioned|also_named)$/i;

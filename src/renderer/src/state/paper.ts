@@ -7,6 +7,7 @@ import { paperProps, PAPERS, plainPaper, readPaper, type Paper, type PaperSize }
 import { paperLook } from '../../../shared/paper-lines';
 import { noteFontCss } from '../lib/noteFont';
 import type { PageOf } from '../lib/pages';
+import { frontOf } from '../../../shared/page-back';
 import { stripTitleHeading } from '../../../shared/note-page';
 import { stripRepeatHeading } from '../../../shared/notes-list';
 import { docs } from './docs';
@@ -44,7 +45,8 @@ export function turnPages(path: string): void {
 export const setUpPages = (path: string): void => openModal({ kind: 'paper', path });
 
 /** A note as it is laid on paper: its words without the heading that says its name again. */
-export function pageOf(path: string, text: string, paper?: Paper): PageOf {
+export function pageOf(path: string, whole: string, paper?: Paper): PageOf {
+  const text = frontOf(whole);
   const props = readProps(text) as Record<string, unknown>;
   const title = displayTitle(path, props);
   const size = props['text size'];

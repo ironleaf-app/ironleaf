@@ -3,7 +3,8 @@
 // however many pages show it. Nothing here writes; keeping a plan is keepPlan below.
 
 import { useEffect, useMemo, useState } from 'react';
-import { gatherWork, layOut, roomIn, takes, usualDay, whatNow, type Booked, type Gathered, type Laid, type Now, type Pick, type Room, type Usual, type Ways, type Work } from '../../../../shared/ahead';
+import { alike, gatherWork, goodHours, inGoodHours, isHard, layOut, LIKE_DAYS, roomIn, takes, usualDay, whatNow, type Alike, type Booked, type Gathered, type GoodHours, type Laid, type Now, type Pick, type Room, type Usual, type Ways, type Work } from '../../../../shared/ahead';
+import { minutesTaken } from '../../../../shared/day-hours';
 import { addDays, isoOf } from '../../../../shared/hub';
 import { holidayOn } from '../../../../shared/holidays';
 import { taskIdsOf } from '../../../../shared/task-deps';
@@ -66,6 +67,9 @@ export interface AheadView extends Gathered {
   /** Whether the hours are the person's own word, not worked out. */
   saidHours: boolean;
   meetings: readonly Meeting[];
+  /** What was finished on days like today, and the hours the hard ones get finished in. Null until there is enough to go by. */
+  like: Alike | null;
+  good: GoodHours | null;
 }
 
 /** Null until the tasks are read. `api` is the page's own list of tasks. */
@@ -79,6 +83,7 @@ export function useAhead(api: JobsApi): AheadView | null {
   const told = useSaid();
   const { data: view } = useWork<MeetingsView>('meetings');
   const { events } = useCalendar(today, until);
+  const before = useCalendar(addDays(today, -LIKE_DAYS), addDays(today, -1));
 
   const gathered = useMemo(() => {
     if (!api.data || !api.jobs) return null;
@@ -92,24 +97,36 @@ export function useAhead(api: JobsApi): AheadView | null {
     );
   }, [api.data, api.jobs, api.ticked, today]);
 
-  const usual = useMemo(() => usualDay((past?.finished ?? []).map((f) => ({ iso: f.iso, min: takes({ words: f.words }, gathered?.learned).min })), today, past?.since ?? null), [past, gathered?.learned, today]);
+  const did = useMemo(() => (past?.finished ?? []).map((f) => ({ iso: f.iso, min: takes({ words: f.words }, gathered?.learned).min })), [past, gathered?.learned]);
+  const usual = useMemo(() => usualDay(did, today, past?.since ?? null), [did, past, today]);
+  const good = useMemo(() => goodHours(past?.finished ?? [], quarter), [past, quarter]);
+  // What a day like another held: with a calendar only partly read its meetings aren't known, so nothing is said.
+  const likeOf = useMemo(() => {
+    if (!view || before.part) return () => null;
+    const spans = new Map<string, { from: number; to: number }[]>();
+    for (const m of meetingsFrom(view, before.events, addDays(today, -LIKE_DAYS), addDays(today, -1), now)) if (m.at) spans.set(m.day, [...(spans.get(m.day) ?? []), m.at]);
+    const days = { finished: did, meets: new Map([...spans].map(([iso, of]) => [iso, minutesTaken(of)])), since: past?.since ?? null, today };
+    return (iso: string, booked: number) => alike(iso, booked, days);
+  }, [view, before, did, past, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const meetings = useMemo(() => (view ? meetingsFrom(view, events, today, until, now, true) : []), [view, events, today, until, quarter]); // eslint-disable-line react-hooks/exhaustive-deps
   const ways = useMemo<Ways>(() => ({ day: told.day ?? usual.day, works: told.works ?? usual.works }), [told.day, told.works, usual]);
   const rooms = useMemo(() => {
     const booked: Booked[] = meetings.map((m) => ({ iso: m.day, at: m.at }));
     for (const e of events) if (e.allDay && !e.free && LEAVE.test(e.title)) for (let d = e.start.slice(0, 10); d < (e.end.slice(0, 10) > d ? e.end.slice(0, 10) : addDays(d, 1)); d = addDays(d, 1)) booked.push({ iso: d, at: null, away: true });
-    return roomIn({ today, days: AHEAD_DAYS, ways, booked, holiday: (iso) => { const d = readDay(iso); return d === null ? null : holidayOn(d); }, away: told.away, now: minuteOf(quarter) });
-  }, [meetings, events, ways, told.away, today, quarter]);
+    return roomIn({ today, days: AHEAD_DAYS, ways, booked, holiday: (iso) => { const d = readDay(iso); return d === null ? null : holidayOn(d); }, away: told.away, now: minuteOf(quarter), ...(told.day === undefined && { like: (iso: string, on: number) => { const l = likeOf(iso, on); return l && Math.max(30, l.min); } }) });
+  }, [meetings, events, ways, told.day, told.away, likeOf, today, quarter]);
+  const like = useMemo(() => likeOf(today, minutesTaken(meetings.flatMap((m) => (m.day === today && m.at ? [m.at] : [])))), [likeOf, meetings, today]);
 
   return useMemo(() => {
     if (!gathered || !api.jobs) return null;
-    return { ...gathered, today, now: quarter, jobs: new Map(api.jobs.map((j) => [j.t.key, j])), by: new Map([...gathered.work, ...gathered.loose].map((w) => [w.key, w])), laid: layOut(gathered.work, rooms), rooms, usual, ways, saidHours: told.day !== undefined, meetings };
-  }, [gathered, api.jobs, rooms, usual, ways, told.day, meetings, today, quarter]);
+    return { ...gathered, today, now: quarter, jobs: new Map(api.jobs.map((j) => [j.t.key, j])), by: new Map([...gathered.work, ...gathered.loose].map((w) => [w.key, w])), laid: layOut(gathered.work, rooms), rooms, usual, ways, saidHours: told.day !== undefined, meetings, like, good };
+  }, [gathered, api.jobs, rooms, usual, ways, told.day, meetings, like, good, today, quarter]);
 }
 
 /** The one thing to do now, out of a laid plan: with nothing on a day, the first of what has none. */
 export function nowOf(a: AheadView, minute: number, booked: readonly { from: number; to: number }[], not: ReadonlySet<string>): Now {
-  const got = whatNow({ laid: a.laid, work: a.by, minute, booked, not });
+  const hard = (key: string): boolean => { const t = a.jobs.get(key)?.t; return !!t && isHard(a.by.get(key)?.words ?? t.words, t.length ?? t.spent); };
+  const got = whatNow({ laid: a.laid, work: a.by, minute, booked, not, ...(inGoodHours(a.good, minute) && { hard }) });
   if (got.one) return got;
   const next = a.loose.filter((w) => !not.has(w.key)).slice(0, 4).map((w): Pick => ({ key: w.key, min: w.min, why: { is: 'room' } }));
   return { ...got, one: next[0] ?? null, then: next.slice(1) };

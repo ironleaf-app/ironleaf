@@ -14,6 +14,7 @@ import { Numbers, PackSheet, PackStart } from '../../kit/pack';
 import { Btn, None, Part, Row, Rows } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
 import { DayLine } from './dayline';
+import { Diary } from './Diary';
 import { lower, money, placeIn, Reading, RecordTables, shortDay, useAsTable } from './ph';
 import { CarPage } from './vehicles/Car';
 import { CarCards } from './vehicles/Cards';
@@ -53,7 +54,7 @@ export function VehiclesPack({ tab }: SheetProps) {
   const tables = (section: string) => <RecordTables module="vehicles" part={section} made={vehicleSectionViews(section)} records={records} editable={VEHICLE_EDITABLE} open={(r) => r.path && openCar(r.path)} />;
   return (
     <PackSheet tab={tab} parts={m.vehicles.length ? parts : []} here={part} menu={menu} ways={m.vehicles.length > 0 && ways} acts={canEdit && m.vehicles.length > 0 && main} lede={m.vehicles.length > 0 ? <Say m={m} part={part} reminders={reminders} /> : undefined}>
-      {!m.vehicles.length ? (
+      {!m.vehicles.length ? <>
         <PackStart
           id="vehicles"
           title="Every car, bike and trailer, and what is due on it"
@@ -64,7 +65,8 @@ export function VehiclesPack({ tab }: SheetProps) {
             { title: 'Add a trailer or caravan', line: 'Its rego and insurance.', run: () => newCar('Trailer') },
           ]}
         />
-      ) : asTable ? <>{part === 'overview' ? <>{tables('vehicles')}{reminders && tables('reminders')}</> : tables(part)}</>
+        <Diary of="vehicles" today={m.today} />
+      </> : asTable ? <>{part === 'overview' ? <>{tables('vehicles')}{reminders && tables('reminders')}</> : tables(part)}</>
         : part === 'fuel' ? <Fuel m={m} />
           : part === 'service' ? <Services m={m} />
             : part === 'distance' ? <Trips m={m} />
@@ -133,6 +135,7 @@ function Every({ m, fuel, reminders }: { m: VehiclesView; fuel: boolean; reminde
         {due.length > 0 && <Part name="Due" count={due.length}><DueTable m={m} of={due} /></Part>}
         {(!at || at === 'cars') && <Part name="Vehicles" count={cars.length || undefined} acts={canEdit && <Btn kind="quiet" onClick={() => newCar()}>Add</Btn>}><CarCards m={m} fuel={fuel} of={at ? cars : [...cars, ...m.vehicles.filter((v) => v.status === 'Sold')]} /></Part>}
         {(!at || at === 'cost') && kinds.length > 0 && <Part name="What they cost, the last 12 months"><Costs cars={m.vehicles} m={m} onPick={(kind) => openModule('vehicles', kind === 'Fuel' && fuel ? 'fuel' : 'service')} /></Part>}
+        {!at && <Diary of="vehicles" today={m.today} />}
       </div>
     </>
   );

@@ -4,14 +4,15 @@
 
 import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { accessOf, AGENT_GROUPS, LEVELS, levelInfo, levelLabel, levelOf, type Level } from '../../../shared/sensitivity';
+import { accessOf, AGENT_GROUPS, aiNever, LEVELS, levelInfo, levelLabel, levelOf, type Level } from '../../../shared/sensitivity';
 import { isPrivatePath } from '../../../shared/private';
 import { joinNames } from '../../../shared/words';
 import { Btn } from '../desk/kit/parts';
 import { Ask } from '../desk/sheets/places/Ask';
 import { folderHere, levelHere, privacyStore, setFolderLevel, setLevel, usePrivacy } from '../state/privacy';
+import { openSingle } from '../state/actions';
 import { openModal } from '../state/modals';
-import { getState, useApp } from '../state/store';
+import { getState, showError, toast, useApp } from '../state/store';
 import type { IconName } from './Icon';
 import type { MenuItem } from './Menu';
 
@@ -97,6 +98,12 @@ export function pickLevel(_from: HTMLElement, path: string, live?: LiveNote): vo
   });
 }
 
+/** Kept from every AI, whatever its level says, or read again. */
+function neverEntry(path: string): MenuItem {
+  const on = aiNever(getState().byPath.get(path)?.props?.ai);
+  return { label: 'Keep it from every AI', icon: 'eye', checked: on, run: () => void window.nv.seen.never(path, !on).then(() => toast(on ? 'The AI can read it again.' : 'No AI will read this note.'), showError) };
+}
+
 /** The menu entry for the ⋯ and right-click menus of a note, file or folder: short choices, the full picker a click away. */
 export function levelMenuEntry(path: string, isFolder = false): MenuItem {
   const settings: MenuItem = { label: 'Who reads each level', icon: 'settings', run: () => openModal({ kind: 'settings', section: 'privacy' }) };
@@ -124,6 +131,7 @@ export function levelMenuEntry(path: string, isFolder = false): MenuItem {
       ...LEVELS.map((l): MenuItem => ({ label: l.label, icon: LEVEL_ICON[l.id], checked: now.level === l.id, run: () => void setLevel(path, l.id) })),
       ...(own ? [{ separator: true } as MenuItem, { label: 'No level of its own', icon: 'folder', run: () => void setLevel(path, null) } as MenuItem] : []),
       { separator: true },
+      ...(/\.md$/i.test(path) ? [neverEntry(path)] : []),
       settings,
     ],
   };
@@ -136,9 +144,11 @@ export function LevelChip({ path, live, always = false }: { path: string; live?:
   const canEdit = useApp((s) => s.canEdit);
   if (isPrivatePath(path)) return null;
   const now = liveLevel(path, live);
-  if (now.level === 'open' && !always) return null;
+  const never = aiNever((live?.props ?? getState().byPath.get(path)?.props)?.ai);
+  const kept = never && <button type="button" className="d-pick" title="No AI reads this note. See what each one has read." onClick={() => openSingle('seen', 'current')}>Kept from every AI</button>;
+  if (now.level === 'open' && !always) return kept || null;
   const from = now.from === 'folder' && now.folder ? `, from ${now.folder}` : now.from === 'type' ? ', from its type' : '';
-  return <button type="button" className="d-pick" disabled={!canEdit} title={`${levelInfo(now.level).words} ${readersOf(now.level)}.`} onClick={(e) => pickLevel(e.currentTarget, path, live)}>{levelLabel(now.level)}{from}</button>;
+  return <>{kept}<button type="button" className="d-pick" disabled={!canEdit} title={`${levelInfo(now.level).words} ${readersOf(now.level)}.`} onClick={(e) => pickLevel(e.currentTarget, path, live)}>{levelLabel(now.level)}{from}</button></>;
 }
 
 /** Whether a note open in the editor is Open with no level of its own (its page then offers one). */

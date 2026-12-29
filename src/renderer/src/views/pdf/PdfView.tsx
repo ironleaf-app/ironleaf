@@ -20,6 +20,8 @@ import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
 import { canGo, goBack, onReveal, takeReveal } from '../../state/layout';
 import { fileMenu } from '../../state/menus';
+import { openForm } from '../../parts/forms/open';
+import { FormSays } from '../../parts/forms/Says';
 import { useOcrStatus } from '../../state/ocr';
 import { getState, showError, toast } from '../../state/store';
 import type { TabState } from '../../state/workspace';
@@ -776,6 +778,7 @@ export function PdfView({ tab, look }: { tab: TabState; look?: ReactNode }) {
     { label: 'Cut a picture out of it', icon: 'scissors', checked: clip, disabled: !doc || !hl.canEdit, run: () => mode(clip ? null : 'clip') },
     { label: 'Draw on it', icon: 'pencil', checked: inkMode, disabled: !doc || !hl.canEdit, run: () => mode(inkMode ? null : 'ink') },
     ...(document.documentElement.dataset.theme === 'dark' ? [{ label: 'Dim its pages', icon: 'sun', checked: dim, run: () => (remember('dim', !dim), setDim(!dim)) } as MenuItem] : []),
+    { label: 'Fill it in from your notes…', icon: 'edit', disabled: !doc, run: () => openForm(path) },
     { label: 'Size', icon: 'zoomIn', disabled: !doc, submenu: zoomMenu() },
     { separator: true },
     ...fileMenu(path),
@@ -873,6 +876,7 @@ export function PdfView({ tab, look }: { tab: TabState; look?: ReactNode }) {
         {doc && look && about && !panel && <aside className="pl-pdf-marks rd-about pl-look d-scroll" aria-label="What is known about it">{look}</aside>}
         {doc && panel && <HighlightsPanel list={hl.list} noteExists={hl.noteExists} onGo={showHighlight} onOpenNote={() => openHighlightsNote()} dragText={dragText} />}
       </div>
+      {doc && <FormSays key={path} path={path} />}
       {bar && (
         <SelectionBar
           at={bar}

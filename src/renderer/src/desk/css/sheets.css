@@ -51,7 +51,7 @@
 .d-near > :first-child:not(.d-near-hide) :is(.d-asks-top, .d-card:first-child > b, section:first-child > h3), .d-near > .d-look:first-child > :is(b, .d-look-name) { padding-inline-end: var(--s-6); }
 .d-card:hover { box-shadow: var(--lift); translate: 0 -1px; }
 .d-card > b { font: 550 var(--f-3)/1.35 var(--head); letter-spacing: -.01em; overflow-wrap: anywhere; }
-.d-card > span { display: block; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); max-height: 3lh; overflow: hidden; }
+.d-card > span { display: block; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
 .d-card > small { font-size: var(--f-0); color: var(--ink-3); }
 /* Questions to put to the AI: a slip like the notes beneath it, with an edge in the colour of what can be pressed. */
 .d-asks { display: grid; width: 100%; margin-bottom: var(--s-3); padding: var(--s-1) 0 var(--s-2); background: var(--sheet); border-radius: var(--r); border-top: 3px solid var(--leaf); box-shadow: var(--lift-0); }

@@ -1,7 +1,7 @@
 // Today and calendars: which calendars show, where day notes go and what they start with, the journal, the weekly review
 // and the notes for longer spans.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppSettings } from '../../../../../shared/types';
 import { formatDate } from '../../../../../shared/dates';
 import { DEFAULT_PROMPTS, type JournalSettings } from '../../../../../shared/journal';
@@ -9,10 +9,12 @@ import { todayHidden } from '../../../../../shared/hub';
 import { PERIOD_KEYS, PERIOD_WORDS, PERIODS, periodName, type Period } from '../../../../../shared/periodic';
 import type { Hideable } from '../../../../../shared/prefs';
 import { plural } from '../../../../../shared/words';
+import { readNoticed } from '../../../parts/noticed/noticed';
 import * as A from '../../../state/actions';
 import { setState, showError, useApp, usePrefs } from '../../../state/store';
 import { Btn, Field, Part, Switch } from '../../kit/parts';
 import { Calendars, OwnApps } from './Calendars';
+import { Weather } from './Weather';
 import { Box, Choice, More, OnOff, set, Setting, useRead } from './parts';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -67,7 +69,7 @@ function Journal() {
 const ON_TODAY: [Hideable, string, string][] = [
   ['today:day', 'Meetings', 'From your calendars, and the ones you have notes for.'],
   ['today:tasks', 'Tasks', 'What is due, what is late, and the next seven days.'],
-  ['today:brief', 'What was noticed', 'Things found overnight that nothing else says.'],
+  ['today:brief', 'What was noticed', 'Things worth a look in your notes that nothing else says.'],
   ['today:waiting', 'Waiting on others', 'Who you are waiting for, and what for.'],
   ['today:risk', 'Projects at risk', 'Projects that may miss their day.'],
   ['today:note', 'The day’s note', 'The page beside the plan, open for writing.'],
@@ -82,12 +84,32 @@ function OnToday() {
   return <>{ON_TODAY.map(([id, name, say]) => <Setting key={id} name={name} say={say}><Switch on={!away.includes(id)} name={name} onChange={(on) => put(id, on)} /></Setting>)}</>;
 }
 
+/** Everything that is looked for in the notes, each to be left out. */
+function Kinds() {
+  const [of, setOf] = useState<{ id: string; name: string; on: boolean }[] | null>(null);
+  useEffect(() => void window.nv.noticed.kinds().then(setOf, () => undefined), []);
+  const put = (id: string, on: boolean) => {
+    setOf((was) => was && was.map((k) => (k.id === id ? { ...k, on } : k)));
+    void window.nv.noticed.off(id, on).then(readNoticed, showError);
+  };
+  if (!of) return null;
+  const off = of.filter((k) => !k.on).length;
+  return (
+    <>
+      <p className="d-said">Looked for in your notes, on this PC, each time they change. No AI. {off ? `${off} of ${of.length} left out.` : ''}</p>
+      <More name="Choose what is looked for">{of.map((k) => <Setting key={k.id} name={k.name}><Switch on={k.on} name={k.name} onChange={(on) => put(k.id, on)} /></Setting>)}</More>
+    </>
+  );
+}
+
 export function Days() {
   const prefs = usePrefs();
   return (
     <>
       <Part name="Calendars"><Calendars /></Part>
       <Part name="On Today"><OnToday /></Part>
+      <Part name="What is noticed"><Kinds /></Part>
+      <Part name="Weather"><Weather /></Part>
       <Part name="Day notes"><DayNotes /></Part>
       <Part name="Journal"><Journal /></Part>
       <Part name="Every week">

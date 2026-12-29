@@ -18,6 +18,10 @@ import type { TabState } from '../../state/workspace';
 import { setAssets } from '../../views/assets/store';
 import { kindWords, viewerFor } from '../../views/project/fileModel';
 import { PdfView } from '../../views/pdf/PdfView';
+import { openPicture } from '../../parts/photo/open';
+import { PhotoSays } from '../../parts/photo/Says';
+import { isPrivatePath } from '../../../../shared/private';
+import { isOcrImage } from '../../../../shared/ocr';
 import { Btn, None, Wait } from '../kit/parts';
 import { saidName } from './assets/Art';
 import { Details } from './assets/Details';
@@ -93,6 +97,7 @@ function Other({ tab }: { tab: TabState }) {
   const ext = path.split('.').pop()!.toLowerCase();
   const src = fileUrl(path);
   const open = <Btn onClick={() => void A.openInDefaultApp(path)}>Open in its program</Btn>;
+  const says = isOcrImage(ext) && !isPrivatePath(path);
   const shown = isImage(path) ? (
     <Picture src={`${src}?v=${stamp}`} alt={known?.alt ?? saidName(name)} marks={marks} />
   ) : isVideo(path) ? (
@@ -116,10 +121,12 @@ function Other({ tab }: { tab: TabState }) {
       acts={open}
       menu={() => [
         { label: 'Show it among your files', icon: 'assets', run: () => (setAssets({ section: { kind: 'all' }, kind: 'all', selected: path, query: '' }), A.openAssets()) },
+        ...(says ? [{ label: 'What it says…', icon: 'eye' as const, run: () => openPicture(path) }] : []),
         { separator: true },
         ...fileMenu(path),
       ]}
       look={shown.type === Unshown ? null : look}
+      foot={says && <PhotoSays key={path} path={path} />}
     >
       {shown}
     </FileFrame>

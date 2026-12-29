@@ -231,7 +231,7 @@ export function Money({ api, path }: { api: ProjectApi; path: string }) {
 }
 
 const ROOMS = ['house', 'business', 'family', 'vehicles', 'travel', 'career', 'goals', 'sites', 'systems', 'vendors', 'finance', 'health'];
-const KNOWN = new Set(['type', 'status', 'health', 'progress', 'owner', 'folder', 'repository', 'started', 'due', 'updated', 'tags', 'title', 'name', 'date', 'stage', 'lifecycle', 'layout', 'template', 'area', 'id', 'rooms', 'goals', 'aliases', 'cssclasses', 'created', 'modified']);
+const KNOWN = new Set(['type', 'status', 'health', 'progress', 'owner', 'folder', 'repository', 'started', 'due', 'updated', 'tags', 'title', 'name', 'date', 'stage', 'lifecycle', 'layout', 'template', 'area', 'id', 'rooms', 'goals', 'aliases', 'cssclasses', 'created', 'modified', 'done_when']);
 
 export function ownFacts(props: Record<string, unknown>): { key: string; name: string; words: string }[] {
   return Object.entries(props)

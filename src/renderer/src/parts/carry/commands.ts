@@ -4,5 +4,5 @@ import type { Command } from '../../state/commands';
 import { openCarryWaiting } from './carry';
 
 export const CARRY_COMMANDS: Command[] = [
-  { id: 'carry', name: 'Carry a moved day through', keywords: 'old date still says changed deadline rescheduled update everywhere other places new day', icon: 'calendar', run: () => void openCarryWaiting() },
+  { id: 'carry', name: 'Carry a change through', keywords: 'moved day figure price rate amount total sum old date still says changed deadline rescheduled update everywhere other places new day', icon: 'calendar', run: () => void openCarryWaiting() },
 ];

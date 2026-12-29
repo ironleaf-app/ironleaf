@@ -745,7 +745,8 @@ export function splitAddresses(value: string): EmailWho[] {
     if (quote) {
       cur += ch;
       if (ch === quote) quote = '';
-    } else if (ch === '"' || ch === "'") {
+    } else if ((ch === '"' || ch === "'") && !cur.trim()) {
+      // Only where a name begins: the mark in O'Brien quotes nothing.
       quote = ch;
       cur += ch;
     } else if (ch === '<' || ch === '(') {

@@ -48,7 +48,7 @@ export async function lookAtDesk(): Promise<Asked> {
   return { name: again?.name ?? nameFor(front), line: again?.line || found[0]?.words || '', guesses: found, sheets: tabs.map(sheetName), locked, again };
 }
 
-const keptSheet = (t: W.TabState): KeptSheet => {
+export const keptSheet = (t: W.TabState): KeptSheet => {
   const top = readScroll(placeKey(t.id, t.type, t.path, t.section));
   const caret = caretOf(t.id);
   return {
@@ -59,7 +59,7 @@ const keptSheet = (t: W.TabState): KeptSheet => {
 };
 
 /** Other sheets on the desk, as one step: Back has the ones before. */
-const lay = (tabs: W.TabState[], active: string) => setWorkspace((w) => ({ ...w, root: { ...W.activeGroup(w), tabs, active }, activeGroup: W.activeGroup(w).id, nav: (w.nav ?? 0) + 1 }));
+export const lay = (tabs: W.TabState[], active: string) => setWorkspace((w) => ({ ...w, root: { ...W.activeGroup(w), tabs, active }, activeGroup: W.activeGroup(w).id, nav: (w.nav ?? 0) + 1 }));
 
 export async function putDown(name: string, line: string, again: PutDown | null): Promise<void> {
   const sheets = deskTabs().map(keptSheet);
@@ -87,17 +87,14 @@ function caretBack(tab: string, at: number, tries = 0): void {
   else if (tries < 25) window.setTimeout(() => caretBack(tab, at, tries + 1), 120);
 }
 
-export async function pickUp(down: PutDown): Promise<void> {
-  const since = await window.nv.trial.since(down.id);
-  const here = down.sheets.filter((s) => !s.path || since[s.path]?.path !== null);
+/** Sheets as they were kept, each a new one, that will open where they were being read; and the new name of the one in front. */
+export function bringBack(here: readonly KeptSheet[], inFront: string, movedTo: (path: string) => string = (p) => p): { tabs: W.TabState[]; front?: string } {
   const ids = new Map(here.map((s) => [s.id, W.newId('t')]));
-  const saved: W.TabState[] = here.map((s) => ({
+  const tabs: W.TabState[] = here.map((s) => ({
     ...W.emptyTab(), id: ids.get(s.id)!, type: s.type as W.ViewType,
-    ...(s.path ? { path: since[s.path]?.path ?? s.path } : {}), ...(s.mode ? { mode: s.mode as ViewMode } : {}), ...(s.section ? { section: s.section } : {}),
+    ...(s.path ? { path: movedTo(s.path) } : {}), ...(s.mode ? { mode: s.mode as ViewMode } : {}), ...(s.section ? { section: s.section } : {}),
     ...(s.from && ids.has(s.from) ? { from: ids.get(s.from) } : {}), ...(s.pinned ? { pinned: true } : {}), ...(s.kept ? { kept: true } : {}),
   }));
-  const tabs = saved.length ? saved : [W.emptyTab()];
-  const front = ids.get(down.front) ?? tabs[0].id;
   here.forEach((s, i) => {
     const t = tabs[i];
     if (s.top) {
@@ -106,6 +103,14 @@ export async function pickUp(down: PutDown): Promise<void> {
     }
     if (s.caret) caretBack(t.id, s.caret);
   });
+  return { tabs, front: ids.get(inFront) };
+}
+
+export async function pickUp(down: PutDown): Promise<void> {
+  const since = await window.nv.trial.since(down.id);
+  const back = bringBack(down.sheets.filter((s) => !s.path || since[s.path]?.path !== null), down.front, (p) => since[p]?.path ?? p);
+  const tabs = back.tabs.length ? back.tabs : [W.emptyTab()];
+  const front = back.front ?? tabs[0].id;
   setPicked({ down, tab: front, since });
   lay(tabs, front);
 }

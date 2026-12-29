@@ -6,6 +6,7 @@ import { BRAND_ROLES, docType, sizeWords, type AssetEntry, type AssetKind } from
 import { hang, type HungRow, shapeOf, sortOf } from '../../../../../shared/file-sums';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { Btn, Part } from '../../kit/parts';
+import { briefly } from '../../kit/words';
 import { besides } from '../view/walk';
 import { Art, saidName, dragAsset } from './Art';
 
@@ -33,9 +34,9 @@ const said = (a: AssetEntry): string => (a.role ? BRAND_ROLES.find((r) => r.id =
 function Print({ a, on, reach, menu, onPress }: { a: AssetEntry; on: boolean; reach: boolean; menu(): MenuItem[]; onPress(e: MouseEvent<HTMLElement>): void }) {
   const about = said(a);
   return (
-    <button type="button" className="pl-print" style={px({ '--shape': shapeOf(a) })} data-id={a.path} aria-current={on || undefined} tabIndex={reach ? 0 : -1} title={a.description || a.name} draggable onDragStart={(e) => dragAsset(e, a)} onClick={onPress} onContextMenu={(e) => (e.preventDefault(), openMenu(e, menu()))}>
+    <button type="button" className="pl-print" style={px({ '--shape': shapeOf(a) })} data-id={a.path} aria-current={on || undefined} tabIndex={reach ? 0 : -1} title={[a.name, a.description].filter(Boolean).join('\n')} draggable onDragStart={(e) => dragAsset(e, a)} onClick={onPress} onContextMenu={(e) => (e.preventDefault(), openMenu(e, menu()))}>
       <Art a={a} large />
-      <b>{saidName(a.name)}</b>
+      <b>{briefly(saidName(a.name), 60)}</b>
       <small><span>{sortOf(a) === 'picture' ? '' : `${docType(a.name).word} `}{sizeWords(a.size)}</span>{about && <span>{about}</span>}</small>
     </button>
   );

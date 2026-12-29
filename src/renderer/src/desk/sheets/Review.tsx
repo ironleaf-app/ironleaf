@@ -14,6 +14,7 @@ import { useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { Through } from '../kit/figures';
 import { Btn, Keys, None, Row, Rows, SheetPage, usePageKeys, Wait } from '../kit/parts';
+import { readMeTheWeek } from '../../parts/day/week';
 import { useJobs } from '../work/jobs';
 import { usePast } from '../work/past';
 import { type Change, Far } from './projects/bits';
@@ -98,6 +99,7 @@ export function ReviewSheet({ tab, focused }: { tab: TabState; focused: boolean 
       className="pp-page rv-page"
       lede={draft && !done ? <>{longDay(draft.from, draft.to)} to {longDay(draft.to, draft.to)}. {draft.last ? `The last review was ${lastReview(draft.last, draft.to, isoOf(draft.last))}.` : 'This is your first.'}</> : undefined}
       menu={() => [
+        { label: 'Read me the week', icon: 'audio', run: () => void readMeTheWeek() },
         { label: 'Go over it again', icon: 'refresh', run: review.again },
         ...(reviewed ? [{ label: 'Earlier reviews', icon: 'history' as const, run: () => openNotesFolder('Reviews') }] : []),
         { separator: true },

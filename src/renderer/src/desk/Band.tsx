@@ -20,6 +20,7 @@ import { toggleSide, useContents } from '../state/fit';
 import { openModal } from '../state/modals';
 import { useNotifications } from '../state/notifications';
 import { useElapsed, useRecorder } from '../state/recorder';
+import { useShut } from '../state/focus';
 import { getState, savePrefs, showError, useApp, usePrefs } from '../state/store';
 import { PutDownDoor } from '../parts/trial/Door';
 import { Leaf } from './kit/parts';
@@ -83,7 +84,9 @@ export function Band({ onNotices }: { onNotices(): void }) {
   const pressing = news.groups.find((g) => g.urgency === 'urgent')?.items.filter((n) => !n.read).length ?? 0;
   const net = useSyncExternalStore(online, () => navigator.onLine);
   usePrefs();
-  const waiting = update?.stage === 'ready';
+  // While somebody works with the door shut, nothing here calls for them.
+  const shut = useShut();
+  const waiting = update?.stage === 'ready' && !shut;
   return (
     <header className="d-band">
       {!POPOUT && (
@@ -120,9 +123,9 @@ export function Band({ onNotices }: { onNotices(): void }) {
         </button>
       )}
       {news.items.length > 0 && (
-        <button type="button" className="d-news" data-read={!news.unread || undefined} onClick={onNotices}>
-          {news.unread > 0 && <i />}
-          {pressing ? `${pressing} need${pressing === 1 ? 's' : ''} attention` : news.unread > 0 ? plural(news.unread, 'notice') : 'Notices'}
+        <button type="button" className="d-news" data-read={!news.unread || shut || undefined} onClick={onNotices}>
+          {news.unread > 0 && !shut && <i />}
+          {shut ? 'Notices' : pressing ? `${pressing} need${pressing === 1 ? 's' : ''} attention` : news.unread > 0 ? plural(news.unread, 'notice') : 'Notices'}
         </button>
       )}
     </header>

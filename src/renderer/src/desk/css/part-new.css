@@ -1,7 +1,10 @@
 /* New in 10: what is new said at the left, the thing itself to play with at the right, a rule between one and the next. */
-.x-new { display: grid; }
+.x-new { display: grid; margin-top: var(--s-6); border-top: 1px solid var(--rule); }
+.x-newest { display: grid; gap: var(--s-4); }
+/* These are our own words, not a look at a note: all of each is shown. */
+.x-newest .d-row-main > .d-say { max-height: none; }
 .x-new-one { display: grid; gap: var(--s-4) var(--s-6); padding-block: var(--s-6); border-top: 1px solid var(--rule); }
-.x-new-one:first-child { border-top: 0; padding-top: var(--s-3); }
+.x-new-one:first-child { border-top: 0; }
 .x-new-say { display: grid; align-content: start; gap: var(--s-3); max-width: 46ch; }
 .x-new-say h2 { font: 650 var(--f-5)/1.2 var(--head); letter-spacing: -.018em; text-wrap: balance; }
 .x-new-say p { font: 400 var(--f-3)/1.6 var(--prose); color: var(--ink-2); text-wrap: pretty; }

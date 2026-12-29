@@ -11,6 +11,7 @@ import { Btn, Tool } from '../../kit/parts';
 import { called } from '../places/parts';
 import type { Hands } from './Marks';
 import { coloursFor, copyQuote, openMark, spotOf, toCanvas, toCard, toTask } from './use';
+import { passage as inShort } from '../../../../../shared/words';
 
 interface Looked {
   h: LibraryHighlight;
@@ -71,7 +72,7 @@ function Shown({ h, others, hands }: Looked) {
       {others.length > 0 && (
         <section className="hl-others">
           <h3>Also marked here<span>{others.length}</span></h3>
-          {others.slice(0, MOST).map((x) => <button key={x.key} type="button" title={COLOUR_MEANING[x.colour]} onClick={(e) => openMark(x, A.whereOf(e))}><i className="hl-colour" data-colour={x.colour} /><span>{x.text}</span></button>)}
+          {others.slice(0, MOST).map((x) => <button key={x.key} type="button" title={COLOUR_MEANING[x.colour]} onClick={(e) => openMark(x, A.whereOf(e))}><i className="hl-colour" data-colour={x.colour} /><span>{inShort(x.text, 120)}</span></button>)}
         </section>
       )}
     </div>

@@ -34,7 +34,7 @@ export function firstToStart(laid: Laid, by: ReadonlyMap<string, Work>, today: s
 
 export function aheadSays({ laid, by, today }: { laid: Laid; by: ReadonlyMap<string, Work>; today: string }): string {
   const dated = [...by.values()].filter((w) => w.due || w.planned).length;
-  if (!dated) return 'Nothing you have to do has a day on it, so there is nothing to lay out yet.';
+  if (!dated) return 'Nothing you have to do has a day on it yet. Give something a day, and the weeks are laid out around it.';
   const n = laid.misses.length;
   const first = firstToStart(laid, by, today);
   const start = first ? ` Start “${by.get(first.key)!.words}” ${first.day === today ? 'today' : `by ${on(first.day, today)}`}, or it will be late.` : '';

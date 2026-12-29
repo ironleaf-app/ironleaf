@@ -39,6 +39,12 @@ export interface HeadItem {
   under?: boolean;
   /** Nothing in it says what it is: kept as a note until somebody says. */
   sure: boolean;
+  /** Whose it is, where that is somebody else. */
+  owner?: string;
+  /** Somebody no page is about yet, to be given one. */
+  card?: { name: string; email?: string; phone?: string };
+  /** Where it was read, and the sentence it came from: written under it. */
+  from?: { title: string; quote?: string };
 }
 
 /** What a person said it is, over what was told from its words. null: none. */

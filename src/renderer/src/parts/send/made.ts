@@ -27,7 +27,7 @@ type Pictures = NonNullable<PageIn['pictures']>;
 /** A phone's camera makes a picture ten times what a page can use. */
 const WIDEST = 1400;
 
-async function small(url: string): Promise<{ src: string; w: number; h: number } | null> {
+export async function small(url: string): Promise<{ src: string; w: number; h: number } | null> {
   const img = new Image();
   img.src = url;
   try {

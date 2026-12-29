@@ -122,7 +122,7 @@ function Size({ size, view, disabled }: { size: number; view: EditorView; disabl
 }
 
 /** Finds any tool by saying it plainly, and does it. */
-function FindTool({ view }: { view: EditorView }) {
+function FindTool({ view, brief }: { view: EditorView; brief?: boolean }) {
   const [asked, setAsked] = useState('');
   const [at, setAt] = useState(0);
   const [open, setOpen] = useState(false);
@@ -146,7 +146,7 @@ function FindTool({ view }: { view: EditorView }) {
     runCommand(c.id);
   };
   return (
-    <div className="n-find-tool">
+    <div className="n-find-tool" data-brief={brief || undefined}>
       <Icon name="search" size={15} />
       <input type="search" role="combobox" aria-label="Find a tool" aria-expanded={shows} aria-controls={id} aria-activedescendant={shows && found[at] ? `${id}-${at}` : undefined} placeholder="Find a tool" value={asked} onChange={(e) => (setAsked(e.target.value), setAt(0), setOpen(true))} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={(e) => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setAt((n) => (found.length ? (n + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length : 0));
@@ -207,6 +207,9 @@ export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boole
   const [rows, setRows] = useState<[number, number]>([TOOLS.length, TOOLS.length]);
   const wide = useRef<number[]>([]);
   const gap = useRef(0);
+  /** "Find a tool" as its mark alone: that is often all it takes for every tool to stand in one row. */
+  const [brief, setBrief] = useState(false);
+  const findWide = useRef(0);
 
   // How many groups stand on the first row, and how many on the bar at all: one row when they fit, two on a sheet beside
   // another (every tool in sight), and only in a narrow one is anything left under More.
@@ -225,8 +228,9 @@ export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boole
       });
       const css = getComputedStyle(el);
       const find = el.querySelector<HTMLElement>('.n-find-tool');
-      const room = el.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd) - (find ? find.offsetWidth + 12 : 0);
       const whole = el.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd);
+      if (find && !find.dataset.brief) findWide.current = find.offsetWidth;
+      const room = whole - (find ? findWide.current + 12 : 0);
       const take = (from: number, space: number): number => {
         let n = from;
         for (let used = 0; n < TOOLS.length; n++) {
@@ -235,9 +239,11 @@ export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boole
         }
         return n;
       };
-      const one = take(0, room);
-      // What doesn't all stand beside "Find a tool" leaves at least one group for the row that has it.
-      const first = one === TOOLS.length ? one : Math.min(TOOLS.length - 1, Math.max(1, take(0, whole)));
+      const small = take(0, room) < TOOLS.length && take(0, whole - 46) === TOOLS.length;
+      const one = small ? TOOLS.length : take(0, room);
+      setBrief(small);
+      // What doesn't all stand in one row leaves a fair part of itself for the next: never one tool alone under the rest.
+      const first = one === TOOLS.length ? one : Math.min(TOOLS.length - 3, Math.max(1, take(0, whole)));
       let all = one === TOOLS.length ? one : take(first, room);
       if (all < TOOLS.length) all = take(first, room - 46);
       setRows((was) => (was[0] === first && was[1] === all ? was : [first, all]));
@@ -359,7 +365,7 @@ export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boole
   const under = groups.filter((g) => g.i >= all);
   const second = groups.filter((g) => g.i >= first && g.i < all);
   const more = !!second.length || !!under.length;
-  const find = has('find') && <FindTool view={note} />;
+  const find = has('find') && <FindTool view={note} brief={brief} />;
 
   return (
     <div ref={bar} className="n-tools" role="toolbar" aria-label="Tools for writing" onContextMenu={(e) => (e.preventDefault(), openMenu(e, toolChoices(off)))} onKeyDown={(e) => {

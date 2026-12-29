@@ -33,6 +33,9 @@ export function readTree(files: readonly { rel: string; kind: string; mtime: num
     ensure(parentOf(path)).folders.push(made);
     return made;
   };
+  // A folder says how many notes it opens on: what is kept out of the list, a pack's own folder, is still in it.
+  const within = new Map<string, number>();
+  for (const f of files) if (f.kind === 'note') for (let up = parentOf(f.rel); up; up = parentOf(up)) within.set(up, (within.get(up) ?? 0) + 1);
   for (const f of folders) if (!o.hide || !isMachineryPath(f, o.hide)) ensure(f);
   for (const f of files) {
     if (!o.all && f.kind !== 'note' && f.kind !== 'canvas' && f.kind !== 'view') continue;
@@ -54,7 +57,7 @@ export function readTree(files: readonly { rel: string; kind: string; mtime: num
     }
     b.folders.sort(byName);
     b.files.sort(byName);
-    return (b.notes = b.files.filter((f) => !f.ext).length + b.folders.reduce((n, f) => n + f.notes, 0));
+    return (b.notes = within.get(b.path) ?? b.files.filter((f) => !f.ext).length + b.folders.reduce((n, f) => n + f.notes, 0));
   };
   settle(root);
   return root;

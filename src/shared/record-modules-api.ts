@@ -1,7 +1,7 @@
 // The window's way to Finance and Documents and ID (Wave 5 part a; src/main/record-modules.ts). Built by the preload
 // bridge with its own invoke, so every channel is Ironleaf's (nv:…).
 
-import type { BillInput, FinanceForecast, FinanceModel, ImportPlan, IncomeEntry, SpendInput } from './finance';
+import type { BillInput, FinanceForecast, FinanceModel, ImportPlan, IncomeEntry, ReceiptRight, SpendInput } from './finance';
 import type { DocumentInput, DocumentsModel } from './id-documents';
 import type { ModuleOffer, ModuleOptions, ModuleOptionsFile } from './module-records';
 
@@ -47,7 +47,7 @@ export function recordModulesApi(invoke: <T>(channel: string, ...args: unknown[]
     check: () => invoke<number>('recmod:check'),
     offers: (inbox: string[] = []) => invoke<ModuleOffer[]>('recmod:offers', inbox),
     receiptPreview: (words: string) => invoke<{ merchant: string; total: number; date: string; category: string; duplicate: boolean; bill?: { path: string; name: string; why: string } } | null>('recmod:receipt-preview', words),
-    receiptFile: (words: string, file?: { path: string; inVault: boolean }) => invoke<{ words: string; paths: string[]; undo: string; bill?: { path: string; name: string; why: string } }>('recmod:receipt-file', words, file ?? null),
+    receiptFile: (words: string, file?: { path: string; inVault: boolean }, /** As somebody put it right. */ right?: ReceiptRight) => invoke<{ words: string; paths: string[]; undo: string; bill?: { path: string; name: string; why: string } }>('recmod:receipt-file', words, file ?? null, right),
     undoReceipt: (id: string) => invoke<string>('recmod:undo-receipt', id),
     billNote: (rel: string, words: string) => invoke<string>('recmod:bill-note', rel, words),
     removeBill: (rel: string) => invoke<string>('recmod:remove-bill', rel),

@@ -2,6 +2,7 @@
 // A page being taken apart and put back together, and the other notes it touches while that is done. Nothing is written
 // until it is kept: every change is a step that can be taken back, and what was there first is always at hand. Pure.
 
+import { followed as follow, homesOf } from './follow';
 import { safeName as safeFileName } from '../project-file';
 import { readyPart } from './catalog';
 import { lostLines } from './lost';
@@ -180,6 +181,14 @@ export function take(d: Draft, s: Step, on: Around): Draft | null {
     case 'rename': {
       const title = s.title.replace(/\s+/g, ' ').trim();
       if (!title || title === part.title) return null;
+      // Gone to a note of its own a moment ago: the note takes the name too.
+      const made = Object.keys(d.others).find((p) => d.others[p].was === null && part.body.join('\n').trim().endsWith(`of its own: [[${nameOf(p)}]]`));
+      if (made) {
+        const { [made]: own, ...others } = d.others;
+        const path = freePath(d, folderOf(made), title, on.taken);
+        const next = swap({ title, body: part.body.map((l) => l.replace(`[[${nameOf(made)}]]`, () => `[[${nameOf(path)}]]`)) });
+        return { ...next, others: { ...others, [path]: { ...own, text: own.text.replace(/^# .*$/m, () => `# ${title}`) } } };
+      }
       const next = swap({ title });
       return { ...next, page: relinked(next.page, part.title, `#${title}`) };
     }
@@ -303,17 +312,28 @@ export interface Job {
   bin: { title: string; text: string }[];
 }
 export function jobOf(d: Draft): Job {
-  const text = draftText(d);
+  const own = draftText(d);
+  const homes = homesOf(d, own);
+  const text = follow(own, homes, d.path);
   return {
     path: d.path,
-    files: [...(text !== d.was ? [{ path: d.path, was: d.was, text }] : []), ...Object.entries(d.others).filter(([, o]) => o.text !== o.was).map(([path, o]) => ({ path, ...o }))],
+    files: [...(text !== d.was ? [{ path: d.path, was: d.was, text }] : []), ...Object.entries(d.others).filter(([, o]) => o.text !== o.was).map(([path, o]) => ({ path, ...o, text: follow(o.text, homes, path) }))],
     bin: d.binned.filter((p) => piecesOf(p.body).length).map((p) => ({ title: `${p.title}, from ${d.title}`, text: `# ${p.title}\n\n${ranked(p.body, 1 - p.level).join('\n').trim()}\n\nTaken off [[${d.title}]].\n` })),
   };
 }
 /** In a few words: "3 parts moved" is for the page to say; this says what else is touched. */
-export function jobSays(j: Job): string {
+export function jobSays(j: Job, links = 0): string {
   const made = j.files.filter((f) => f.was === null).length;
   const more = j.files.filter((f) => f.was !== null && f.path !== j.path).length;
   const s = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-  return [made && `${s(made, 'note')} made`, more && `${s(more, 'other note')} added to`, j.bin.length && `${s(j.bin.length, 'part')} to the bin`].filter(Boolean).join(', ');
+  return [made && `${s(made, 'note')} made`, more && `${s(more, 'other note')} added to`, links && `links in ${s(links, 'other note')} following`, j.bin.length && `${s(j.bin.length, 'part')} to the bin`].filter(Boolean).join(', ');
+}
+/** The other notes whose links pointed into what has moved, following it. */
+export function linksOf(d: Draft, notes: readonly { path: string; text: string }[]): Job['files'] {
+  const homes = homesOf(d, draftText(d));
+  return notes.flatMap((n) => {
+    if (n.path === d.path || d.others[n.path]) return [];
+    const text = follow(n.text, homes, n.path);
+    return text === n.text ? [] : [{ path: n.path, was: n.text, text }];
+  });
 }

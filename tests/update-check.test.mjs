@@ -148,6 +148,28 @@ test('a check that never answers gives up at the timeout', async () => {
   assert.equal(state.available, null);
 });
 
+test('the release list can stop towns being looked up by name, and let them be again', async () => {
+  const says = (places) => ({ body: JSON.stringify(latest({ version: '1.0.3', ...(places !== undefined && { places }) })) });
+  const first = world(says(undefined));
+  assert.equal(await first.checker.mayFindPlaces(), true, 'nothing has been said');
+  await first.checker.check();
+  assert.equal(await first.checker.mayFindPlaces(), true);
+  assert.equal('places' in JSON.parse(first.seen.file), false);
+  const told = world(says(false));
+  await told.checker.check();
+  assert.equal(await told.checker.mayFindPlaces(), false);
+  const next = world({ stored: told.seen.file, fetchFails: true });
+  await next.checker.check();
+  const before = next.seen.fetched.length;
+  assert.equal(await next.checker.mayFindPlaces(), false, 'kept over a restart, and when nothing answers');
+  assert.equal(next.seen.fetched.length, before, 'and nothing is asked to know it');
+  for (const v of [undefined, true, 'false', 0]) {
+    const again = world({ stored: told.seen.file, ...says(v) });
+    await again.checker.check();
+    assert.equal(await again.checker.mayFindPlaces(), true, String(v));
+  }
+});
+
 test('switched off: nothing is fetched until it is switched on again, and the choice is kept', async () => {
   const { checker, seen } = world();
   await checker.setEnabled(false);

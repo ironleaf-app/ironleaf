@@ -32,6 +32,8 @@ export { answerRoom, roomLeft, sizeOf, THINKING_ROOM } from './room';
 export { addUsage } from './usage';
 
 interface StreamOpts {
+  /** One question's id, the same for each round of its tools. */
+  conversation?: string;
   signal: AbortSignal;
   onText?: (delta: string) => void;
   maxTokens?: number;
@@ -491,13 +493,29 @@ export class ProviderService implements ModelsService {
   /** The pause before each new try (a setting for the checks). */
   retryWaits: readonly number[] = RETRY_WAITS;
 
+  private left: (words: string) => string = (words) => words;
+  /** What is taken out of every question on its way to a model, whoever asks it (src/main/back-guard.ts). */
+  keepOut(from: (words: string) => string): void {
+    this.left = from;
+  }
+
+  private heard: ((q: { rules: string; given: string[]; said: string; of?: string }) => void) | null = null;
+  /** Hears every question and what came of it, for where the words an AI wrote are from (src/main/parts/stood.ts). */
+  hear(fn: NonNullable<typeof this.heard>): void {
+    this.heard = fn;
+  }
+
   /** Streams one reply. `onText` gets each piece of text as it arrives. */
-  async stream(choice: ModelChoice | null, systemPrompt: string, messages: ChatMessageIn[], opts: StreamOpts): Promise<StreamResult> {
+  async stream(choice: ModelChoice | null, rules: string, turns: ChatMessageIn[], opts: StreamOpts): Promise<StreamResult> {
+    const systemPrompt = this.left(rules);
+    const messages = turns.map((m) => { const text = this.left(m.text); return text === m.text ? m : { ...m, text }; });
     // The AI switched off in the middle of an answer ends the answer there.
     const off = new AbortController();
     const done = onAiOff(() => aiOff() && off.abort());
     try {
-      return await this.answer(choice, systemPrompt, messages, { ...opts, signal: AbortSignal.any([opts.signal, off.signal]) });
+      const got = await this.answer(choice, systemPrompt, messages, { ...opts, signal: AbortSignal.any([opts.signal, off.signal]) });
+      this.heard?.({ rules: systemPrompt, given: messages.filter((m) => m.role !== 'assistant').map((m) => m.text), said: [got.text, ...(got.toolCalls ?? []).map((c) => c.arguments)].join('\n'), ...(opts.conversation && { of: opts.conversation }) });
+      return got;
     } finally {
       done();
     }

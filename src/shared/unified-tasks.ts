@@ -95,17 +95,29 @@ export function mergeGroups(rows: readonly MergeRow[], now: Date = new Date()): 
     if (!sameProject(a, b)) return false;
     return isSameKey(a.stepKey, b.key) || isSameKey(b.stepKey, a.key) || isNearKey(a.stepKey, b.key) || isNearKey(b.stepKey, a.key);
   };
+  // Two rows are one only when both start with the same three words, so only those are compared.
+  const first = (words: string) => words.split(' ', 3).join(' ');
+  const firsts = keyed.map((k) => (k.key && !k.done && !k.reminder ? [...new Set([first(k.stepKey.want), first(k.key.key)])] : []));
+  const by = new Map<string, number[]>();
+  firsts.forEach((of, i) => { for (const w of of) by.get(w)?.push(i) ?? by.set(w, [i]); });
   const out: MergeRow[][] = [];
   for (let i = 0; i < keyed.length; i++) {
     if (used[i]) continue;
     used[i] = true;
     const group = [keyed[i]];
-    for (let j = i + 1; j < keyed.length; j++) {
-      if (used[j]) continue;
-      if (group.some((g) => mergeable(g, keyed[j]))) {
-        used[j] = true;
-        group.push(keyed[j]);
-      }
+    const read = new Set(firsts[i]);
+    let near = firsts[i].flatMap((w) => by.get(w)!).filter((j) => j > i).sort((a, b) => a - b);
+    for (let n = 0; n < near.length; n++) {
+      const j = near[n];
+      if (used[j] || !group.some((g) => mergeable(g, keyed[j]))) continue;
+      used[j] = true;
+      group.push(keyed[j]);
+      // What starts like the one just joined may belong too, further down the list.
+      const more = firsts[j].filter((w) => !read.has(w));
+      if (!more.length) continue;
+      for (const w of more) read.add(w);
+      near = [...near.slice(n + 1), ...more.flatMap((w) => by.get(w)!).filter((k) => k > j)].sort((a, b) => a - b);
+      n = -1;
     }
     out.push(group.map(({ key, stepKey: _s, ...rest }) => rest));
   }

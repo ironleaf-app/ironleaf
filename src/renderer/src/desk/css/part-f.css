@@ -1,0 +1,140 @@
+/* Seeing a project whole: a first plan from how it was done before, and the other ways to see one. */
+
+/* ── New project: the finished ones it sounds like ── */
+.x-ways-job { display: grid; gap: var(--s-2); }
+.x-ways-job > p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); min-height: 3lh; font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); }
+.x-ways-job > p > span { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+
+/* ── A first plan ── */
+.x-ways-from { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr)); gap: var(--s-2) var(--s-5); }
+.x-ways-from > label { display: flex; gap: var(--s-3); align-items: flex-start; min-height: 26px; font: 500 var(--f-2)/1.45 var(--head); overflow-wrap: anywhere; }
+.x-ways-from > label > span { min-width: 0; }
+.x-ways-from small { display: block; font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-ways-set { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-3) var(--s-5); align-items: start; }
+.x-ways-same { display: flex; gap: var(--s-3); align-items: flex-start; padding-top: var(--s-5); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
+.x-ways-head { display: flex; align-items: center; gap: var(--s-3); min-height: 40px; border-bottom: 1px solid var(--rule); }
+.x-ways-still { color: var(--amber); }
+.x-ways-fitted { color: var(--pencil); }
+.d-row[data-out] .d-row-main > b { color: var(--ink-3); font-weight: 450; }
+
+/* ── The other ways to see a project: slips as wide as their drawing ── */
+.d-slip.x-ways-wide { width: min(1240px, calc(100vw - 40px)); }
+.x-ways-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+
+/* ── One thread pulled ── */
+.x-thread-days { position: relative; height: 1.9lh; font: 400 var(--f-0)/1.3 var(--fact); color: var(--ink-3); }
+.x-thread-days > span { position: absolute; bottom: 0; padding-inline-start: var(--s-1); border-inline-start: 1px solid var(--rule); }
+.x-thread-days > b { position: absolute; bottom: 0; translate: -50%; padding: var(--s-0) var(--s-2); border-radius: var(--r-s); background: var(--leaf); color: var(--on-leaf); font-weight: 400; }
+.x-thread > ol { position: relative; isolation: isolate; border-top: 1.5px solid var(--ink-3); font: 400 var(--f-2)/1.4 var(--head); }
+.x-thread-now { position: absolute; z-index: -2; inset-block: 0; border-inline-start: 1.5px solid var(--leaf); }
+.x-thread > ol > li:not(.x-thread-now) { position: relative; min-height: 40px; padding: var(--s-2) 0 var(--s-2) var(--words); }
+.x-thread > ol > li > div { width: fit-content; max-width: 100%; background: var(--sheet); }
+.x-thread > ol > li p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); }
+.x-thread > ol > li b { font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
+.x-thread > ol > li[data-top] b { font-weight: 650; }
+.x-thread > ol > li button { text-align: start; min-height: 26px; }
+.x-thread-day { display: inline-flex; gap: var(--s-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-2); }
+.x-thread li[data-late] .x-thread-day > span { color: var(--red); }
+.x-thread-day > [data-was] { text-decoration: line-through; text-decoration-color: var(--ink-3); }
+.x-thread-day > em { font-style: normal; color: var(--pencil); }
+.x-thread li small { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-4); font: 400 var(--f-1)/1.6 var(--fact); color: var(--ink-3); overflow-wrap: anywhere; }
+.x-thread-mark { position: absolute; top: calc(var(--s-2) + 7px); left: calc(var(--at) - 6px); width: 12px; height: 12px; border: 2px solid var(--ink-2); border-radius: 50%; background: var(--sheet); }
+.x-thread li[data-top] .x-thread-mark { border-color: var(--ink); background: var(--ink); }
+.x-thread li[data-late] .x-thread-mark { border-color: var(--red); }
+.x-thread li[data-is='date'] .x-thread-mark { border-radius: 0; rotate: 45deg; }
+.x-thread li[data-is='end'] .x-thread-mark { border-radius: 0; border-color: var(--ink); background: var(--ink); }
+.x-thread li[data-is='meeting'] .x-thread-mark { border-color: var(--ink-3); background: var(--ink-3); }
+.x-thread li[data-moved] .x-thread-mark:not([data-pencil]) { width: 6px; height: 6px; translate: 3px 3px; border-width: 1.5px; background: var(--sheet); }
+.x-thread li .x-thread-mark[data-pencil] { left: calc(var(--to) - 6px); border: 1.5px solid var(--pencil); background: repeating-linear-gradient(-55deg, var(--pencil) 0 1px, var(--pencil-wash) 1px 4px); }
+.x-thread-far { position: absolute; top: calc(var(--s-2) + 13px); left: calc(var(--at) + 5px); width: calc(var(--to) - var(--at) - 11px); border-top: 1.5px dashed var(--pencil); }
+.x-thread-by { position: absolute; z-index: -1; inset-block: 0; border-inline-start: 1.5px solid var(--ink-4); }
+.x-thread-by[data-first] { left: var(--at); top: calc(var(--s-2) + 14px); }
+.x-thread-by[data-last] { bottom: auto; height: calc(var(--s-2) + 14px); }
+.x-thread-in { position: absolute; z-index: -1; top: calc(var(--s-2) + 13px); left: var(--up); width: calc(var(--at) - var(--up)); border-top: 1.5px solid var(--ink-4); }
+.x-thread-who { display: grid; gap: var(--s-2); }
+.x-thread-who > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24em), 1fr)); gap: var(--s-1) var(--s-5); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* ── How sure a day is: solid, hatched or dotted, with the word beside it ── */
+.g-date[data-is='next'][data-sure='sure'] > i { background: var(--ink-2); }
+.g-date[data-sure='likely'] > i { background: repeating-linear-gradient(0deg, var(--ink-2) 0 1.5px, var(--sheet) 1.5px 4px); }
+.g-date[data-sure='doubtful'] > i { border-style: dotted; background: var(--sheet); }
+.ah-flag[data-sure='doubtful'] { border: 1.5px dotted var(--ink-3); }
+.ah-flag[data-sure='sure'] { border-color: var(--ink-3); }
+/* Why a day is doubtful is said whole. */
+[data-item^='dates:'] > .d-row-main > .d-say { max-height: none; }
+
+/* ── A project handed over: the page as it will read, each line to keep or leave out ── */
+.x-hand { display: grid; gap: var(--s-5); }
+.x-hand > section { display: grid; gap: var(--s-2); }
+.x-hand h3 { padding-bottom: var(--s-1); border-bottom: 1px solid var(--rule); }
+.x-hand li { display: flex; gap: var(--s-3); align-items: flex-start; padding-block: var(--s-1); }
+.x-hand li > p { min-width: 0; font: 400 var(--f-3)/1.55 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
+.x-hand li > p > b { font: 550 var(--f-3)/1.5 var(--head); color: var(--ink); }
+.x-hand li > p > .d-link { font: 400 var(--f-1)/1.5 var(--fact); }
+.x-hand li[data-out] > p, .x-hand li[data-out] > p > b { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--ink-4); }
+.x-hand small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-hand-owner { display: flex; align-items: center; gap: var(--s-3); min-height: 26px; font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
+
+/* ── A plan cut down ── */
+.x-cut-why { padding-top: var(--s-2); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); }
+.x-cut-sum { flex: 1 1 20em; min-width: 0; margin-inline-end: auto; align-self: center; font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
+.x-cut-sum > b { font: 550 var(--f-3)/1.4 var(--head); color: var(--ink); }
+
+/* ── A project's life played. Each rule on a line of its own: the web page saved from it takes these lines with it ── */
+.x-film-room { overflow: clip; position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--sheet); color: var(--ink); }
+.x-film-room:not(:popover-open) { display: none; }
+.x-film-acts { position: absolute; inset: var(--s-4) var(--s-5) auto auto; display: flex; align-items: center; gap: var(--s-2); }
+.x-film { position: relative; overflow: clip; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: var(--s-6) max(var(--s-5), 6vw) var(--s-4); background: var(--sheet); color: var(--ink); outline: none; }
+.x-film-scenes { position: relative; min-height: 0; }
+.x-film-scene { display: grid; gap: var(--s-5); align-content: safe center; padding-block: var(--s-5); overflow: hidden auto; }
+.x-film[data-live] .x-film-scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; translate: 0 var(--s-3); transition: opacity 420ms, translate 520ms, visibility 0s 520ms; }
+.x-film[data-live] .x-film-scene[data-gone] { translate: 0 calc(-1 * var(--s-3)); }
+.x-film[data-live] .x-film-scene[data-on] { opacity: 1; visibility: visible; translate: none; transition-delay: 260ms, 260ms, 0s; }
+.x-film-scene[data-is='picture'] { display: flex; align-items: center; gap: var(--s-6); }
+.x-film-pic { display: block; flex: 0 1 auto; min-width: 0; max-width: min(64%, 1200px); max-height: 100%; object-fit: contain; border-radius: var(--r); }
+.x-film-said { min-width: 0; max-width: 62rem; }
+.x-film-over { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); min-height: 1.5em; font: 400 var(--f-3)/1.5 var(--fact); color: var(--leaf); }
+.x-film-over > span { color: var(--ink-3); }
+.x-film-scene :is(h1, h2) { margin-top: var(--s-3); font: 650 clamp(30px, 4.4vw, 76px)/1.1 var(--head); letter-spacing: -.024em; overflow-wrap: anywhere; text-wrap: balance; }
+.x-film-scene[data-is='title'] h1 { font-size: clamp(38px, 6.4vw, 116px); }
+.x-film-scene[data-is='title'] h1[data-long] { font-size: clamp(32px, 4.2vw, 76px); }
+.x-film-scene h2[data-long] { font-size: clamp(24px, 2.7vw, 46px); line-height: 1.2; }
+.x-film-scene[data-is='picture'] h2 { font: 550 clamp(20px, 2vw, 32px)/1.3 var(--head); letter-spacing: -.01em; }
+.x-film-said button { font: inherit; letter-spacing: inherit; text-align: start; }
+.x-film-said button:is(:hover, :focus-visible) { color: var(--leaf); outline: none; }
+.x-film-say { margin-top: var(--s-4); max-width: 46em; font: 400 clamp(18px, 1.7vw, 27px)/1.5 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
+.x-film-done { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
+.x-film-done > li { display: flex; gap: .5em; align-items: flex-start; font: 600 clamp(22px, 2.7vw, 46px)/1.25 var(--head); letter-spacing: -.018em; overflow-wrap: anywhere; }
+.x-film-done svg { flex: none; width: 1.1em; height: 1.1em; margin-top: .1em; fill: none; stroke: var(--leaf); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.x-film[data-live] .x-film-done path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.x-film[data-live] [data-on] .x-film-done path { stroke-dashoffset: 0; transition: stroke-dashoffset 360ms calc(600ms + var(--i) * 460ms); }
+.x-film-foot { display: grid; gap: var(--s-3); }
+.x-film-who { display: flex; flex-wrap: wrap; gap: 0 var(--s-5); min-height: 1.6em; font: 400 var(--f-2)/1.6 var(--fact); color: var(--ink-2); }
+.x-film[data-live] .x-film-who > span { opacity: 0; transition: opacity 600ms; }
+.x-film[data-live] .x-film-who > span[data-past] { opacity: 1; }
+.x-film-rail { position: relative; }
+.x-film-cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-items: end; height: 92px; border-bottom: 1.5px solid var(--ink); }
+.x-film-cols > span { display: flex; flex-direction: column-reverse; align-items: center; gap: var(--s-0); padding-bottom: var(--s-0); }
+.x-film-cols i { display: block; width: min(44px, calc(100% - 4px)); height: clamp(2px, calc(84px / var(--most) - 2px), 14px); border: 1px solid var(--ink-4); transition: background-color 320ms, border-color 320ms; }
+.x-film-cols i[data-past] { background: var(--leaf); border-color: var(--leaf); }
+.x-film-now { position: absolute; inset: 0; bottom: auto; height: 100px; translate: calc(var(--x, 0) * 100%) 0; transition: translate 900ms cubic-bezier(.3, .7, .3, 1); pointer-events: none; }
+.x-film-now > i { position: absolute; inset-block: 0; left: 0; width: 1.5px; background: var(--ink); }
+.x-film-months { position: relative; height: 24px; font: 400 var(--f-1)/24px var(--fact); color: var(--ink-3); }
+.x-film-months > span { position: absolute; top: 0; padding-left: var(--s-1); border-left: 1px solid var(--rule); white-space: nowrap; }
+.x-film-keys { display: flex; align-items: center; gap: var(--s-2); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-film:not([data-live]) .x-film-keys { display: none; }
+.x-film-keys > button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-l); color: var(--ink-2); }
+.x-film-keys > button[hidden] { display: none; }
+.x-film-keys > button:hover { background: var(--sheet-2); color: var(--ink); }
+.x-film-keys > button:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.x-film-keys > input { flex: 1; min-width: 0; height: 26px; appearance: none; background: none; cursor: pointer; }
+.x-film-keys > input::-webkit-slider-runnable-track { height: 2px; background: var(--rule); }
+.x-film-keys > input::-webkit-slider-thumb { appearance: none; width: 1em; height: 1em; margin-top: -0.5em; border-radius: 50%; background: var(--leaf); }
+.x-film-keys > input::-moz-range-track { height: 2px; background: var(--rule); }
+.x-film-keys > input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--leaf); }
+.x-film-keys > input:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; border-radius: var(--r); }
+.x-film-keys > [data-said] { min-width: 7.5em; text-align: end; }
+.x-film[data-playing] .x-film-play, .x-film:not([data-playing]) .x-film-pause { display: none; }
+.x-film-play, .x-film-pause { display: grid; }
+.x-film[data-still] :is(.x-film-scene, .x-film-now, .x-film-cols i, .x-film-who > span, .x-film-done path) { transition: none; }
+@media (width < 760px) { .x-film-scene[data-is='picture'] { flex-direction: column; justify-content: center; align-items: flex-start; } .x-film-pic { max-width: 100%; max-height: 70%; } }

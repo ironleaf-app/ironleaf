@@ -353,7 +353,7 @@ test('receipts file themselves from a drop, twice files once, with Undo', async 
   const pdf = PDF_WORDS.replace('20/10/2026', '3 Nov 2026');
   const second = await rm.fileReceipt(pdf);
   assert.match(second.words, /Riverside Bakery, \$12\.50 on 2026-11-03 \(Groceries\)/, 'a bakery reads as Groceries until the person teaches it otherwise');
-  assert.equal(await rm.undoReceipt(first.undo), 'Undid the filed receipt: WOOLWORTHS METRO is out of Money again, and its file is back in the Inbox.');
+  assert.equal(await rm.undoReceipt(first.undo), 'Undid the filed receipt: WOOLWORTHS METRO is out of Money again.', 'no file was given, so none is said to be back');
   const month = index.content('Me/Finance/Spending/2026-11.md');
   assert.doesNotMatch(month, /WOOLWORTHS/);
   assert.match(month, /Riverside Bakery/, 'only its own row goes');

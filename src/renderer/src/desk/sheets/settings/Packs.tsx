@@ -26,7 +26,7 @@ function Pack({ m, offer, onPutAway }: { m: LifeModule; offer?: ModuleOffer; onP
   return (
     <Setting
       name={m.name}
-      say={<>{m.words}{!on && offer && <> <b>{offer.why}</b> <button type="button" className="d-link" onClick={onPutAway}>Don’t suggest it</button></>}</>}
+      say={<>{m.words}{!on && offer && <> {offer.why} <button type="button" className="d-link" onClick={onPutAway}>Don’t suggest it</button></>}</>}
       below={m.parts.length > 0 && (
         <details className="set-parts">
           <summary>{plural(m.parts.length, 'part')}</summary>

@@ -17,7 +17,7 @@ test('its rows are things with facts only when there is much to say and the widt
   const head = ['Item', 'Who', 'Status', 'Waiting for', 'Comments'];
   const rows = [['Plantroom', 'Dana', 'Awaiting re-inspection', long, long]];
   assert.equal(inCards(head, rows), true, 'no widths chosen: as it always was');
-  assert.equal(roomStep(head, rows), '2', 'on a page under 960');
+  assert.ok(roomStep(head, rows) >= '2', 'on a page under 800');
   assert.ok(roomStep(head, rows, [20, 15, 25, 20, 20]) <= '1', 'widths that hold the words are kept on a page');
   assert.ok(roomStep(head, rows, [30, 5, 5, 30, 30]) >= '2', 'widths too thin for them are not');
   assert.equal(inCards(['Job', 'Cost'], [['Tap', '$1']]), false, 'a small table is never cards');

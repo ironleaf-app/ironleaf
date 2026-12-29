@@ -207,6 +207,7 @@ export class AiService {
       ...(suggested.length ? { suggested } : {}),
       ...(waiting.length ? { waiting: waiting.map((w) => this.waitingView(w)) } : {}),
       ...(done.left ? { left: done.left } : {}),
+      ...(done.none ? { none: done.none } : {}),
       ...(ran.usage ? { used: ran.usage } : {}),
       ...(ran.end === 'stopped' ? { error: 'Stopped.' } : ran.end === 'cut' ? { error: CUT_OFF } : ran.failure ? { error: ran.failure.words, ...(ran.failure.link ? { mend: ran.failure.link } : {}) } : {}),
     };

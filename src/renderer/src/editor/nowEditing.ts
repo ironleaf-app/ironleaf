@@ -2,6 +2,7 @@
 // Each says here when it takes the keys, and when its words or its selection change; the bar (desk/sheets/note/Toolbar.tsx)
 // listens for its own tab.
 
+import { syntaxTree } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { useSyncExternalStore } from 'react';
 import { setPending } from './quiet';
@@ -41,7 +42,10 @@ export function tellsTools(tab: string, note?: () => EditorView) {
   return [
     EditorView.updateListener.of((u) => {
       if (u.view.hasFocus || !desks.has(tab)) take(u.view);
-      if (u.docChanged || u.selectionSet || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(setPending)))) tell();
+      // The marks are read a moment after the words are there, and a heading is drawn as one only then: the bar would go on
+      // saying the letter and the size of a plain line.
+      const read = syntaxTree(u.startState) !== syntaxTree(u.state);
+      if (u.docChanged || u.selectionSet || u.focusChanged || read || u.transactions.some((tr) => tr.effects.some((e) => e.is(setPending)))) tell();
     }),
     EditorView.domEventHandlers({ focusin: (_e, view) => (take(view), false) }),
   ];

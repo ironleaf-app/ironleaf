@@ -27,7 +27,7 @@ import { addBillsRow, billRowByPath, billRowNoteText, billsRowProps, billsTableR
 import { billsMoveState, billsPreviewWords, deferBillsMove, planBillsMove, resumeBillsMove, runBillsMove, undoBillsMove, type BillsMoveState } from './bills-move';
 import { filesFolderFor } from '../shared/file-records';
 import { randomBytes } from 'node:crypto';
-import { accountCellOf, advanceAnchor, bankColumns, billDueWords, billFromWords, cleanBankProfiles, dueWords, financeForecast, financeModel, firstOnOrAfter, guessCategory, incomeFromSettings, isoOf, isTransferBill, latestOccurrence, learnedCategories, merchantKey, moneyWords, newAccountText, newBudgetText, newSpendingText, nextDue, occurrenceCoveredBy, planBankImport, priceUpWords, readCycle, readIsoDay, readMoney, receiptBillMatch, receiptFromWords, safeFileName, setSpendCell, spendCategoryOfBill, spendDedupeKey, spendOverWords, spendRows, spendingOverUsual, tightMonthWords, withBankProfile, withPrice, withSpendRows, withoutSpendRow, type BillInput, type FinanceModel, type FinanceNote, type ImportPlan, type ReceiptBillMatch, type Spend, type SpendField, type SpendInput } from '../shared/finance';
+import { accountCellOf, advanceAnchor, bankColumns, billDueWords, billFromWords, cleanBankProfiles, dueWords, financeForecast, financeModel, firstOnOrAfter, guessCategory, incomeFromSettings, isoOf, isTransferBill, latestOccurrence, learnedCategories, merchantKey, moneyWords, newAccountText, newBudgetText, newSpendingText, nextDue, occurrenceCoveredBy, planBankImport, priceUpWords, readCycle, readIsoDay, readMoney, receiptBillMatch, receiptFromWords, receiptPutRight, type ReceiptRight, safeFileName, setSpendCell, spendCategoryOfBill, spendDedupeKey, spendOverWords, spendRows, spendingOverUsual, tightMonthWords, withBankProfile, withPrice, withSpendRows, withoutSpendRow, type BillInput, type FinanceModel, type FinanceNote, type ImportPlan, type ReceiptBillMatch, type Spend, type SpendField, type SpendInput } from '../shared/finance';
 import { documentName, documentsModel, newDocumentText, renewedDocumentTexts, type DocumentInput, type DocumentNote, type DocumentsModel } from '../shared/id-documents';
 import { modulesOn as switchesOn, partOn, type ModuleSwitches } from '../shared/life-modules';
 import { currencyOf, readBillCategory, MODULE_OPTIONS_FILE, MODULES, MODULE_TYPE_IDS, moduleFolder, moduleOffers, moduleTypeInputs, readModuleOptions, remindDaysOf, typeFolder, withModuleOptions, writeModuleOptions, type ModuleOptions, type ModuleOptionsFile } from '../shared/module-records';
@@ -966,7 +966,7 @@ export class RecordModules {
             items.push({ key: `bill:${b.path}:${b.next}${b.overdue ? ':late' : ''}`, kind: 'finance', title: said.title, body: said.detail, path: b.path, day: b.next });
           }
         }
-        if (b.change?.recent) {
+        if (b.change?.recent && b.change.to > 0) {
           const up = priceUpWords(b, m.currency, m.today);
           if (up) items.push({ key: `price:${b.path}:${b.change.date}:${b.change.to}`, kind: 'finance', title: up.title, body: up.detail, path: b.path });
           else items.push({ key: `price:${b.path}:${b.change.date}:${b.change.to}`, kind: 'finance', title: `${b.name} went down`, body: `${moneyWords(b.change.from, m.currency)} to ${moneyWords(b.change.to, m.currency)}${b.change.date ? ` from ${dueWords(b.change.date, m.today)}` : ''}`, path: b.path });
@@ -1200,14 +1200,14 @@ export class RecordModules {
    * marked paid here (10.0 v10money): the person marks it paid on the bill itself. Throws in plain words when the
    * words read as no receipt or the receipt is already filed.
    */
-  async fileReceipt(words: string, file?: { path: string; inVault: boolean }): Promise<{ words: string; paths: string[]; undo: string; bill?: ReceiptBillMatch }> {
+  async fileReceipt(words: string, file?: { path: string; inVault: boolean }, right?: ReceiptRight): Promise<{ words: string; paths: string[]; undo: string; bill?: ReceiptBillMatch }> {
     this.need('finance');
     await this.d.requireCreate();
-    const found = receiptFromWords(words, this.today());
+    const found = right ? receiptPutRight(right) : receiptFromWords(words, this.today());
     if (!found) throw new Error('That didn’t read as a receipt: no total could be found. When the photo is blurry or the PDF has no words, add it by hand in Money instead.');
     const m = financeModel((await this.notesOf(this.d.index)).finance, this.today());
     const learned = learnedCategories(m.spending);
-    const category = learned.get(merchantKey(found.merchant)) ?? guessCategory(found.merchant, learned);
+    const category = right?.category?.trim() || (learned.get(merchantKey(found.merchant)) ?? guessCategory(found.merchant, learned));
     const key = spendDedupeKey(found.date, found.total, found.merchant);
     if (m.spending.some((s) => spendDedupeKey(s.date, s.amount, s.what) === key)) throw new Error(`That receipt is already filed in Money: ${found.merchant}, ${moneyWords(found.total, currencyOf(await this.options()))} on ${found.date}.`);
     const bill = receiptBillMatch(found, m.bills, m.today) ?? undefined;
@@ -1215,7 +1215,9 @@ export class RecordModules {
     const kept: string[] = [];
     const back: { at: string; backTo: string }[] = [];
     let receipt = '';
-    if (file && file.inVault && file.path !== month) {
+    // A picture a note shows stays beside it; one still waiting in the Inbox is kept with its month.
+    if (file && file.inVault && right?.stays) receipt = `[[${file.path}|${path.posix.basename(file.path)}]]`;
+    else if (file && file.inVault && file.path !== month) {
       const dir = filesFolderFor(month);
       const base = path.posix.basename(file.path);
       let dest = `${dir}/${base}`;
@@ -1260,7 +1262,7 @@ export class RecordModules {
       }
     }
     this.receiptUndos.delete(id);
-    return `Undid the filed receipt: ${u.merchant} is out of Money again, and its file is back in the Inbox.`;
+    return `Undid the filed receipt: ${u.merchant} is out of Money again${u.files.length ? ', and its file is back in the Inbox' : ''}.`;
   }
 
   /** An Inbox item's receipt reading (a photo or PDF's words, a line's words), or null when it reads as none. */
@@ -1539,7 +1541,7 @@ export function registerRecordModules(m: RecordModules, d: Pick<RecordModulesDep
   handle('recmod:import-plan', (text: unknown) => m.importPlan(text));
   handle('recmod:import-apply', (choice: unknown) => m.importApply((choice ?? {}) as Parameters<RecordModules['importApply']>[0]));
   handle('recmod:receipt-preview', (words: unknown) => m.previewReceipt(str(words, 200000)));
-  handle('recmod:receipt-file', (words: unknown, file: unknown) => m.fileReceipt(str(words, 200000), file && typeof file === 'object' ? { path: str((file as Record<string, unknown>).path, 1000), inVault: (file as Record<string, unknown>).inVault === true } : undefined));
+  handle('recmod:receipt-file', (words: unknown, file: unknown, right: unknown) => m.fileReceipt(str(words, 200000), file && typeof file === 'object' ? { path: str((file as Record<string, unknown>).path, 1000), inVault: (file as Record<string, unknown>).inVault === true } : undefined, right && typeof right === 'object' ? (right as ReceiptRight) : undefined));
   handle('recmod:undo-receipt', (id: unknown) => m.undoReceipt(str(id, 60)));
   handle('recmod:check', () => m.check());
   handle('recmod:offers', async (inbox: unknown) => {

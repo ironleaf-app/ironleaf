@@ -22,6 +22,7 @@ import { LIST_KEYS, Numbers, PackSheet, PackStart } from '../../kit/pack';
 import { Btn, None, Part, PickOne, Word } from '../../kit/parts';
 import type { SheetProps } from '../../sheet';
 import { DayLine } from './dayline';
+import { Diary } from './Diary';
 import { addMenu, addSeason, comesRound, houseOptions, isGone, newAppliance, newHome, newJob, openAppliance, openJob, roomsOf, warranty, type HouseView } from './house/house';
 import { AppliancePage, JobPage, RoomPage } from './house/Records';
 import { RoomMap } from './house/Rooms';
@@ -78,7 +79,7 @@ export function HousePack({ tab }: SheetProps) {
       top={!table && (part === 'maintenance' ? narrowJobs.numbers : part === 'appliances' && way === 'list' && narrowThings.numbers)}
       keys={!empty && !table && way !== 'rooms' && (part === 'overview' || many > 0) && LIST_KEYS}
     >
-      {empty ? (
+      {empty ? <>
         <PackStart
           id="house"
           title="Your home, what is in it, and the jobs that come round"
@@ -90,7 +91,8 @@ export function HousePack({ tab }: SheetProps) {
             ...(jobsOn ? [{ title: 'Add the usual jobs', line: `${currentSeasonalPack(m.today).name}: ${listed(currentSeasonalPack(m.today).jobs.map((x) => lower(x.what)))}.`, run: () => addSeason(currentSeasonalPack(m.today).id) }] : []),
           ]}
         />
-      ) : table ? <>{tables(part)}{part === 'appliances' && warrantiesOn && tables('warranties')}</>
+        <Diary of="house" today={m.today} />
+      </> : table ? <>{tables(part)}{part === 'appliances' && warrantiesOn && tables('warranties')}</>
         : part === 'maintenance' ? <Jobs m={m} of={narrowJobs.of} all={!narrowJobs.on} />
           : part === 'appliances' ? <Appliances m={m} of={narrowThings.of} rooms={way === 'rooms'} jobs={jobsOn} />
             : part === 'house' ? <Homes m={m} />
@@ -172,6 +174,7 @@ function Due({ m, jobs, warranties }: { m: HouseView; jobs: boolean; warranties:
           </Part>
         )}
         {!at && roomsOf(m).some((r) => r.name) && <Part name="Rooms" count={roomsOf(m).filter((r) => r.name).length}><RoomMap m={m} jobs={jobs} /></Part>}
+        {!at && <Diary of="house" today={m.today} />}
       </div>
     </>
   );

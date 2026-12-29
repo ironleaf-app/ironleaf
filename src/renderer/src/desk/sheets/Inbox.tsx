@@ -23,6 +23,9 @@ import { awayWeeks, PutAway } from './inbox/Away';
 import { Catch, catchIt } from './inbox/Catch';
 import { CAUGHT_COLS, CaughtRow, type Hands } from './inbox/Caught';
 import { useAway, useInbox } from './inbox/data';
+import { PastedHere } from '../../parts/heap/InHere';
+import { isImage } from '../../lib/resolve';
+import { openPicture } from '../../parts/photo/open';
 import { FromTeam } from './inbox/FromTeam';
 import { FromOutside } from './inbox/FromOutside';
 import { askWhen, chooseTarget, later, placeWords } from './inbox/where';
@@ -85,7 +88,7 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
     { id: '', n, label: 'waiting', title: 'Everything that is waiting' },
     ...(groups.length > 1 ? groups.filter((g) => most.includes(g)).map((g) => ({ id: g.id, n: g.n, label: g.n === 1 ? g.one : g.many })) : []),
     ...(oldest > 0 ? [{ id: 'oldest', n: oldest, label: oldest === 1 ? 'day, the oldest' : 'days, the oldest', tone: oldest >= LONG_DAYS ? ('soon' as const) : undefined, title: 'What has waited longest' }] : []),
-    ...(weeks.some((w) => w.n) ? [{ id: 'away', n: week, label: 'put away this week', draw: weeks.length > 1 && <Weeks of={weeks} name="Put away" /> }] : []),
+    ...(weeks.some((w) => w.n) ? [{ id: 'away', n: week, label: 'put away this week', draw: weeks.filter((w) => w.n > 0).length > 1 && <Weeks of={weeks} name="Put away" /> }] : []),
   ];
   const only = sums.some((s) => s.id === asked) ? asked : '';
   const words = query.trim().toLowerCase();
@@ -119,7 +122,8 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
     arrived.current = true;
   }, [focused, now?.id, items.length, writing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const put = (i: InboxItem, s: InboxSuggestion | undefined = homes[i.id]?.[0]) => (s ? void inbox.file(i, s.target) : void elsewhere(i));
+  // A receipt read off a photo is looked at first: the reading is often a letter or a figure out.
+  const put = (i: InboxItem, s: InboxSuggestion | undefined = homes[i.id]?.[0]) => (s?.target.type === 'receipt' && i.kind === 'file' && isImage(i.path) ? openPicture(i.path) : s ? void inbox.file(i, s.target) : void elsewhere(i));
   const elsewhere = async (i: InboxItem) => {
     const t = await chooseTarget();
     if (t) void inbox.file(i, t);
@@ -255,6 +259,7 @@ export function InboxSheet({ tab, focused }: { tab: TabState; focused: boolean }
           void landFiles(files);
         }}
       >
+        <PastedHere showing={focused} canEdit={canEdit} />
         <FromTeam />
         <FromOutside />
         {inbox.failed && !inbox.items ? <None title="The Inbox couldn’t be read." act={<Btn onClick={inbox.load}>Try again</Btn>}>{inbox.failed}</None>

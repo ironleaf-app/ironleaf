@@ -2,7 +2,7 @@
 // The styles a design can wear. Each is a whole way of laying a page out, not a coat of paint: its letters, its paper, its
 // frame and title block, how a section begins, how a cover is built and how its figures are filled. Pure.
 
-import { contrast, toLch } from '../looks';
+import { contrast, readable, toLch } from '../looks';
 import { mix, skinOf, type Skin, type SkinFace } from '../figure/skin';
 
 export type FaceId = 'geist' | 'serif' | 'besley' | 'familjen' | 'caslon' | 'instrument' | 'newsreader' | 'vollkorn' | 'figtree' | 'jetbrains' | 'courier';
@@ -100,8 +100,8 @@ export interface Dress {
 /** The style's colours and letters, dressed for where it is going. */
 export function dressed(style: Style, d: Dress = {}): Skin {
   const base = d.day && style.day ? { ...style, ...style.day, series: undefined } : style;
-  // Somebody's own colour takes the accent's place when it can be seen on the sheet.
-  const own = d.accent && /^#[0-9a-f]{6}$/i.test(d.accent) && toLch(d.accent)[1] > 0.02 ? d.accent : null;
+  // Somebody's own colour takes the accent's place, lightened or deepened until small words in it read on the sheet.
+  const own = d.accent && /^#[0-9a-f]{6}$/i.test(d.accent) && toLch(d.accent)[1] > 0.02 ? readable(toLch(d.accent), [base.paper], 4.5, contrast(base.paper, '#000000') > contrast(base.paper, '#ffffff')) : null;
   const face = (id: FaceId): SkinFace => (d.office ? OFFICE[FACES[id].office] : { css: FACES[id].css, key: FACES[id].key, bold: FACES[id].bold });
   const skin = skinOf({ paper: base.paper, ink: base.ink, accent: own ?? base.accent, series: own ? undefined : base.series, faces: { head: face(style.head), body: face(style.body), label: face(style.label), mono: face(style.mono) }, r: style.r, sw: style.sw, fill: style.fill, caps: style.caps, scale: d.scale ?? 1 });
   return skin;
