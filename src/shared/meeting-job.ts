@@ -3,6 +3,7 @@
 // were really said (looked for in the transcript, never taken on trust), and all of it waits in pencil until the person
 // keeps it. The email's lists are made from the note itself, so the two can't disagree. Pure: no files, no window.
 
+import { splitStood } from './meets/stood';
 import { dateOf, isIsoDay } from './hub';
 import { datesSaid, dueSupported, transcriptSupport, wholeSentences } from './meeting-notes';
 import { sameJob, sameSubject, sameWhat } from './meetings';
@@ -801,7 +802,7 @@ export function letterFor({ rec, opening, me, today }: { rec: Pick<MeetingRec, '
   const out: string[] = [to.length > 6 ? 'Hi everyone,' : to.length ? `Hi ${joined(to.map((p) => names.get(p)!))},` : 'Hi,', ''];
   const when = !rec.dated ? '' : rec.date === today ? ' today' : ` on ${dayInFull(rec.date)}`;
   out.push(opening || `Thanks for your time${when}. Here is where ${title} landed.`, '');
-  if (rec.decisions.length) out.push('What we decided', ...rec.decisions.map((d) => `- ${sentence(d.text)}`), '');
+  if (rec.decisions.length) out.push('What we decided', ...rec.decisions.map((d) => `- ${sentence(splitStood(d.text).words)}`), '');
   if (open.length) {
     out.push('Who is doing what');
     const by = new Map<string, typeof open>();

@@ -2,11 +2,14 @@
 
 import type { Library } from '../../shared/rewind';
 import type { NoteTold, PasteSeen, PutBack, Undone } from '../../shared/story-told';
+import type { Standing } from '../../shared/stood';
 import type { Ask, Hear } from './types';
 
 export const storyApi = (ask: Ask, hear: Hear) => ({
   /** The story of each line of a note, for its words as they are on the page. */
   note: (path: string, text: string) => ask<NoteTold>('story:note', path, text),
+  /** What a line an AI wrote stands on: its words now first, then as they were before. */
+  stands: (path: string, wordings: string[]) => ask<Standing>('story:stands', path, wordings),
   /** Lines that came in with a paste: where from is read from the clipboard and kept on this PC. */
   pasted: (path: string, seen: PasteSeen) => ask<void>('story:pasted', path, seen),
   /** Every note's copies, by time, for Rewind. */

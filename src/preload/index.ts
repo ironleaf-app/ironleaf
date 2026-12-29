@@ -27,6 +27,7 @@ import type { SpeechHereView } from '../shared/speech-here';
 import type { AiLinkResult, AppSettings, ChatEvent, ChatOptions, ChatResult, ChatStepEvent, ChatTurn, ChatWaiting, ModelConnectionInput, ModelsView, CheckedWrite, FileList, GraphData, GraphSnapshot, LineContext, Mention, MoveResult, NoteMeta, OutgoingLink, RelatedNote, SearchHit, SettingsPatch, Snapshot, SnapshotFile, TagCount, VaultChange, VaultInfo, VaultLockView, NoteSuggestionEvent } from '../shared/types';
 import type { ItemEdit } from '../shared/project-canvas';
 /* wave A */ import type { CommentMention, NoteComments } from '../shared/comments';
+import type { MarginOf } from '../shared/margins';
 import type { MeetingAction } from '../shared/meetings';
 import type { TidyReport } from '../shared/vault-tidy';
 import type { ReviewDraft, ReviewOutcome } from '../shared/weekly-review';
@@ -192,12 +193,14 @@ const api = {
     reveal: () => invoke<void>('vault:reveal'),
   },
   notes: {
+    /** A note's front (shared/page-back.ts): its back is only ever given to the page itself, by `open`. */
     read: (path: string) => invoke<string>('note:read', path),
     /** A note opened in the editor: its words with the fingerprint its saves pass back (guarded, never clobbering). */
-    open: (path: string) => invoke<{ text: string; version: string }>('note:open', path),
+    open: (path: string) => invoke<{ text: string; version: string; shared?: boolean }>('note:open', path),
     /** `by`: a suggested change the person kept (the assistant's) or an earlier version brought back, for the history.
-     *  `base`: the fingerprint of what was read — a save on a stale one comes back unlanded, with both copies kept. */
-    write: (path: string, content: string, by?: 'assistant' | 'restored', base?: string | null, opts?: { imported?: boolean; onConflict?: 'reject' }) => invoke<CheckedWrite>('note:write', path, content, by, base, opts),
+     *  `base`: the fingerprint of what was read — a save on a stale one comes back unlanded, with both copies kept.
+     *  `whole`: the back of the page is in it too, or was taken off; without it, a page keeps the back it has. */
+    write: (path: string, content: string, by?: 'assistant' | 'restored', base?: string | null, opts?: { imported?: boolean; onConflict?: 'reject'; whole?: boolean }) => invoke<CheckedWrite>('note:write', path, content, by, base, opts),
     /** Pass null as the path to create a uniquely named "Untitled" note. */
     create: (path: string | null, content = '', opts?: { imported?: boolean }) => invoke<string>('note:create', path, content, opts),
     resolve: (target: string, from?: string) => invoke<string | null>('note:resolve', target, from),
@@ -273,6 +276,7 @@ const api = {
     write: (path: string, data: NoteComments, source?: { before?: NoteComments; live?: boolean }) => invoke<void>('comments:write', path, data, source),
     move: (from: string, to: string) => invoke<void>('comments:move', from, to),
     mentions: (name: string) => invoke<CommentMention[]>('comments:mentions', name),
+    margins: () => invoke<MarginOf[]>('comments:margins'),
   },
   /** The reference files in the notes folder (3.1 #22): BibTeX and CSL JSON, read from disk only. */
   citationFiles: () => invoke<{ rel: string; text: string }[]>('citations:files'),
@@ -305,7 +309,7 @@ const api = {
   arrange: {
     suggest: (requestId: string, path: string, page: Page, words: string) => invoke<{ answer: string; left?: LeftOut }>('arrange:suggest', requestId, path, page, words),
     cancel: (requestId: string) => invoke<void>('arrange:cancel', requestId),
-    keep: (job: Job & { said: string }) => invoke<{ id: string; made: string[]; changed: string[] }>('arrange:keep', job),
+    keep: (job: Job & { said: string; links?: Job['files'] }) => invoke<{ id: string; made: string[]; changed: string[] }>('arrange:keep', job),
     undo: (id: string) => invoke<{ words: string; back: number; missed: string[] }>('arrange:undo', id),
     jobs: (path?: string) => invoke<{ id: string; at: number; said: string; path: string }[]>('arrange:jobs', path),
   },

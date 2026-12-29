@@ -15,6 +15,8 @@ import { isoDay, readDay } from '../../../../../shared/timeline';
 import type { ProjectView } from '../../../../../shared/types';
 import { plural } from '../../../../../shared/words';
 import { Climb, Curve, Dates, farWords, Lines, Load, type Loaded, type OnLine, Ring, Run, Squares, type Tone } from '../../kit/figures';
+import { openPeople } from '../../../state/life';
+import { NONE_SURE, type SureBy } from '../../../parts/ways/sure';
 import { Btn } from '../../kit/parts';
 import type { Job } from '../../work/jobs';
 import { usePast } from '../../work/past';
@@ -71,20 +73,20 @@ export function loadOf(open: readonly Job[], me: string): Loaded[] {
 }
 
 /** Its key dates and its last day, for one line. */
-export function onLine(hub: HubModel, due: string | null, late: boolean): OnLine[] {
+export function onLine(hub: HubModel, due: string | null, late: boolean, sure: SureBy = NONE_SURE): OnLine[] {
   const dates: OnLine[] = hub.milestones.flatMap((m) => (m.day === undefined ? [] : [{ id: m.id, iso: isoDay(m.day), name: plainText(m.what), is: m.done ? ('done' as const) : m.late ? ('late' as const) : ('next' as const) }]));
   const last = due && dates.find((d) => d.iso === due);
   if (last) last.is = last.is === 'done' ? 'done' : 'end';
   else if (due) dates.push({ id: 'due', iso: due, name: late ? 'It was due' : 'Due', is: late ? 'late' : 'end' });
-  return dates;
+  return dates.map((d) => ({ ...d, ...(d.is === 'next' || d.is === 'end' ? sure.get(d.id) : undefined) }));
 }
 
-export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate, onPerson, ending }: { ending: Ending | null; path: string; view: ProjectView; hub: HubModel; jobs: readonly Job[] | null; today: number; tone: Tone; canEdit: boolean; edit(e: ProjectEdit): void; onDate(id: string): void; onPerson(name: string): void }) {
+export function Band({ sure, path, view, hub, jobs, today, tone, canEdit, edit, onDate, onPerson, ending }: { ending: Ending | null; sure: SureBy; path: string; view: ProjectView; hub: HubModel; jobs: readonly Job[] | null; today: number; tone: Tone; canEdit: boolean; edit(e: ProjectEdit): void; onDate(id: string): void; onPerson(name: string): void }) {
   const p = view.project;
   const g = useGoing(path, p, jobs, today);
   const own = useMemo(() => dashboard({ project: p, props: view.props, logs: view.logs, today: dateOf(isoDay(today)) }), [p, view.props, view.logs, today]);
   const load = useMemo(() => loadOf(g.open, hub.me || 'You'), [g.open, hub.me]);
-  const dates = useMemo(() => onLine(hub, g.due, !g.over && !!g.due && g.due < g.iso), [hub, g.due, g.iso, g.over]);
+  const dates = useMemo(() => onLine(hub, g.due, !g.over && !!g.due && g.due < g.iso, sure), [hub, g.due, g.iso, g.over, sure]);
   // One answer to when it ends: what decides it when that is known, else its pace.
   const when = ending && !g.over ? { leads: ending.is.likely, says: endWords(ending, g.iso) } : { leads: g.leads, says: paceWords(g) };
   const move = (id: string, iso: string) => {
@@ -96,6 +98,9 @@ export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate
   if (!jobs) return <div className="pj-band" data-waiting />;
   const ring = g.far || canEdit;
   const extra = own.map((m) => <Own key={m.type + ('section' in m ? m.section : '')} m={m} today={g.iso} />);
+  // One number of days fits beside the rest: a line of its own would be a rule across the page for one figure.
+  const shown = own.filter(draws);
+  const beside = shown.length === 1 && shown[0].type === 'countdown' && Number(!!ring) + Number(!!g.line) + Number(load.length > 0) < 3;
   if (!g.far && !g.line && load.length < 2 && dates.length < 2 && !own.length && !ending) return null;
   return (
     <section className="pj-band" aria-label="How it is going">
@@ -104,7 +109,7 @@ export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate
           <div className="pj-far">
             <Ring part={g.far?.part ?? null} due={g.gone} tone={tone} size={124} />
             <div>
-              <b>{g.all ? <>{g.done} of {g.all} <small>{g.all === 1 ? 'task' : 'tasks'} done</small></> : <small>No tasks yet</small>}</b>
+              <b>{g.all ? <>{g.done} of {g.all} <small>{g.all === 1 ? 'task' : 'tasks'} done</small></> : <small>{g.over ? 'No tasks were written down' : 'No tasks yet'}</small>}</b>
               {g.far && <p>{g.over ? 'Finished.' : farSays(g)}</p>}
               {canEdit && !g.over && (
                 <>
@@ -126,10 +131,12 @@ export function Band({ path, view, hub, jobs, today, tone, canEdit, edit, onDate
           <div className="pj-who">
             <h2>Who has what</h2>
             <Load of={load.slice(0, 6)} name="Who has what" onPick={onPerson} />
+            {load.length > 1 && <Btn kind="quiet" title="Everybody’s weeks across every project" onClick={() => openPeople(undefined, 'weeks')}>Who is carrying too much</Btn>}
           </div>
         )}
+        {beside && extra}
       </div>
-      {extra.some(Boolean) && own.some(draws) && <div className="pj-own">{extra}</div>}
+      {!beside && extra.some(Boolean) && own.some(draws) && <div className="pj-own">{extra}</div>}
       {ending && !g.over && <Ends of={ending} path={path} today={g.iso} />}
       {dates.length > 1 && <Dates of={dates} start={g.started} today={g.iso} name="Its days on one line" onOpen={onDate} onMove={canEdit ? move : undefined} />}
     </section>

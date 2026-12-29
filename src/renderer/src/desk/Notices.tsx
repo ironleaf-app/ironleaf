@@ -29,10 +29,13 @@ import { focusLine } from './lineFocus';
 /** A meeting's file has its day in its name; the notice says when it is. */
 const plain = (s: string) => wholeDays(factWords(s.replace(/\b\d{4}-\d{2}-\d{2} (?=\p{L})/gu, '')));
 
+/** What it is about, as it is said. */
+export const noticeName = (n: Pick<UnifiedNotification, 'title'>) => plain(n.title);
+
 /** Whether it is about a day, which its last words say. */
 const dated = (n: UnifiedNotification) => n.category === 'client-deadline' || n.ref?.kind === 'task';
 /** What it says, and when: the day it is about if it has one, else when it came. */
-function wordsOf(n: UnifiedNotification): { say: string; when: string } {
+export function wordsOf(n: UnifiedNotification): { say: string; when: string } {
   if (n.when) return { say: plain(n.body), when: n.when };
   if (!dated(n)) return { say: plain(n.body), when: n.kind === 'late-tasks' ? '' : noticeWhen(n.at) };
   const parts = n.body.split(' · ');
@@ -40,7 +43,7 @@ function wordsOf(n: UnifiedNotification): { say: string; when: string } {
   return { say: plain(parts.join(' · ')), when };
 }
 
-function open(n: UnifiedNotification, e?: MouseEvent): void {
+export function openNotice(n: UnifiedNotification, e?: MouseEvent): void {
   if (n.sessionId) void window.nv.notices.open(n.id).catch(showError);
   else if (n.kind === 'late-tasks') A.openTasks();
   else if (n.kind === 'tidy') A.openTidy();
@@ -141,7 +144,7 @@ export function Notices({ onClose }: { onClose(): void }) {
     if (from.current !== here) onClose();
   }, [here]);
 
-  const press = (n: UnifiedNotification, e?: MouseEvent) => (onClose(), open(n, e));
+  const press = (n: UnifiedNotification, e?: MouseEvent) => (onClose(), openNotice(n, e));
   const take = (n: UnifiedNotification, act: () => void) => {
     const at = all.indexOf(n);
     next.current = (all[at + 1] ?? all[at - 1])?.id ?? '-';

@@ -38,8 +38,10 @@ import type { VaultIndex } from './indexer';
 import { foldState, planAreaFold, runAreaFold, undoAreaFold, type FoldWork } from './area-fold';
 import { readTypesFile } from './note-types';
 import { filesFolderFor, titleFromName } from '../shared/file-records';
+import { backOf, frontOf, keepBack, putBack } from '../shared/page-back';
 import type { Vault } from './vault';
 import { vaultFiles } from './vault-home';
+import { plainName } from '../shared/photo/what';
 import { followMoves } from './workspaces';
 import { writeZip } from './zip';
 
@@ -873,6 +875,9 @@ export function registerLife(d: LifeDeps): LifeApi {
     }
     // Both have cards.
     const otherText = await v.read(other.path);
+    // Their backs go together too, and never onto the front.
+    const keepWhole = await v.readWhole(keep.path);
+    const otherBack = backOf(await v.readWhole(other.path));
     const keepRewritten = rewriteMentions(keepTextOrig, renames, keep.title, skipFor(keepTextOrig));
     const otherProps = readProps(otherText);
     const keepProps = readProps(keepRewritten);
@@ -891,14 +896,14 @@ export function registerLife(d: LifeDeps): LifeApi {
     });
     const body = otherText.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, '').trim();
     merged = `${merged.replace(/\s+$/, '')}\n\n${mergedHeading(other.title, dayWords())}\n\n${differing.length ? `${differing.join('\n')}\n\n` : ''}${body}\n`;
-    await v.write(keep.path, merged);
+    await v.write(keep.path, otherBack ? putBack(merged, [backOf(keepWhole), otherBack].filter(Boolean).join('\n\n')) : keepBack(keepWhole, merged), true);
     await d.indexFile(v, keep.path);
     await d.syncAfterWrite?.(keep.path, keepTextOrig, merged);
     // Every link to the other card reaches the kept one, shown as it was written (body links keep their alias; property
     // links are data, rewritten plain), and every other name reads as the kept one (owners, people, attendees, tasks).
     const keepTitle = titleFromPath(keep.path);
     const touched: string[] = [keep.path];
-    const befores: [string, string][] = [[keep.path, keepTextOrig]];
+    const befores: [string, string][] = [[keep.path, keepWhole]];
     for (const m of index.allMeta()) {
       if (m.path === other.path || m.path === keep.path || !/\.md$/i.test(m.path)) continue;
       const text = await v.read(m.path).catch(() => null);
@@ -931,22 +936,22 @@ export function registerLife(d: LifeDeps): LifeApi {
     await d.refreshFiles(v);
     d.changed([...touched, other.path]);
     d.filesChanged();
-    await writeWhole(abs(MERGE_JOURNAL), `${JSON.stringify({ at: new Date().toISOString(), undone: false, keepTitle: keep.title, otherTitle: other.title, otherPath: other.path, movedTo: keptAt, files: befores }, null, 2)}\n`);
+    await writeWhole(abs(MERGE_JOURNAL), `${JSON.stringify({ at: new Date().toISOString(), undone: false, keepTitle: keep.title, otherTitle: other.title, otherPath: other.path, movedTo: keptAt, whole: keep.path, files: befores }, null, 2)}\n`);
     return { path: keep.path, words: `${other.title} merged into ${keep.title}: names, details and notes kept, ${plural(touched.length - 1, 'place')} brought over.` };
   });
 
   handle('people:merge-undo', async () => {
     await d.requireCreate();
     const v = d.vault();
-    const j = JSON.parse((await readSmall(abs(MERGE_JOURNAL))) ?? 'null') as { undone?: boolean; keepTitle?: string; otherTitle?: string; created?: string; otherPath?: string; movedTo?: string; files?: [string, string][] } | null;
+    const j = JSON.parse((await readSmall(abs(MERGE_JOURNAL))) ?? 'null') as { undone?: boolean; keepTitle?: string; otherTitle?: string; created?: string; otherPath?: string; movedTo?: string; whole?: string; files?: [string, string][] } | null;
     if (!j || j.undone) throw new Error('There is no merge to undo.');
     const back: string[] = [];
     for (const [rel, before] of [...(j.files ?? [])].reverse()) {
       const current = await v.read(rel).catch(() => null);
       if (current === null) continue;
-      await v.write(rel, before);
+      await v.write(rel, before, rel === j.whole);
       await d.indexFile(v, rel);
-      await d.syncAfterWrite?.(rel, current, before);
+      await d.syncAfterWrite?.(rel, current, frontOf(before));
       back.push(rel);
     }
     // A card made by the merge goes away; a card moved aside comes back.
@@ -1036,7 +1041,7 @@ export function registerLife(d: LifeDeps): LifeApi {
       for (const it of items) {
         if ((suggestions[it.id] ?? []).some((s) => s.target.kind === 'module' && s.target.module === 'finance')) continue;
         const r = await d.receiptSuggestion(it).catch(() => null);
-        if (r && !r.duplicate) suggestions[it.id] = [{ target: { kind: 'module' as const, module: 'finance', type: 'receipt', name: r.merchant }, why: `Receipt: ${r.merchant}, $${r.total.toFixed(2)} (${r.category})${r.bill ? `. Looks like the ${r.bill.name} bill` : ''}` }, ...(suggestions[it.id] ?? [])].slice(0, 3);
+        if (r && !r.duplicate) suggestions[it.id] = [{ target: { kind: 'module' as const, module: 'finance', type: 'receipt', name: r.merchant }, why: `Receipt: ${plainName(r.merchant)}, $${r.total.toFixed(2)} (${r.category})${r.bill ? `. Looks like the ${r.bill.name} bill` : ''}` }, ...(suggestions[it.id] ?? [])].slice(0, 3);
       }
     // An item that names one of a module's records (a car's fill-up, a trip's boarding pass, an appliance's manual): filing it
     // there comes first, in the module's own words, and the same record isn't offered again as a plain note.

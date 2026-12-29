@@ -37,6 +37,7 @@ import { relatedTo, type RelatedItem } from '../shared/related';
 import { MeaningIndex } from './meaning-index';
 import { applyRerank } from './meaning-rerank';
 import { isKindKey, isStructuralProp, readLinkKinds, relationTargets } from '../shared/relation-links';
+import { frontOf } from '../shared/page-back';
 import { isSystemsTableText, rowsInTableTexts } from '../shared/system-tables';
 import { isBillsTableText, rowsInBillsTexts } from '../shared/bills-table';
 import type { GraphData, GraphSnapshot, LineContext, Mention, NoteMeta, OutgoingLink, PropLink, RelatedNote, SearchHit, TagCount } from '../shared/types';
@@ -51,7 +52,10 @@ interface Chunk {
 
 interface IndexedNote {
   meta: NoteMeta;
+  /** The page's front: all that search, tasks, drafts, exports and the AI ever read (shared/page-back.ts). */
   content: string;
+  /** The page with its back, only for a page that has one. */
+  whole?: string;
   lines: string[];
   /** What it says, line for line: no tags of colour, size or layout (9.0). The very same text when it has none. */
   said: string;
@@ -87,6 +91,9 @@ export function trimSnippet(line: string, index: number, ranges: [number, number
   const moved = ranges.map(([a, b]) => [a - shift, b - shift] as [number, number]).filter(([a, b]) => a >= 0 && b <= text.length && b > a);
   return { line: index, text, ranges: moved };
 }
+/** A year, a month, a week or a day, however it is written: a date, not the name of a page. May and June on their own are people. */
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const SAYS_DATE = new RegExp(`^(?:\\d{4}(?:-(?:W?\\d{2}|Q\\d))?(?:-\\d{2})?|(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,? )?\\d{1,2} ${MONTH}(?:,? \\d{4})?|${MONTH} \\d{4}|week \\d{1,2}(?:,? \\d{4})?)$`, 'i');
 const MIN_NAME_LENGTH = 3;
 const NO_DAYS: readonly string[] = [];
 
@@ -431,8 +438,22 @@ export class VaultIndex {
     return this.notes.get(path)?.meta;
   }
 
+  /** A page's front. Whoever writes a page made from this writes through `writeNote`, which puts its back on again. */
   content(path: string): string | undefined {
     return this.notes.get(path)?.content;
+  }
+
+  /** The page as the file holds it, its back and all: for the file's own keeping (versions, moves), never for a reader. */
+  whole(path: string): string | undefined {
+    const n = this.notes.get(path);
+    return n && (n.whole ?? n.content);
+  }
+
+  /** The pages with something on their back, and what that is. */
+  backs(): { path: string; title: string; front: string; whole: string }[] {
+    const out: { path: string; title: string; front: string; whole: string }[] = [];
+    for (const n of this.notes.values()) if (n.whole !== undefined) out.push({ path: n.meta.path, title: n.meta.label, front: n.content, whole: n.whole });
+    return out;
   }
 
   /** What a note says, without the tags that only say how it looks. */
@@ -440,7 +461,12 @@ export class VaultIndex {
     return this.notes.get(path)?.said;
   }
 
-  set(path: string, content: string, mtime: number, size: number, born?: number): void {
+  /** Hears each note as it is taken in: its words before (undefined: new to it) and now. */
+  changed: ((path: string, was: string | undefined, now: string) => void) | null = null;
+
+  set(path: string, whole: string, mtime: number, size: number, born?: number): void {
+    const content = frontOf(whole);
+    if (this.changed && !isPrivatePath(path)) this.changed(path, this.content(path), content);
     // Locked notes are never indexed (10.0 v2locked): the vault listing keeps them out, and this door refuses them
     // too, so no caller can ever put one in search, the graph, tasks, reminders or the assistant's reading.
     if (isPrivatePath(path)) {
@@ -475,7 +501,7 @@ export class VaultIndex {
     };
     const lines = content.split(/\r?\n/);
     const said = saidIn(content);
-    this.notes.set(path, { meta, content, lines, said, saidLines: said === content ? lines : said.split(/\r?\n/), chunks: splitIntoChunks(path, content) });
+    this.notes.set(path, { meta, content, ...(content === whole ? {} : { whole }), lines, said, saidLines: said === content ? lines : said.split(/\r?\n/), chunks: splitIntoChunks(path, content) });
     const reminders = findReminders(content);
     if (reminders.length) this.reminderLines.set(path, reminders);
     else this.reminderLines.delete(path);
@@ -729,14 +755,16 @@ export class VaultIndex {
 
   /** Lines in other notes that mention this note's title or an alias without linking to it. */
   unlinkedMentions(path: string): LineContext[] {
-    const names = this.namesFor(path);
+    const names = this.namesFor(path).filter((n) => !SAYS_DATE.test(n));
     if (!names.length) return [];
     const quick = new RegExp(names.map(escapeRegExp).join('|'), 'i');
     const out: LineContext[] = [];
     for (const note of this.notes.values()) {
       if (note.meta.path === path || this.isExcluded(note.meta.path) || this.linksTo(note, path) || !quick.test(note.content)) continue;
+      // What stands in its fields is a fact about it, and is told as one.
+      const from = note.lines[0] === '---' ? note.lines.indexOf('---', 1) + 1 : 0;
       note.lines.forEach((line, i) => {
-        if (names.some((n) => findUnlinkedPhrase(line, n) >= 0)) {
+        if (i >= from && names.some((n) => findUnlinkedPhrase(line, n) >= 0)) {
           out.push({ source: note.meta.path, sourceTitle: note.meta.title, line: i, context: withoutNotes(line) });
         }
       });
@@ -759,7 +787,7 @@ export class VaultIndex {
       if (target === path || linked.has(target) || this.isExcluded(target)) continue;
       for (const name of this.namesFor(target)) {
         // A year, a month or a day written in a note is a date, not the name of the page for it.
-        if (/^\d{4}(?:-(?:W?\d{2}|Q\d))?(?:-\d{2})?$/i.test(name)) continue;
+        if (SAYS_DATE.test(name)) continue;
         // Cheap pre-filter: every word of the name must appear somewhere in the note.
         const nameWords = tokenize(name);
         if (!nameWords.length || !nameWords.every((w) => words.has(w))) continue;

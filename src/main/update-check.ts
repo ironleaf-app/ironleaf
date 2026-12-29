@@ -112,6 +112,8 @@ export interface LatestInfo {
   notes: string;
   windows?: UpdateAsset;
   linux?: UpdateAsset;
+  /** Said only to stop every copy looking towns up by name (src/main/parts/weather.ts), without an update. */
+  places?: false;
 }
 export type UpdateStage = 'idle' | 'downloading' | 'verifying' | 'ready' | 'installing';
 /** What the window is told (the banner and the Settings rows read this and nothing else). */
@@ -160,6 +162,8 @@ interface Stored {
   pending: Pending | null;
   updated: UpdateState['updated'];
   failed: UpdateState['failed'];
+  /** As the last release list read said it, until one says otherwise. */
+  places?: false;
 }
 
 /** x.y.z numbers of a version ("v2.0.1", "2.0", "2.0.1-beta.1" → [2,0,1]); null when it is not a version. */
@@ -224,7 +228,7 @@ export function parseLatest(text: unknown): LatestInfo | null {
   const date = typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : '';
   const windows = asset(r.windows);
   const linux = asset(r.linux);
-  return { version: (r.version as string).trim().replace(/^v/, ''), date, notes, ...(windows ? { windows } : {}), ...(linux ? { linux } : {}) };
+  return { version: (r.version as string).trim().replace(/^v/, ''), date, notes, ...(windows ? { windows } : {}), ...(linux ? { linux } : {}), ...(r.places === false && { places: false as const }) };
 }
 
 export const assetFor = (latest: LatestInfo, platform: string): UpdateAsset | undefined => (platform === 'win32' ? latest.windows : platform === 'linux' ? latest.linux : undefined);
@@ -738,6 +742,7 @@ export class UpdateChecker {
             pending: p && typeof p === 'object' && versionParts(p.to) && typeof p.from === 'string' ? { from: p.from, to: p.to as string, notes: typeof p.notes === 'string' ? p.notes.slice(0, 2000) : '', file: typeof p.file === 'string' ? p.file : '' } : null,
             updated: u && typeof u === 'object' && typeof u.version === 'string' ? { version: u.version, from: typeof u.from === 'string' ? u.from : '', notes: typeof u.notes === 'string' ? u.notes.slice(0, 2000) : '' } : null,
             failed: f && typeof f === 'object' && typeof f.version === 'string' && typeof f.words === 'string' ? { version: f.version, words: f.words.slice(0, 500) } : null,
+            ...(raw.places === false && { places: false as const }),
           };
         }
       } catch {
@@ -884,8 +889,8 @@ export class UpdateChecker {
               this.access = access;
               if (this.stage === 'idle') this.latest = null;
               const notice = await this.d.fetch(PUBLIC_NOTICE_URL, { signal: controller.signal, redirect: 'error', cache: 'no-store', headers: { accept: 'application/json' } });
-              const { version, date, notes } = await this.readRelease(PUBLIC_NOTICE_URL, notice, controller.signal);
-              latest = { version, date, notes };
+              const { version, date, notes, places } = await this.readRelease(PUBLIC_NOTICE_URL, notice, controller.signal);
+              latest = { version, date, notes, ...(places === false && { places }) };
             } else {
               latest = await this.readRelease(site.url, res, controller.signal);
             }
@@ -908,6 +913,8 @@ export class UpdateChecker {
         }
         this.latest = latest;
         this.access = access;
+        if (latest.places === false) this.stored.places = false;
+        else delete this.stored.places;
         this.stored.checkedAt = new Date(this.d.now?.() ?? Date.now()).toISOString();
         await this.save();
       } catch (err) {
@@ -923,6 +930,12 @@ export class UpdateChecker {
       return state;
     })();
     return this.checking;
+  }
+
+  /** Whether towns may be looked up by name, as the last release list read had it. Asks nothing of anybody. */
+  async mayFindPlaces(): Promise<boolean> {
+    await this.load();
+    return this.stored.places !== false;
   }
 
   /** A new sign-in or plan can unlock the current release without waiting for the daily check. */
@@ -1289,6 +1302,9 @@ export async function checkForUpdate(): Promise<{ version: string } | null> {
   const state = await running.check(true);
   return state.available ? { version: state.available.version } : null;
 }
+
+/** Read from what the update check already keeps. */
+export const mayFindPlaces = async (): Promise<boolean> => (await running?.mayFindPlaces()) ?? true;
 
 export function updateAccountChanged(): void {
   void running?.accountChanged();

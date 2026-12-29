@@ -40,7 +40,7 @@ const COLS: readonly Col[] = [
 const waits = (l: TidyLine) => l.status === 'waiting' || l.status === 'failed';
 const noteOf = (path: string) => called(A.titleOf(path));
 /** The heading says what is wrong with it, so a line is the note's own name; a link is the name it leads to. */
-const nameOf = ({ target, lines: [l] }: Pile) => (target !== undefined ? called(target) : l.kind === 'duplicate' || !l.paths[0] ? inWords(l.title) : noteOf(l.paths[0]));
+const nameOf = ({ target, lines: [l] }: Pile) => (target !== undefined ? called(target.split('/').pop() || target) : l.kind === 'duplicate' || !l.paths[0] ? inWords(l.title) : noteOf(l.paths[0]));
 /** What would put it right, on its button. */
 function fixOf({ lines }: Pile): string {
   const { action } = lines[0];

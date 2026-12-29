@@ -30,6 +30,10 @@ export interface ModelsService {
   /** Why nothing can be asked with this choice (gone, no key, nothing set up), or null when it can be. */
   problem?(choice: ModelChoice | null | undefined): Failure | null;
   stream(choice: ModelChoice | null, systemPrompt: string, messages: ChatMessageIn[], opts: StreamOptions): Promise<StreamResult>;
+  /** What is taken out of every question on its way to a model (src/main/back-guard.ts). */
+  keepOut?(from: (words: string) => string): void;
+  /** Hears every question and its answer (src/main/parts/stood.ts). */
+  hear?(fn: (q: { rules: string; given: string[]; said: string; of?: string }) => void): void;
   test(connectionId: string, modelId: string): Promise<{ ok: boolean; words: string }>;
   /** Whether Ironleaf keeps the keys (it does: the person's own, in the KeyStore). */
   readonly ownKeys: boolean;

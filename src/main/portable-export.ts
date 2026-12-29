@@ -1,5 +1,6 @@
 import { filesFolderFor } from '../shared/file-records';
 import { createHash } from 'node:crypto';
+import { backAt, frontOf } from '../shared/page-back';
 import { projectOwnsFolder } from '../shared/project-file';
 // Export everything (31 Oct 2026): one zip saved where the person chooses. Notes exactly as on disk (folders kept),
 // attachments and assets beside them, one CSV per record type, a plain README, and nothing secret unless "Include
@@ -150,7 +151,9 @@ export async function exportPortable(o: ExportPortableInput): Promise<PortableRe
     for (const f of kept) {
       throwIfCancelled(o.shouldCancel);
       if (++n % 40 === 0) await new Promise((r) => setImmediate(r));
-      yield { name: f.rel, abs: f.abs, mtime: f.mtime };
+      // A project's zip is for whoever is given it, so the backs of its pages stay. The whole library's is this person's own.
+      const front = o.project && isNoteRel(f.rel) ? await fsp.readFile(f.abs, 'utf8').then((t) => (backAt(t) === null ? null : frontOf(t))) : null;
+      yield front === null ? { name: f.rel, abs: f.abs, mtime: f.mtime } : { name: f.rel, data: Buffer.from(front, 'utf8'), mtime: f.mtime };
     }
     for (const { p, b } of privateBytes) {
       throwIfCancelled(o.shouldCancel);

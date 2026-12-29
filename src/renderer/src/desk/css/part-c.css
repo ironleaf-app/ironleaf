@@ -1,0 +1,119 @@
+/* Before it goes: what is worth a look on the left, the page as it will be read beside it. */
+.d-slip.x-bf-slip { width: min(1180px, calc(100vw - 40px)); height: fit-content; min-height: min(480px, calc(100vh - 80px)); max-height: min(860px, calc(100vh - 80px)); }
+.x-bf-slip[open] { display: flex; flex-direction: column; overflow: hidden; container: before-slip / inline-size; }
+.x-bf-two { flex: 1 1 auto; display: grid; grid-template: minmax(0, 1fr) / minmax(340px, 5fr) minmax(0, 7fr); min-height: 0; }
+.x-bf-list { min-height: 0; padding: var(--s-5); overflow-y: auto; }
+.x-bf-list > header { margin-bottom: var(--s-5); }
+.x-bf-list > header > h2 { font: 650 var(--f-5)/1.25 var(--head); letter-spacing: -.018em; }
+.x-bf-list > header > p { margin-top: var(--s-1); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.x-bf-page { min-height: 0; padding: var(--s-5); overflow-y: auto; background: var(--sheet-2); outline-offset: -2px; }
+.x-bf-page > .reading-page { max-width: 640px; margin: 0 auto; padding: 0; }
+::highlight(before-at) { background-color: var(--hi); color: var(--ink); }
+.x-bf-foot { flex: none; margin: 0; padding: var(--s-3) var(--s-5) var(--s-4); border-top: 1px solid var(--rule); }
+.x-bf-back { font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-2); }
+@container before-slip (width < 760px) {
+  .x-bf-two { grid-template: none / minmax(0, 1fr); overflow-y: auto; }
+  .x-bf-list, .x-bf-page { overflow: visible; }
+}
+
+/* A thing worth a look: what it is, why, and what can be done. */
+.x-bf > li { display: grid; gap: var(--s-1); padding: var(--s-3) 0 var(--s-4); }
+.x-bf > li:first-child { padding-top: 0; }
+.x-bf > li + li { border-top: 1px solid var(--rule-2); }
+.x-bf b { font: 550 var(--f-3)/1.42 var(--head); letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: pretty; }
+.x-bf > li > span { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
+.x-bf-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin-top: var(--s-1); }
+.x-bf-acts > .d-btn { white-space: normal; text-align: start; }
+.x-bf-acts > .d-btn[data-kind='quiet']:first-child, .x-bf-more { margin-inline-start: calc(-1 * var(--s-3)); }
+.x-bf-none { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.x-bf-ai { display: grid; justify-items: start; gap: var(--s-2); margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--rule); }
+/* Always in reach at the foot of the list, however long that is. */
+.x-bf-list > :is(.x-bf-ai, .x-bf-ends) { position: sticky; bottom: calc(-1 * var(--s-5)); margin-bottom: calc(-1 * var(--s-5)); padding-bottom: var(--s-4); background: var(--sheet); margin-inline: calc(-1 * var(--s-1)); border-inline: var(--s-1) solid var(--sheet); }
+.x-bf-ai > div { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); }
+/* The first press has a line to itself, and the quiet ones under it start where its edge does, whatever the look's letters are. */
+.x-bf-ai > div > .d-btn:first-child:not(:last-child) { margin-inline-end: 100%; }
+.x-bf-ai > div > .d-btn[data-kind='quiet']:nth-child(2) { margin-inline-start: calc(-1 * var(--s-3)); }
+/* What scrolls under it fades out first: a line ruled just above it would stand beside its own. */
+.x-bf-list > .x-bf-ai::before { content: ''; position: absolute; inset: calc(-1 * var(--s-5)) 0 calc(100% + 1px); background: linear-gradient(transparent, var(--sheet)); pointer-events: none; }
+.x-bf-ai > p { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); }
+
+/* Under a letter: the message stays above it. */
+.x-bf-under { padding-block: var(--s-3) var(--s-2); }
+.x-bf-under > .d-part { margin-top: var(--s-4); }
+.x-bf-under > .d-part:first-child { margin-top: 0; }
+
+/* What a shorter page leaves out, line by line. */
+.x-bf-count { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.x-bf-count + .d-part { margin-top: var(--s-5); }
+.x-bf-goes > li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s-3); padding-bottom: var(--s-3); }
+.x-bf-goes > li > p { font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.x-bf-goes > li[data-in] > p { color: var(--ink-3); }
+.x-bf-goes mark { padding-inline: var(--s-0); background: var(--hi); color: var(--ink); border-radius: var(--r-s); }
+.x-bf-goes small { display: block; margin-top: var(--s-1); font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-3); }
+.x-bf-goes > li > .d-btn { min-height: 30px; margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-3)) 0 0; }
+.x-bf-ends { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--rule); }
+
+/* The back of a page: the same page turned over, in the note's own box and under its own line. */
+.x-back { position: absolute; z-index: 6; inset: 0; display: flex; flex-direction: column; background: var(--sheet-2); animation: x-back-in 200ms var(--settle); }
+@keyframes x-back-in { from { opacity: 0; transform: perspective(1800px) rotateY(-9deg); } }
+@media (prefers-reduced-motion: reduce) { .x-back { animation: none; } }
+.x-back > header { flex: none; padding: var(--s-5) max(var(--pad), (100cqi - var(--measure)) / 2) var(--s-4); }
+.x-back > header > p { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); text-wrap: pretty; }
+.x-back > header b { font-weight: 600; color: var(--ink); }
+.x-back > .note-editor { padding-top: var(--s-3); }
+.x-back .cm-content { padding-bottom: 20vh; }
+.n-sheet:has(> .n-body > .n-page > .x-back) :is(.n-tools, .n-words, .x-lean-open), .n-page:has(> .x-back) > .n-edge { display: none; }
+/* With the way to the back beside the rest, how many words is the one to give way on a narrow page. */
+@container sheet (width < 820px) { .n-words:has(~ .x-back-door) { display: none; } }
+
+/* What your notes say of whoever you are writing to. */
+.x-their { display: grid; justify-items: start; gap: var(--s-2); padding-bottom: var(--s-4); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink); overflow-wrap: anywhere; }
+.x-bf-list > .x-their { margin-bottom: var(--s-4); border-bottom: 1px solid var(--rule); }
+.d-part .x-their { padding: var(--s-2) 0 0; }
+.x-their h3 { font: 550 var(--f-3)/1.42 var(--head); letter-spacing: -.01em; }
+.x-their > p + h3 { margin-top: var(--s-1); }
+.x-their small { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-their ul { display: grid; gap: var(--s-1); width: 100%; }
+.x-their li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-3); color: var(--ink-2); }
+.x-their li > span { flex: 1 1 260px; }
+.x-their li > .d-btn { min-height: 30px; margin-inline-end: calc(-1 * var(--s-3)); }
+.x-their > .d-btn { margin-inline-start: calc(-1 * var(--s-3)); }
+
+/* One page made for one reader: whom for, and what has changed on the page it came from. */
+.x-one { display: grid; gap: var(--s-4); }
+.x-one > p { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); overflow-wrap: anywhere; }
+.x-one > .x-one-busy { padding-block: var(--s-5); color: var(--ink); }
+.x-one-none { padding-block: var(--s-3); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
+.x-moved > .d-scroll { flex: 1 0 100%; max-height: 36vh; overflow-y: auto; padding: 0 var(--s-3) var(--s-3) 0; font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.x-moved ul { display: grid; }
+.x-moved li { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s-2) var(--s-4); padding-block: var(--s-3); border-top: 1px solid var(--rule); }
+.x-moved dl { flex: 1 1 340px; display: grid; grid-template-columns: minmax(4.4em, max-content) 1fr; gap: var(--s-1) var(--s-4); align-items: baseline; }
+.x-moved dt { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
+.x-moved dd { min-width: 0; }
+.x-moved :is(del, ins) { text-decoration: none; }
+.x-moved del { color: var(--ink-3); text-decoration: line-through; }
+.x-moved ins { background: var(--hi); }
+.x-moved li > div { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.x-moved > .d-scroll > p { padding-top: var(--s-3); border-top: 1px solid var(--rule); color: var(--ink-2); }
+
+/* How you write: where it is learnt from, and the lines it comes to. */
+.x-way { display: grid; justify-items: start; gap: var(--s-3); }
+.x-way > p { font: 400 var(--f-2)/1.5 var(--prose); color: var(--ink-2); max-width: 66ch; }
+.x-way > ul { width: 100%; }
+.x-way li { display: flex; align-items: baseline; gap: var(--s-3); padding: var(--s-1) 0; font: 400 var(--f-3)/1.5 var(--prose); overflow-wrap: anywhere; }
+.x-way li + li { border-top: 1px solid var(--rule-2); }
+.x-way li > span { flex: 1; min-width: 0; }
+.x-way li small { display: block; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.x-way li > .d-btn { min-height: 28px; }
+.x-way > textarea { width: 100%; resize: vertical; }
+.x-way-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.x-way-acts > span { font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.x-way-asks { display: grid; gap: var(--s-3); padding-block: var(--s-3); }
+.x-way-asks > h3 { font: 550 var(--f-3)/1.42 var(--head); letter-spacing: -.01em; }
+
+/* What an AI's line stands on: your own lines, each with the note it is in. */
+.x-stands { display: grid; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--rule-2); }
+.x-stands > ul { display: grid; gap: var(--s-2); }
+.x-stands q { display: block; color: var(--ink-2); font-style: italic; }
+.x-stands li > .d-link { display: block; width: fit-content; }
+.x-none { display: block; margin-top: var(--s-1); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); user-select: none; }

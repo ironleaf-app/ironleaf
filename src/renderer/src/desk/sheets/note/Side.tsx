@@ -111,7 +111,7 @@ export function Side({ path, whole }: { path: string; whole?: boolean }) {
       )}
       {unwritten.length > 0 && (
         <Held name="Not written yet" say={String(unwritten.length)}>
-          <Few of={unwritten}>{(name) => <button key={name} type="button" className="n-side-row" data-new disabled={!canEdit} title={`Write “${A.titleOf(name)}”`} onClick={(e) => void A.openLink(name, path, A.whereOf(e))}><Icon name="plus" size={14} /><span>{A.titleOf(name)}</span></button>}</Few>
+          <Few of={unwritten}>{(name) => <button key={name} type="button" className="n-side-row" data-new disabled={!canEdit} title={`Write “${A.titleOf(name)}”`} onClick={(e) => void A.openLink(name, path, A.whereOf(e))}><Icon name="plus" size={14} /><span>{said(name)}</span></button>}</Few>
         </Held>
       )}
     </section>

@@ -44,17 +44,17 @@ function openOne(type: 'inbox' | 'people' | 'meetings', where: W.Where = 'curren
   setWorkspace((ws) => W.open(ws, { type, path: `${type}:` }, where));
 }
 export const openInbox = (where?: W.Where) => openOne('inbox', where);
-/** People, or one part of them: who you owe, who owes you, who has gone quiet. */
-export function openPeople(where?: W.Where, part?: PeoplePart): void {
+/** People, or one part of them: who you owe, who owes you, who has gone quiet, or who is carrying too much. */
+export function openPeople(where?: W.Where, part?: PeoplePart | 'weeks'): void {
   if (part) {
     peopleAsk = part;
     window.dispatchEvent(new CustomEvent('nv-people-ask'));
   }
   openOne('people', where);
 }
-let peopleAsk: PeoplePart | null = null;
+let peopleAsk: PeoplePart | 'weeks' | null = null;
 /** The part left for People, taken once: as the page starts, or as it hears it when it is open. */
-export function takePeopleAsk(): PeoplePart | null {
+export function takePeopleAsk(): PeoplePart | 'weeks' | null {
   const a = peopleAsk;
   peopleAsk = null;
   return a;

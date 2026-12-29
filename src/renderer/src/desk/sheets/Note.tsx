@@ -3,7 +3,7 @@
 // pencil until it is kept.
 
 import { outOfTab } from '../../parts/make/readTabs';
-import { NoteParts } from '../../parts/note';
+import { NoteParts, NoteSays, NoteUnder } from '../../parts/note';
 import type { NotePlace } from '../../parts/types';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -706,6 +706,7 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
       <SaveNoticeBar path={path} tabId={tab.id} />
       {!isPrivate && <PublishedMark path={path} />}
       {place && !past && <NoteParts slot="Above" at={place} />}
+      {place && !past && <NoteSays at={place} />}
       <div className="n-body">
         <div ref={noteMainRef} className="n-page" data-wide={!prefsNow.readableWidth || undefined} data-hide-first={hideFirst || undefined} data-paper={paper && !past ? (paperBox(paper).w > 900 ? 'wide' : 'tall') : undefined} style={past ? undefined : paperStyle(paper)}>
           {past && text !== null ? (
@@ -738,6 +739,7 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
         </div>
         {text !== null && !isPrivate && !past && <><Comments path={path} /><MindMap tabId={tab.id} path={path} title={pageTitle} onJump={jumpTo} /></>}
       </div>
+      {place && !past && <NoteUnder at={place} />}
       {shareLinkOpen && !isPrivate && <ShareLinkDialog path={path} title={pageTitle} markdown={text ?? ''} onClose={() => setShareLinkOpen(false)} />}
     </article>
   );

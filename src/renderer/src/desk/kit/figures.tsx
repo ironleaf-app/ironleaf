@@ -65,7 +65,7 @@ export function Tally<T extends string>({ of, value, onChange, name }: { of: rea
   return (
     <div className="g-tally" role="group" aria-label={name}>
       {of.map((x) => (
-        <button key={x.id} type="button" className="g-sum" data-tone={x.n ? x.tone : undefined} data-nought={!x.n || undefined} aria-pressed={value === undefined ? undefined : value === x.id} title={x.title} onClick={() => onChange(x.id)}>
+        <button key={x.id} type="button" className="g-sum" data-tone={x.n ? x.tone : undefined} data-nought={!x.n || x.n === '0' || undefined} aria-pressed={value === undefined ? undefined : value === x.id} title={x.title} onClick={() => onChange(x.id)}>
           <b>{x.n}</b>
           <span>{x.label}</span>
           {x.draw}
@@ -240,7 +240,9 @@ export function Beat({ of, name }: { of: readonly number[]; name: string }) {
 
 /** A person's initials, on a colour that only says whose they are. */
 export function Who({ name, size }: { name: string; size?: 'big' | 'small' }) {
-  return <span className="g-who" data-tone={memberTone(name)} data-size={size} title={name} aria-hidden="true">{personInitials(name)}</span>;
+  // "Mia Tran, builder" is Mia Tran, in the colour that name has everywhere else.
+  const who = name.replace(/(?:,\s+|\s+[(–—-]\s*)\p{Ll}.*$/u, '');
+  return <span className="g-who" data-tone={memberTone(who)} data-size={size} title={name} aria-hidden="true">{personInitials(who)}</span>;
 }
 /** A few people as their initials, and how many more. */
 export function Whos({ of, most = 3 }: { of: readonly string[]; most?: number }) {
@@ -501,7 +503,8 @@ export function Hours({ of, now, from = 7 * 60, to = 19 * 60, held, onOpen, menu
     // On two lines, the best place to turn it: taken when that keeps it clear of the next one, or on the page.
     const two = words.slice(1).reduce((best, _, n) => Math.min(best, Math.max(wideAs(words.slice(0, n + 1).join(' '), fonts[0]), wideAs(words.slice(n + 1).join(' '), fonts[0])) + 12), long);
     const room = (slots[i + 1] ? x(slots[i + 1].from) - NAME_GAP : width) - x(s.from);
-    const wide = Math.max(least, Math.min(NAME_MOST, long > room && two <= room ? room : long));
+    // Never narrower than its two lines need: the end of a name isn't lost under the second.
+    const wide = Math.max(least, Math.min(long, Math.max(two, Math.min(NAME_MOST, long > room && two <= room ? room : long))));
     return { ...s, label, at: x(s.from), wide, lines: long > wide ? 2 : 1 };
   });
   const put = namesUnder(names, width, NAME_GAP);
@@ -537,7 +540,7 @@ export function Hours({ of, now, from = 7 * 60, to = 19 * 60, held, onOpen, menu
     const s = of.find((o) => o.id === here?.dataset.slot);
     if (s?.task && onMove) onMove(s.id, Math.max(0, Math.min(24 * 60 - QUARTER, s.from + step * QUARTER)));
   };
-  const flag = (min: number, is: 'now' | 'over') => <i key={is} className="g-hours-now" data-is={is} data-end={x(min) > width - 44 || undefined} style={{ left: x(min) }}><b>{clockOf(min)}</b></i>;
+  const flag = (min: number, is: 'now' | 'over') => <i key={is} className="g-hours-now" data-is={is} data-end={x(min) > width - 60 || undefined} style={{ left: x(min) }}><b>{clockOf(min)}</b></i>;
   const marks = [
     ...free.map((f) => {
       const long = howLong(f.to - f.from);
@@ -602,6 +605,9 @@ export interface OnLine {
   name: string;
   /** Done, late, still to come, or the last day of all. */
   is: 'done' | 'late' | 'next' | 'end';
+  /** How sure the day is, and what says so: solid, hatched or dotted, and the word beside the day. */
+  sure?: 'sure' | 'likely' | 'doubtful';
+  why?: string;
 }
 /** A row for each name, left to right: the first of four with room for it, or -1 for a name that goes without one. Where
  *  they crowd, those with the lowest `last` are named first. */
@@ -653,7 +659,7 @@ export function Dates({ of, today, start, onOpen, onMove, name }: { of: readonly
     const at = held ? x(iso) : clear[i];
     const label = briefly(d.name, 80);
     const long = wideAs(label, font) + 8;
-    const wide = Math.min(width, long <= 250 ? Math.max(56, long) : onTwoLines(label, font, 250));
+    const wide = Math.min(width, long <= 250 ? Math.max(d.sure ? 128 : 56, long) : onTwoLines(label, font, 250));
     return { ...d, label, iso, at, wide, turns: long > 250, left: Math.max(0, Math.min(width - wide, at - 8)) };
   });
   const rows = inRows(spots.map((d) => ({ ...d, last: d.is === 'end' || held?.id === d.id ? -1 : Math.abs(daysApart(today, d.iso)) + (d.is === 'done' ? 1e6 : 0) })));
@@ -676,10 +682,11 @@ export function Dates({ of, today, start, onOpen, onMove, name }: { of: readonly
               type="button"
               className="g-date"
               data-is={d.is}
+              data-sure={d.sure}
               data-row={d.row}
               data-held={held?.id === d.id || undefined}
               style={vars(d.row < 0 ? { '--at': '10px', '--left': `${d.at - 10}px`, '--wide': '21px' } : { '--at': `${d.at - d.left}px`, '--left': `${d.left}px`, '--wide': `${d.wide}px` })}
-              title={`${d.name}, ${longDay(d.iso, today)}${onMove && d.is !== 'done' ? '. Drag to move it.' : ''}`}
+              title={`${d.name}, ${longDay(d.iso, today)}${d.sure ? `, ${d.sure}. ${d.why}` : ''}${onMove && d.is !== 'done' ? `${d.sure ? '' : '.'} Drag to move it.` : ''}`}
               onClick={(e) => !held && onOpen(d.id, e.currentTarget)}
               onKeyDown={(e) => {
                 const step = onMove && d.is !== 'done' && e.altKey ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] : undefined;
@@ -711,7 +718,7 @@ export function Dates({ of, today, start, onOpen, onMove, name }: { of: readonly
             >
               <i />
               <b>{d.label}</b>
-              <span>{dayYear(d.iso, today)}</span>
+              <span>{dayYear(d.iso, today)}{d.sure && `, ${d.sure}`}</span>
             </button>
           ))}
         </>

@@ -77,6 +77,8 @@ export interface Prefs {
   paper: '' | PaperSize;
   /** Focus writing (3.1): the block being written stays bright, the rest eases back, the caret's line glides to the middle. */
   focusWriting: boolean;
+  /** What lies around the words eases back while they are being written, and is back when the writing stops. */
+  quietWriting: boolean;
   newNotePlace: NewNotePlace;
   newNoteFolder: string;
   /** A line of plain words with a day in it offers to be a task. */
@@ -299,6 +301,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoPair: true,
   foldHeadings: true,
   focusWriting: false,
+  quietWriting: true,
   showMarks: false,
   toolbar: true,
   newPaper: PLAIN,
@@ -458,7 +461,7 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   if (has('autoSize')) next.autoSize = bool(p.autoSize, current.autoSize);
   if (has('fontSize')) next.fontSize = Math.round(num(p.fontSize, 12, 26, current.fontSize));
   if (has('defaultMode')) next.defaultMode = pick(p.defaultMode, ['live', 'source', 'reading'] as const, current.defaultMode);
-  for (const key of ['offerTasks', 'dayWords', 'offerAnswers', 'readableWidth', 'beside', 'lineNumbers', 'spellcheck', 'inlineTitle', 'autoPair', 'foldHeadings', 'focusWriting', 'showMarks', 'toolbar', 'wordBar', 'rightTools', 'slashMenu', 'wordCount', 'confirmDelete', 'wikilinks', 'showAllFiles'] as const) {
+  for (const key of ['offerTasks', 'dayWords', 'offerAnswers', 'readableWidth', 'beside', 'lineNumbers', 'spellcheck', 'inlineTitle', 'autoPair', 'foldHeadings', 'focusWriting', 'quietWriting', 'showMarks', 'toolbar', 'wordBar', 'rightTools', 'slashMenu', 'wordCount', 'confirmDelete', 'wikilinks', 'showAllFiles'] as const) {
     if (has(key)) next[key] = bool(p[key], current[key]);
   }
   if (has('paper')) next.paper = pick(p.paper, ['', 'a4', 'letter', 'legal', 'a5', 'a3'] as const, current.paper);

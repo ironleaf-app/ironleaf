@@ -424,6 +424,46 @@ What isn't in the file: the tries wait in Ironleaf's own folder on the PC (`tria
 
 The code is in `src/shared`: `trial*.ts`, `put-down*.ts` and `holidays.ts`.
 
+## The back of a page
+
+The back is the end of the same file, from its own heading on:
+
+```markdown
+# Wholesale terms for Corner Crumb
+
+- 12 kg a week at $34.00 a kilo
+
+## Back of the page
+
+- We could take 5% off if they take 20 kg
+```
+
+Everything from that heading down is the back, whatever the heading's level. It is left out of every share, sent page, print, export and AI question. When it isn't clear which side a line is on, it counts as the back. Another app shows the whole file, back and all, so send a page from Ironleaf when the back matters.
+
+What isn't in the file: notes written in the margin of a line. They are kept with the note's comments, follow their line when it moves, and are in no share or export.
+
+The code is in `src/shared`: `page-back.ts` and `margins.ts`.
+
+## What people say of a decision, and who does what
+
+These are plain lines you can write by hand. Ironleaf reads them, and writes them the same way:
+
+```markdown
+- Warm white for the back wall — for Mia and Tom; against Ana (too dear)
+- Warm white for the back wall (instead of “grey”, settled on 1 December in [[Harbour Street planning]])
+```
+
+In a family calendar, under a heading called `Who does what`:
+
+```markdown
+- Mon and Wed: Wren does pick-up
+- Fri: Dad has the car
+```
+
+A step is taken to be an outside job by its words, or by `#outside` on its line. On somebody's page, the lines under `How they like it` are shown when you write to them.
+
+The code is in `src/shared`: `meets/stood.ts`, `meets/instead.ts`, `duties.ts`, `weather.ts` and `theirs/`.
+
 ## In other apps
 
 | | What it shows |

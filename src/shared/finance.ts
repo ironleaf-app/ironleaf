@@ -1411,6 +1411,8 @@ export interface ReceiptFromWords {
   date: string;
 }
 
+/** What a receipt says over the shop's name, or beside it: never the name. */
+const RECEIPT_NO_NAME = /^\W*(?:(?:tax )?(?:invoice|receipt)(?: (?:no|number|#).*)?|(?:customer|merchant|store) copy|duplicate|welcome(?: to)?|thank ?you.*|eftpos.*|(?:a\.?b\.?n|ph|phone|tel|fax|www)\b.*)\W*$/i;
 const RECEIPT_TOTAL_CUE = /\b(total|balance due|amount due|total due|grand total|amount payable|to pay|eftpos|visa|mastercard|approved)\b/i;
 
 /** A receipt read from its words (OCR from a photo, text from a PDF): merchant, total and day. The total is the
@@ -1436,7 +1438,7 @@ export function receiptFromWords(words: string, today: Date = new Date()): Recei
     for (const line of lines) for (const n of amountsOn(line)) total = Math.max(total ?? 0, n);
   }
   if (total === null || !(total > 0)) return null;
-  const merchant = (lines.find((l) => /[a-z]{2,}/i.test(l) && !/^\d[\d,]*(\.\d{2})?$/.test(l) && l.replace(/[^a-z]/gi, '').length >= 2) ?? 'Receipt').replace(/^[*#>•\-–—]+\s*/, '').slice(0, 60).trim() || 'Receipt';
+  const merchant = (lines.find((l) => /[a-z]{2,}/i.test(l) && !RECEIPT_NO_NAME.test(l) && !/^\d[\d,]*(\.\d{2})?$/.test(l) && l.replace(/[^a-z]/gi, '').length >= 2) ?? 'Receipt').replace(/^[*#>•\-–—]+\s*/, '').slice(0, 60).trim() || 'Receipt';
   let date: string | null = null;
   for (const line of lines) {
     const m = /(\d{4}-\d{2}-\d{2})|(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})|((?:[a-z]{3,9},?\s+)?\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?(?:,?\s+\d{4})?)/i.exec(line);
@@ -1446,6 +1448,26 @@ export function receiptFromWords(words: string, today: Date = new Date()): Recei
     }
   }
   return { merchant, total: Math.round(total * 100) / 100, date: date ?? isoOf(today) };
+}
+
+/** A receipt as somebody read it themselves, over what its words were read as. */
+export interface ReceiptRight {
+  merchant: string;
+  total: number;
+  date: string;
+  category?: string;
+  /** Its picture is left where it is. */
+  stays?: boolean;
+}
+/** The same, held to what a payment is. Throws in words for whoever typed it. */
+export function receiptPutRight(r: ReceiptRight): ReceiptFromWords {
+  const merchant = String(r.merchant ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, 60);
+  const total = readMoney(r.total);
+  const date = readIsoDay(r.date);
+  if (!merchant) throw new Error('Say who was paid.');
+  if (total === null || !(total > 0)) throw new Error('Say how much was paid.');
+  if (!date) throw new Error('Say which day it was paid.');
+  return { merchant, total: Math.round(total * 100) / 100, date };
 }
 
 export interface ReceiptBillMatch {

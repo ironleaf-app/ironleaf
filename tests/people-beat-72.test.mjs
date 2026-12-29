@@ -61,8 +61,9 @@ test('what is late among what is owed', () => {
 });
 
 test('a number at the top counts exactly the people it shows', () => {
-  const card = { type: 'person', youOwe: 1, owesYou: 0, nextMeeting: { id: 'm', title: 'Talk', date: '2026-12-16' } };
+  const card = { type: 'person', path: 'People/Mia.md', youOwe: 1, owesYou: 0, nextMeeting: { id: 'm', title: 'Talk', date: '2026-12-16' } };
   assert.equal(isPart(card, 'people', today, false), true);
+  assert.equal(isPart({ ...card, path: undefined }, 'people', today, false), false, 'a name only written in a project isn’t one of your people yet');
   assert.equal(isPart(card, 'owe', today, false), true);
   assert.equal(isPart(card, 'owed', today, false), false);
   assert.equal(isPart(card, 'meet', today, false), true);

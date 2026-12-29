@@ -13,6 +13,7 @@ import { fillTemplate, type TemplateVars } from './dates';
 import { frontMatterRange } from './frontmatter';
 import { fillFields, type TemplateAnswers } from './template-fields';
 import { emptyProject, parseProject, projectKey, serializeProject, type Project } from './project-file';
+import { passage } from './words';
 
 export type TemplateGroup = 'notes' | 'projects' | 'docs' | 'reports';
 /** note: starts a note · project: shapes a new project · report: how the former host app writes a report (not a note to
@@ -124,7 +125,7 @@ export function templateDescription(text: string): string {
   for (const raw of body.split(/\r?\n/)) {
     if (/^\s*#/.test(raw)) continue;
     const line = raw.replace(/^#+\s*|^[-*+]\s+(\[[ xX]\]\s*)?|^>\s*(\[![^\]]*\]\s*)?/g, '').replace(/[*_`]|\{\{[^}]*\}\}/g, '').trim();
-    if (line.length > 3 && !/^\|/.test(line)) return line.slice(0, 160);
+    if (line.length > 3 && !/^\|/.test(line)) return passage(line, 160);
   }
   return '';
 }

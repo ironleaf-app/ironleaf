@@ -41,7 +41,7 @@ export function Look() {
         </Setting>
         <OnOff of="readableWidth" name="Comfortable line length" say="Lines stay easy to read, however wide the sheet." />
         <OnOff of="beside" name="What is beside a page" say="One column at the right, where there is room: what a note is linked to, or the row under the pointer in a list." />
-        <OnOff of="hoverPreview" name="Preview links on hover" say="Rest the pointer on a link to see the note it leads to. Off, hold Ctrl as well." />
+        <OnOff of="hoverPreview" name="Preview links on hover" say="Rest the pointer on a link to see the note it leads to, or on a short form for what it stands for. Off, hold Ctrl as well." />
         <WithAi><OnOff of="chatSuggestions" name="Questions to ask the AI" say="A few that suit the day or the note, beside it and in an empty conversation." /></WithAi>
       </Part>
       <Part name="Fonts">

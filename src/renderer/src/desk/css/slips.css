@@ -18,7 +18,7 @@
 .sl-ask > .d-slip-say > .d-pick { margin-inline-end: calc(-1 * var(--s-1)); }
 .sl-tick { display: flex; align-items: flex-start; gap: var(--s-3); font: 400 var(--f-3)/1.45 var(--prose); }
 /* A list too long for its slip turns under its edge. */
-.sl-list { max-height: min(52vh, 560px); margin-inline: calc(-1 * var(--s-3)); padding-inline: var(--s-3); overscroll-behavior: contain; }
+.sl-list { max-height: max(240px, calc(100vh - 330px)); margin-inline: calc(-1 * var(--s-3)); padding-inline: var(--s-3); overscroll-behavior: contain; }
 .sl-list > .d-part:first-child { margin-top: 0; }
 .sl-list > .d-part { margin-top: var(--s-5); }
 /* A choice at a row's end keeps its mark: the kit cuts long words off there. */
@@ -106,7 +106,7 @@
 .sl-plan > .d-said { padding-inline-start: var(--s-4); border-inline-start: 1px solid var(--rule); }
 .sl-day > li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: var(--s-2); min-height: calc(var(--long) * 13px); padding: var(--s-1) var(--s-3) var(--s-2); border-radius: var(--r-s); background: var(--wash); font: 400 var(--f-2)/1.4 var(--prose); }
 .sl-day > li[data-over] { background: var(--red-wash); }
-.sl-day time { font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-3); white-space: nowrap; }
+.sl-day time { font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-2); white-space: nowrap; }
 .sl-fates .d-row { align-items: center; }
 
 /* Two names, one person: what makes them look alike, then the answer. */

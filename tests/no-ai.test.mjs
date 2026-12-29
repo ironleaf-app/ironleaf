@@ -1,7 +1,7 @@
 // The one switch for all of the AI (Settings › AI, "Use AI"): off, nothing is sent to one whatever asks, other AI apps
 // are let in no further, and no list on screen offers it. On again, everything is as it was.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -84,10 +84,14 @@ test('the Index and the commands leave out what the AI does', () => {
   assert.deepEqual(words, []);
   assert.ok(here.length > M.ABILITIES.length - 15, 'and nothing else goes with it');
   assert.ok(!M.searchAbilities('ask the assistant', false).length);
-  const commands = readFileSync(path.join(root, 'src/renderer/src/state/commands.ts'), 'utf8').split('\n').filter((l) => /^ {2}\{ id: '/.test(l));
+  // Each part keeps its own commands.
+  const parts = path.join(root, 'src/renderer/src/parts');
+  const files = [path.join(root, 'src/renderer/src/state/commands.ts'), ...readdirSync(parts).map((d) => path.join(parts, d, 'commands.ts')).filter((f) => existsSync(f))];
+  const commands = files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^ {2}\{ id: '/.test(l)));
   const said = commands.filter((l) => /name: '[^']*(?:\bAI\b|assistant)/.test(l) && !/ ai: true,/.test(l));
   assert.deepEqual(said, [], 'a command that names the AI is marked as its');
   // Whatever an Index entry left out here runs is marked too, so the line doesn't offer it either.
-  const gone = M.ABILITIES.filter((a) => !here.includes(a) && a.target.kind === 'command' && a.id !== 'privacy-levels').map((a) => a.target.command);
+  const kept = new Set(here.map((a) => a.id));
+  const gone = M.ABILITIES.filter((a) => !kept.has(a.id) && a.target.kind === 'command' && !['privacy-levels', 'stands-on'].includes(a.id)).map((a) => a.target.command);
   for (const id of gone) assert.match(commands.find((l) => l.includes(`{ id: '${id}',`)) ?? '', / ai: true,/, id);
 });

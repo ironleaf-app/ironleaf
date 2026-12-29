@@ -5,6 +5,7 @@ import { Transaction } from '@codemirror/state';
 
 import { drawnWhereItIs } from './drawn';
 import { focusWritingExtension } from './focusWriting';
+import { quietWritingExtension } from './quietWriting';
 import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo } from '@codemirror/commands';
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -82,6 +83,9 @@ export interface EditorHost {
   timeFormat(): string;
   wikilinks(): boolean;
   version(): number;
+  /** Words beside the page that are only the person's (its back), by what an empty one says: no AI is asked about them,
+   *  and nothing said or suggested about the page is marked on them. */
+  aside?: string;
   /** A doc's head element for this tab (views/DocHead.tsx draws into it). */
   docHead?(): HTMLElement | null;
   /** The note's foot element for this tab (components/NoteFoot.tsx draws into it). */
@@ -465,6 +469,7 @@ export interface Compartments {
   spell: Compartment;
   fold: Compartment;
   focus: Compartment;
+  quiet: Compartment;
   editable: Compartment;
   indent: Compartment;
   /** Undo history, compartmented so a wholesale replacement from disk can reset it (fnv3 F26). */
@@ -474,7 +479,7 @@ export interface Compartments {
 }
 
 export function newCompartments(): Compartments {
-  return { mode: new Compartment(), gutter: new Compartment(), pairs: new Compartment(), spell: new Compartment(), fold: new Compartment(), focus: new Compartment(), editable: new Compartment(), indent: new Compartment(), hist: new Compartment(), vim: new Compartment() };
+  return { mode: new Compartment(), gutter: new Compartment(), pairs: new Compartment(), spell: new Compartment(), fold: new Compartment(), focus: new Compartment(), quiet: new Compartment(), editable: new Compartment(), indent: new Compartment(), hist: new Compartment(), vim: new Compartment() };
 }
 
 /** Tab indents with a tab or spaces, this wide (Settings › Writing). */
@@ -525,7 +530,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     highlightActiveLine(),
     caretLineAfterTouch,
     findExtension(),
-    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), tagCompletions, calloutCompletions, slashCompletions({ off: () => !prefsNow().slashMenu, dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote }), /* wave A */ citeCompletions], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
+    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), tagCompletions, calloutCompletions, slashCompletions({ off: () => !!host.aside || !prefsNow().slashMenu, dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote }), /* wave A */ citeCompletions], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
     keymap.of([
       // Tab takes the highlighted suggestion first (t136, 9 Nov 2026: it indented instead, leaving the suggestions
       // open), then moves in tables, then indents the list item itself — a plain indent only when none applies.
@@ -556,6 +561,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     c.spell.of(spellExtension(prefs.spellcheck)),
     c.fold.of(foldExtension(prefs.foldHeadings)),
     c.focus.of(focusWritingExtension(prefs.focusWriting)),
+    c.quiet.of(quietWritingExtension(prefs.quietWriting)),
     c.editable.of(editableExtension(canEdit)),
     headerField(header),
     drawnWhereItIs,
@@ -565,7 +571,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     footField(host),
     pressBeside,
     onPaperField,
-    placeholder('Start writing…  Type [[ to link a note, / for more.'),
+    placeholder(host.aside ?? 'Start writing…  Type [[ to link a note, / for more.'),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && u.transactions.some((tr) => !tr.annotation(Transaction.remote))) host.onChange(u.state.doc.toString());
     }),
@@ -573,11 +579,15 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     tablesByHand,
     picturesByHand(host.path, picturesOf(host)),
     events(host),
-    formatBar({ off: () => !prefsNow().wordBar, wikilinks: host.wikilinks, askAbout: askAboutFor(host.path), selectionAction: selectionActionFor(host.path), /* wave A */ ...waveAFormatBar(host.path) }),
-    // The assistant's suggested changes waiting in this note (state/suggestions.ts).
-    suggestionsExtension(host.path),
-    /* wave A */ waveAExtensions(host.path),
-    partsEditor({ path: host.path, tab: host.tab ?? '' }),
+    host.aside
+      ? formatBar({ off: () => !prefsNow().wordBar, wikilinks: host.wikilinks })
+      : [
+          formatBar({ off: () => !prefsNow().wordBar, wikilinks: host.wikilinks, askAbout: askAboutFor(host.path), selectionAction: selectionActionFor(host.path), /* wave A */ ...waveAFormatBar(host.path) }),
+          // The assistant's suggested changes waiting in this note (state/suggestions.ts).
+          suggestionsExtension(host.path),
+          /* wave A */ waveAExtensions(host.path),
+          partsEditor({ path: host.path, tab: host.tab ?? '' }),
+        ],
     theme,
   ];
 }
@@ -653,7 +663,7 @@ function selectionActionFor(path: string): ((action: string, words: string) => v
 export function previewContext(host: EditorHost): PreviewContext {
   return {
     path: host.path,
-    propertiesAsText: () => prefs().propertiesShow === 'source',
+    propertiesAsText: () => !!host.aside || prefs().propertiesShow === 'source',
     isResolved: (target) => !!resolveNote(target, host.path) || getState().files.some((f) => f.kind !== 'note' && (f.rel === target || f.rel.split('/').pop() === target)),
     version: () => host.version(),
     isDoc: () => isDocPath(host.path),

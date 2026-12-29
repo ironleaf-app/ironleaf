@@ -77,6 +77,19 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="10.5.0" date="2026-12-29">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.5.0</url>
+      <description>
+        <p>It says what you need to know, from what your notes already say:</p>
+        <ul>
+          <li>A new project’s first plan comes from your finished ones like it, with what they really took</li>
+          <li>Finish the day and it walks through tomorrow with you, and Today says when enough is enough</li>
+          <li>Before a message goes, it finds the hard part, what they will ask and what could go</li>
+          <li>Paste an email or photograph a receipt, and each thing in it goes where it belongs</li>
+          <li>Turn a page over: the back is for you, and is never sent, shared or printed</li>
+        </ul>
+      </description>
+    </release>
     <release version="10.4.0" date="2026-12-29">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.4.0</url>
       <description>

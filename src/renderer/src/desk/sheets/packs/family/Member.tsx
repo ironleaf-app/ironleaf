@@ -48,7 +48,7 @@ export function MemberPage({ tab, state, mem, path }: FamilyProps & { path: stri
       acts={<Btn kind="main" disabled={!canEdit} onClick={() => eventForm(state, undefined, today, m.name)}>Put something on their week</Btn>}
       top={
         <Part name="The next seven days">
-          <Seven days={daysFrom(state.calendar, state.members, today, 7).map((d) => ({ ...d, items: forPerson(d.items, m.name) }))} state={state} today={today} />
+          <Seven days={daysFrom(state.calendar, state.members, today, 7).map((d) => ({ ...d, items: forPerson(d.items, m.name) }))} state={state} today={today} only={m.name} />
         </Part>
       }
     >

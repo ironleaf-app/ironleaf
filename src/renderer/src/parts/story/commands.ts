@@ -6,6 +6,7 @@ import type { MenuItem } from '../../components/Menu';
 import * as A from '../../state/actions';
 import { hotkeyOf, type Command, type CommandContext } from '../../state/commands';
 import { toast } from '../../state/store';
+import { turnedItem } from '../meets/turned';
 import { askDay, isShown, openLine, placeIn, show } from './state';
 import { lineHere, lineUnder } from './where';
 
@@ -15,7 +16,7 @@ export const STORY_COMMANDS: Command[] = [
   {
     id: 'line-story',
     name: 'Where this line came from',
-    keywords: 'who wrote this line history of this line blame source origin changed before said earlier wording pasted copied from',
+    keywords: 'where did this come from what does it stand on ai wrote lines of mine who wrote this line history of this line blame source origin changed before said earlier wording pasted copied from',
     hotkey: 'Mod+Alt+H',
     icon: 'history',
     note: true,
@@ -53,7 +54,7 @@ export const STORY_INSERTS: string[] = [];
 export function lineItems(target: HTMLElement | null, x: number, y: number): MenuItem[] {
   const at = lineUnder(target, x, y);
   if (!at) return [];
-  return [{ separator: true }, { label: 'Where this line came from', icon: 'history', hotkey: hotkeyOf(STORY_COMMANDS[0]), run: () => openLine(at.tab, at.line) }];
+  return [{ separator: true }, { label: 'Where this line came from', icon: 'history', hotkey: hotkeyOf(STORY_COMMANDS[0]), run: () => openLine(at.tab, at.line) }, ...turnedItem(at.tab, at.line)];
 }
 
 /** Rewind, on a day: with a note, only that one is on the scale. */

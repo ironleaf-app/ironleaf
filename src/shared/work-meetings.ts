@@ -10,6 +10,7 @@
 // Also here: a transcript someone pastes or uploads (Teams or Zoom's VTT, SRT, "Name: words" or "[00:01:02] Name: …")
 // read into the recorder's own transcript lines; the prep pack's words; the agent tools. Pure: no files, no DOM.
 
+import { splitStood } from './meets/stood';
 import { ACTION_HEADING, AGENDA_HEADING, DECISION_HEADING, findActions, FILED_MARK, isMeetingNote, meetingDate, notePeople, readAction, sameWhat } from './meetings';
 import { isIsoDay } from './hub';
 import { isoDay, readDay } from './days';
@@ -129,6 +130,11 @@ export function lineInAgenda(text: string, line: number): boolean {
   }
   return false;
 }
+/** What is on a meeting's agenda, from its words alone. */
+export function agendaOf(text: string): MeetingItem[] {
+  const lines = text.split(/\r?\n/);
+  return sectionsOf(lines, frontEnd(lines)).filter((s) => AGENDA.test(s.words)).flatMap((s) => itemsOf(lines, s));
+}
 const DECISIONS = DECISION_HEADING;
 const ACTIONS = ACTION_HEADING;
 const SUMMARY = /^(meeting\s+)?summary$/i;
@@ -153,7 +159,7 @@ export function sectionsOf(lines: string[], from: number): { words: string; leve
   }
   return out;
 }
-const frontEnd = (lines: string[]) => {
+export const frontEnd = (lines: string[]) => {
   if (lines[0]?.trim() !== '---') return 0;
   for (let i = 1; i < Math.min(lines.length, 400); i++) if (/^(---|\.\.\.)\s*$/.test(lines[i])) return i + 1;
   return 0;
@@ -563,12 +569,22 @@ export interface PrepItem {
   from: string;
   overdue?: boolean;
 }
+/** Where the last one of a run stopped, and whether this one's agenda begins there already. */
+export interface StoppedAt {
+  words: string;
+  line: number;
+  after?: string;
+  path: string;
+  title: string;
+  date: string;
+  first: boolean;
+}
 export interface PrepPack {
   meeting: { path: string; title: string; date: string; time: string };
   /** Each attendee's open items: theirs to do, and what others wait on them for; the last time they met. */
   people: { name: string; theirs: PrepItem[]; lastMet: { path: string; title: string; date: string } | null }[];
   /** The series' last meeting: its open actions and the agenda items it didn't reach. */
-  last: { path: string; title: string; date: string; open: PrepItem[]; notReached: string[] } | null;
+  last: { path: string; title: string; date: string; open: PrepItem[]; notReached: string[]; stopped?: StoppedAt } | null;
   /** The project's open items needing attention. */
   project: { name: string; path: string; items: PrepItem[] } | null;
   /** Earlier meetings with most of the same people: their open actions. */
@@ -680,7 +696,8 @@ export function followUpDraft(m: MeetingRec, done: (a: MeetingActionRec) => bool
   const greeting = voice?.greeting?.trim() ?? '';
   const signoff = voice?.signoff?.trim() ?? '';
   const lines = [...(greeting ? [greeting, ''] : []), `Thanks for ${title} on ${dayName(m.date)}.`, ''];
-  lines.push('What we decided:', ...(m.decisions.length ? m.decisions.map((d) => `- ${d.text}`) : ['- Nothing was recorded as decided.']), '');
+  // Who was against it is for the notes, not for a letter to everyone.
+  lines.push('What we decided:', ...(m.decisions.length ? m.decisions.map((d) => `- ${splitStood(d.text).words}`) : ['- Nothing was recorded as decided.']), '');
   const open = m.actions.filter((a) => !done(a));
   lines.push('Actions:', ...(open.length ? open.map((a) => `- ${a.what}${a.who ? ` (${a.who})` : ''}${a.due ? `, by ${dayName(a.due)}` : a.whenWords ? `, ${whenInLine(a.whenWords)}` : ''}`) : ['- No actions are still open.']), ...(signoff ? ['', signoff] : []));
   return { subject, text: lines.join('\n') };

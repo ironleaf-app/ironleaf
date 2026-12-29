@@ -21,6 +21,8 @@ export interface Under {
   project?: string;
   /** Somebody it is owed to, who is named in it when it is written. */
   owed?: Parameters<typeof owedTo>[1];
+  /** Kept word for word: a day it says is not when it is due. */
+  exact?: true;
   /** Kept somewhere of the page's own, which says where it went. */
   write?(words: string, due: string | null): Promise<void>;
 }
@@ -39,8 +41,8 @@ async function takeOut(path: string, line: string): Promise<void> {
   await docs.writeThrough(path, lines.toSpliced(at, 1).join('\n'), 'task-undo');
 }
 
-async function addTask(typed: string, { facts = {}, project, owed, write }: Omit<Under, 'say'>, today: string): Promise<Added | null> {
-  const { words: bare, due: said } = readTyped(typed, today);
+async function addTask(typed: string, { facts = {}, project, owed, exact, write }: Omit<Under, 'say'>, today: string): Promise<Added | null> {
+  const { words: bare, due: said } = exact ? { words: typed.trim(), due: null } : readTyped(typed, today);
   if (!bare) return null;
   const words = owed ? owedTo(bare, owed) : bare;
   const due = said ?? facts.due ?? null;

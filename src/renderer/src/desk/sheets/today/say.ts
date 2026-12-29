@@ -30,7 +30,7 @@ export function daySays({ now, meets, due, late, done }: DaySaid): string {
   if (next) return [first, `${next.what} ${on ? 'after it' : 'next'}, at ${at(next.from)}${!on && next.from - minute < 60 ? `, in ${next.from - minute} ${next.from - minute === 1 ? 'minute' : 'minutes'}` : ''}.`].filter(Boolean).join(' ');
   if (first) return `${first} Nothing else has a time today.`;
   if (due.length || late) return meets.length ? 'The day’s meetings are over.' : 'No meetings today.';
-  return `${done ? `Nothing left for today. ${some(done, 'task', 'tasks', true)} done.` : 'Nothing is due today'}${done ? '' : meets.length ? ', and the day’s meetings are over.' : ', and there are no meetings.'}`;
+  return `${done ? `${minute >= 15 * 60 ? 'That is enough for today' : 'Nothing left for today'}. ${some(done, 'task', 'tasks', true)} done.` : 'Nothing is due today'}${done ? '' : meets.length ? ', and the day’s meetings are over.' : ', and there are no meetings.'}`;
 }
 
 /** Another day: what it holds, or what it held. */

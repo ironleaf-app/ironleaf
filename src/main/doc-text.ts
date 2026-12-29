@@ -5,6 +5,7 @@
 // (emails, older Office files, RTF) go to the former host app's document reader. Pictures have no words here (no OCR).
 // Nothing is written anywhere: these only read.
 
+import { frontOf } from '../shared/page-back';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { inflateRaw } from 'node:zlib';
@@ -563,7 +564,10 @@ export async function readFileText(abs: string, ext: string, size: number, o: Re
     if (kind === 'bridge') text = await withTimeout(o.bridge!(abs), 60_000);
     else {
       const buf = await fsp.readFile(abs);
-      if (kind === 'text') text = plainText(buf, ext.toLowerCase());
+      if (kind === 'text') {
+        const said = plainText(buf, ext.toLowerCase());
+        text = said && ext.toLowerCase() === 'md' ? frontOf(said) : said;
+      }
       else if (kind === 'office') text = await officeText(buf, ext, max);
       else {
         if (!o.pdf) {

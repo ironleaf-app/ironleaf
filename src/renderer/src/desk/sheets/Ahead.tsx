@@ -5,7 +5,7 @@
 import { plainText } from '../../../../shared/plain-text';
 import { useMemo, useState, type DragEvent, type MouseEvent } from 'react';
 import { howLong } from '../../../../shared/day-hours';
-import { aheadSays, roomFor, soonDay, whyWords, type Bit, type LaidDay } from '../../../../shared/ahead';
+import { aheadSays, alikeFrom, alikeSays, roomFor, soonDay, whyWords, type Bit, type LaidDay } from '../../../../shared/ahead';
 import { daysApart, longDay, midDay } from '../../../../shared/hub';
 import { isoDay, todayDay } from '../../../../shared/timeline';
 import { minutesWords } from '../../../../shared/task-plan';
@@ -19,11 +19,16 @@ import { type Sum, Tally } from '../kit/figures';
 import { Btn, Cell, type Col, Keys, Ledger, None, Part, Pick, Row, Rows, SheetPage, Tick, Wait } from '../kit/parts';
 import type { SheetProps } from '../sheet';
 import { keepPlan, say, useAhead } from '../work/ahead';
+import { useEarly } from '../work/early';
 import { jobFacts, whereWords } from '../work/JobRows';
 import { useJobs, useUndoKey, type Job } from '../work/jobs';
 import { Road, type Flag, type OnDay, type Tone } from './ahead/Road';
 import { useEntries } from './timeline/Many';
 import { liftJob } from './today/DayHours';
+import { isMine } from './projects/cards';
+import { stepsOf, useWent, type Paced } from './projects/Ends';
+import { sureFor } from '../../parts/ways/sure';
+import { upper } from '../../../../shared/noticed/say';
 
 type Which = 'week' | 'room' | 'start' | 'miss' | 'late' | 'stuck';
 const COLS: Col[] = [{ id: 'tick', w: '18px' }, { id: 'what', w: 'minmax(0, 1fr)' }, { id: 'long', w: '84px', end: true }, { id: 'by', w: '144px', end: true }];
@@ -33,6 +38,7 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 export function AheadSheet({ tab, focused }: SheetProps) {
   const api = useJobs();
   const a = useAhead(api);
+  const early = useEarly(api, a);
   const [day, setDay] = useState('');
   const [which, setWhich] = useState<Which | null>(null);
   const onKeyDown = useUndoKey(focused);
@@ -43,6 +49,7 @@ export function AheadSheet({ tab, focused }: SheetProps) {
     for (const m of a?.meetings ?? []) if (!m.over) out.set(m.day, [...(out.get(m.day) ?? []), { name: m.name, min: m.at ? m.at.to - m.at.from : 0 }]);
     return out;
   }, [a?.meetings]);
+  const went = useWent(api);
   const flags = useMemo(() => {
     if (!a) return [];
     const last = a.rooms.at(-1)!.iso;
@@ -56,8 +63,14 @@ export function AheadSheet({ tab, focused }: SheetProps) {
       .filter((x) => x.iso >= a.today && x.iso <= last)
       // A project's own last day and a key date on it are one flag.
       .filter((x, _, all) => x.m.kind !== 'due' || !all.some((y) => y.p === x.p && y.m.kind === 'date' && y.iso === x.iso));
-    return out.sort((x, y) => x.iso.localeCompare(y.iso)).map((x) => ({ id: x.m.id, iso: x.iso, project: x.p.path, projectName: x.p.name, end: x.m.kind === 'due' || x.p.due === x.m.day, name: x.m.kind === 'due' ? `${x.p.name} due` : x.m.words, say: `${x.m.kind === 'due' ? 'Due' : x.m.words}, ${x.p.name}, ${longDay(x.iso, a.today)}`, ...(land.get(x.p.path) ?? { left: 0, last: '' }) }));
-  }, [a, projects]);
+    const paced = new Map<string, Paced>();
+    const pacedOf = (path: string): Paced => { let is = paced.get(path); if (!is) { const jobs = (api.jobs ?? []).filter((j) => j.t.project === path); paced.set(path, (is = { steps: stepsOf(jobs, a), went: went ?? [], today: a.today, jobs: new Map(jobs.map((j) => [j.t.key, j])) })); } return is; };
+    return out.sort((x, y) => x.iso.localeCompare(y.iso)).map((x) => {
+      const end = x.m.kind === 'due' || x.p.due === x.m.day;
+      const is = sureFor(pacedOf(x.p.path), { id: x.m.id, words: x.m.words, day: x.iso, end });
+      return { id: x.m.id, iso: x.iso, project: x.p.path, projectName: x.p.name, end, ...(is ? { sure: is.sure, why: is.why } : {}), name: x.m.kind === 'due' ? `${x.p.name} due` : x.m.words, say: `${x.m.kind === 'due' ? 'Due' : x.m.words}, ${x.p.name}, ${longDay(x.iso, a.today)}${is ? `, ${is.sure}. ${is.why}` : ''}`, ...(land.get(x.p.path) ?? { left: 0, last: '' }) };
+    });
+  }, [a, projects, api.jobs, went]);
 
   if (!a) return <SheetPage tab={tab} room="wide" title="Ahead"><Wait lines={8} name="Laying out the weeks" /></SheetPage>;
   const { today, laid, by } = a;
@@ -136,7 +149,7 @@ export function AheadSheet({ tab, focused }: SheetProps) {
       <section key={d.iso} className="ah-one">
         <header>
           <h3>{soonDay(d.iso, today)}</h3>
-          <span>{d.off ? d.off : d.min ? `${howLong(d.used)} of ${howLong(d.min)}${d.booked ? `, around ${howLong(d.booked)} of meetings` : ''}` : 'No time left'}</span>
+          <span>{d.off ? d.off : d.min ? `${howLong(d.used)} of ${howLong(d.min)}${d.booked ? `, around ${howLong(d.booked)} of meetings` : ''}` : 'No time left'}{d.iso === today && a.like?.n ? <span title={alikeFrom(a.like)}>. {alikeSays(a.like).replace(/\.$/, '')}</span> : null}</span>
         </header>
         {d.of.length > 0 && <Ledger name={longDay(d.iso, today)} cols={COLS} bare short>{d.of.map((b) => row(b.key, b, d.iso))}</Ledger>}
         {!d.off && fill.length > 0 && spare >= 15 && (
@@ -175,6 +188,7 @@ export function AheadSheet({ tab, focused }: SheetProps) {
   const list = which === 'start' ? starts : which === 'miss' ? laid.misses.map((m) => m.key) : which === 'late' ? lates : null;
   const names: Record<string, string> = { start: 'To start this week', miss: 'Won’t be done in time', late: 'Late already, and when each fits' };
   const nothing = !a.work.length;
+  const loose = nothing ? (api.jobs ?? []).filter((j) => !j.t.done && isMine(j) && j.info.group === 'none') : [];
 
   return (
     <div className="ah" onKeyDown={onKeyDown}>
@@ -187,7 +201,7 @@ export function AheadSheet({ tab, focused }: SheetProps) {
           <>
             <Btn kind="quiet" onClick={() => A.openSingle('away', 'current')}>Going away</Btn>
             <Pick className="ah-hours" name="How much time you have" menu={hoursMenu}>{`About ${howLong(ways.day)} a day`}</Pick>
-            <Btn kind="main" disabled={!api.canEdit || nothing} title="Plans each of these for the day it stands on. The days they are due stay" onClick={keep}>Keep this week</Btn>
+            {!nothing && <Btn kind="main" disabled={!api.canEdit} title="Plans each of these for the day it stands on. The days they are due stay" onClick={keep}>Keep this week</Btn>}
           </>
         }
         menu={() => [
@@ -195,7 +209,13 @@ export function AheadSheet({ tab, focused }: SheetProps) {
           { label: 'Timeline', icon: 'timeline', run: () => A.openTimeline() },
         ]}
       >
-        {nothing ? <None title="Nothing has a day on it yet" act={<Btn kind="main" onClick={() => A.openTasks()}>Open Tasks</Btn>}>Give a task a day, and this page lays the weeks out around it: what fits, what doesn’t, and the last day each can be started.</None> : (
+        {nothing && loose.length > 0 ? (
+          <Part name="Waiting for a day" count={loose.length} acts={<Btn kind="quiet" onClick={(e) => A.openTasks(A.whereOf(e), { when: 'none' })}>See them in Tasks</Btn>}>
+            <Rows name="Waiting for a day">
+              {loose.slice(0, 14).map((j) => <Row key={j.t.key} name={j.info.title || j.t.words} facts={[<span key="w">{whereWords(j)}</span>]} always acts={api.canEdit && <Btn aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, dayMenu(j))}>Give it a day</Btn>} onOpen={(e) => A.openAtLine(j.t.path, j.t.line, A.whereOf(e))} />)}
+            </Rows>
+          </Part>
+        ) : nothing ? <None title="Nothing has a day on it yet" act={<Btn kind="main" onClick={() => A.openTasks()}>Open Tasks</Btn>}>Give a task a day, and this page lays the weeks out around it: what fits, what doesn’t, and the last day each can be started.</None> : (
           <>
             <Tally name="The weeks in numbers" value={which ?? ('' as Which)} onChange={press} of={sums} />
             <Road
@@ -239,6 +259,7 @@ export function AheadSheet({ tab, focused }: SheetProps) {
                             facts={[<span key="due" data-tone="late">Due {midDay(soonDay(m.due, today))}</span>, <span key="on">{m.lands ? `Done ${midDay(soonDay(m.lands, today))} at this pace` : 'No room for it in these six weeks'}</span>]}
                             always
                             acts={<Btn aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, [
+                              ...(early.whoFor(j) ? [{ label: `Tell ${early.whoFor(j)}`, icon: 'send' as const, run: () => early.write({ j, who: early.whoFor(j)!, due: m.due, lands: m.lands }) }] : []),
                               ...(m.lands ? [{ label: `Move its day to ${midDay(soonDay(m.lands, today))}`, icon: 'calendar' as const, run: () => api.setDue([j.t], m.lands) }] : []),
                               { label: 'Do it on', icon: 'sun', submenu: dayMenu(j) },
                               { label: 'Give it to somebody', icon: 'person', submenu: api.whoMenu([j]) },
@@ -258,13 +279,14 @@ export function AheadSheet({ tab, focused }: SheetProps) {
                       {flags.slice(0, 9).map((f) => {
                         // Null: some of it has no room in the six weeks. '' : nothing of it is left to do.
                         const hand = f.end && f.left > 0 ? (f.last === null ? -1 : daysApart(f.last, f.iso)) : null;
-                        return <Row key={f.id} name={f.name} facts={[f.name.startsWith(f.projectName) ? null : <span key="p">{f.projectName}</span>, f.end && f.left > 0 && <span key="l">{plural(f.left, 'thing')} left for you</span>, hand !== null && <span key="h" data-tone={hand < 0 ? 'late' : hand < 3 ? 'warn' : undefined}>{f.last === null ? 'More than there is room for' : hand < 0 ? `${plural(-hand, 'day')} too late at this pace` : hand === 0 ? 'Done on the very day' : `${plural(hand, 'day')} in hand`}</span>].filter(Boolean)} aside={soonDay(f.iso, today)} onOpen={(e) => void A.openPath(f.project, { where: A.whereOf(e) })} />;
+                        return <Row key={f.id} name={f.name} facts={[f.name.startsWith(f.projectName) ? null : <span key="p">{f.projectName}</span>, f.end && f.left > 0 && <span key="l">{plural(f.left, 'thing')} left for you</span>, hand !== null && <span key="h" data-tone={hand < 0 ? 'late' : hand < 3 ? 'warn' : undefined}>{f.last === null ? 'More than there is room for' : hand < 0 ? `${plural(-hand, 'day')} too late at this pace` : hand === 0 ? 'Done on the very day' : `${plural(hand, 'day')} in hand`}</span>, f.sure && <span key="s" title={f.why} data-tone={f.sure === 'doubtful' ? 'warn' : undefined}>{upper(f.sure)}</span>].filter(Boolean)} say={f.sure === 'doubtful' ? f.why : undefined} aside={soonDay(f.iso, today)} onOpen={(e) => void A.openPath(f.project, { where: A.whereOf(e) })} />;
                       })}
                     </Rows>
                   </Part>
                 )}
               </div>
             </div>
+            {early.slip}
             <Keys of={[['←  →', 'day to day'], ['↑  ↓', 'what is on it'], ['Alt ←  →', 'move it a day'], ['Ctrl Z', 'take it back']]} />
           </>
         )}

@@ -13,6 +13,7 @@ import { cleanHex, type BrandKit } from './assets';
 import { makeGiven } from './make-given';
 import { linkWords } from './markdown';
 import { withSpeakerNames } from './meeting-speakers';
+import { frontOf } from './page-back';
 import { isPrivatePath } from './private';
 import { saidTask } from './task-said';
 import { isPageBreak } from './page-parts';
@@ -127,13 +128,13 @@ export function withoutHidden(md: string): string {
  *  "Speaker 1/2" after they were named), taken from the note's own properties before they are left out; the mic
  *  reads as the owner when `me` names them. */
 export function shareBody(text: string, o: ShareResolve = {}): string {
-  const body = withoutPrivate(withoutSecrets(withoutHidden(makeGiven(withSpeakerNames(String(text ?? ''), o.me).replace(FRONTMATTER, '')))), o).replace(/^\s*\n/, '');
+  const body = withoutPrivate(withoutSecrets(withoutHidden(makeGiven(withSpeakerNames(frontOf(String(text ?? '')), o.me).replace(FRONTMATTER, '')))), o).replace(/^\s*\n/, '');
   return body.trim() ? `${body.trim()}\n` : '';
 }
 
-/** Save as Markdown: the file as is (properties kept), with secrets and private notes taken out. */
+/** Save as Markdown: the file as is (properties kept), with its back, secrets and private notes taken out. */
 export function shareMarkdownFile(text: string, o: ShareResolve = {}): string {
-  return withoutPrivate(withoutSecrets(String(text ?? '')), o);
+  return withoutPrivate(withoutSecrets(frontOf(String(text ?? ''))), o);
 }
 
 /** The page's own first heading (for the copy's title: a body that starts with it doesn't say it twice). */

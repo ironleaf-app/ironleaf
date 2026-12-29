@@ -4,7 +4,7 @@
 .d-app[data-popout] { grid-template: var(--band-h) minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: 'band' 'desk'; }
 
 /* What lies on the bare desk is written in the desk's own ink: a dark desk under pale paper takes light ink. */
-:is(.d-band, .d-contents, .d-near-name, .d-corner, .d-opening) {
+:is(.d-band, .d-contents, .d-near-name, .d-near-more, .d-corner, .d-opening) {
   --ink: var(--desk-ink);
   --ink-2: var(--desk-ink-2);
   --ink-3: var(--desk-ink-3);
@@ -18,6 +18,35 @@
   --pencil: var(--desk-ink-2);
   --pencil-wash: var(--desk-hover);
   color: var(--ink);
+}
+/* A slip opened from there lies on the desk as paper does: its words are in the page's ink. */
+:root {
+  --page-ink: var(--ink);
+  --page-ink-2: var(--ink-2);
+  --page-ink-3: var(--ink-3);
+  --page-ink-4: var(--ink-4);
+  --page-rule: var(--rule);
+  --page-rule-2: var(--rule-2);
+  --page-sheet-3: var(--sheet-3);
+  --page-wash: var(--wash);
+  --page-leaf: var(--leaf);
+  --page-red: var(--red);
+  --page-pencil: var(--pencil);
+  --page-pencil-wash: var(--pencil-wash);
+}
+:is(.d-band, .d-contents, .d-near, .d-corner, .d-opening) .d-slip {
+  --ink: var(--page-ink);
+  --ink-2: var(--page-ink-2);
+  --ink-3: var(--page-ink-3);
+  --ink-4: var(--page-ink-4);
+  --rule: var(--page-rule);
+  --rule-2: var(--page-rule-2);
+  --sheet-3: var(--page-sheet-3);
+  --wash: var(--page-wash);
+  --leaf: var(--page-leaf);
+  --red: var(--page-red);
+  --pencil: var(--page-pencil);
+  --pencil-wash: var(--page-pencil-wash);
 }
 
 /* ── The band ── */
@@ -46,14 +75,15 @@
 .d-contents { grid-area: contents; min-width: 0; display: flex; flex-direction: column; overflow: clip; }
 .d-app[data-contents='shut'] .d-contents { visibility: hidden; }
 .d-contents-over { position: fixed; z-index: 30; inset: var(--band-h) auto 0 0; width: calc(var(--contents-w) + 20px); background: var(--desk) var(--grain); box-shadow: var(--lift-2); }
-.d-toc { flex: 1; min-height: 0; padding: var(--s-3) 0 var(--s-5) var(--s-3); }
+/* What is further down fades out above the foot: a name is never cut through the middle by its line. */
+.d-toc { flex: 1; min-height: 0; padding: var(--s-3) 0 var(--s-5) var(--s-3); scroll-padding-block: var(--s-3) var(--s-6); mask: linear-gradient(black calc(100% - 26px), transparent); }
 .d-toc-foot { margin-inline: var(--s-3) 11px; padding: var(--s-2) 0 var(--s-3); border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); display: flex; flex-direction: column; }
 /* A line of a book's contents page: the name, a dotted leader, the number. */
 .d-toc-row { display: flex; align-items: baseline; width: 100%; min-height: 34px; padding: 7px var(--s-2); border-radius: var(--r); font: 500 var(--f-3)/20px var(--head); letter-spacing: -.012em; color: var(--ink); position: relative; }
 .d-toc-row > .d-toc-name { min-width: 0; overflow-wrap: break-word; flex: 0 1 auto; }
-.d-toc-row > .d-leader { flex: 1; min-width: 12px; margin-inline: 6px; border-bottom: 1.5px dotted var(--ink-4); opacity: 0; transform: translateY(-4px); transition: opacity var(--fast); }
+.d-toc-row > .d-leader { flex: 1; min-width: 12px; margin-inline: var(--s-1); border-bottom: 1.5px dotted var(--ink-4); opacity: 0; align-self: flex-start; margin-top: 13px; transition: opacity var(--fast); }
 .d-toc-row > .d-leader.is-drawn { opacity: .55; }
-.d-toc-row > .d-toc-n { font: 400 var(--f-1)/20px var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; flex: none; }
+.d-toc-row > .d-toc-n { font: 400 var(--f-1)/1 var(--fact); color: var(--ink-3); font-variant-numeric: tabular-nums; flex: none; }
 .d-toc-row > .d-toc-n[data-tone='late'] { color: var(--red); }
 .d-toc-row:hover { background: color-mix(in srgb, var(--desk-2) 60%, transparent); }
 .d-toc-row[aria-current] { color: var(--leaf); font-weight: 650; }
@@ -63,7 +93,7 @@
 .d-toc-row.is-drop { background: var(--wash); outline: 1.5px dashed var(--leaf); outline-offset: -1.5px; }
 .d-toc-sec { display: flex; align-items: center; gap: 4px; margin: var(--s-5) 0 4px; padding: 3px var(--s-2); border-radius: var(--r); font: 400 var(--f-1)/18px var(--fact); color: var(--ink-3); width: 100%; }
 .d-toc-sec:is(button):hover { color: var(--ink); }
-.d-toc-sec > .d-twist, .d-toc-row > .d-twist { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; margin-inline-end: 3px; color: var(--ink-4); transition: rotate var(--fast); align-self: center; }
+.d-toc-sec > .d-twist, .d-toc-row > .d-twist { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; margin-inline-end: var(--s-0); color: var(--ink-4); transition: rotate var(--fast); align-self: flex-start; margin-top: 3px; }
 .d-twist[data-open] { rotate: 90deg; }
 .d-twist:hover { color: var(--ink); }
 .d-toc-row input { font: inherit; flex: 1; min-width: 0; background: var(--desk); box-shadow: 0 0 0 1.5px var(--leaf); border-radius: var(--r-s); padding-inline: 4px; margin-inline: -4px 0; }
@@ -92,6 +122,8 @@
 .d-pile:hover, .d-pile.menu-open { color: var(--ink); }
 .d-sheet-body { grid-area: 1 / 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .d-sheet[data-folded] > .d-sheet-body, .d-sheet[data-folded] > .d-sheet-tools { visibility: hidden; content-visibility: hidden; }
+/* Nothing in a folded page asks how wide it is: a container re-read inside a hidden page stops the whole window. */
+.d-sheet[data-folded] > .d-sheet-body * { container-type: normal; }
 .d-sheet-tools { position: absolute; z-index: 6; top: 9px; right: 9px; display: flex; gap: 1px; }
 .d-sheet-tools button, .d-tool { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-l); color: var(--ink-3); flex: none; }
 .d-sheet-tools button:hover, .d-tool:hover, .d-tool.menu-open, .d-tool[aria-pressed='true'] { background: var(--sheet-3); color: var(--ink); }
@@ -100,18 +132,28 @@
 /* A sheet's head: where it is, and what can be done to it. */
 .d-head { flex: none; display: flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 7px 42px 0 var(--s-4); color: var(--ink-3); font: 400 var(--f-1)/1.4 var(--fact); }
 .d-sheet-tools:has(> :nth-child(2)) ~ .d-sheet-body .d-head { padding-inline-end: 72px; }
-/* Without room for all of it, the folders furthest up are left out whole: they wrap away above the line, and the last ones stay. */
-.d-crumb { flex: 0 1 auto; min-width: 0; height: 28px; display: flex; flex-wrap: wrap; place-content: end start; align-items: center; row-gap: var(--s-4); overflow: clip; overflow-clip-margin: 9px; white-space: nowrap; }
-.d-crumb > :is(span, button, b, h1) { flex: none; max-width: 100%; }
-.d-crumb-step { display: flex; align-items: center; }
+/* Without room for all of it, the folders furthest up are left out whole: they wrap away, stand on no height of their own and are cut off
+   above the line. The last one always stays whole, on as many lines as it needs. */
+.d-crumb { flex: 0 1 auto; min-width: 0; min-height: 28px; display: flex; flex-wrap: wrap; place-content: end start; align-items: end; clip-path: inset(-5px -9px); white-space: nowrap; }
+.d-crumb > * { flex: none; max-width: 100%; }
+.d-crumb > :not(:last-child) { height: 28px; margin-block-start: -28px; }
+.d-crumb-step { display: flex; align-items: center; line-height: 1.2; }
+.d-crumb > :is(span, b, h1):last-child { min-height: 28px; align-content: center; white-space: normal; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
+.d-crumb > :is(.d-crumb-step, h1) > button { min-width: 0; margin-block: calc(-1 * var(--s-1)); padding-block: calc(4px + .1em); text-align: start; }
+/* A long one asks for a third of its length beside the tools; where there isn't that much, the tools that
+   don't fit go on a second line. */
+.d-head:has(> .d-crumb[data-long]) { flex-wrap: wrap; justify-content: end; }
+.d-crumb[data-long] { flex: 999 1 calc(var(--long) * 1ch / 3 + 2ch); max-width: max-content; }
 .d-crumb button { padding: 4px 5px; border-radius: var(--r); margin-inline-start: -5px; }
 .d-crumb button:hover { background: var(--sheet-3); color: var(--ink); }
 .d-crumb > .d-pick { margin-inline: -5px 0; padding-inline: 5px; }
 .d-crumb i { font-style: normal; color: var(--ink-4); margin-inline: 3px 8px; }
-.d-crumb :is(b, h1) { font: inherit; font-weight: 400; color: var(--ink-2); overflow: hidden; }
-/* A file's name is said nowhere else on its page, so a long one takes a second line. */
-.d-crumb > h1 { white-space: normal; line-height: 1.12; max-height: 2lh; text-wrap: balance; }
+.d-crumb :is(b, h1) { font: inherit; font-weight: 400; color: var(--ink-2); }
 .d-crumb + * { margin-inline-start: var(--s-1); }
+/* When a note was last checked keeps its room: the name gives way first. */
+.d-head > .x-days-check { flex: none; }
+/* It says when in words from 1000px. Where a long name can't stand beside it, the name has a line to itself and the tools stay together. */
+@container sheet ((width < 800px) or (1000px <= width < 1200px)) { .d-head:has(> .x-days-check) > .d-crumb[data-long] { flex-basis: 100%; max-width: none; } }
 .d-head-gap { flex: 1; }
 /* A menu's ground reaches past its word: beside a switch it is set clear of the last word. */
 .d-head > .d-pickone + .d-pick { margin-inline-start: var(--s-3); }
@@ -141,8 +183,8 @@
 .d-found-row > p { min-width: 0; max-height: 2lh; overflow: hidden; overflow-wrap: anywhere; font: 500 var(--f-3)/22px var(--head); letter-spacing: -.01em; }
 .d-found-row > p > em { font: italic 400 var(--f-3)/22px var(--prose); letter-spacing: 0; color: var(--ink-3); margin-inline-end: 7px; }
 .d-found-row > span { font-size: var(--f-1); color: var(--ink-3); white-space: nowrap; }
-/* One line of what it says, to the end of a whole word: what doesn't fit is on a second line, out of sight. */
-.d-found-row > .d-found-say { grid-column: 1 / -1; font: 400 var(--f-2)/20px var(--prose); color: var(--ink-2); white-space: normal; max-height: 1lh; overflow: hidden; }
+/* What it says, to the end of a sentence or of a thought. */
+.d-found-row > .d-found-say { grid-column: 1 / -1; font: 400 var(--f-2)/20px var(--prose); color: var(--ink-2); white-space: normal; }
 .d-found-row[aria-selected='true'] { background: var(--wash); }
 .d-found-row[aria-selected='true'] > p > em, .d-found-row[aria-selected='true'] > span { color: var(--leaf-2); }
 .d-found-foot { display: flex; gap: var(--s-4); padding: 9px 14px 5px; margin-top: 6px; border-top: 1px solid var(--rule-2); font-size: var(--f-0); color: var(--ink-3); }

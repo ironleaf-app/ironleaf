@@ -1,3 +1,4 @@
+import { frontOf } from '../shared/page-back';
 import { readIsoDay as validProductionDay } from '../shared/finance';
 import { productionStages, type Assignment } from '../shared/dashboard-workflows';
 import { KeyedQueue } from './save-guard';
@@ -538,7 +539,7 @@ export class Publications {
     } finally {
       await fsp.rm(tmp, { force: true }).catch(() => {});
     }
-    let text = this.d.index.content(rel) ?? (await fsp.readFile(this.abs(rel), 'utf8'));
+    let text = this.d.index.content(rel) ?? frontOf(await fsp.readFile(this.abs(rel), 'utf8'));
     text = setNoteProp(text, 'pdf', `[[${placed.rel}]]`);
     text = setNoteProp(text, 'pages', laidOut.pages);
     // A rebuild starts it over at Built (9.5: a rebuild after delivery kept Delivered, so it could go out twice).
@@ -626,7 +627,7 @@ export class Publications {
         }
       }
     }
-    let text = this.d.index.content(rel) ?? (await fsp.readFile(this.abs(rel), 'utf8'));
+    let text = this.d.index.content(rel) ?? frontOf(await fsp.readFile(this.abs(rel), 'utf8'));
     for (const r of rows) {
       const receipt = r.result === 'Sent' ? { ...r, result: r.result + ' · ' + pdf + ' · version ' + version } : r;
       text = withDeliveryRow(text, receipt);

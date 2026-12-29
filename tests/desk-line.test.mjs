@@ -182,3 +182,10 @@ test('a command with a long name is found by it, and a long sentence is still a 
   assert.ok(readLine('make a report, slides or a poster', ctx({ commands })).some((i) => i.kind === 'do'));
   assert.ok(!readLine('make a report of what the roofers said on the phone this morning', ctx({ commands })).some((i) => i.kind === 'do'));
 });
+test('the beginning of a command that starts as a question does is the command, and a question is still a question', () => {
+  const commands = [{ id: 'went-well', name: 'What went well this week' }, { id: 'ai-seen', name: 'What the AI has seen' }];
+  assert.equal(first('What went well', { commands }).command, 'went-well');
+  assert.equal(readLine('what went well', ctx({ commands })).filter((i) => i.kind === 'do' && i.command === 'went-well').length, 1, 'said once');
+  assert.equal(first('what went well?', { commands }).kind, 'ask');
+  assert.equal(first('what went wrong with the roast', { commands }).kind, 'ask');
+});

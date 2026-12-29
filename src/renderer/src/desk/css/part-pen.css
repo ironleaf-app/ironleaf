@@ -1,7 +1,7 @@
 /* Drawing with a pen on a note, lines on the paper, a PDF put into a note. */
 
 /* ── The colour of the paper ── */
-:root, .paper-ink {
+:root, .paper-ink, .d-sheet[data-paper] {
   --x-pen-cream: color-mix(in oklab, var(--sheet) 76%, var(--hi));
   --x-pen-yellow: color-mix(in oklab, var(--sheet) 34%, var(--hi));
   --x-pen-green: color-mix(in oklab, var(--sheet) 62%, var(--hi-green));

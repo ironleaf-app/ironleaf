@@ -6,6 +6,7 @@ import { saysOf, wordsOfLine, type Caught, type CaughtKind } from '../../../../.
 import { Icon, type IconName } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { fileUrl, resolveAny } from '../../../lib/resolve';
+import { openPicture } from '../../../parts/photo/open';
 import * as A from '../../../state/actions';
 import type { Where } from '../../../state/workspace';
 import { Btn, Cell, Key, Tool, type Col } from '../../kit/parts';
@@ -14,6 +15,7 @@ import { Hear } from '../meeting/Player';
 import { dayWords, shortDay } from '../meeting/say';
 import { Write } from '../projects/edit';
 import { placeOnButton, placeWords } from './where';
+import { passage } from '../../../../../shared/words';
 
 export const CAUGHT_COLS: readonly Col[] = [
   { id: 'kind', w: '44px' },
@@ -63,13 +65,14 @@ function Whole({ item: i, as: c, homes, hands: h }: { item: InboxItem; as: Caugh
     <div className="pp-whole">
       {c.pictures.length > 0 && <div className="pp-pictures">{at(c.pictures).slice(0, 4).map((p) => <button key={p} type="button" title="Open the picture" onClick={(e) => A.openPath(p, { where: A.whereOf(e) })}><img src={fileUrl(p)} alt={p.split('/').pop()} draggable={false} /></button>)}</div>}
       {at(c.sounds).map((s) => <Hear key={s} rel={s} />)}
-      {says && <p className="pp-first">{says}</p>}
+      {says && <p className="pp-first">{passage(says, 420)}</p>}
       {files.length > 0 && <p className="d-facts">{files.map((f) => <button key={f} type="button" className="d-link" onClick={(e) => A.openPath(f, { where: A.whereOf(e) })}>{f.split('/').pop()}</button>)}</p>}
       {first && <p className="d-pencil pp-guess"><b>{placeWords(first).place}.</b> {placeWords(first).why}</p>}
       {others.length > 0 && <p className="pp-or">Or: {others.slice(0, 3).map((s, n) => <button key={n} type="button" className="d-link" title={s.why} disabled={!h.canEdit} onClick={() => h.put(i, s)}>{s.target.kind === 'reminder' ? 'remind me' : s.target.label ?? placeOnButton(s).name}</button>)}</p>}
       <div className="pp-acts">
         {h.canEdit && first && <Btn kind="quiet" onClick={() => h.elsewhere(i)}>Elsewhere <Key keys="E" /></Btn>}
         {h.canEdit && i.kind === 'line' && <Btn kind="quiet" onClick={() => h.task(i)}>{i.task ? 'To a project' : 'Make it a task'} <Key keys="T" /></Btn>}
+        {c.pictures.length > 0 && <Btn kind="quiet" title="A receipt, a label or a list, read and put where it goes" onClick={() => openPicture(at(c.pictures)[0])}>What it says</Btn>}
         {i.kind !== 'line' && <Btn kind="quiet" onClick={(e) => h.open(i, A.whereOf(e))}>Open <Key keys="Enter" /></Btn>}
         {h.canEdit && (
           <>

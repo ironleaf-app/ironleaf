@@ -1,6 +1,7 @@
 // Columns of tickets. A ticket is dragged to another column, or moved there with Alt and an arrow; the arrows walk them.
 // A kanban (Kanban.tsx) also keeps their order, limits and colours, and takes several at once.
 
+import { passage } from '../../../../../shared/words';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { parseQuickAdd } from '../../../../../shared/board';
 import { openMenu } from '../../../components/Menu';
@@ -132,7 +133,7 @@ function Ticket<T>({ book, t, cols = [], top, more, picked, onPress, writing, ma
         {book.lead?.(t)}
         {writing?.(t) || <button type="button" className="rc-open" data-movable aria-pressed={picked?.size ? picked.has(book.id(t)) : undefined} onClick={(e) => onPress?.(t, e) || book.open(t, e)} onAuxClick={(e) => e.button === 1 && book.open(t, e)}>{bared(book.name(t))}</button>}
       </span>
-      {(say.length > 0 || also) && <span className="rc-says">{say.map(({ c, v }) => <span key={c} data-kind={book.kind?.(c)} title={book.kind?.(c) === 'long' ? book.words?.(t, c) : book.label?.(c)}>{v}</span>)}{also}</span>}
+      {(say.length > 0 || also) && <span className="rc-says">{say.map(({ c, v }) => <span key={c} data-kind={book.kind?.(c)} title={book.kind?.(c) === 'long' ? book.words?.(t, c) : book.label?.(c)}>{typeof v === 'string' ? passage(v, 200) : v}</span>)}{also}</span>}
     </article>
   );
 }

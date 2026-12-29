@@ -455,6 +455,8 @@ export interface ChatResult {
   waiting?: ChatWaiting[];
   /** What was kept from the model, for a line beside the answer. */
   left?: LeftOut;
+  /** Its paragraphs that say what nothing it was given says, by their marks (src/shared/stood.ts), or all of them. */
+  none?: string[] | 'all';
   /** What the answer used, in tokens, and what it cost when the model's price is known. */
   used?: { in: number; out: number; cached?: number; cost?: number; currency?: string };
   steps?: ChatStep[];

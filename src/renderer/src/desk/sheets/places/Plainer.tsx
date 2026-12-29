@@ -8,6 +8,7 @@ import { plural } from '../../../../../shared/words';
 import { tried } from '../../../parts/story/state';
 import { docs } from '../../../state/docs';
 import { toast, useApp } from '../../../state/store';
+import { useStill } from '../../kit/still';
 import { Btn } from '../../kit/parts';
 
 interface Marked {
@@ -36,7 +37,9 @@ export function Plainer({ paths, read, onDone }: { paths: readonly string[]; rea
   const [late, setLate] = useState<Marked[]>([]);
   const [pressed, setPressed] = useState<readonly Marked[] | null>(null);
   const known = useMemo(() => read && markedIn(read), [read]);
-  const found = known ?? late;
+  // Read after the page has opened, it waits for the hand to be still.
+  const calm = useStill(late);
+  const found = known ?? calm;
   const [turn, setTurn] = useState(0);
   const key = paths.join('\n');
   const has = !!known;

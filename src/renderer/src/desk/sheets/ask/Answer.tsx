@@ -1,7 +1,8 @@
 // An answer on its sheet: the words, a small number after each fact, and in the margin the line each number came from.
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { wholeMarks } from '../../../../../shared/ask-marks';
+import { lineMark } from '../../../../../shared/line-source';
 import { foldSteps, stepWords } from '../../../../../shared/chat-steps';
 import type { ChatSource, ChatStep } from '../../../../../shared/types';
 import { hoverProps } from '../../../components/LinkParts';
@@ -15,6 +16,7 @@ import { useApp } from '../../../state/store';
 import { openMeetingPassage } from '../../../views/meeting/openMeetingPassage';
 import { saidTitle } from '../../work/notes';
 import { factWords } from '../../words';
+import { passage } from '../../../../../shared/words';
 
 /** The place a number points at: the note, laid beside the conversation, at that line. */
 export function openSource(s: ChatSource, e: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): void {
@@ -46,6 +48,10 @@ export function Words({ m, on, onMark }: { m: ChatMessage; on: number | null; on
   useEffect(() => {
     if (!m.pending && box.current) void hydrate(box.current);
   }, [html, m.pending]);
+  // Before it is seen, so nothing moves under the hand.
+  useLayoutEffect(() => {
+    if (!m.pending && box.current) sayNone(box.current, m.none);
+  }, [html, m.pending, m.none]);
   useEffect(() => {
     for (const el of box.current?.querySelectorAll<HTMLElement>('.a-mark') ?? []) el.toggleAttribute('data-on', on !== null && el.dataset.n === String(on));
   }, [on, html]);
@@ -76,6 +82,19 @@ export function Words({ m, on, onMark }: { m: ChatMessage; on: number | null; on
   );
 }
 
+/** Says under a paragraph that it is from no note, when nothing the AI was given says it; under the last of an answer that
+ *  is all its own. */
+function sayNone(box: HTMLElement, none: ChatMessage['none']): void {
+  if (!none?.length) return;
+  const say = (el: Element) => el.append(Object.assign(document.createElement('small'), { className: 'x-none', textContent: 'From no note of yours' }));
+  if (none === 'all') return void say(box);
+  const marks = new Set(none);
+  for (const el of box.querySelectorAll('p, li')) {
+    const own = [...el.childNodes].filter((n) => !(n instanceof HTMLElement && /^(?:UL|OL|P|SMALL)$/.test(n.tagName))).map((n) => n.textContent ?? '').join('');
+    if (marks.has(lineMark(own))) say(el);
+  }
+}
+
 const SHOWN = 6;
 
 /** Where the answer came from: beside it on a wide sheet, under it on a narrow one. */
@@ -93,7 +112,7 @@ export function From({ sources, on, onMark }: { sources: readonly ChatSource[]; 
             <button type="button" className="a-source" data-on={(s.n !== undefined && s.n === on) || undefined} {...hoverProps(s.path)} onPointerEnter={() => onMark(s.n ?? null)} onPointerLeave={() => onMark(null)} onClick={(e) => openSource(s, e)}>
               {s.n && <i>{s.n}</i>}
               <b>{saidTitle(s.title)}</b>
-              {s.quote ? <q>{factWords(s.quote)}</q> : s.section ? <small>{s.section}</small> : null}
+              {s.quote ? <q>{passage(factWords(s.quote), 200)}</q> : s.section ? <small>{s.section}</small> : null}
             </button>
           </li>
         ))}

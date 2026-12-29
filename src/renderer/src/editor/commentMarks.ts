@@ -4,6 +4,7 @@
 
 import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { isMargin } from '../../../shared/margins';
 import { loadComments, onComments, openCommentsPanel, placed, threadsMoved } from '../state/comments';
 
 interface Mark {
@@ -11,6 +12,8 @@ interface Mark {
   from: number;
   to: number;
   count: number;
+  /** Written in the margin: drawn beside the page (parts/margins), its words only followed here. */
+  margin: boolean;
 }
 
 const setMarks = StateEffect.define<Mark[]>();
@@ -47,6 +50,10 @@ function build(marks: Mark[]): DecorationSet {
   const out: Range<Decoration>[] = [];
   for (const m of marks) {
     if (m.to <= m.from) continue;
+    if (m.margin) {
+      out.push(Decoration.mark({ class: 'cm-nv-margin', attributes: { 'data-margin-of': m.id }, id: m.id }).range(m.from, m.to));
+      continue;
+    }
     out.push(Decoration.mark({ class: 'cm-nv-cmt', attributes: { 'data-comment': m.id }, id: m.id }).range(m.from, m.to));
     out.push(Decoration.widget({ widget: new Badge(m.id, m.count), side: 1, id: m.id }).range(m.to));
   }
@@ -89,7 +96,7 @@ export function commentMarks(path: string): Extension {
         const doc = this.view.state.doc;
         const marks = placed(path, doc.toString())
           .filter((p) => p.at && !p.thread.resolved)
-          .map((p) => ({ id: p.thread.id, from: p.at!.from, to: p.at!.to, count: p.thread.messages.length }));
+          .map((p) => ({ id: p.thread.id, from: p.at!.from, to: p.at!.to, count: p.thread.messages.length, margin: isMargin(p.thread) }));
         const key = JSON.stringify(marks);
         if (key === this.last) return;
         this.last = key;

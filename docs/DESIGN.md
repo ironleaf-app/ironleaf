@@ -159,7 +159,7 @@ Words say what matters; a figure shows how things are going before a word is rea
 | `Squares` | a run of days, a square each: kept or missed |
 | `Days` | the next fortnight: a brick for each task, the late in a pile at the left. Press a day, or drop a task on it |
 | `Hours` | one day as a ruler: what is on, what is free, and now |
-| `Dates` | the days that matter on one line, from its start to its end. Where they crowd, those nearest today are named and the rest are marks |
+| `Dates` | the days that matter on one line, from its start to its end. Where they crowd, those nearest today are named and the rest are marks. Where somebody's record speaks for a day it says how sure it is, in a word and in its mark: solid is sure, hatched likely, dotted doubtful |
 | `Climb` | what is done over time, when it is due, and where this pace leads |
 | `Load`, `Shares` | who has how much. In `Shares` every task is a brick that can be handed on: late, this week, later |
 | `Split` | one whole shared between a few, each name under its own piece |

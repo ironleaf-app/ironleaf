@@ -14,3 +14,24 @@ export function joinNames(names: readonly string[]): string {
   if (list.length === 2) return `${list[0]} and ${list[1]}`;
   return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 }
+
+/** A long line as a name in a drawing: as many of its thoughts as fit, without the day it opens with, addresses or marks. Whatever
+ *  shows it says the whole line when it is pointed at. */
+export function briefly(words: string, most = 56): string {
+  const line = words.replace(/https?:\/\/[^\s”’)]+/g, '').replace(/[`*]|\[\[|\]\]/g, '').replace(/^(?:\d{4}-\d{2}-\d{2}|\d{1,2} \p{L}{3,9}\.?(?: \d{4})?)(?:,? \d{1,2}[:.]\d{2}(?: ?[ap]m)?)?\s*[:–—-]\s*/u, '').replace(/\s+/g, ' ').trim() || words;
+  const tail = (s: string) => s.replace(/(?:[\s,;:.(–—-]|\b(?:the|a|an|and|or|of|to|in|on|for|from|with|by|at|see|copy|which|that)\b)+$/i, '') || s;
+  if (line.length <= most) return /https?:/.test(words) ? tail(line) : line;
+  const whole = (s: string) => s.split('(').length === s.split(')').length;
+  const stop = [...line.matchAll(/[.;:,](?=\s)| [(–—]| which /g)].map((m) => m.index).findLast((at) => at >= 10 && at <= most && whole(line.slice(0, at)));
+  const gap = line.lastIndexOf(' ', most);
+  const cut = line.slice(0, stop ?? (gap > (most < 40 ? 0 : 10) ? gap : most));
+  return tail(cut);
+}
+
+/** Prose with a limit: the sentences that fit, whole; only a first sentence longer than that ends at one of its own thoughts. */
+export function passage(words: string, most = 260): string {
+  if (words.length <= most) return words;
+  const ends = [...words.slice(0, most + 1).matchAll(/[.!?][”"')\]]*(?=\s)/g)].map((m) => m.index + m[0].length);
+  const at = ends.findLast((n) => n >= most * 0.3 && !/(?:^|[\s(])(?:\p{L}|Mr|Ms|Dr|St|No|vs|etc|approx|e\.g|i\.e)\.$/u.test(words.slice(0, n)));
+  return at ? words.slice(0, at) : briefly(words, most);
+}

@@ -12,6 +12,7 @@ import { liveDocs, liveOrigin } from './biz-live';
 import { useSyncExternalStore } from 'react';
 import { readProps } from '../../../shared/frontmatter';
 import { isPrivatePath } from '../../../shared/private';
+import { asTail, backOf, bothSides, halves } from '../../../shared/page-back';
 import { textVersion } from '../../../shared/project-file';
 import { diffRelationProps } from '../../../shared/relation-links';
 import type { CheckedWrite, SyncedBacklink } from '../../../shared/types';
@@ -28,9 +29,16 @@ type TextListener = (path: string, text: string, how: 'edit' | 'disk' | 'load', 
 
 interface Doc {
   path: string;
+  /** The page's front. Everything here reads and changes a page through this, so nothing that sends, prints or draws it
+   *  is ever given its back (shared/page-back.ts). */
   text: string;
   /** The text as last written to (or read from) the disk. */
   disk: string;
+  /** Its back as the file writes it, heading and all, now and on the disk; '' for a page with none. */
+  tail: string;
+  diskTail: string;
+  /** Others have the file too, so nothing in it is only this person's: it has no back, and a heading by that name is a heading. */
+  shared?: boolean;
   /** The fingerprint of `disk` (the main side's `version`): what the next save is based on. Null inside private notes. */
   base: string | null;
   refs: number;
@@ -92,6 +100,8 @@ const moveOf = (path: string): Promise<void> | undefined => {
   return undefined;
 };
 const saveListeners = new Set<() => void>();
+const backListeners = new Set<() => void>();
+const emitBack = (): void => backListeners.forEach((fn) => fn());
 const textListeners = new Set<TextListener>();
 // The notice last handed out for each document (docs.notice): one object while it stands.
 const notices = new WeakMap<Doc, DocNotice>();
@@ -102,30 +112,35 @@ const textChanged = (path: string, text: string, how: 'edit' | 'disk' | 'load', 
 
 const isNote = (path: string) => /\.md$/i.test(path);
 // A private note is read and written through the encrypted store, never as a file (src/main/private-notes.ts).
-const readDoc = async (path: string): Promise<{ text: string; version: string | null }> => {
-  if (isPrivatePath(path)) return { text: await window.nv.private.read(path), version: null };
-  if (isNote(path)) return window.nv.notes.open(path);
-  return window.nv.files.openText(path);
+interface Read { text: string; tail: string; version: string | null; shared?: boolean }
+const readDoc = async (path: string): Promise<Read> => {
+  if (!isPrivatePath(path) && !isNote(path)) return { ...(await window.nv.files.openText(path)), tail: '' };
+  const r: { text: string; version: string | null; shared?: boolean } = isPrivatePath(path) ? { text: await window.nv.private.read(path), version: null } : await window.nv.notes.open(path);
+  if (r.shared) return { ...r, tail: '' };
+  const { front, tail } = halves(r.text);
+  return { ...r, text: front, tail };
 };
 const writeDoc = (path: string, text: string, base: string | null, by?: SaveBy, imported?: boolean, merge?: boolean): Promise<CheckedWrite> => {
   if (isPrivatePath(path)) return window.nv.private.write(path, text).then(() => ({ ok: true }));
-  if (isNote(path)) {
-    if (merge && base !== null) return window.nv.notes.write(path, text, by, base, imported ? { imported: true, onConflict: 'reject' } : { onConflict: 'reject' });
-    return imported ? window.nv.notes.write(path, text, by, base, { imported: true }) : window.nv.notes.write(path, text, by, base);
-  }
+  if (isNote(path)) return window.nv.notes.write(path, text, by, base, { whole: true, ...(imported ? { imported: true } : {}), ...(merge && base !== null ? { onConflict: 'reject' as const } : {}) });
   return window.nv.files.writeText(path, text, base);
 };
 
 /** A failed save tries again while the words are still waiting: soon, then rarely (F4). */
 const RETRY_WAIT = (attempts: number): number => [2000, 5000, 15000][Math.min(attempts, 2)] ?? 30000;
 
+/** Words here that the disk hasn't got, on either side of the page. */
+const unsaved = (doc: Doc): boolean => doc.text !== doc.disk || doc.tail !== doc.diskTail;
+/** The page as the file holds it. */
+const wholeOf = (doc: Doc, text = doc.text): string => bothSides(text, doc.tail);
+
 function emitSave(): void {
   for (const fn of saveListeners) fn();
 }
 
 async function load(path: string): Promise<Doc> {
-  const { text, version } = await readDoc(path);
-  const doc: Doc = { path, text, disk: text, base: version, refs: 0, listeners: new Set(), attempts: 0 };
+  const { text, tail, version, shared } = await readDoc(path);
+  const doc: Doc = { path, text, disk: text, tail, diskTail: tail, ...(shared ? { shared } : {}), base: version, refs: 0, listeners: new Set(), attempts: 0 };
   open.set(path, doc);
   movedTo.delete(path);
   textChanged(path, text, 'load', text);
@@ -154,7 +169,7 @@ export function syncWords(synced: readonly SyncedBacklink[], missed: number, dir
  * what is there now. Null when the changes clash (or the disk can't be read): the caller saves a conflict copy.
  */
 async function mergeOnDisk(doc: Doc, at: string, text: string, prev: string, by?: SaveBy, imported?: boolean): Promise<{ r: CheckedWrite; landed: string } | null> {
-  let fresh: { text: string; version: string | null };
+  let fresh: Read;
   try {
     fresh = await readDoc(at);
   } catch {
@@ -162,9 +177,15 @@ async function mergeOnDisk(doc: Doc, at: string, text: string, prev: string, by?
   }
   const merged = await liveDocs.recognises(at, text, fresh.text) ? text : mergeEdits(prev, text, fresh.text);
   if (merged === null) return null;
+  // Its back the same way, on its own: only the side that changed here is this window's to say.
+  const [tail, had] = [doc.tail, doc.diskTail];
+  const back = tail === had ? fresh.tail : fresh.tail === had ? tail : mergeEdits(had, tail, fresh.tail);
+  if (back === null) return null;
   // The retry is the same save: the same credit, and an import still syncs nothing back (3.1 round 5).
-  const r = await writeDoc(at, merged, fresh.version, by, imported, true);
+  const r = await writeDoc(at, bothSides(merged, back), fresh.version, by, imported, true);
   if (!r.ok) return r.conflict || r.missing ? { r, landed: merged } : null;
+  doc.diskTail = back;
+  if (doc.tail === tail) doc.tail = back;
   // Typing that came in meanwhile (while reading, and while writing) is put into the merged words the same way. It is
   // worked out only now the write has landed, with nothing awaited before the editor is told: typed during the write,
   // it was dropped (3.1 round 5, 10 Dec 2026).
@@ -217,7 +238,7 @@ export const docs = {
       void this.flush(doc.path).then(() => {
         const at = doc.path;
         if (!doc.refs) liveDocs.close(at);
-        if (doc.refs === 0 && open.get(at) === doc && (doc.text === doc.disk || liveDocs.readonly(at)) && !doc.saving && doc.conflict === undefined && !doc.missing) {
+        if (doc.refs === 0 && open.get(at) === doc && (!unsaved(doc) || liveDocs.readonly(at)) && !doc.saving && doc.conflict === undefined && !doc.missing) {
           clearTimeout(doc.retry);
           clearTimeout(doc.timer);
           doc.listeners.clear();
@@ -244,6 +265,33 @@ export const docs = {
   /** Whether a document is open here (held by something showing or using it). */
   isOpen(path: string): boolean {
     return open.has(path);
+  },
+
+  /** What is on the back of an open page; '' when nothing is, and undefined when the page isn't open or can have none. */
+  back(path: string): string | undefined {
+    const doc = docOf(path);
+    return doc && !doc.shared && isNote(doc.path) ? (doc.tail ? (backOf(doc.tail) ?? '').replace(/\r\n?/g, '\n') : '') : undefined;
+  },
+  /** Others have this page too: it has no side that is only this person's. */
+  isShared(path: string): boolean {
+    return docOf(path)?.shared === true;
+  },
+  /** The back of an open page, changed: saved soon, as its front is. */
+  setBack(path: string, words: string): void {
+    const doc = docOf(path);
+    if (!doc || doc.shared || !isNote(doc.path) || words.trim() === this.back(path)) return;
+    doc.tail = asTail(words, doc.text.includes('\r\n') ? '\r\n' : '\n');
+    emitBack();
+    clearTimeout(doc.timer);
+    clearTimeout(doc.retry);
+    doc.retry = undefined;
+    doc.attempts = 0;
+    doc.timer = setTimeout(() => void this.flush(doc.path, true), 500);
+    emitSave();
+  },
+  onBack(fn: () => void): () => void {
+    backListeners.add(fn);
+    return () => void backListeners.delete(fn);
   },
 
   /** A change made in one tab: saved soon, and shown in the other tabs with the same file. */
@@ -315,7 +363,8 @@ export const docs = {
     if (open.get(doc.path) !== doc) return null;
     // A conflict or a missing file waits for the person's choice (their words are already kept); never auto-saved over.
     if (doc.conflict !== undefined || doc.missing || liveDocs.readonly(doc.path)) return null;
-    if (doc.text === doc.disk) {
+    turnedByHand(doc);
+    if (!unsaved(doc)) {
       doc.by = undefined;
       return null;
     }
@@ -324,6 +373,8 @@ export const docs = {
     doc.retry = undefined;
     const at = doc.path;
     const text = doc.text;
+    const tail = doc.tail;
+    const whole = wholeOf(doc);
     const prev = doc.disk;
     const base = doc.base;
     const by = doc.by;
@@ -338,14 +389,17 @@ export const docs = {
       await Promise.resolve();
       try {
         let landed = text;
-        let r = await writeDoc(at, text, base, by, imported, true);
+        let kept = tail;
+        let r = await writeDoc(at, whole, base, by, imported, true);
         // Changed elsewhere since this window read it (another window on the same note, typed into straight after):
         // both changes put together when they touch different places, and saved on what is there now. A real clash
         // saves as before, as a conflict copy beside the note (3.1 QA, 10 Dec 2026).
         if (!r.ok && !r.conflict && !r.missing) {
           const merged = await mergeOnDisk(doc, at, text, prev, by, imported);
-          if (merged) ({ r, landed } = merged);
-          else r = await writeDoc(at, text, base, by, imported);
+          if (merged) {
+            ({ r, landed } = merged);
+            kept = doc.diskTail;
+          } else r = await writeDoc(at, whole, base, by, imported);
         }
         if (!r.ok) {
           if (r.conflict) {
@@ -358,7 +412,8 @@ export const docs = {
         } else {
           // Landed: based on what is there now (a save racing in after us conflicts next time, never silently).
           doc.disk = landed;
-          doc.base = isPrivatePath(at) ? null : textVersion(landed);
+          doc.diskTail = kept;
+          doc.base = isPrivatePath(at) ? null : textVersion(bothSides(landed, kept));
           doc.error = undefined;
           doc.attempts = 0;
         }
@@ -383,7 +438,7 @@ export const docs = {
     // writes it now and ends only once every word is on disk or a save failed (3.1, 10 Dec 2026: the wait ended with
     // the words still only here, and what came next dropped them). The typing's own timer saves soon instead, so a
     // burst of keys is one save, never two at once.
-    if (doc.text !== doc.disk && !doc.error && doc.conflict === undefined && !doc.missing && open.get(doc.path) === doc) {
+    if (unsaved(doc) && !doc.error && doc.conflict === undefined && !doc.missing && open.get(doc.path) === doc) {
       clearTimeout(doc.timer);
       if (!soon) return (await this.flush(doc.path)) ?? outcome;
       doc.timer = setTimeout(() => void this.flush(doc.path, true), 300);
@@ -434,7 +489,7 @@ export const docs = {
   /** Whether a file has words only the window holds (unsaved, failing, conflicted, or missing): kept, never dropped. */
   hasUnsaved(path: string): boolean {
     const doc = open.get(path);
-    return !!doc && (doc.text !== doc.disk || doc.error !== undefined || doc.conflict !== undefined || doc.missing === true);
+    return !!doc && (unsaved(doc) || doc.error !== undefined || doc.conflict !== undefined || doc.missing === true);
   },
 
   /** Whether a page stays though its file is not in the list just read: it has words only the window holds, or it is
@@ -462,7 +517,7 @@ export const docs = {
   stranded(known: Set<string>): string[] {
     const out: string[] = [];
     for (const [path, doc] of open) {
-      if (!known.has(path) && !moveOf(path) && (doc.text !== doc.disk || doc.error !== undefined) && doc.conflict === undefined && !doc.missing) out.push(path);
+      if (!known.has(path) && !moveOf(path) && (unsaved(doc) || doc.error !== undefined) && doc.conflict === undefined && !doc.missing) out.push(path);
     }
     return out;
   },
@@ -486,7 +541,7 @@ export const docs = {
     const doc = open.get(path);
     if (!doc || doc.conflict === undefined) return;
     const copy = doc.conflict;
-    let fresh: { text: string; version: string | null };
+    let fresh: Read;
     try {
       fresh = await readDoc(path);
     } catch (err) {
@@ -497,9 +552,11 @@ export const docs = {
       const prev = doc.text;
       doc.text = fresh.text;
       doc.disk = fresh.text;
+      doc.tail = doc.diskTail = fresh.tail;
       doc.base = fresh.version;
       doc.conflict = undefined;
       doc.error = undefined;
+      emitBack();
       for (const fn of doc.listeners) fn(fresh.text, 'disk');
       textChanged(path, fresh.text, 'disk', prev);
       toast(`Kept the other change. Your words are still in “${shortName(copy)}”.`, { label: 'Open it', run: () => void import('./actions').then((m) => m.openPath(copy, { where: 'right' })) }, 9000);
@@ -508,6 +565,7 @@ export const docs = {
     }
     doc.base = fresh.version;
     doc.disk = fresh.text;
+    doc.diskTail = fresh.tail;
     doc.conflict = undefined;
     emitSave();
     await this.flush(path);
@@ -537,7 +595,7 @@ export const docs = {
     if (doc.conflict !== undefined) return 'conflict';
     if (doc.error || doc.missing) return 'error';
     if (liveDocs.readonly(path)) return 'saved';
-    return doc.saving || doc.text !== doc.disk ? 'saving' : 'saved';
+    return doc.saving || unsaved(doc) ? 'saving' : 'saved';
   },
 
   onSaveState(fn: () => void): () => void {
@@ -550,9 +608,9 @@ export const docs = {
     for (const path of paths) {
       recent.delete(path);
       const doc = open.get(path);
-      if (!doc || doc.saving || doc.text !== doc.disk || doc.conflict !== undefined || doc.missing) continue;
+      if (!doc || doc.saving || unsaved(doc) || doc.conflict !== undefined || doc.missing) continue;
       const was = doc.disk;
-      let next: { text: string; version: string | null };
+      let next: Read;
       try {
         next = await readDoc(path);
       } catch {
@@ -561,7 +619,14 @@ export const docs = {
       // A save that started or landed while this read was under way (3.1 saves): the read may be older than the
       // save, and taking it would put older words in the editor with an older base. The save's own news comes next.
       if (doc.saving || doc.disk !== was || open.get(path) !== doc) continue;
-      if (next.text === doc.disk || doc.text !== doc.disk) continue;
+      if (unsaved(doc)) continue;
+      if (next.tail !== doc.tail || next.shared !== doc.shared) {
+        doc.tail = doc.diskTail = next.tail;
+        doc.shared = next.shared;
+        doc.base = next.version;
+        emitBack();
+      }
+      if (next.text === doc.disk) continue;
       const prev = doc.text;
       doc.text = next.text;
       doc.disk = next.text;
@@ -596,7 +661,7 @@ export const docs = {
       // the file no longer is (a "moved elsewhere" that was this very move). It goes to the new path now; the words
       // were never lost, only not saved until the next keystroke.
       if (doc.missing) doc.missing = undefined;
-      if (doc.text !== doc.disk && doc.conflict === undefined) {
+      if (unsaved(doc) && doc.conflict === undefined) {
         clearTimeout(doc.timer);
         doc.timer = setTimeout(() => void this.flush(doc.path, true), 300);
       }
@@ -696,6 +761,26 @@ export const docs = {
     for (const p of [...open.keys(), ...recent.keys()]) if (p === path || p.startsWith(`${path}/`)) this.forget(p);
   },
 };
+
+/** What is on the back of an open page, as it changes. */
+export const useBack = (path: string): string | undefined => useSyncExternalStore(docs.onBack, () => docs.back(path));
+
+/** The back's heading, written on the front by hand or put there with words from elsewhere: what follows it is on the
+ *  back from the moment it is saved, and the page says so. */
+function turnedByHand(doc: Doc): void {
+  if (doc.shared || !isNote(doc.path)) return;
+  const { front, tail } = halves(doc.text);
+  if (!tail) return;
+  const more = backOf(tail) ?? '';
+  const had = backOf(doc.tail) ?? '';
+  const prev = doc.text;
+  doc.text = front;
+  doc.tail = asTail([had, more].filter(Boolean).join('\n\n'), prev.includes('\r\n') ? '\r\n' : '\n');
+  for (const fn of doc.listeners) fn(front, 'back');
+  textChanged(doc.path, front, 'edit', prev);
+  emitBack();
+  if (more) toast('What comes after “Back of the page” is on the back of this page now. Only you see it.');
+}
 
 /** The saving state of a file, for the status bar. */
 export function useSaveState(path: string | undefined): SaveState {

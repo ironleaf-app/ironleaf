@@ -33,14 +33,19 @@ export interface NotePlace {
 }
 
 export interface NotePart {
-  /** A strip between the toolbar and the page. Draws nothing when it has nothing to say. */
+  /** A strip between the toolbar and the page that is always there while it has something, such as a tool in the hand. */
   Above?: ComponentType<NotePlace>;
+  /** One line above the page about this note (an `n-bar`). Of all there are, one shows at a time (OneAtATime.tsx). */
+  Says?: ComponentType<NotePlace>;
+  /** A strip under the page, for what comes while it is written: the page doesn't move when it does. */
+  Below?: ComponentType<NotePlace>;
   /** Laid over the page, inside the box that scrolls it. */
   Over?: ComponentType<NotePlace>;
   /** At the right of the note's head, before its tools. */
   Head?: ComponentType<NotePlace>;
-  /** For the note's menu: `view` goes in its View group, `page` in its Note group. */
-  menu?(at: { path: string; tabId: string; canEdit: boolean }): { view?: MenuItem[]; page?: MenuItem[] };
+  /** For the note's menu: `view` goes in its View group; in its Note group `put` stands with what is put on the page and
+   *  `page` with what is said of the note. What sends a note out belongs in Share instead. */
+  menu?(at: { path: string; tabId: string; canEdit: boolean }): { view?: MenuItem[]; put?: MenuItem[]; page?: MenuItem[] };
 }
 
 /** Draws a ``` block while writing: its words without the fences, and the note it is in. */

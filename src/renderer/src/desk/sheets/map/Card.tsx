@@ -10,6 +10,7 @@ import type * as W from '../../../state/workspace';
 import { Btn, Tool } from '../../kit/parts';
 import type { Scene } from '../../map/draw';
 import { many } from '../today/say';
+import { passage } from '../../../../../shared/words';
 
 /** The line that links each note to this one, whichever of the two it is written in. */
 function useLines(id: string, text: string): ReadonlyMap<string, string> {
@@ -76,7 +77,7 @@ export function Card({ id, to, way, scene, links, sort, onGo, onTo, onClose, onO
               <h3>{`${many(near.length, true)} ${near.length === 1 ? 'link' : 'links'}`}</h3>
               <ul>
                 {near.slice(0, 40).map((x) => (
-                  <li key={x}><button type="button" onClick={() => onGo(x)} onDoubleClick={() => onOpen(x)}><b>{name(x)}</b>{lines.has(x) && lines.get(x) !== say && <q>{lines.get(x)}</q>}<small>{why(id, x)}</small></button></li>
+                  <li key={x}><button type="button" onClick={() => onGo(x)} onDoubleClick={() => onOpen(x)}><b>{name(x)}</b>{lines.has(x) && lines.get(x) !== say && <q>{passage(lines.get(x)!, 140)}</q>}<small>{why(id, x)}</small></button></li>
                 ))}
               </ul>
               <p className="d-said m-hint">Hold Shift and press another note to see the way between them.</p>

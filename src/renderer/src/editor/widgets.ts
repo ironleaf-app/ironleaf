@@ -332,7 +332,7 @@ export class MermaidWidget extends WidgetType {
     const box = document.createElement('div');
     box.className = 'cm-nv-mermaid';
     box.textContent = 'Drawing the diagram…';
-    void drawMermaid(this.source).then(({ svg, error }) => {
+    void drawMermaid(this.source, view.dom.closest('.d-sheet[data-paper]') ?? undefined).then(({ svg, error }) => {
       if (svg) box.innerHTML = svg;
       else box.innerHTML = drawErrorHtml('diagram', error);
       view.requestMeasure();

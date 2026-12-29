@@ -56,9 +56,11 @@ export function WeeklyPack({ tab }: SheetProps) {
     { label: 'Show the folder', icon: 'folder', run: () => A.revealInExplorer(view.folder) },
   ];
   const slip = bringing && <ImportSlip view={view} path={bringing} onClose={() => setBringing('')} />;
+  // Before there is any there is nothing to set out another way, nor to walk by the keys.
+  const some = part === 'history' ? view.updates.some((x) => x.week !== view.thisWeek) : view.workstreams.length > 0;
   if (part !== 'overview')
     return (
-      <PackSheet tab={tab} parts={PARTS} here={part} menu={menu} ways={tableTool} keys={LIST_KEYS}>
+      <PackSheet tab={tab} parts={PARTS} here={part} menu={menu} ways={some && tableTool} keys={some ? LIST_KEYS : undefined}>
         {part === 'history' ? <Earlier view={view} asTable={asTable} /> : <Streams view={view} asTable={asTable} />}
         {slip}
       </PackSheet>

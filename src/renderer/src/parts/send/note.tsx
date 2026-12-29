@@ -3,7 +3,7 @@
 import { lazy } from 'react';
 import { isPrivatePath } from '../../../../shared/private';
 import type { NotePart, NotePlace } from '../types';
-import { sendOut, sideBySideOf } from './open';
+import { sideBySideOf } from './open';
 import { sendsOf, useSends } from './state';
 
 const Strip = lazy(() => import('./Strip'));
@@ -20,7 +20,7 @@ export const sendNote: NotePart = {
     if (isPrivatePath(path)) return {};
     const many = sendsOf(path).find((r) => r.back.length > 1);
     return {
-      page: [{ label: 'Send it to be filled in…', icon: 'send', run: () => sendOut(path) }, ...(many ? [{ label: 'Answers side by side…', icon: 'table' as const, run: () => sideBySideOf(many.id) }] : [])],
+      page: many ? [{ label: 'Answers side by side…', icon: 'table', run: () => sideBySideOf(many.id) }] : [],
     };
   },
 };

@@ -1,6 +1,7 @@
 // A meeting under the pointer in a list: what was agreed, to tick; what was decided; who was there; and the last time
 // before it. One still to come says what there is to talk about.
 
+import { stoodSaid } from '../../../../../shared/meets/stood';
 import { useMemo } from 'react';
 import { timeMinutes } from '../../../../../shared/clock';
 import { howLong } from '../../../../../shared/day-hours';
@@ -34,7 +35,7 @@ export function NearMeeting({ path }: { path: string }) {
   const from = timeMinutes(m.time);
   return (
     <div className="pj-look pp-look">
-      <p className="pp-look-when">{m.dated ? dayWords(m.date, today) : 'No day set'}{from !== null && ` at ${clockOf(from)}`}{m.minutes ? `, ${howLong(m.minutes)}` : ''}{m.project && `, for ${m.project}`}</p>
+      <p className="pp-look-when">{m.dated ? dayWords(m.date, today) : 'No day set'}{!!from && ` at ${clockOf(from)}`}{m.minutes ? `, ${howLong(m.minutes)}` : ''}{m.project && `, for ${m.project}`}</p>
       {gist(m) && over && <p>{gist(m)}</p>}
       {!over && talk.length > 0 && <><h3>To talk about</h3><ul>{talk.slice(0, 6).map((a) => <li key={a.line}><span>{bared(a.text)}</span></li>)}</ul></>}
       {m.actions.length > 0 && (
@@ -52,9 +53,10 @@ export function NearMeeting({ path }: { path: string }) {
               );
             })}
           </ul>
+          {jobs.length > 7 && <p className="pp-look-more"><button type="button" className="d-link" onClick={(e) => A.openPath(m.path, { where: A.whereOf(e) })}>And {jobs.length - 7} more</button></p>}
         </>
       )}
-      {m.decisions.length > 0 && <><h3>Decided</h3><ul>{m.decisions.slice(0, 5).map((d) => { const { name, who } = decided(d.text); return <li key={d.line}><span>{name}{who && <small>{who}</small>}</span></li>; })}</ul></>}
+      {m.decisions.length > 0 && <><h3>Decided</h3><ul>{m.decisions.slice(0, 5).map((d) => { const { name, who, stood } = decided(d.text, m.people); return <li key={d.line}><span>{name}{who && <small>{who}</small>}{stood && <small>{stoodSaid(stood)}</small>}</span></li>; })}</ul></>}
       {asked.length > 0 && <><h3>Not answered yet</h3><ul>{asked.slice(0, 3).map((q) => <li key={q.line}><span>{q.what}{q.owner && <small>for {q.owner}</small>}</span></li>)}</ul></>}
       {m.people.length > 0 && <><h3>{over ? 'Who was there' : 'Who is coming'}</h3><p className="pp-look-who">{m.people.slice(0, 8).map((p) => <span key={p}><Who name={p} size="small" />{p}</span>)}</p></>}
       {before && (

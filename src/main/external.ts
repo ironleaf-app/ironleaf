@@ -41,6 +41,8 @@ export interface ExternalHost {
   vaultRoot(): string | null;
   /** The verbs agents use, as the person (src/main/agent-access.ts). */
   agents: { asPerson(name: string, args: Record<string, unknown>): Promise<ToolResult>; personNote(raw: string, write?: boolean): string; localMcpTools(): McpTool[]; asLocalMcp(name: unknown, args: unknown): Promise<ToolResult>; localMcpResources?(): McpResource[]; readLocalMcpResource?(uri: string): Promise<{ uri: string; mimeType: string; text: string }>; localMcpPrompts?(): McpPrompt[]; localMcpPrompt?(name: string, args: Record<string, unknown>): { description: string; messages: McpPromptGot['messages'] } };
+  /** What is taken out of every answer to another app (src/main/back-guard.ts). */
+  leaveOut?(words: string): string;
   readNote(rel: string): Promise<string>;
   writeNote(rel: string, text: string): Promise<void>;
   canWrite(): Promise<void>;
@@ -101,12 +103,13 @@ export class ExternalEntry {
   /** The command's way into the notes. */
   cliHost(): CliHost {
     const h = this.host;
+    const out = h.leaveOut ?? ((words: string) => words);
     return {
       version: () => h.version,
       tool: async (name, args) => {
         await h.ready();
         const r = await h.agents.asPerson(name, args);
-        return { text: text(r), ...(r.isError ? { isError: true } : {}) };
+        return { text: out(text(r)), ...(r.isError ? { isError: true } : {}) };
       },
       note: (raw, write) => h.agents.personNote(raw, write),
       open: (rel) => h.openWindow({ note: rel }),
@@ -132,13 +135,14 @@ export class ExternalEntry {
   /** The app's MCP backend: the stdio bridge (/mcp on the command's connection) and the local URL both answer with it. */
   mcpBackend(): LocalMcpBackend {
     const h = this.host;
+    const out = h.leaveOut ?? ((words: string) => words);
     return {
       version: () => h.version,
       tools: () => h.agents.localMcpTools(),
       call: async (name, args) => {
         await h.ready().catch(() => {});
         const r = await h.agents.asLocalMcp(name, args);
-        return { text: text(r), ...(r.isError ? { isError: true } : {}) };
+        return { text: out(text(r)), ...(r.isError ? { isError: true } : {}) };
       },
       ...(h.agents.localMcpResources && h.agents.readLocalMcpResource
         ? {
@@ -148,7 +152,8 @@ export class ExternalEntry {
             },
             readResource: async (uri: string) => {
               await h.ready().catch(() => {});
-              return h.agents.readLocalMcpResource!(uri);
+              const r = await h.agents.readLocalMcpResource!(uri);
+              return { ...r, text: out(r.text) };
             },
           }
         : {}),
@@ -160,7 +165,8 @@ export class ExternalEntry {
             },
             prompt: async (name: string, args: Record<string, unknown>) => {
               await h.ready().catch(() => {});
-              return h.agents.localMcpPrompt!(name, args);
+              const r = await h.agents.localMcpPrompt!(name, args);
+              return { ...r, messages: r.messages.map((m) => ({ ...m, content: { ...m.content, text: out(m.content.text) } })) };
             },
           }
         : {}),

@@ -215,17 +215,17 @@ export class DayStoryService {
     const projectOf = this.deps.projectOf?.() ?? (() => null);
     const seen = new Set<string>();
     const out: Finished[] = [];
-    const add = (iso: string, path: string, words: string) => {
+    const add = (iso: string, path: string, words: string, at?: number) => {
       const key = `${path}\n${words}\n${iso}`;
       if (!words || seen.has(key) || !index.has(path)) return;
       seen.add(key);
-      out.push({ iso, path, project: projectOf(path), words });
+      out.push({ iso, path, project: projectOf(path), words, ...(at && { at }) });
     };
     const wrote: PastWork['wrote'] = {};
     const added: Finished[] = [];
     for (const [iso, day] of Object.entries(this.journal)) {
       if (iso < from || iso > today) continue;
-      for (const t of day.ticked) add(iso, t.path, t.words);
+      for (const t of day.ticked) add(iso, t.path, t.words, t.at);
       for (const t of day.written ?? []) if (index.has(t.path)) added.push({ iso, path: t.path, project: projectOf(t.path), words: t.words });
       if (day.changed.length) wrote[iso] = day.changed.length;
     }

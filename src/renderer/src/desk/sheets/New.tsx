@@ -1,13 +1,15 @@
 // New in 10: each new thing with a few made-up lines to play with, and the button to the real one. Shown once after the
 // update, and kept in the index and the line.
 
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { abilitiesHere } from '../../../../shared/abilities';
 import { openAboutPage } from '../../components/about/aboutState';
 import { available, COMMANDS, commandContext, hotkeyOf, runCommand } from '../../state/commands';
+import { runAbility } from '../../state/abilities';
 import { usePrefs } from '../../state/store';
-import { Btn, Key, Part, Row, Rows, SheetPage, Wait } from '../kit/parts';
+import { Btn, Key, Part, PickOne, Row, Rows, SheetPage, Wait } from '../kit/parts';
 import type { SheetProps } from '../sheet';
-import { NEW_THINGS, SMALL_THINGS, type NewId } from './new/things';
+import { NEW_NOW, NEW_THINGS, SMALL_THINGS, type NewId } from './new/things';
 
 const TRIES = {
   ahead: lazy(() => import('./ahead/Try').then((m) => ({ default: m.AheadTry }))),
@@ -35,6 +37,22 @@ function useKeys(): (id: string) => string | undefined {
   }, [hotkeys]);
 }
 
+/** The newest of all, one kind at a time. */
+function Newest() {
+  const { useAi: ai } = usePrefs();
+  const [at, setAt] = useState(NEW_NOW[0].id);
+  const all = useMemo(() => new Map(abilitiesHere(ai).map((a) => [a.id, a])), [ai]);
+  const here = NEW_NOW.find((g) => g.id === at)!.of.flatMap((id) => all.get(id) ?? []);
+  return (
+    <Part name="New in 10.5">
+      <div className="x-newest">
+        <PickOne name="What it is for" of={NEW_NOW} value={at} onChange={setAt} />
+        <Rows className="x-new-small">{here.map((a) => <Row key={a.id} name={a.title} say={a.words} onOpen={() => runAbility(a.target)} />)}</Rows>
+      </div>
+    </Part>
+  );
+}
+
 export function NewSheet({ tab }: SheetProps) {
   const keys = useKeys();
   // Some work on a note: without one in front, they say how to start instead of doing nothing.
@@ -45,9 +63,10 @@ export function NewSheet({ tab }: SheetProps) {
       tab={tab}
       title="New in 10"
       room="wide"
-      lede="Things your notes couldn’t do before, the newest first. Each is here to play with, on made-up lines: nothing you do on this page touches your notes."
+      lede="Things your notes couldn’t do before, the newest first. Further down there are some to play with, on made-up lines: nothing you do with those touches your notes."
       acts={<Btn kind="quiet" onClick={() => openAboutPage({ focus: 'whats-new' })}>Everything that changed</Btn>}
     >
+      <Newest />
       <ol className="x-new">
         {NEW_THINGS.map((t) => {
           const Try = TRIES[t.id];

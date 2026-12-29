@@ -1,11 +1,11 @@
-// A day moved, and other places still say the old one: said in the same message as the change, with what to do about it.
+// A day moved or a figure changed, and other places still say the old one: said in the same message as the change, with what to do about it.
 // What finds them is src/shared/carry, and every write is watched on the other side (src/main/parts/carry.ts).
 
 import { useSyncExternalStore } from 'react';
-import { changesOf, isSure, type Carry, type CarryPlace } from '../../../../shared/carry';
+import { changesOf, isSure, type Carry, type CarryPlace, type Moved } from '../../../../shared/carry';
 import { soonDay } from '../../../../shared/ahead';
 import { plural } from '../../../../shared/words';
-import { getState, showError, toast } from '../../state/store';
+import { getState, showError, toast, toastSaidAt } from '../../state/store';
 import { offer } from '../../desk/work/jobs';
 import { today } from '../days/known';
 
@@ -28,32 +28,37 @@ export async function openCarryWaiting(): Promise<void> {
   if (!all) return;
   waiting = all;
   if (all.length) openCarry(all);
-  else toast('No day that moved is still said the old way anywhere.');
+  else toast('No day or figure that changed is still said the old way anywhere.');
 }
 
+/** What it was, or is now, as it is said: a day in words, a figure as it is written. */
+export const saidAs = (m: Moved, which: 'from' | 'to'): string => (m.kind === 'figure' ? m[which] : soonDay(m[which], today()));
 const says = (all: readonly Carry[]): string => {
   const sure = all.flatMap((c) => c.places.filter(isSure));
   const same = sure.filter((p) => p.why === 'same').length;
-  const after = sure.length - same;
-  const day = all.length === 1 ? soonDay(all[0].moved.from, today()) : 'the old day';
-  const old = same ? `${plural(same, 'other place')} still ${same === 1 ? 'says' : 'say'} ${/^\d|^the/.test(day) ? day : day.replace(/^(Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase())}` : '';
+  const sums = sure.filter((p) => p.why === 'sum').length;
+  const after = sure.length - same - sums;
+  const day = all.length === 1 ? saidAs(all[0].moved, 'from') : all.every((c) => c.moved.kind === 'figure') ? 'the old figure' : all.some((c) => c.moved.kind === 'figure') ? 'the old one' : 'the old day';
+  const old = same ? `${plural(same, 'other place')} still ${same === 1 ? 'says' : 'say'} ${/^\W?\d|^the|\$/.test(day) ? day : day.replace(/^(Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase())}` : '';
   const then = after ? `${plural(after, 'task')} waiting on it ${after === 1 ? 'is' : 'are'} now too early` : '';
-  return `${[old, then].filter(Boolean).join(', and ')}.`;
+  const sum = sums ? `${plural(sums, 'sum')} ${sums === 1 ? 'was' : 'were'} worked out from it` : '';
+  return `${[old, then, sum].filter(Boolean).join(', and ')}.`;
 };
 
 const refresh = () => void window.nv.carry.waiting().then((all) => ((waiting = all), tell()), () => undefined);
 
 export function bootCarry(): () => void {
   const first = setTimeout(refresh, 6000);
-  const found = window.nv.carry.onFound(() => {
+  const found = window.nv.carry.onFound((at) => {
     void window.nv.carry.latest().then((all) => {
       // Somebody else's notes, or notes that can't be changed: nothing to offer.
       if (!all.length || !getState().canEdit) return;
       const now = getState().toast;
-      // The change itself was only just said, with its Undo: this goes on after it, and the Undo stays.
-      const said = now?.action?.label === 'Undo' && !now.leaving ? now : null;
+      // The change itself was only just said, with its Undo: this goes on after it, and the Undo stays. What was said before
+      // the change was written is about something else.
+      const said = now?.action?.label === 'Undo' && !now.leaving && toastSaidAt() > at - 1000 ? now : null;
       const { moved } = all[0];
-      const first = said ? said.words : all.length > 1 ? `${plural(all.length, 'day')} moved.` : `${moved.words.length > 60 ? 'It' : `‘${moved.words}’`} is now ${soonDay(moved.to, today())}.`;
+      const first = said ? said.words : all.length > 1 ? (all.some((c) => c.moved.kind === 'figure') ? `${plural(all.length, 'thing')} changed.` : `${plural(all.length, 'day')} moved.`) : `${moved.words.length > 60 ? 'It' : `‘${moved.words}’`} is now ${saidAs(moved, 'to')}.`;
       toast(`${first} ${says(all)}`, said?.action, 14000, { label: 'See them', run: () => openCarry(all) });
     }, () => undefined);
   });

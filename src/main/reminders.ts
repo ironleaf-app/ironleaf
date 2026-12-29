@@ -31,8 +31,8 @@ export interface RemindersHost {
   write(rel: string, text: string): Promise<void>;
   /** Settings › Notes and files › Templates folder: reminders in templates are a template's, never said. */
   templatesFolder(): string;
-  /** The Windows notification (a click opens the note at the line). */
-  show(note: { title: string; body: string; path: string; line: number }): void;
+  /** The Windows notification (a click opens the note at the line). `timed`: somebody set the time of it, so nothing holds it back. */
+  show(note: { title: string; body: string; path: string; line: number; timed?: true }): void;
   /** The bell's notices changed (Ironleaf's own reminders). */
   changed(): void;
   /** Inside the former host app, when it takes them: the notice handed to the former host app's bell too. */
@@ -226,9 +226,9 @@ export class Reminders {
     this.host.changed();
     const missed = fire.filter((f) => f.missed);
     const onTime = fire.filter((f) => !f.missed);
-    for (const { item } of onTime.slice(0, 3)) this.host.show({ title: clip(`Reminder: ${item.text || item.title}`, 90), body: `${timeWords(item.due)} · ${item.title}`, path: item.path, line: item.line });
-    if (missed.length <= 2) for (const { item } of missed) this.host.show({ title: clip(`Reminder: ${item.text || item.title}`, 90), body: `Missed: it was due ${reminderWords(item.due, now)}.`, path: item.path, line: item.line });
-    else if (missed.length) this.host.show({ title: `${missed.length} reminders you missed`, body: clip(missed.map((m) => m.item.text).join(' · '), 180), path: missed[0].item.path, line: missed[0].item.line });
+    for (const { item } of onTime.slice(0, 3)) this.host.show({ title: clip(`Reminder: ${item.text || item.title}`, 90), body: `${timeWords(item.due)} · ${item.title}`, path: item.path, line: item.line, timed: true });
+    if (missed.length <= 2) for (const { item } of missed) this.host.show({ title: clip(`Reminder: ${item.text || item.title}`, 90), body: `Missed: it was due ${reminderWords(item.due, now)}.`, path: item.path, line: item.line, timed: true });
+    else if (missed.length) this.host.show({ title: `${missed.length} reminders you missed`, body: clip(missed.map((m) => m.item.text).join(' · '), 180), path: missed[0].item.path, line: missed[0].item.line, timed: true });
   }
 
   /**

@@ -6,6 +6,7 @@ import { isPart, type PeoplePart, weeksKnown } from '../../../../shared/contact-
 import { isoDay } from '../../../../shared/days';
 import { daysApart } from '../../../../shared/hub';
 import { filterPeople, personRecordIdOfTab, sortPeopleByAction } from '../../../../shared/people';
+import type { TaskFilter } from '../../../../shared/tasks';
 import type { IconName } from '../../components/Icon';
 import type { MenuItem } from '../../components/Menu';
 import { useFindMemory } from '../../lib/findMemory';
@@ -28,13 +29,16 @@ import { Person } from './people/Person';
 import { Same } from './people/Same';
 import { many } from './today/say';
 import { keep, kept } from './view/book';
-import { useUndoKey } from '../work/jobs';
+import { useJobs, useUndoKey } from '../work/jobs';
+import { CarryingToo, useCarrying } from './people/Carrying';
 
 const newOrganisation = () => void window.nv.life.people.make([{ name: 'New organisation', type: 'org' }]).then((r) => { lifeChanged(); if (r.made[0]) A.openPath(r.made[0]); }, showError);
 
-type Look = 'list' | 'cards' | 'orgs';
-const WAYS: { id: Look; label: string; icon: IconName }[] = [{ id: 'list', label: 'List', icon: 'list' }, { id: 'cards', label: 'Cards', icon: 'grid' }, { id: 'orgs', label: 'Organisations', icon: 'briefcase' }];
+type Look = 'list' | 'cards' | 'orgs' | 'weeks';
+const WAYS: { id: Look; label: string; icon: IconName }[] = [{ id: 'list', label: 'List', icon: 'list' }, { id: 'cards', label: 'Cards', icon: 'grid' }, { id: 'orgs', label: 'Organisations', icon: 'briefcase' }, { id: 'weeks', label: 'Who has what', icon: 'chart' }];
 const BAR = 'nv-people';
+/** What is done tells how much somebody finishes in a week. */
+const WITH_DONE: TaskFilter = { status: 'all', when: 'any', sort: 'due' };
 interface Bar {
   look: Look;
   tag?: string;
@@ -52,6 +56,8 @@ function Everybody({ tab, focused }: { tab: TabState; focused: boolean }) {
   const byPath = useApp((s) => s.byPath);
   const { data, failed, again } = usePeople();
   const owed = useOwed();
+  const api = useJobs(WITH_DONE);
+  const carry = useCarrying(api);
   const [query, setQuery] = useFindMemory('people');
   const [bar, setBar] = useState<Bar>(() => ({ look: 'list', ...kept<Partial<Bar>>(BAR, {}) }));
   const [part, setPart] = useState<PeoplePart | ''>('');
@@ -93,7 +99,8 @@ function Everybody({ tab, focused }: { tab: TabState; focused: boolean }) {
   useEffect(() => {
     const take = () => {
       const ask = takePeopleAsk();
-      if (ask) (setPart(ask), setQuery(''), setBar((b) => ({ ...b, tag: undefined })));
+      if (ask === 'weeks') (setPart(''), setQuery(''), setBar((b) => ({ ...b, tag: undefined, look: 'weeks' })));
+      else if (ask) (setPart(ask), setQuery(''), setBar((b) => ({ ...b, tag: undefined, look: b.look === 'weeks' ? 'list' : b.look })));
     };
     take();
     window.addEventListener('nv-people-ask', take);
@@ -110,7 +117,9 @@ function Everybody({ tab, focused }: { tab: TabState; focused: boolean }) {
     if (focused && top) near(top);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focused, tab.id, !!top, part, q, tag, bar.look]);
-  useEffect(() => (setBare(tab.id, !!data && !top, !!q), () => setBare(tab.id, false)), [tab.id, data, top, q]);
+  // The weeks are of everybody, so nobody stands beside them.
+  const weeksOnly = bar.look === 'weeks';
+  useEffect(() => (setBare(tab.id, !!data && (!top || weeksOnly), !!q), () => setBare(tab.id, false)), [tab.id, data, top, q, weeksOnly]);
 
   const menu = (): MenuItem[] => [
     { label: 'New organisation', icon: 'plus', disabled: !canEdit, run: newOrganisation },
@@ -124,12 +133,14 @@ function Everybody({ tab, focused }: { tab: TabState; focused: boolean }) {
 
   const n = (id: PeoplePart) => tagged.filter((k) => isPart(k.c, id, today, !!k.quiet)).length;
   const bricks = (side: 'owe' | 'owed') => <Bricks late={tagged.reduce((sum, k) => sum + k[side].late, 0)} open={tagged.reduce((sum, k) => sum + k[side].open, 0)} most={9} />;
-  const sums: Sum<PeoplePart>[] = [
+  const heavy = carry?.of.filter((c) => c.is === 'over').length ?? 0;
+  const sums: Sum<PeoplePart | 'over'>[] = [
     { id: 'people', n: n('people'), label: n('people') === 1 ? 'person' : 'people' },
     { id: 'owe', n: n('owe'), label: 'you owe', title: 'You have something to do for them', draw: n('owe') > 0 && bricks('owe') },
     { id: 'owed', n: n('owed'), label: n('owed') === 1 ? 'owes you' : 'owe you', title: 'They have something to do for you', draw: n('owed') > 0 && bricks('owed') },
     ...(n('meet') ? [{ id: 'meet' as const, n: n('meet'), label: 'to meet soon', title: 'You meet in the next seven days' }] : []),
     ...(n('quiet') ? [{ id: 'quiet' as const, n: n('quiet'), label: 'gone quiet', tone: 'soon' as const, title: 'It has been longer than it usually is' }] : []),
+    ...(heavy ? [{ id: 'over' as const, n: heavy, label: 'carrying too much', tone: 'late' as const, title: 'More to do in the next four weeks than they usually finish' }] : []),
     ...(n('orgs') ? [{ id: 'orgs' as const, n: n('orgs'), label: n('orgs') === 1 ? 'organisation' : 'organisations' }] : []),
   ];
 
@@ -161,24 +172,24 @@ function Everybody({ tab, focused }: { tab: TabState; focused: boolean }) {
         <None title="Nobody here yet." act={canEdit ? <Btn onClick={() => void bringContactsIn().catch(showError)}>Add contacts from a file</Btn> : undefined}>People named in your meetings and projects turn up by themselves.</None>
       ) : (
         <div onKeyDown={undoKey}>
-          <Tally name="Your people in numbers" value={part} onChange={(id) => setPart(part === id ? '' : id)} of={sums as Sum<PeoplePart | ''>[]} />
+          <Tally name="Your people in numbers" value={bar.look === 'weeks' ? 'over' : part} onChange={(id) => (id === 'over' ? set({ look: bar.look === 'weeks' ? 'list' : 'weeks' }) : (setPart(part === id ? '' : id), bar.look === 'weeks' && set({ look: 'list' })))} of={sums as Sum<PeoplePart | '' | 'over'>[]} />
           <div className="d-bar">
-            {finds && <Find value={query} onChange={setQuery} placeholder="Find a person" onDown={() => document.querySelector<HTMLElement>('[data-front] :is(.pp-list .d-row-main, .pp-card h3 > button)')?.focus()} />}
-            {tags.length > 0 && <Pick name="Tagged" menu={() => [{ label: 'Everybody', checked: !tag, hint: String(all.length), run: () => set({ tag: undefined }) }, { separator: true }, ...tags.slice(0, 14).map(([t, count]) => ({ label: `#${t}`, checked: tag === t, hint: String(count), run: () => set({ tag: t }) }))]}>{tag ? `#${tag}` : 'Everybody'}</Pick>}
-            {order && bar.look !== 'cards' && <Btn kind="quiet" onClick={() => setOrder(undefined)}>Back in groups</Btn>}
+            {finds && bar.look !== 'weeks' && <Find value={query} onChange={setQuery} placeholder="Find a person" onDown={() => document.querySelector<HTMLElement>('[data-front] :is(.pp-list .d-row-main, .pp-card h3 > button)')?.focus()} />}
+            {tags.length > 0 && bar.look !== 'weeks' && <Pick name="Tagged" menu={() => [{ label: 'Everybody', checked: !tag, hint: String(all.length), run: () => set({ tag: undefined }) }, { separator: true }, ...tags.slice(0, 14).map(([t, count]) => ({ label: `#${t}`, checked: tag === t, hint: String(count), run: () => set({ tag: t }) }))]}>{tag ? `#${tag}` : 'Everybody'}</Pick>}
+            {order && bar.look !== 'cards' && bar.look !== 'weeks' && <Btn kind="quiet" onClick={() => setOrder(undefined)}>Back in groups</Btn>}
             <span className="d-gap" />
             <Ways value={bar.look} onChange={(look) => (set({ look }), setOrder(undefined))} of={WAYS} />
           </div>
-          {!shown.length ? (
+          {bar.look === 'weeks' ? <CarryingToo api={api} got={carry} /> : !shown.length ? (
             <None title={q ? `Nobody here fits “${q}”.` : 'Nobody just now.'} act={<div className="pp-none">{q && canEdit && <Btn onClick={() => void newNoteOfType('person', { title: q })}>Make a page for them</Btn>}<Btn kind={q ? 'quiet' : undefined} onClick={clear}>Show everybody</Btn></div>} />
           ) : bar.look === 'cards' ? (
             <Cards of={shown} today={today} canEdit={canEdit} owed={owed} weeks={weeks} near={near} />
           ) : (
             <Listed groups={groups} order={order} onOrder={setOrder} today={today} canEdit={canEdit} owed={owed} weeks={weeks} near={near} />
           )}
-          {!q && !part && !tag && bar.look !== 'list' && canEdit && <Same data={data} />}
-          {!q && data.unmade.length > 0 && canEdit && <p className="d-said pp-end">{many(data.unmade.length, true)} more {data.unmade.length === 1 ? 'name turns' : 'names turn'} up in your projects without a note: {listWords(data.unmade.slice(0, 3).map((s) => s.name))}{data.unmade.length > 3 ? ' among them' : ''}. <Word onClick={() => openLife({ kind: 'make-cards' })}>Make notes for them</Word></p>}
-          {shown.length > 0 && <Keys of={[...(finds ? [['/', 'find'] as const] : []), ['↑ ↓', 'move'], ['Enter', 'open'], ...(canEdit ? [['S', 'spoke today'] as const] : []), ['Right click', 'everything else']]} />}
+          {!q && !part && !tag && bar.look !== 'list' && bar.look !== 'weeks' && canEdit && <Same data={data} />}
+          {!q && bar.look !== 'weeks' && data.unmade.length > 0 && canEdit && <p className="d-said pp-end">{many(data.unmade.length, true)} more {data.unmade.length === 1 ? 'name turns' : 'names turn'} up in your projects without a note: {listWords(data.unmade.slice(0, 3).map((s) => s.name))}{data.unmade.length > 3 ? ' among them' : ''}. <Word onClick={() => openLife({ kind: 'make-cards' })}>Make notes for them</Word></p>}
+          {shown.length > 0 && bar.look !== 'weeks' && <Keys of={[...(finds ? [['/', 'find'] as const] : []), ['↑ ↓', 'move'], ['Enter', 'open'], ...(canEdit ? [['S', 'spoke today'] as const] : []), ['Right click', 'everything else']]} />}
         </div>
       )}
     </SheetPage>

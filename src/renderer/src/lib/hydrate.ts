@@ -36,18 +36,22 @@ let mermaidPromise: Promise<typeof import('mermaid').default> | null = null;
 let mermaidTheme = '';
 let mermaidCount = 0;
 
+/** Drawn for a file or a printer, and not for a page that only has colours of its own. */
+const isPrinted = (paper?: Element) => !!paper && !paper.matches('.d-sheet');
+
 /** Diagrams in the page's own inks and type, light or dark, read each time they change. */
 function diagramLook(paper?: Element) {
   const { dark, steps, leaf, onLeaf, wash, ink, ink2, ink3, grey, rule, sheet, sheet2, head } = inks(paper);
+  const printed = isPrinted(paper);
   // A picture of a diagram has only the letters every computer has.
-  const font = { fontFamily: paper ? 'Arial, "Liberation Sans", sans-serif' : head, fontSize: '15px' };
+  const font = { fontFamily: printed ? 'Arial, "Liberation Sans", sans-serif' : head, fontSize: '15px' };
   const series = Object.fromEntries(steps.map((c, i) => [`pie${i + 1}`, c]));
   const axis = { TitleColor: ink2, LabelColor: ink2, LineColor: grey, TickColor: grey };
   const chart = Object.fromEntries(['xAxis', 'yAxis'].flatMap((a) => Object.entries(axis).map(([k, c]) => [a + k, c])));
   return {
     ...font,
     ...series,
-    darkMode: dark && !paper,
+    darkMode: dark && !printed,
     background: sheet,
     primaryColor: sheet2,
     primaryBorderColor: ink3,
@@ -93,13 +97,14 @@ function diagramLook(paper?: Element) {
 async function mermaid(paper?: Element) {
   const themeVariables = diagramLook(paper);
   const key = JSON.stringify(themeVariables);
+  const words = { htmlLabels: !isPrinted(paper) };
   mermaidPromise ??= import('mermaid').then((m) => m.default);
   const lib = await mermaidPromise;
   if (mermaidTheme !== key) {
     // Boxes are cut to their words: the letters have to be there first.
     await document.fonts.load(`${themeVariables.fontSize} ${themeVariables.fontFamily}`).catch(() => undefined);
     // Set to the plain look and layout, so a diagram keeps its shape; a note can still ask for another in its own words.
-    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic', layout: 'dagre', themeVariables, fontFamily: themeVariables.fontFamily, htmlLabels: !paper, flowchart: { htmlLabels: !paper }, class: { htmlLabels: !paper } } as Parameters<typeof lib.initialize>[0]);
+    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic', layout: 'dagre', themeVariables, fontFamily: themeVariables.fontFamily, ...words, flowchart: words, class: words } as Parameters<typeof lib.initialize>[0]);
     mermaidTheme = key;
   }
   return lib;
@@ -207,7 +212,7 @@ export async function hydrate(root: HTMLElement, depth = 0): Promise<void> {
     el.dataset.drawn = '1';
     jobs.push(
       (async () => {
-        const { svg, error } = await drawMermaid(el.dataset.src ?? '', root.closest('.paper-ink') ?? undefined);
+        const { svg, error } = await drawMermaid(el.dataset.src ?? '', root.closest('.paper-ink, .d-sheet[data-paper]') ?? undefined);
         if (svg) el.innerHTML = svg;
         else el.innerHTML = `${drawErrorHtml('diagram', error)}<pre><code>${esc(el.dataset.src ?? '')}</code></pre>`;
       })(),

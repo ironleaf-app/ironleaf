@@ -82,7 +82,8 @@ export function DocFacts({ kind, chain, canEdit, showWhenPlain = false, onStatus
   };
   return (
     <div className="doc-head-facts doc-facts-line">
-      <span className="doc-fact">{kind}</span>
+      {/* "Doc" stands over the name already. */}
+      {kind !== 'Doc' && <span className="doc-fact">{kind}</span>}
       {(hasDocFacts(facts) || facts.replaces) && <span className="doc-fact">{docVersionWords(chain.version, chain.latest)}</span>}
       {status ? (
         canEdit ? (

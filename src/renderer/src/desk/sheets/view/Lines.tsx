@@ -1,5 +1,6 @@
 // Things as lines of a list, or as cards with their picture on top.
 
+import { passage } from '../../../../../shared/words';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { openMenu } from '../../../components/Menu';
 import { Part, Row, Rows } from '../../kit/parts';
@@ -107,7 +108,7 @@ export function Cards<T>({ book, groups, cols, cover, big }: { book: Book<T>; gr
                     {has.map(({ c, v }) => (
                       <div key={c}>
                         <dt>{book.label(c)}</dt>
-                        <dd title={book.kind(c) === 'long' ? book.words(t, c) : undefined}>{v}</dd>
+                        <dd title={book.kind(c) === 'long' ? book.words(t, c) : undefined}>{typeof v === 'string' ? passage(v, 160) : v}</dd>
                       </div>
                     ))}
                   </dl>

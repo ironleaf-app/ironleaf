@@ -33,7 +33,7 @@ import { keep as remember, kept } from '../view/book';
 import { changeCard, endings, standingMenu } from './acts';
 import { type Change, DueDay, Far, nextOf, NextStep, peopleOf, Stand, StepLine, ToDo } from './bits';
 import { Board, lanesOf } from './Board';
-import { type Card, isMine, useCards } from './cards';
+import { type Card, isMine, lineOf, useCards } from './cards';
 import { useProjectCloser } from './closing';
 import { dayMenu } from './edit';
 import { type BoardBy, cardGroup, cardStanding, type Group } from './say';
@@ -151,14 +151,14 @@ export function List({ tab, focused }: { tab: TabState; focused: boolean }) {
         key={c.path}
         lead={<Far c={c} today={today} />}
         name={c.name}
-        say={c.line?.words || next ? <>{c.line?.words && <span className="pj-line" data-tone={c.line.tone}>{c.line.words}</span>}{next && <span data-below="l">Next: {briefly(next, 80)}</span>}</> : undefined}
+        say={lineOf(c) || next ? <>{lineOf(c) && <span className="pj-line" data-tone={lineOf(c)!.tone}>{lineOf(c)!.words}</span>}{next && <span data-below="l">Next: {briefly(next, 80)}</span>}</> : undefined}
         facts={<span data-below="m">{stand.words}{c.openNext > 0 && `, ${c.openNext} to do${c.late ? `, ${c.late} late` : ''}`}</span>}
         cells={
           <>
             <Cell from="l">{stand.open && <NextStep c={c} api={api} />}</Cell>
             <Cell from="m"><Stand c={c} today={today} change={change} canEdit={canEdit} /></Cell>
             <Cell from="m">{stand.open && <ToDo c={c} />}</Cell>
-            <Cell from="xl">{c.weeks.length > 0 && stand.open && <Weeks of={c.weeks} top={top} />}</Cell>
+            <Cell from="xl">{c.weeks.some((w) => w.n > 0) && stand.open && <Weeks of={c.weeks} top={top} />}</Cell>
             <Cell from="xl"><Whos of={peopleOf(c)} most={2} /></Cell>
             <Cell end><DueDay c={c} today={today} change={change} canEdit={canEdit} /></Cell>
           </>
@@ -304,8 +304,8 @@ export function InFull({ c, today, change, canEdit, api, top, menu, near }: { c:
         <Far c={c} today={today} size={76} />
         <div>
           <h3><button type="button" onClick={(e) => A.openPath(c.path, { where: A.whereOf(e) })}>{c.name}</button></h3>
-          <span className="pj-card-stand"><Stand c={c} today={today} change={change} canEdit={canEdit} />{c.weeks.length > 1 && open && <Weeks of={c.weeks} top={top} height={20} />}</span>
-          {c.line?.words && <span className="pj-line" data-tone={c.line.tone}>{c.line.words}</span>}
+          <span className="pj-card-stand"><Stand c={c} today={today} change={change} canEdit={canEdit} />{c.weeks.some((w) => w.n > 0) && open && <Weeks of={c.weeks} top={top} height={20} />}</span>
+          {lineOf(c) && <span className="pj-line" data-tone={lineOf(c)!.tone}>{lineOf(c)!.words}</span>}
         </div>
       </header>
       {open && steps.length > 0 && <div className="pj-steps">{steps.map((j) => <StepLine key={j.t.key} job={j} api={api} />)}</div>}

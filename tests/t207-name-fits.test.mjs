@@ -36,7 +36,7 @@ test('project names fit to leading words at 120 and say the line', () => {
 
 test('new projects fit the typed name and say the line (t212: the main side cut 120 mid-word, silently)', () => {
   const dialog = read('src/renderer/src/components/NewProjectDialog.tsx');
-  assert.ok(dialog.includes('fitTypedName(name, 120, false)'), 'new projects fit the typed name to leading words at 120');
+  assert.match(dialog, /fitTypedName\(name\.trim\(\) \|\| \(planning \? job : ''\), 120, false\)/, 'new projects fit the typed name to leading words at 120');
   assert.ok(dialog.includes(`toast('${LINE}')`), 'new projects say the line when shortened');
 });
 

@@ -1,7 +1,7 @@
 // What the notes are made of, down the right of a wide sheet: folders, kinds, tags and projects, each pressed to show
 // just those. On a narrow one the same choices are short lists in the bar.
 
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from 'react';
 import type { NoteListRow } from '../../../../../shared/notes-list';
 import { NO_PICKS, NOTE_SHELVES, type NotePicks, type NoteShelf, shelfSums } from '../../../../../shared/note-shelf';
 import type { MenuItem } from '../../../components/Menu';
@@ -62,10 +62,26 @@ export interface Choice {
   value: readonly string[];
   onChange(next: string[]): void;
 }
+/** It goes along with the page, and one taller than the window stops at its own end: it never scrolls beside the page. */
+function useRise() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const page = el?.closest<HTMLElement>('.d-scroll');
+    if (!el || !page) return;
+    const seen = new ResizeObserver(() => el.style.setProperty('--rise', `${Math.min(0, page.clientHeight - el.offsetHeight - 16)}px`));
+    seen.observe(el);
+    seen.observe(page);
+    return () => seen.disconnect();
+  }, []);
+  return ref;
+}
+
 /** Down the right of a wide sheet, after any figure of the page's own; `foot` is what is said under them. */
 export function ShelfAside({ name, of, children, foot }: { name: string; of: readonly Choice[]; children?: ReactNode; foot?: ReactNode }) {
+  const rise = useRise();
   return (
-    <aside className="lb-shelves d-scroll" aria-label={name}>
+    <aside ref={rise} className="lb-shelves" aria-label={name}>
       {children}
       {of.map((s) => <Shelf key={s.id} name={s.many} of={s.of} top={s.top} value={s.value} onChange={s.onChange} />)}
       {foot}

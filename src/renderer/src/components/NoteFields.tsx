@@ -8,7 +8,7 @@
 // to one quiet line ("6 properties") that opens in place (t7-note-window, 8 Nov 2026); open, the rows are these same
 // rows, editable as today.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Document } from 'yaml';
 import { asStrings, changeProps, isMachineProp, propKind, propsReadable, readProps, type PropKind, type PropValue } from '../../../shared/frontmatter';
 import { inlineFields, setInlineField } from '../../../shared/inline-fields';
@@ -33,6 +33,7 @@ import { KIND_ICON, KIND_NAME, ListEditor, renameKey, retypeValue, setValue, Tex
 import { isEnterKey } from '../lib/enterKey';
 import { choicesFor, propSaid, type PropSort } from '../../../shared/prop-book';
 import { valueText } from '../../../shared/views';
+import { moneyText } from '../views/workspace/recordParts';
 import { choicesOfKind, forgetProperty, keepProperty, usePropBook } from '../state/propBook';
 import { Choices, Files, inkOf, Reach } from '../desk/sheets/view/Choice';
 import { fileItems, usedIn } from '../desk/sheets/view/notes';
@@ -100,6 +101,30 @@ export function LinkChip({ link, from, onOpen, kind, onKind }: { link: FieldLink
 }
 
 /** Words that are only links show as chips until clicked to change; any other words are the plain text editor. */
+/** What a month or an amount is called, read: as it is written in the note only while it is being changed. */
+function saidValue(key: string, value: unknown): string {
+  if (typeof value === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(value.trim())) return new Date(`${value.trim()}-15T12:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
+  if (typeof value === 'number' && Number.isFinite(value) && /^(?:amount|balance|budget|spent|price|cost|fee|deposit|repayment)$/i.test(key)) return moneyText(value);
+  return '';
+}
+function Said({ said, readOnly, children }: { said: string; readOnly: boolean; children: ReactNode }) {
+  const [editing, setEditing] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (editing) box.current?.querySelector<HTMLElement>('textarea, input')?.focus();
+  }, [editing]);
+  if (editing) return <div ref={box} onBlur={() => setEditing(false)}>{children}</div>;
+  return readOnly ? <span>{said}</span> : <button type="button" className="field-factbtn" title="Change it" onClick={() => setEditing(true)}>{said}</button>;
+}
+/** A field's own editor, behind the words for what it holds where they differ. */
+const inWords = (key: string, value: unknown, readOnly: boolean, editor: ReactNode): ReactNode => {
+  const said = saidValue(key, value);
+  return said ? <Said said={said} readOnly={readOnly}>{editor}</Said> : editor;
+};
+
+/** The longest run of letters with nowhere to break: an address stands whole on its line. */
+const longest = (value: unknown): number => (typeof value === 'string' ? Math.max(0, ...value.split(/[\s/-]+/).map((w) => w.length)) : 0);
+
 function TextOrLinks({ value, readOnly, from, onChange, onOpen, kinds, onKind, onLink }: { value: string; readOnly: boolean; from: string; onChange(v: string): void; onOpen(target: string, newTab: boolean): void; kinds?: string[]; onKind?: (index: number, anchor: HTMLElement) => void; onLink?: () => void }) {
   const [editing, setEditing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -508,7 +533,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
           </span>
         ) : null;
         return (
-          <div key={key} className="field-row" data-field={key} data-long={String(value ?? '').length > 44 || undefined}>
+          <div key={key} className="field-row" data-field={key} data-long={String(value ?? '').length > 44 || longest(value) > 30 || undefined} data-whole={longest(value) > 18 || undefined}>
             {renaming === key ? (
               <input
                 className="field-key-input"
@@ -551,8 +576,8 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
               </button>
             )}
             <div className="field-value">
-              {saidNode ?? factNode ??
-                (kind === 'tags' || kind === 'aliases' || kind === 'list' ? (
+              {saidNode ?? factNode ?? inWords(key, value, readOnly,
+                kind === 'tags' || kind === 'aliases' || kind === 'list' ? (
                   <div className="field-list-wrap">
                     <ListEditor name={keyWords(key).toLowerCase()} items={asStrings(value)} kind={kind} readOnly={readOnly} onChange={(v) => apply((doc) => setValue(doc, key, v))} onOpenTag={onOpenTag} chip={kind === 'list' ? chipFor(key, asStrings(value), kinds) : undefined} />
                     {!readOnly && kind === 'list' && offersLink(key, value) && (

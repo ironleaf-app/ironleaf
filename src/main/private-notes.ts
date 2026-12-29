@@ -16,6 +16,7 @@ import { PRIVATE_DIR } from '../shared/private';
 import { SECRETS_KEEP_UNLOCKED, type SecretsKeepUnlocked } from '../shared/prefs';
 import type { PrivateEntry, PrivateStatus } from '../shared/types';
 import { writeFileAtomic } from './save-guard';
+import { passage } from '../shared/words';
 
 /** Thrown when a sensitive action needs a fresh Windows Hello (or recovery password) check (8.2). */
 export const STEP_UP_NEEDED = 'Step-up needed';
@@ -688,7 +689,7 @@ export class PrivateNotes {
     const out: { path: string; line: string }[] = [];
     for (const n of this.notes.values()) {
       const line = n.text.split('\n').find((l) => l.toLowerCase().includes(q));
-      if (n.path.toLowerCase().includes(q) || line !== undefined) out.push({ path: `${PRIVATE_FOLDER}/${n.path}`, line: (line ?? '').trim().slice(0, 160) });
+      if (n.path.toLowerCase().includes(q) || line !== undefined) out.push({ path: `${PRIVATE_FOLDER}/${n.path}`, line: passage((line ?? '').trim(), 160) });
     }
     return out.slice(0, 100);
   }

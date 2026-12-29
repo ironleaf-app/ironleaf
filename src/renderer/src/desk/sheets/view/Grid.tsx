@@ -6,6 +6,7 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo
 import { Icon } from '../../../components/Icon';
 import { openMenu, type MenuItem } from '../../../components/Menu';
 import { isEnterKey } from '../../../lib/enterKey';
+import { useOwnBar } from '../../kit/bar';
 import { Tick, Tool } from '../../kit/parts';
 import { bared } from '../../kit/words';
 import { keep, kept, NUMERIC, ofAll, type Book, type Group, type Kind } from './book';
@@ -344,6 +345,7 @@ export function Grid<T>({ book, name, groups: live, cols, sort, heads, total, to
   const onPickRow = useCallback((row: number, through: boolean) => latest.current.pick(row, through), []);
 
   const over = room > 0 && plan.sum - HANG > room + 1;
+  useOwnBar(box, over);
 
   return (
     <div ref={box} className="rc-grid-box" data-sideways="" data-over={over || undefined} style={{ '--hang': `${HANG}px` } as CSSProperties}>

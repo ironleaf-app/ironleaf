@@ -107,6 +107,9 @@ export async function savePrefs(patch: Partial<Prefs>): Promise<void> {
 // not a vanish (5 Nov 2026 feel-motion): the clock's end starts a leaving phase, and the message unmounts after its
 // 120ms; a newer message in between cancels the old one's unmount.
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let saidAt = 0;
+/** When the message at the foot was said. */
+export const toastSaidAt = (): number => saidAt;
 function endToast(): void {
   const t = state.toast;
   if (!t || t.leaving) return;
@@ -138,6 +141,7 @@ export function toast(words: string, action?: { label: string; run(): void }, ms
     clearTimeout(toastTimer);
     toastTimer = null;
   }
+  saidAt = Date.now();
   setState({ toast: { words, action, also } });
   toastTime.show(ms);
 }

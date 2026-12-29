@@ -116,7 +116,6 @@
 /* ── The reading list: a ring for how far through each page the reading is ── */
 .rd-pages-list { container: sheet / inline-size; }
 :is(.lb-list, .rd-pages-list) > .pj-group > h2 { padding-bottom: var(--s-1); }
-.rd-pages-list .d-say { max-height: 1lh; overflow: hidden; }
 .rd-pages-list .d-row[data-done] .d-row-main > b { text-decoration: none; }
 .rd-pages-list .d-row[data-done]:not([data-on]) .d-row-main > b { color: var(--ink-3); }
 .rd-ring { position: relative; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }

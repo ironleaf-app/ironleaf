@@ -18,7 +18,7 @@ export const longDay = (iso: string) => said(iso, { weekday: 'long', day: 'numer
 const JUMP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
 /** `none`: what to say of the things with no day; without it they are left out. */
-export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: T[]; col: string; none?: string; add?(iso: string): void }) {
+export function Month<T>({ book, rows, col, none, add, now: opensNow }: { book: Book<T>; rows: T[]; col: string; none?: string; add?(iso: string): void; /** Opens on this month whatever is in it. */ now?: boolean }) {
   const today = isoDay(new Date());
   const { byDay, undated } = useMemo(() => {
     const byDay = new Map<string, T[]>();
@@ -36,7 +36,7 @@ export function Month<T>({ book, rows, col, none, add }: { book: Book<T>; rows: 
   const [month, setMonth] = useState(() => {
     const has = [...byDay.keys()].map((d) => d.slice(0, 7)).sort();
     const now = today.slice(0, 7);
-    return !has.length || has.includes(now) ? now : (has.find((m) => m > now) ?? has[has.length - 1]);
+    return opensNow || !has.length || has.includes(now) ? now : (has.find((m) => m > now) ?? has[has.length - 1]);
   });
   const [y, m] = month.split('-').map(Number);
   const weeks = useMemo(() => monthGrid(y, m - 1, today), [y, m, today]);

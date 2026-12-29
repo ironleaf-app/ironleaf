@@ -113,7 +113,7 @@ export async function fillChart(el: HTMLElement, source: string): Promise<void> 
   try {
     const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const chart = echarts.init(box, null, { renderer: 'canvas' });
-    chart.setOption(chartOption(worked.chart, worked.points, themeOf(), { motion }));
+    chart.setOption(chartOption(worked.chart, worked.points, themeOf(box.closest('.d-sheet[data-paper]') ?? undefined), { motion }));
     const ro = new ResizeObserver(() => {
       try {
         chart.resize();

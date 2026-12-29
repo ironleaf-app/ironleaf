@@ -2,7 +2,7 @@
 // The room each day has for work of one's own: the hours of the day, less what is booked, never more than somebody
 // usually gets done in one. A weekday nothing is ever finished on is a day off. Pure.
 
-import { freeTimes, type Span } from '../day-hours';
+import { freeTimes, minutesTaken, type Span } from '../day-hours';
 import { addDays, dateOf, daysApart } from '../hub';
 
 export interface Room {
@@ -58,7 +58,7 @@ export interface Booked {
   /** All day long, and it takes the day (a leave day, not a birthday). */
   away?: boolean;
 }
-export function roomIn({ today, days, ways, booked = [], holiday = () => null, away = [], now }: { today: string; days: number; ways: Ways; booked?: readonly Booked[]; holiday?: (iso: string) => string | null; away?: readonly { from: string; to: string }[]; now?: number }): Room[] {
+export function roomIn({ today, days, ways, booked = [], holiday = () => null, away = [], now, like }: { today: string; days: number; ways: Ways; booked?: readonly Booked[]; holiday?: (iso: string) => string | null; away?: readonly { from: string; to: string }[]; now?: number; /** Minutes finished on days like that one, where it is known and nobody has said their own. */ like?: (iso: string, booked: number) => number | null }): Room[] {
   const by = new Map<string, Span[]>();
   const gone = new Set<string>();
   for (const b of booked) if (b.at) by.set(b.iso, [...(by.get(b.iso) ?? []), b.at]);
@@ -74,6 +74,7 @@ export function roomIn({ today, days, ways, booked = [], holiday = () => null, a
     const off = gone.has(iso) || away.some((a) => iso >= a.from && iso <= a.to) ? 'Away' : holiday(iso) ?? (ways.works.includes(dateOf(iso).getDay()) ? '' : 'Day off');
     if (off) return { ...base, min: 0, off };
     // Between meetings some of the time goes on getting to them and back; and a day half gone holds half as much.
-    return { ...base, min: Math.floor(Math.min(ways.day * Math.min(1, open / Math.max(1, whole)), open * 0.6) / 5) * 5 };
+    const day = like?.(iso, spans.length ? minutesTaken(spans) : 0) ?? ways.day;
+    return { ...base, min: Math.floor(Math.min(day * Math.min(1, open / Math.max(1, whole)), open * 0.6) / 5) * 5 };
   });
 }

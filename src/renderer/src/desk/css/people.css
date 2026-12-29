@@ -298,6 +298,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-look > .pp-look-when { font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
 .pj-look > .pp-look-agreed { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .pp-look-agreed > .g-bricks { flex: none; }
+.pp-look > .pp-look-more { font: 400 var(--f-1)/1.5 var(--fact); }
 .pp-look li { justify-content: flex-start; }
 .pp-look li > span { flex: 1; min-width: 0; }
 .pp-look li button:not(.d-tick) { font: inherit; text-align: start; border-radius: var(--r-s); }
@@ -352,7 +353,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-guess { margin-top: var(--s-3); max-width: 66ch; }
 .pp-or { display: flex; flex-wrap: wrap; gap: var(--s-0) var(--s-3); margin-top: var(--s-2); font: 400 var(--f-2)/1.6 var(--prose); color: var(--ink-3); }
 .pp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin: var(--s-4) 0 0 -11px; }
-.pp-first { display: block; margin-top: var(--s-2); max-width: 66ch; max-height: 5lh; overflow: hidden; white-space: pre-line; font: 400 var(--f-3)/1.6 var(--prose); color: var(--ink-2); }
+.pp-first { display: block; margin-top: var(--s-2); max-width: 66ch; overflow-wrap: anywhere; white-space: pre-line; font: 400 var(--f-3)/1.6 var(--prose); color: var(--ink-2); }
 .pp-pictures { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
 .pp-pictures img { max-height: 220px; max-width: 100%; border-radius: var(--r-s); box-shadow: var(--lift-0); }
 .pp-hear > .d-tool:first-child { margin-inline-start: -7px; }
@@ -362,7 +363,6 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-landing { position: relative; }
 .pp-landing[data-over]::after { content: ''; position: absolute; inset: calc(-1 * var(--s-3)); z-index: 3; border: 2px dashed var(--leaf); border-radius: var(--r-l); pointer-events: none; }
 /* A row of a ledger reaches this far past its words. */
-.d-page.pp-inbox { padding-inline: clamp(var(--s-5), 5.4cqi, var(--s-7)); }
 /* Nothing waiting: the ways to catch something. */
 .pp-ways .d-row { align-items: center; min-height: 76px; }
 .pp-ways .d-row > svg { flex: none; width: 44px; color: var(--ink-3); }
@@ -469,6 +469,7 @@ b.pp-strip-at { font: 600 var(--f-5)/1 var(--head); color: var(--ink); text-alig
 .pp-spread > div { display: contents; }
 .pp-spread .d-part { margin-top: 0; }
 .pp-spread [data-part] { scroll-margin-top: var(--s-4); }
+.pp-spread [data-part='talk'] { order: -3; }
 .pp-spread [data-part='owe'] { order: -2; }
 .pp-spread [data-part='owed'] { order: -1; }
 .pp-spread [data-part='so-far'] { order: 1; }
@@ -558,3 +559,18 @@ li:only-child > .d-row > .pp-mark::before { content: none; }
 .cl-year > .g-month-names { font: 400 var(--f-0)/1.4 var(--fact); color: var(--ink-3); }
 .cl-look h3 > .g-bricks { order: 2; justify-content: flex-end; }
 .cl-look h3 > .g-bricks + span { order: 1; }
+
+/* Who is carrying too much: a line each, a box a week. */
+/* The first column is never narrower than the longest single name in it. */
+.pp-carry { display: grid; grid-template-columns: minmax(min-content, 1.2fr) repeat(4, minmax(96px, 1fr)) minmax(230px, 1.6fr); column-gap: var(--s-4); margin: var(--s-3) 0 var(--s-4); }
+.pp-carry > [role=row] { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: var(--s-1); padding: var(--s-2) 0; border-top: 1px solid var(--rule); }
+.pp-carry > .pp-carry-top { padding: 0 0 var(--s-2); border-top: 0; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.pp-carry-who { display: flex; align-items: center; gap: var(--s-2); min-width: 0; & > button, & > b { min-height: 26px; padding: 0; border-radius: var(--r-s); background: none; font: 550 var(--f-3)/1.3 var(--head); color: var(--ink); text-align: start; overflow-wrap: break-word; } & > b { display: flex; align-items: center; } & > button:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.pp-carry-week { position: relative; height: 26px; & > i { position: absolute; inset-block: 3px; left: 0; border-radius: 2px; border: 1px solid var(--ink-4); } & > i[data-in] { border: 0; background: var(--ink-3); } & > i[data-over] { border: 0; border-radius: 0 2px 2px 0; background: var(--red); } & > i[data-long] { border-radius: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 25%, 100% 50%, calc(100% - 5px) 75%, 100% 100%, 0 100%); } & > b { position: absolute; inset-block: 0; display: flex; align-items: center; padding-inline-start: var(--s-2); font: 550 var(--f-1)/1 var(--fact); color: var(--ink-2); } }
+.pp-carry-says { min-width: 0; & > b { display: block; font: 550 var(--f-2)/1.4 var(--head); color: var(--ink-2); } & > small { display: block; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); } }
+.pp-carry > [data-is=over] .pp-carry-says > b { color: var(--red); }
+.pp-carry-could { margin: var(--s-4) 0 var(--s-2); font: 550 var(--f-3)/1.3 var(--head); color: var(--ink); }
+.pp-carry-hand .d-row .d-say { max-height: none; }
+@container sheet (width < 960px) { .pp-carry { grid-template-columns: repeat(4, minmax(0, 1fr)); } .pp-carry > .pp-carry-top > :is(:first-child, :last-child) { display: none; } .pp-carry-who { grid-column: 1 / span 2; } .pp-carry-says { grid-column: 3 / span 2; grid-row: 1; } }
+/* What a tab lists starts as far under the tools as its other parts stand apart. */
+.d-bar + .pp-meetings:has(> .pp-were > .d-part:first-child) { margin-top: var(--s-5); }

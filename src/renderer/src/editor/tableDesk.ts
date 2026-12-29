@@ -299,6 +299,8 @@ export class TableDesk {
       table.querySelectorAll('td').forEach((td) => {
         const col = Number(td.dataset.col);
         if (col) td.dataset.name = names[col] ?? '';
+        // What is empty stands after what is said, so a thing's facts have no holes in them.
+        if (col && !(said[Number(td.dataset.row) - 1]?.[col] ?? '')) td.dataset.none = '';
         if (long[col]) td.dataset.long = '';
         else if ((said[Number(td.dataset.row) - 1]?.[col] ?? '').length <= SHORT_CELL) td.dataset.short = '';
       });

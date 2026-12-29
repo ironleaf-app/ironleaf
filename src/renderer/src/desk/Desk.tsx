@@ -17,6 +17,7 @@ import { LifeHost } from '../components/LifeHost';
 import { MenuHost } from '../components/Menu';
 import { cancelPick, PickerHost } from '../components/Pickers';
 import { FocusTimer } from '../components/tasks/FocusTimer';
+import { DayFoot } from '../parts/day/Foot';
 import { TaskDialogs } from '../components/tasks/TaskDialogs';
 import { vimModeWords, useVimMode } from '../editor/vimMode';
 import { errorMessage } from '../lib/errors';
@@ -47,6 +48,12 @@ import { Alone } from './sheets/stickies/Sticky';
 import { useStands } from './stand';
 import { bootCarry } from '../parts/carry/carry';
 import { CarrySlip } from '../parts/carry/CarrySlip';
+import { onNoteMoved } from '../state/noteEvents';
+import { watchDesks } from '../parts/desks/desks';
+import { Papers } from '../parts/life-paper/Papers';
+import { NoticedSlip } from '../parts/noticed/slips';
+import { BeforeSlip } from '../parts/before/Door';
+import { OneForSlip } from '../parts/readers/Door';
 import { Sheets } from './Sheets';
 
 const late = <P extends object>(load: () => Promise<Record<string, unknown>>, name: string) => lazy(() => load().then((m) => ({ default: m[name] as React.ComponentType<P> })));
@@ -154,6 +161,9 @@ export function Desk() {
   const front = W.activeTab(useWorkspace());
   const stands = useStands();
   useEffect(() => (vault ? bootCarry() : undefined), [vault?.path]);
+  useEffect(watchDesks, []);
+  // What the AI has read and what somebody gets by your will are written down by place: they follow what moves.
+  useEffect(() => onNoteMoved((from, to) => void Promise.all([window.nv.seen.moved(from, to), window.nv.will.moved(from, to)]).catch(() => undefined)), []);
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     const show = () => setAsked(true);
@@ -221,9 +231,14 @@ export function Desk() {
         <Corner />
         <Toast />
         <CarrySlip />
+        <NoticedSlip />
+        <Papers />
+        <BeforeSlip />
+        <OneForSlip />
         <RecordingPill />
         <DictationBar />
         <FocusTimer />
+        <DayFoot />
       </EachGuard>
       <EachGuard name="notices" say={toast} onFail={() => setAsked(false)}>{asked && <NoticesLate onClose={() => setAsked(false)} />}</EachGuard>
       <EachGuard name="slip" say={toast} onFail={closeModal}><Overs /></EachGuard>

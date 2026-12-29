@@ -3,6 +3,7 @@
 import { daysApart, dueDayWords, isoOf, midDay } from '../../../../../shared/hub';
 import { plainText } from '../../../../../shared/plain-text';
 import { todayDay } from '../../../../../shared/timeline';
+import { passage } from '../../../../../shared/words';
 import type { TodayData } from '../../../../../shared/today';
 import * as A from '../../../state/actions';
 import { useApp } from '../../../state/store';
@@ -11,7 +12,7 @@ import { Btn, Cell, type Col, Ledger, Part, Row, Rows } from '../../kit/parts';
 import type { JobsApi } from '../../work/jobs';
 import { changeCard } from '../projects/acts';
 import { DueDay, Far, nextOf, NextStep, Stand, standOf, ToDo, type Change } from '../projects/bits';
-import { type Card, isoAs } from '../projects/cards';
+import { type Card, isoAs, lineOf } from '../projects/cards';
 import { useProjectCloser } from '../projects/closing';
 import { cardGroup, cardStanding } from '../projects/say';
 
@@ -39,7 +40,7 @@ function dueOf(c: Card, today: number): { words: string; late: boolean } | null 
   const n = daysApart(iso, now);
   return n > 0 ? { words: `${n} ${n === 1 ? 'day' : 'days'} late`, late: true } : { words: `Due ${midDay(dueDayWords(iso, now))}`, late: false };
 }
-const said = (c: Card, next: string, risk?: string) => (risk ? <>Risk: {risk}</> : c.line?.words ? <span className="pj-line" data-tone={c.line.tone}>{c.line.words}</span> : next ? <>Next: {next}</> : undefined);
+const said = (c: Card, next: string, risk?: string) => (risk ? <>Risk: {risk}</> : lineOf(c) ? <span className="pj-line" data-tone={lineOf(c)!.tone}>{lineOf(c)!.words}</span> : next ? <>Next: {passage(next, 200)}</> : undefined);
 
 export function Going({ cards, risks }: { cards: readonly Card[]; risks: ReadonlyMap<string, string> }) {
   const today = todayDay();

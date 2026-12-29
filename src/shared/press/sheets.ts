@@ -106,7 +106,9 @@ function modulesOf(plan: Plan, kind: DocKind, at: How | ((part: string) => How),
         const heading = own || title;
         const keep = how === 0 ? b.rows.length : how === 1 ? 10 : 6;
         const rows = b.rows.slice(0, keep);
-        add({ wide: b.head.length > 4, figure: false, weight: worth(kind, p, b), cut: rows.length < b.rows.length, make: (set, w) => [...titled(set, heading, w), set.tableOf({ ...b, rows, totals: b.totals && rows.length === b.rows.length }, w, { gap: 8 * set.skin.scale })] });
+        // Sentences beside other columns want the page's width: in one column they stand a word or two wide.
+        const wordy = b.head.length > 2 && b.rows.some((r) => r.some((c) => wordsOf(c).length > 48));
+        add({ wide: b.head.length > 4 || wordy, figure: false, weight: worth(kind, p, b), cut: rows.length < b.rows.length, make: (set, w) => [...titled(set, heading, w), set.tableOf({ ...b, rows, totals: b.totals && rows.length === b.rows.length }, w, { gap: 8 * set.skin.scale })] });
       } else if (points?.length && (b.k === 'text' || b.k === 'list' || b.k === 'head')) return;
       else if (b.k === 'head') {
         const next = p.blocks[i + 1];

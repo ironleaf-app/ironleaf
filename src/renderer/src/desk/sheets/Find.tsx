@@ -18,11 +18,14 @@ import * as W from '../../state/workspace';
 import { setBare, setGlance } from '../glance';
 import type { SheetProps } from '../sheet';
 import { Btn, Key, None, Part, Pick, PickOne, Row, Rows, SheetPage, Tool, Wait, Word } from '../kit/parts';
+import { openTurned } from '../../parts/meets/turned';
 import { useAnswer } from '../work/answer';
 import { factWords } from '../words';
 import { Did, Doing, From, Words } from './ask/Answer';
 import { canAnswer, lastWords, useFound, type Found, type FoundPart, type Order, type Said } from './find/found';
 import { WAYS } from './find/ways';
+import { Answered } from './find/Answered';
+import { useAnswered } from '../../parts/find/answered';
 
 const FIRST = 40;
 const TIMES: Record<DateRange, string> = { any: 'Any time', today: 'Today', week: 'This week', month: 'This month' };
@@ -135,6 +138,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
   const { answer, ask, stop, clear } = useAnswer();
   const [on, setOn] = useState<number | null>(null);
   const q = words.trim();
+  const [told, askAgain] = useAnswered(q);
   const change = (to: Partial<Narrowed>) => setNow((was) => ({ ...was, ...to }));
   const narrow = (to: Partial<SearchFilters>) => setNow((was) => ({ ...was, filters: { ...was.filters, ...to } }));
   useEffect(() => void narrowed.set(tab.id, now), [tab.id, now]);
@@ -216,8 +220,10 @@ export function FindSheet({ tab, focused }: SheetProps) {
     [many('people'), 'person or organisation', 'people and organisations'],
     [many('boards') + many('comments'), 'place on a canvas or in a comment', 'places on canvases and in comments'],
   ].flatMap(([n, one, more]) => (n ? [plural(n as number, one as string, more as string)] : []));
+  const backs = many('backs');
+  if (backs) said.push(backs === 1 ? 'the back of a page' : `the backs of ${plural(backs, 'page')}`);
   const meant = found.meant;
-  const lede = !q ? `Any words, in any order. ${plural(noteCount, 'note')} here, and the files, pictures and comments beside them.` : found.busy && !total ? 'Looking.' : !total ? '' : `Found in ${joinNames(said) || plural(many('near'), 'note')}${found.busy ? ' so far' : ''}.${narrowers.length || inArea ? ' Narrowed down, so there may be more.' : ''}`;
+  const lede = !q ? `Any words, in any order. ${plural(noteCount, 'note')} here, and the files, pictures and comments beside them.` : found.busy && !total ? 'Looking.' : !total ? '' : `Found ${backs && said.length === 1 ? 'on' : 'in'} ${joinNames(said) || plural(many('near'), 'note')}${found.busy ? ' so far' : ''}.${narrowers.length || inArea ? ' Narrowed down, so there may be more.' : ''}`;
 
   const askIt = () => {
     ask(q);
@@ -240,6 +246,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
     });
   };
 
+  const changed = <Btn kind="quiet" title="What was thought about it, oldest first, and where it turned" onClick={() => openTurned(q, '')}>How it changed</Btn>;
   const isKept = kept.some((b) => b.type === 'search' && b.query === q);
   const menu = (): MenuItem[] => [
     { label: ways ? 'Put away the ways to search' : 'Ways to say what you mean', run: () => setWays((w) => !w) },
@@ -301,6 +308,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
       )}
       <div ref={body} className="f-found">
         {ways && <Ways onAdd={add} />}
+        {told && !answer && (total > 0 || !found.busy) && <Answered told={told} onSettled={askAgain} />}
         {q && canAnswer() && (answer ? (
           <section className="f-answer" aria-label="Answer">
             <div className="a-answer" data-from={(!answer.m.pending && !!answer.m.sources?.length) || undefined}>
@@ -321,8 +329,9 @@ export function FindSheet({ tab, focused }: SheetProps) {
             </div>
           </section>
         ) : (
-          total > 0 && <p className="f-ask"><Btn onClick={askIt}>Answer it from my notes</Btn><Key keys="Mod+Enter" /></p>
+          total > 0 && <p className="f-ask"><Btn onClick={askIt}>Answer it from my notes</Btn><Key keys="Mod+Enter" />{changed}</p>
         ))}
+        {q && !canAnswer() && total > 0 && <p className="f-ask">{changed}</p>}
         {found.wrong ? (
           <None title="The search didn’t work." act={<Btn kind="main" onClick={() => setAgain((n) => n + 1)}>Try again</Btn>}>{found.wrong}</None>
         ) : !q ? (
@@ -334,7 +343,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
           parts.map((p) => <List key={`${p.id} ${q}`} part={p} words={found.words} near={near} />)
         ) : found.busy ? (
           <Wait name="Looking" />
-        ) : narrowers.length || inArea ? (
+        ) : told ? null : narrowers.length || inArea ? (
           <None title={`Nothing ${narrowers.map((n) => n.words.toLocaleLowerCase('en-AU')).join(', ') || 'in that area'} says “${q}”.`} act={<><Btn kind="main" onClick={wide}>Look everywhere</Btn>{narrowers.length > 1 && <Btn kind="quiet" onClick={() => (narrowers[0].id === 'capitals' ? change({ capitals: false }) : change({ filters: clearNarrower(filters, narrowers[0].id) }))}>Leave out “{narrowers[0].words}”</Btn>}</>}>{hits.length ? `${plural(hits.length, 'note does', 'notes do')} elsewhere.` : undefined}</None>
         ) : (
           <None title={`Nothing says “${q}”.`} act={canAnswer() ? <Btn kind="main" onClick={askIt}>Ask about it instead</Btn> : <Btn onClick={() => setWords('')}>Look for something else</Btn>}>{found.leftOut ? `${plural(found.leftOut, 'template or reference does', 'templates and references do')}.` : 'Fewer words, or another way of saying it, may find it.'}</None>

@@ -57,7 +57,7 @@ export function Calendar({ way, view, fits, acts, onNew, near }: { way: 'week' |
     <section aria-label={name}>
       <header className="d-bar pp-cal-top">
         <h3 className="d-sub" aria-live="polite">{name}</h3>
-        <span className="d-count">{[way === 'week' && near7 && span(from, to, today), mine.length ? `${mine.length} ${mine.length === 1 ? 'meeting' : 'meetings'}` : 'No meetings', hours > 0 && `${halfHours(hours)} ${hours === 1 || hours === 0.5 ? 'hour' : 'hours'}`].filter(Boolean).join(', ')}{part && '. There is more on your calendar than can be shown'}</span>
+        <span className="d-count">{[way === 'week' && near7 && span(from, to, today), mine.length ? `${mine.length} ${mine.length === 1 ? 'meeting' : 'meetings'}` : way === 'week' && near7 ? 'no meetings' : 'No meetings', hours > 0 && `${halfHours(hours)} ${hours === 1 || hours === 0.5 ? 'hour' : 'hours'}`].filter(Boolean).join(', ')}{part && '. There is more on your calendar than can be shown'}</span>
         <span className="d-gap" />
         <Tool icon="back" name={way === 'week' ? 'The week before' : 'The month before'} onClick={() => go(-1)} />
         <Btn kind="quiet" onClick={() => setOn(today)}>Today</Btn>

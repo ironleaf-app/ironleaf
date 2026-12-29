@@ -22,7 +22,7 @@ import { setBare, setGlance, setWhole } from '../glance';
 import { type Sum, Tally, Ways, Weeks } from '../kit/figures';
 import { Btn, Find, Keys, None, type Order, Part, Pick, PickOne, SheetPage, usePageKeys, Wait } from '../kit/parts';
 import { useJobs } from '../work/jobs';
-import { openItems, PrepRows } from './meeting/Prep';
+import { isPrep, PrepRows } from './meeting/Prep';
 import { dayWords, listWords, midDay } from './meeting/say';
 import { meetingActs } from './meetings/acts';
 import { AgreedAll, AgreedBeside } from './meetings/Agreed';
@@ -44,7 +44,7 @@ const STEP = 24;
 /** What is open with the people of one coming meeting. */
 function Ready({ m, today, limit }: { m: Meeting & { note: Meet }; today: string; limit: number }) {
   const { data, error } = useWork<PrepPack>('meetings', 'prep', [m.note.path]);
-  if (error || (data && !openItems(data).length && !data.last?.notReached.length)) return <p className="d-said">Nothing is open with {m.people.length ? listWords(m.people) : 'anyone coming'}.</p>;
+  if (error || (data && !isPrep(data))) return <p className="d-said">Nothing is open with {m.people.length ? listWords(m.people) : 'anyone coming'}.</p>;
   return data ? <PrepRows path={m.note.path} pack={data} today={today} limit={limit} /> : <Wait lines={2} />;
 }
 
@@ -131,13 +131,15 @@ export function MeetingsSheet({ tab, focused }: { tab: TabState; focused: boolea
   const first = coming[0];
   // Beside the list: the next meeting's note, else the last one's, until the pointer or the keys go to another.
   const near = (next.find((m) => m.note)?.note ?? past.find((m) => m.note)?.note)?.path;
+  // A tab with nothing in it lists nothing to look at, nor anything a key could walk.
+  const nothing = at === 'agreed' ? !!api.jobs && !open.length : at === 'questions' ? !asked.length : at === 'regular' ? !!view && !view.series.length : at === 'decisions' ? !notes.some((m) => m.decisions.length) : false;
   const look = (path: string) => setGlance(tab.id, { path });
   const glance = (m: Meeting) => m.note && look(m.note.path);
   const whole = at === 'meetings' && way !== 'list';
   useEffect(() => {
-    if (view) setBare(tab.id, !near);
+    if (view) setBare(tab.id, !near || nothing);
     if (focused && near) setGlance(tab.id, { path: near });
-  }, [tab.id, !!view, focused, near]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab.id, !!view, focused, near, nothing]); // eslint-disable-line react-hooks/exhaustive-deps
   // Seven days by the hour want the whole desk.
   useEffect(() => (setWhole(tab.id, whole), () => setWhole(tab.id, false)), [tab.id, whole]);
 
@@ -183,7 +185,13 @@ export function MeetingsSheet({ tab, focused }: { tab: TabState; focused: boolea
       title={counted === 'today' && !words.length && !project && !person ? 'Nothing on today.' : narrowed ? 'Nothing here matches.' : at === 'regular' ? 'No regular meetings yet.' : at === 'agreed' ? 'Nothing agreed is still open.' : at === 'decisions' ? 'Nothing decided in a meeting yet.' : at === 'questions' ? 'No questions from meetings yet.' : 'No meetings yet.'}
       act={narrowed ? <Btn onClick={clear}>Show them all</Btn> : at === 'meetings' && canEdit && <Btn onClick={() => setMaking({})}>New meeting</Btn>}
     >
-      {!narrowed && at === 'meetings' && 'One you record, write down or have in a connected calendar shows up here.'}
+      {!narrowed && {
+        meetings: 'One you record, write down or have in a connected calendar shows up here.',
+        agreed: 'What somebody said they would do, in the notes of a meeting, stands here until it is ticked off.',
+        decisions: 'What was settled, under Decisions in the notes of a meeting, is gathered here.',
+        questions: 'What was asked and not answered, under Questions in the notes of a meeting, is gathered here.',
+        regular: 'A meeting held every week or two is kept here as one, with what is left over from the last.',
+      }[at]}
     </None>
   );
   const people = useMemo(() => peopleIn(all), [all]);
@@ -223,7 +231,7 @@ export function MeetingsSheet({ tab, focused }: { tab: TabState; focused: boolea
             {at === 'meetings' && <Ways value={way} onChange={(v) => (setWay(v), askedWay ? show('meetings') : setCounted(null), remember('nv-meetings-way', v))} of={WAYS} />}
           </div>
           {at === 'agreed' ? (open.length ? <AgreedAll jobs={open} api={api} me={api.me ?? 'You'} meetings={fit} today={today} glance={tab.id} /> : none)
-            : at === 'decisions' ? <Decisions meetings={counted === 'decided' ? notes.filter((n) => n.dated && n.date.slice(0, 7) === month) : notes} today={today} near={look} project={{ at: project, nameOf, pick: setProject }} none={none} />
+            : at === 'decisions' ? <Decisions meetings={counted === 'decided' ? notes.filter((n) => n.dated && n.date.slice(0, 7) === month) : notes} today={today} canEdit={canEdit} near={look} project={{ at: project, nameOf, pick: setProject }} none={none} />
             : at === 'regular' ? <Regular view={view} were={were} canEdit={canEdit} none={none}><List coming={next.filter((m) => m.note?.series).slice(0, 6)} were={past.filter((m) => m.note?.series).slice(0, shown)} today={today} acts={acts} words={words} order={{ by: 'when' }} near={glance} /></Regular>
             : at === 'questions' ? (asked.length ? <AllQuestions asked={asked} every={counted !== 'asked'} today={today} next={coming} canEdit={canEdit} near={look} /> : none)
             : way !== 'list' ? <Calendar way={way} view={view} fits={fits} acts={acts} near={glance} onNew={canEdit ? (day, time) => setMaking({ at: { day, time } }) : undefined} />
@@ -252,7 +260,7 @@ export function MeetingsSheet({ tab, focused }: { tab: TabState; focused: boolea
                 </div>
               </div>
             )}
-          {anything && <Keys of={whole ? [['↑ ↓ ← →', 'walk'], ...(way === 'week' ? [['Enter', 'open, or start one there'] as const] : [['Enter', 'open'] as const]), ['Alt and an arrow', 'move a meeting'], ['Page Up, Page Down', way === 'week' ? 'another week' : 'another month'], ['Right click', 'everything else']] : [['/', 'find'], ['↑ ↓', 'move'], ['Enter', 'open'], ['Right click', 'everything else']]} />}
+          {anything && !nothing && <Keys of={whole ? [['↑ ↓ ← →', 'walk'], ...(way === 'week' ? [['Enter', 'open, or start one there'] as const] : [['Enter', 'open'] as const]), ['Alt and an arrow', 'move a meeting'], ['Page Up, Page Down', way === 'week' ? 'another week' : 'another month'], ['Right click', 'everything else']] : [['/', 'find'], ['↑ ↓', 'move'], ['Enter', 'open'], ['Right click', 'everything else']]} />}
         </>
       )}
       {making && view && <NewMeeting view={view} project={making.project} at={making.at} stay={!!making.at} onClose={() => setMaking(null)} />}

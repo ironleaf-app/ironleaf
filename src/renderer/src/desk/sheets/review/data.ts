@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LeftOut } from '../../../../../shared/ai-jobs';
 import { daysApart } from '../../../../../shared/hub';
+import { asMine, type Well } from '../../../../../shared/noticed/day/went-well';
 import { changeKey, withMine, type Mine } from '../../../../../shared/review-weeks';
 import type { ReviewDraft, ReviewItem, ReviewOutcome, ReviewProposal } from '../../../../../shared/weekly-review';
 import { plural } from '../../../../../shared/words';
@@ -118,7 +119,8 @@ export function useReview() {
     attempt('apply', async () => {
       const keep = (path: string, list: ReviewItem[]) => list.filter((i) => !left.has(leftKey(path, i)));
       const { from, to, title, projects } = all!;
-      const did = await window.nv.reviews.apply({ from, to, title, projects: projects.map((p) => ({ ...p, changed: keep(p.path, p.changed), slipped: keep(p.path, p.slipped), chase: keep(p.path, p.chase) })) });
+      const well = await window.nv.noticed.ask<Well[]>('well', from).catch(() => null);
+      const did = await window.nv.reviews.apply({ from, to, title, ...(well?.length && { well: well.map((w) => asMine(w.words)) }), projects: projects.map((p) => ({ ...p, changed: keep(p.path, p.changed), slipped: keep(p.path, p.slipped), chase: keep(p.path, p.chase) })) });
       before.current = kept;
       change(nothing(root, to));
       setDone(did);

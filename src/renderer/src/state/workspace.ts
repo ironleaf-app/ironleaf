@@ -13,7 +13,7 @@ import { tabTarget, tabTargetEqual } from './tabSync';
 
 // 'type': a note type's page (state/noteTypes.ts), its path "type:<id>" (never a file).
 // 'notebook': a folder as a notebook (desk/sheets/Notebook.tsx; 21 Oct 2026), its path "notebook:<folder>".
-export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules' | 'ask' | 'index' | 'find' | 'look' | 'design' | 'arrange' /* version 10 */ | 'rewind' | 'gone-by' | 'trial' | 'put-down' | 'blocks' | 'new' | 'ahead' | 'head' | 'away';
+export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' | 'home' | 'projects' | 'templates' | 'bin' | 'private' | 'assets' | 'review' | 'timeline' | 'tasks' | 'team' | 'type' | 'notebook' | 'records' | 'drawing' | 'loose' | 'area' | 'inbox' | 'people' | 'secrets' | 'locked' | 'module' | 'meetings' | 'dashboards' | 'bookmarks' | 'import' | 'settings' | 'versions' | 'abilities' | 'changes' | 'tidy' | 'shared-spaces' | 'shared-space' | 'project-file' | 'tag' | 'empty' /* wave D */ | 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules' | 'ask' | 'index' | 'find' | 'look' | 'design' | 'arrange' /* version 10 */ | 'rewind' | 'gone-by' | 'trial' | 'put-down' | 'blocks' | 'new' | 'ahead' | 'head' | 'away' | 'seen' | 'will' | 'margins' | 'beside';
 // 'area': an area of life's page (views/AreaPage.tsx; Wave 4), its path "area:<id>#<kind>"; 'inbox': the Inbox
 // (desk/sheets/Inbox.tsx); 'people': People and Organisations (desk/sheets/People.tsx); 'module': a life module's page
 // (Wave 5; views/modules/registry.ts), its path "module:<id>#<part>".
@@ -24,6 +24,7 @@ export type ViewType = 'note' | 'canvas' | 'view' | 'media' | 'graph' | 'today' 
 // 'drawing': a .nvdraw file (src/shared/drawing.ts); 'loose': a Markdown file from outside the vault, its path the whole
 // path on this PC (src/main/loose-files.ts). Both 21 Oct 2026 (gaps G23, G26).
 // 'tag': a tag's page (desk/sheets/Tag.tsx; 3.1 links, 9 Dec 2026), its path "tag:<name>".
+// 'beside': two notes with only what differs showing (desk/sheets/Beside.tsx), its path both of theirs with a line break between.
 // 'project-file': a file in a project's folder on this PC or a remote computer (views/FolderFileView.tsx; t239, 12 Nov
 // 2026), its path "<project>\n<rel>" (a file name never holds a newline, as fileHitsSection's keys already rely on).
 /** home: the calm left side (Today, Search, your notes by kind, More); files: the folder tree and the sections, as the

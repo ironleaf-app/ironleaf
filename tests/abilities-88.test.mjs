@@ -122,6 +122,20 @@ test('guard: every command is an ability or marked “not a feature”, and no m
   assert.deepEqual(stale, [], `marks for commands that are gone: ${stale.join(', ')}`);
 });
 
+test('guard: no two commands share a name to be called by, so a key or a button never opens the other one', () => {
+  const at = new Map();
+  const walk = (dir) => {
+    for (const f of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const file = `${dir}/${f.name}`;
+      if (f.isDirectory()) walk(file);
+      else if (/ommands\.tsx?$/.test(f.name)) for (const m of read(file).matchAll(/^\s*\{?\s*id: '([^']+)'/gm)) at.set(m[1], [...(at.get(m[1]) ?? []), file]);
+    }
+  };
+  walk('src/renderer/src');
+  assert.ok(at.size > 300, 'they were found');
+  assert.deepEqual([...at].filter(([, files]) => files.length > 1), []);
+});
+
 test('guard: every page is an ability or marked “not a feature”, and no mark is stale', () => {
   const pages = viewTypes();
   const covered = new Set(A.ABILITIES.filter((a) => a.target.kind === 'page').map((a) => a.target.page));

@@ -63,12 +63,15 @@ function fontRules(families: string): string {
 
 let worn: BlockLook | null = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-/** What the window is wearing, as a block is told it. */
-export function lookNow(): BlockLook {
-  if (worn) return worn;
-  const css = getComputedStyle(document.documentElement);
+/** What the page it is on is wearing, as a block is told it: the window's look, unless the page is on a paper of its own. */
+export function lookNow(at?: Element): BlockLook {
+  const page = at?.closest<HTMLElement>('.d-sheet[data-paper]');
+  if (!page && worn) return worn;
+  const css = getComputedStyle(page ?? document.documentElement);
   const tokens = Object.fromEntries(TOKENS.map((t) => [t, css.getPropertyValue(t).trim()]));
-  return (worn = { dark: document.documentElement.dataset.theme === 'dark', calm: calm.matches, tokens, fonts: fontRules(tokens['--head'] + tokens['--prose'] + tokens['--fact'] + tokens['--mono']) });
+  const now = { dark: document.documentElement.dataset.theme === 'dark', calm: calm.matches, tokens, fonts: fontRules(tokens['--head'] + tokens['--prose'] + tokens['--fact'] + tokens['--mono']) };
+  if (!page) worn = now;
+  return now;
 }
 
 /** How each last looked and how tall it was, so one that is drawn again (scrolled away and back, or its note read) is there
@@ -174,7 +177,7 @@ export class Sealed {
     } else this.linger = window.setTimeout(() => this.rest(), LINGER);
   }
   dress(): void {
-    if (this.state === 'alive') this.tell({ nv: 'look', look: lookNow() });
+    if (this.state === 'alive') this.tell({ nv: 'look', look: lookNow(this.dom) });
     else if (this.state === 'still') this.picture?.remove();
   }
   beat(): void {
@@ -192,7 +195,7 @@ export class Sealed {
       if ((data as { nv?: unknown } | null)?.nv === 'set') (this.sets++, this.lines(this.host.lines));
       return;
     }
-    if (m.nv === 'ready') this.tell({ nv: 'start', ...this.host.code, lines: this.host.lines, look: lookNow(), locale: navigator.language || 'en-AU', canEdit: this.host.canEdit });
+    if (m.nv === 'ready') this.tell({ nv: 'start', ...this.host.code, lines: this.host.lines, look: lookNow(this.dom), locale: navigator.language || 'en-AU', canEdit: this.host.canEdit });
     else if (m.nv === 'started') {
       this.state = 'alive';
       this.answered = this.asked;
@@ -289,7 +292,7 @@ export class Sealed {
     picture.setAttribute('scrolling', 'no');
     picture.tabIndex = -1;
     picture.title = this.host.name;
-    picture.srcdoc = stillPage(doc.head.innerHTML + doc.body.innerHTML, lookNow());
+    picture.srcdoc = stillPage(doc.head.innerHTML + doc.body.innerHTML, lookNow(this.dom));
     picture.dataset.on = '';
     this.picture = picture;
     this.dom.prepend(picture);

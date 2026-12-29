@@ -2,6 +2,7 @@
 // slips it opens. A saved view (sheets/View.tsx) and a kind of note (sheets/Kind.tsx) are both this.
 
 import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react';
+import { openBeside } from '../../../parts/meets/beside';
 import type { PropValue } from '../../../../../shared/frontmatter';
 import { choicesFor, propSaid, type PropSort } from '../../../../../shared/prop-book';
 import { looksLikeRelation } from '../../../../../shared/relation-links';
@@ -353,6 +354,7 @@ export function NotesPage({ tab, title, lede, words: [one, many], def, notes, ch
         {instead ?? (kanban ? <Kanban def={def} notes={notes} book={book} path={tab.path!} change={change} add={add} laidOut={laidOut} find={find} items={boardMenu} /> : chosen.length ? (
           <div className="d-bar rc-bar" role="toolbar" aria-label={`${chosen.length} selected`} data-picked>
             <b>{chosen.length} selected</b>
+            {chosen.length === 2 && <Btn kind="quiet" title="Only what differs between them" onClick={() => openBeside(chosen[0].path, chosen[1].path)}>Side by side</Btn>}
             <Btn kind="quiet" onClick={() => (book.bin(chosen), setPicked(new Set()))}>Delete</Btn>
             <span className="d-gap" />
             <Btn kind="quiet" onClick={() => setPicked(new Set(ofAll(groups).map((r) => r.path)))}>All {n(found)}</Btn>

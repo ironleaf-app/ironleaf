@@ -12,6 +12,7 @@
 @import './note.css';
 @import './today.css';
 @import './ahead.css';
+@import './mend.css';
 @import './head.css';
 @import './away.css';
 @import './settings.css';
@@ -44,3 +45,12 @@
 @import './part-make.css';
 @import './part-carry.css';
 @import './part-new.css';
+@import './part-noticed.css';
+@import './part-b.css';
+@import './part-a.css';
+@import './part-h.css';
+@import './part-c.css';
+@import './part-d.css';
+@import './part-e.css';
+@import './part-f.css';
+@import './part-g.css';

@@ -15,15 +15,4 @@ export function bared(node: ReactNode): ReactNode {
   return now === had ? node : cloneElement(node, undefined, now);
 }
 
-/** A long line as a name in a drawing: as many of its thoughts as fit, without the day it opens with, addresses or marks. Whatever
- *  shows it says the whole line when it is pointed at. */
-export function briefly(words: string, most = 56): string {
-  const line = words.replace(/https?:\/\/[^\s”’)]+/g, '').replace(/[`*]|\[\[|\]\]/g, '').replace(/^(?:\d{4}-\d{2}-\d{2}|\d{1,2} \p{L}{3,9}\.?(?: \d{4})?)(?:,? \d{1,2}[:.]\d{2}(?: ?[ap]m)?)?\s*[:–—-]\s*/u, '').replace(/\s+/g, ' ').trim() || words;
-  const tail = (s: string) => s.replace(/(?:[\s,;:.(–—-]|\b(?:the|a|an|and|or|of|to|in|on|for|from|with|by|at|see|copy|which|that)\b)+$/i, '') || s;
-  if (line.length <= most) return /https?:/.test(words) ? tail(line) : line;
-  const whole = (s: string) => s.split('(').length === s.split(')').length;
-  const stop = [...line.matchAll(/[.;:,](?=\s)| [(–—]| which /g)].map((m) => m.index).findLast((at) => at >= 10 && at <= most && whole(line.slice(0, at)));
-  const gap = line.lastIndexOf(' ', most);
-  const cut = line.slice(0, stop ?? (gap > (most < 40 ? 0 : 10) ? gap : most));
-  return tail(cut);
-}
+export { briefly, passage } from '../../../../shared/words';

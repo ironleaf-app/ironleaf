@@ -13,6 +13,7 @@ export const carryApi = (ask: Ask, hear: Hear) => ({
   /** Changes lines that still say what they said. Gives back what was changed, so it can be taken back. */
   put: (changes: readonly CarryChange[]) => ask<{ did: CarryChange[]; left: number }>('carry:put', changes),
   /** A day moved just now, and it is said elsewhere. */
-  onFound: (fn: () => void) => hear<void>('carry:found', fn),
+  /** `at`: when the change was written. */
+  onFound: (fn: (at: number) => void) => hear<number>('carry:found', fn),
   onChanged: (fn: () => void) => hear<void>('carry:changed', fn),
 });

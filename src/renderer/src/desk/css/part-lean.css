@@ -70,7 +70,8 @@
 .x-lean-trail { position: absolute; z-index: 3; inset: var(--top, 0) 12px auto 0; box-sizing: border-box; height: 30px; display: flex; align-items: center; padding-inline: var(--from, var(--pad)) var(--s-7); background: var(--sheet); border-block-end: 1px solid var(--rule); font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); opacity: 0; visibility: hidden; translate: 0 -4px; transition: opacity var(--fast), translate 160ms var(--settle), visibility var(--fast); }
 .x-lean-trail[data-on] { opacity: 1; visibility: visible; translate: none; }
 .n-page[data-paper] > .x-lean-trail { background: var(--sheet-3); }
-.x-lean-trail > button { flex: 0 1 auto; min-width: 3em; max-height: 1lh; overflow: hidden; overflow-wrap: anywhere; font: inherit; color: inherit; border-radius: var(--r-s); }
+.x-lean-trail > button { flex: 0 1 auto; min-width: 3em; min-height: 26px; max-height: 26px; overflow: hidden; overflow-wrap: anywhere; font: inherit; color: inherit; border-radius: var(--r-s); }
+.x-lean-trail > button { line-height: 26px; }
 .x-lean-trail > button:last-child { color: var(--ink-2); }
 .x-lean-trail > button:hover { color: var(--leaf); }
 .x-lean-trail > button + button::before { content: '\203A'; display: inline-block; margin-inline: var(--s-2); color: var(--ink-4); }

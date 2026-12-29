@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 10.4.0. Free, open source, and every update is free.
+  Version 10.5.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -75,6 +75,14 @@ with the one thing to do next, and why it is that one.
 Type everything that is on your mind, a line each. Every line finds its own place: a project, a person, your shopping, a
 reminder. Nothing moves until you say so, and one Undo takes it all back.
 
+### Tomorrow, tried tonight
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tomorrow-dark.webp"><img alt="Tomorrow walked through before you stop: an early start to be reminded of, two things at the same hour, and what to pack, each with a button that puts it right" src="docs/images/tomorrow-light.webp" width="100%"></picture>
+
+Finish the day and Ironleaf walks through tomorrow with you: two things at once, a place with no time to get there, a paper
+you will need, an earlier start than usual. When what is left won't fit before you stop, Today says that too, and offers a
+day with room for each. Once your notes hold six weeks of ticks, the hard thing goes in the hours you do hard things in.
+
 ### A page you can work by hand
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/writing-dark.webp"><img alt="A menu note with a bar of tools along its top: styles, fonts, sizes, colours, alignment, lists, pictures and tables. The colours are open over the words that are picked out" src="docs/images/writing-light.webp" width="100%"></picture>
@@ -113,6 +121,24 @@ and no AI is used. Lean in and it opens again where you were looking.
 Name the van's price once, and any sum that uses it keeps itself up to date, in other notes too. Pull a number sideways and
 everything that stands on it moves. Pull on an answer, and Ironleaf works backwards to what each number would have to be.
 The file is still plain words.
+
+### Before it goes
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/before-dark.webp"><img alt="A letter read over before it is sent: the question its reader most needs is far down the page, two things are promised with no day, and the page could be shorter" src="docs/images/before-light.webp" width="100%"></picture>
+
+Press Before it goes on a page or a message. It finds the hard part you buried in the fifth paragraph, says what its reader
+will ask, and lists every fact that would go if it were half as long. If they are away, or it is two in the morning where
+they are, it says so and keeps the message until then.
+
+<table>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/back-front-dark.webp"><img alt="The front of a page: wholesale terms for a bakery, with the price a kilo, the notice and when to pay" src="docs/images/back-front-light.webp" width="100%"></picture><br><sub>The front: what they get</sub></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/back-back-dark.webp"><img alt="The back of the same page: how low the price can go, what the baker is worried about, and why their last roaster was dropped" src="docs/images/back-back-light.webp" width="100%"></picture><br><sub>The back: what stays with you</sub></td>
+  </tr>
+</table>
+
+Every page has a back. The front is for others, and the back is for you: doubts, prices, what they said. The back is never
+sent, shared, printed or read by AI.
 
 ### Send it, and get it back filled in
 
@@ -154,6 +180,14 @@ Circle a word, underline it, write in the margin, with a pen, a finger or the mo
 goes with them when you type above or change the width. Hold still and a rough ring becomes a clean one. Paper can be
 ruled, squared or dotted, and the pages of a PDF can be written on too.
 
+### A first plan from how you did it before
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/plan-dark.webp"><img alt="A new cafe project with its first plan taken from two finished cafes: the steps they shared, in the order they were really done, each with a day worked back from the day it is due" src="docs/images/plan-light.webp" width="100%"></picture>
+
+Name a new job and it finds your finished ones like it: the steps they share, in the order they were really done, and what
+they really took in days, hours and money. After that a project says the last safe day to ask somebody, how sure each date
+is, what a week's slip would move, and what could go when there is less time than it needs.
+
 ### Try a plan in pencil
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/trial-dark.webp"><img alt="A fit-out with the wiring a week late, tried in pencil over the real plan: the finish slips five days, and two people have too much on" src="docs/images/trial-light.webp" width="100%"></picture>
@@ -185,6 +219,14 @@ colour, a person, a date, a file, an amount. Change a choice's name once and it 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sets-dark.webp"><img alt="The Templates page: ready-made sets for a home, a renovation, a job hunt and more, each with a small picture of what it makes" src="docs/images/sets-light.webp" width="100%"></picture>
 
 Thirty-one sets to start from, each with a picture of what you get. One Undo takes a whole set back.
+
+### Paste it, and it comes apart
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/apart-dark.webp"><img alt="An email pasted into a note and taken apart: two things it asks and two days in it, each with its own sentence and where it would go" src="docs/images/apart-light.webp" width="100%"></picture>
+
+Paste an email, a chat or a table, and one quiet line says what it holds. One press puts each ask, day and amount where it
+goes, with the sentence it came from. A photo of a receipt or a whiteboard is read on your own PC and put away the same way.
+PDF forms fill in what your notes can answer, on a copy, and leave the signing to you.
 
 ### One line to write, find or ask
 
@@ -328,6 +370,13 @@ what is due shows on Today.
   </tr>
 </table>
 
+### Everyone's week, one page
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/week-dark.webp"><img alt="The family’s week by person: who has the car, who cooks, who does pick-up and the bins, with two people down for the car on Friday said first" src="docs/images/week-light.webp" width="100%"></picture>
+
+Who has the car, who cooks, who does pick-up and the bins, from plain lines in your family calendar. What clashes is said
+first, a press changes a day, and it prints on one page for the fridge.
+
 | For | Packs |
 | --- | --- |
 | Home | Health, Family, Money, Papers, House, Cars, Trips, Goals, Lists |
@@ -344,6 +393,7 @@ No account, and no usage data.
 | Your notes | Nowhere, unless you send them. They are plain files in your folder. |
 | Usage data | None. |
 | Update checks | A small signed list of releases is read from the website. Updates come from GitHub and are checked against their signed size and SHA-256. |
+| Weather for outside jobs | Off until you turn it on. When you press Find it, your town's name goes to OpenStreetMap; type its latitude and longitude instead and nothing does. While an outside job is coming up, the town's position, to about a kilometre, goes to MET Norway every few hours for the forecast. Both see your internet address, as any website does. Nothing from your notes is ever sent. |
 | AI requests | Straight to the provider you choose, within the limits you set. |
 | Speech | With This PC chosen, nowhere: it is written down on your computer, by a model downloaded once from Hugging Face. With a connection chosen, to that one. |
 | Sync and team spaces | Optional and paid. End-to-end encrypted: the server never sees names or contents. |
@@ -370,6 +420,10 @@ where it came from. We couldn't find another notes app that does those four.
 - **Try it in pencil** on any project, and **Put it down** when you are interrupted: pick it up later just as it lay.
 - **Blocks of your own**, tabs in a note, and a filter on any table.
 - **Long tables print whole.** Every row is there on paper and in a PDF, with the headings again on each page.
+
+**In 10.5:** what you need to know, in time. Tomorrow walked through tonight, a first plan from how you did it before, a page read
+over before it goes, and a back to every page. An email comes apart into jobs, a photo of a receipt is read on your PC, and one
+place says everything the AI has seen.
 
 **In 10.4:** it plans with you, from what your notes already say. Now, Ahead, Empty your head, a moved day carried through, what
 decides a project’s finish and what it is missing. Going away writes your handover, and the notes you write every week are
@@ -433,8 +487,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.4.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-10.4.0.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.5.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-10.5.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 
@@ -483,6 +537,6 @@ Report problems privately to **security@kaitiaki-it.com** or [private vulnerabil
 
 ## Licence and trademarks
 
-Code is **AGPL-3.0-or-later** ([LICENSE](LICENSE)). Bundled software keeps its own licences ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [ASSETS.md](ASSETS.md)). If you run a modified Ironleaf for others over a network, offer them its source.
+Code is **AGPL-3.0-or-later** ([LICENSE](LICENSE)). Bundled software keeps its own licences ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [ASSETS.md](ASSETS.md)). Forecasts are from [MET Norway](https://www.met.no/en) (CC BY 4.0) and places from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). If you run a modified Ironleaf for others over a network, offer them its source.
 
 "Ironleaf" and the leaf logo are trademarks of Kaitiaki IT Pty Ltd, the publisher of Ironleaf (Melbourne, Australia). A fork you distribute must use another name and icon. See [TRADEMARKS.md](TRADEMARKS.md).

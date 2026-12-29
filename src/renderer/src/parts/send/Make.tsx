@@ -13,6 +13,7 @@ import { Btn, Field, Pick, PickOne, Slip, Tick } from '../../desk/kit/parts';
 import { makeAll, namesIn, pageFor, readyNote, type Choices, type Ready } from './made';
 import { heard } from './state';
 import { copyWords, today } from './Strip';
+import { beforeItGoes } from '../before/open';
 
 /** What people chose last, for the rest of the day's sending. */
 let usual: Pick<Choices, 'may' | 'gaps'> = { may: { ticks: true, words: false, remarks: true }, gaps: { blanks: true, cells: true, colons: false } };
@@ -23,6 +24,8 @@ export function Make({ path, onClose }: { path: string; onClose(): void }) {
   const [remarks, setRemarks] = useState(0);
   const [made, setMade] = useState<SendMade | null>(null);
   const [busy, setBusy] = useState(false);
+  // Read again when it was changed on its way out.
+  const [again, setAgain] = useState(0);
   const pictures = useRef<Ready['pictures']>({});
   const who = useRef<HTMLTextAreaElement>(null);
   const set = (next: Partial<Choices>): void => setC((was) => ({ ...was, ...next }));
@@ -37,7 +40,7 @@ export function Make({ path, onClose }: { path: string; onClose(): void }) {
       setReady(r);
     }, showError);
     return () => void (live = false);
-  }, [path, gaps, embeds]);
+  }, [path, gaps, embeds, again]);
   useEffect(() => void loadComments(path).then((n) => setRemarks(n.threads.filter((t) => !t.resolved).length)), [path]);
 
   if (made) return <Made made={made} from={c.from} onClose={onClose} />;
@@ -101,6 +104,7 @@ export function Make({ path, onClose }: { path: string; onClose(): void }) {
       </div>
       <div className="d-slip-acts x-send-foot">
         {nothing && <p>There is nothing here to fill in. Type / and choose “A place to fill in”, or let them leave remarks.</p>}
+        <Btn kind="quiet" onClick={() => beforeItGoes(path, () => setAgain((n) => n + 1))}>Before it goes</Btn>
         <Btn onClick={onClose}>Cancel</Btn>
         <Btn kind="main" disabled={!ready || busy || nothing} onClick={() => void make()}>{names.length > 1 ? `Make ${names.length} files` : 'Make the file'}</Btn>
       </div>

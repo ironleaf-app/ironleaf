@@ -101,10 +101,10 @@ export function renamedIn(book: PropBook, from: string, to: string): PropBook {
 // ── Colours nobody has chosen ──
 
 const MEANT: [ChoiceColour, RegExp][] = [
-  ['green', /^(?:done|complete|completed|approved|active|paid|shipped|resolved|passed|ready|on track|yes|won|finished|published|live|good|low)$/],
+  ['green', /^(?:done|complete|completed|approved|active|paid|shipped|resolved|passed|ready|on track|yes|won|finished|published|live|good|low|up|online|running|healthy)$/],
   ['blue', /^(?:in progress|doing|review|in review|working|open|planned|scheduled|reading|new|sent|exploring)$/],
   ['yellow', /^(?:waiting|pending|on hold|paused|due soon|todo|to do|to read|to send|medium|maybe|trial)$/],
-  ['pink', /^(?:blocked|overdue|late|failed|urgent|cancelled|canceled|rejected|high|at risk|off track|no|lost)$/],
+  ['pink', /^(?:blocked|overdue|late|failed|urgent|cancelled|canceled|rejected|high|at risk|off track|no|lost|down|offline|broken|expired|missed)$/],
   ['grey', /^(?:draft|backlog|none|parked|archived|closed|someday|unknown|n\/a)$/],
 ];
 /** The rest take one by their letters, so a word has the same colour wherever it is written. */

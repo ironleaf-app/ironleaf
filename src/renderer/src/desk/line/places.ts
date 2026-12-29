@@ -28,6 +28,9 @@ export const PLACES: readonly [id: string, name: string, ...called: string[]][] 
   ['reading-list', 'Reading list'],
   ['head', 'Empty your head', 'brain dump', 'everything on my mind', 'get it all out'],
   ['away', 'Going away', 'i am going on leave', 'holiday handover', 'who covers for me', 'time off'],
+  ['ai-seen', 'What the AI has seen', 'what has the ai read', 'ai history', 'which notes did ai read', 'keep a note from ai'],
+  ['will', 'A will for your notes', 'will', 'if i die', 'legacy', 'who gets my notes', 'emergency access', 'next of kin'],
+  ['margins', 'Margins', 'margin notes', 'notes in the margin', 'annotations'],
   ['ahead', 'Ahead', 'plan my week', 'look ahead', 'the weeks ahead', 'coming weeks', 'capacity', 'will it fit'],
   ['timeline', 'Timeline', 'gantt', 'roadmap', 'schedule'],
   ['dashboards', 'Dashboards'],
@@ -46,7 +49,7 @@ export const PLACES: readonly [id: string, name: string, ...called: string[]][] 
   ['whats-new', 'New in 10', "what's new", 'whats new', 'new features'],
   ['scan-page', 'Scan a page'],
 ];
-export const SHEET: Partial<Record<string, ViewType>> = { ask: 'ask', head: 'head', away: 'away', design: 'design', arrange: 'arrange', look: 'look', abilities: 'index', search: 'find', templates: 'templates', 'rules-page': 'rules', bin: 'bin', bookmarks: 'bookmarks', highlights: 'highlights', 'reading-list': 'reading', timeline: 'timeline', dashboards: 'dashboards', stickies: 'stickies', binder: 'binder', 'weekly-review': 'review', changes: 'changes', 'weekly-tidy': 'tidy', 'shared-spaces': 'shared-spaces', 'scan-page': 'scan', 'gone-by': 'gone-by', rewind: 'rewind', 'put-down-page': 'put-down', blocks: 'blocks', 'whats-new': 'new', ahead: 'ahead' };
+export const SHEET: Partial<Record<string, ViewType>> = { ask: 'ask', head: 'head', away: 'away', 'ai-seen': 'seen', will: 'will', margins: 'margins', design: 'design', arrange: 'arrange', look: 'look', abilities: 'index', search: 'find', templates: 'templates', 'rules-page': 'rules', bin: 'bin', bookmarks: 'bookmarks', highlights: 'highlights', 'reading-list': 'reading', timeline: 'timeline', dashboards: 'dashboards', stickies: 'stickies', binder: 'binder', 'weekly-review': 'review', changes: 'changes', 'weekly-tidy': 'tidy', 'shared-spaces': 'shared-spaces', 'scan-page': 'scan', 'gone-by': 'gone-by', rewind: 'rewind', 'put-down-page': 'put-down', blocks: 'blocks', 'whats-new': 'new', ahead: 'ahead' };
 export const OPENERS = new Set(['today', 'inbox', 'tasks', 'notes', 'projects', 'people', 'meetings', 'graph']);
 /** Commands that only open one of them, so the line doesn't offer the same page twice. */
 export const SAME = new Set([...PLACES.map(([id]) => id), 'home', 'rules']);

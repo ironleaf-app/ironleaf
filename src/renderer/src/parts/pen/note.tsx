@@ -62,6 +62,6 @@ export const penNote: NotePart = {
   Head,
   menu: ({ tabId, path, canEdit }) => {
     if (!canEdit) return {};
-    return { view: [paperMenu(tabId)], ...(inkFileOf(path) ? { page: [{ label: 'Draw on the page', icon: 'pencil', run: () => drawOn(tabId) }] } : {}) };
+    return { view: [paperMenu(tabId)], ...(inkFileOf(path) ? { put: [{ label: 'Draw on the page', icon: 'pencil', run: () => drawOn(tabId) }] } : {}) };
   },
 };

@@ -58,7 +58,7 @@ export function contrast(a: string, b: string): number {
 }
 
 /** The colour moved away from what it lies on, no further than it takes to be read on all of it. */
-function readable(want: Lch, grounds: readonly string[], least: number, darker: boolean): string {
+export function readable(want: Lch, grounds: readonly string[], least: number, darker: boolean): string {
   const ok = (l: number) => grounds.every((g) => contrast(fromLch([l, want[1], want[2]]), g) >= least);
   if (ok(want[0])) return fromLch(want);
   let [near, far] = [want[0], darker ? 0 : 1];

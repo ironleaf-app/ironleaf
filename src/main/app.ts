@@ -70,10 +70,12 @@ import { registerInkStickiesIpc } from './ipc/ink-stickies';
 import { registerShareLinksIpc } from './ipc/share-links';
 import { carryInk } from './note-ink';
 import { registerParts } from './parts';
+import { askNotes } from './parts/noticed';
+import type { LastTime } from '../shared/noticed/find/last-time';
 import { isSealed, sealedPage } from './parts/make';
 import { registerBinderIpc } from './ipc/binder';
 import { commentsFileFor, readComments as parseNoteComments } from '../shared/comments';
-import { inSpace, readSpaceStyle, readTeamNoticePath, spaceMounts, writeSpaceStyle, writeTeamNoticePath } from './teams/space-paths';
+import { inSpace, readSpaceStyle, readTeamNoticePath, spaceExclusions, spaceMounts, writeSpaceStyle, writeTeamNoticePath } from './teams/space-paths';
 import { parseJoinLink } from './teams/join-proof';
 import { ATTACH_LIMITS } from '../shared/chat-attach';
 import { cleanTurns } from './ai/history';
@@ -163,6 +165,8 @@ import { canonicalClipUrl } from '../shared/clipper';
 import { undoFull, type FullHost, type VaultFileUndo } from './agent-full';
 import type { MemoryView } from '../shared/assistant-memory';
 import { AssistantMemory } from './assistant-memory';
+import { backGuard } from './back-guard';
+import { backOf, frontOf } from '../shared/page-back';
 import { applyProjectEdit, claimFolderText, isProjectProps, isProjectText, parseProject, projectPath, projectsFolder, safeName, serializeProject, textVersion, unclaimProjectText, type ProjectEdit } from '../shared/project-file';
 import { formatDate } from '../shared/dates';
 import { cleanReplaceQuery, compileFind, inReplaceFolder, MAX_REPLACE_FILES, MAX_REPLACE_MATCHES, replaceWords, type ReplacePreview } from '../shared/vault-replace';
@@ -242,7 +246,7 @@ import { MCP_HTTP_PORT } from '../shared/mcp-local';
 import { PluginManager } from './plugins';
 import { newDrawingText } from '../shared/drawing';
 import { catalogueFor, sparkDefs, sparkServed, VAULT_TOOLS, type SparkVaultHost } from '../shared/vault-tools';
-import { encodeLinkPath, findUnlinkedPhrase, normalizeTarget, replaceMarkdownLinks, replaceWikilinks, titleFromPath } from '../shared/markdown';
+import { encodeLinkPath, extractLinks, findUnlinkedPhrase, normalizeTarget, replaceMarkdownLinks, replaceWikilinks, titleFromPath } from '../shared/markdown';
 import { cleanFileName as sharedCleanFileName, folderOfPath, inFolder, isRelativeTarget, isReservedName, joinPath, relativePath } from '../shared/paths';
 import { cascadeForStep, closedStepOf, projectOfNote } from './one-task';
 import { ownerNamesKept, type MatchStep } from '../shared/one-task';
@@ -258,6 +262,7 @@ import { filesFolderFor, ownsFolder } from '../shared/file-records';
 import { DueToday } from './due-today';
 import { cleanHits, pageTitle, readGivenPage, readPage, webDownload } from './web-read';
 import { openAbout } from './update-about';
+import { mayFindPlaces } from './update-check';
 import { installFileGuard } from './file-url-guard';
 /* wave C */
 import { type DayStoryService, registerDayStory } from './day-story';
@@ -572,6 +577,16 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   let phoneRecordings: PhoneRecordings | null = null;
   // Settings › Account and plan (src/main/teams/): the team, its shared vaults (through Sync) and its policy.
   const mayEditTeamPath = (rel: string) => syncService?.team.canEdit?.(rel) !== false;
+  /** Whether others are sent this file as it is, so that nothing in it is only the person's own. */
+  const isShared = (rel: string): boolean => {
+    if (!vault) return false;
+    if (syncService?.team.current()?.teamId) return true;
+    try {
+      return spaceExclusions(host.dataDir, vault.root).some((folder) => inSpace(rel, folder));
+    } catch {
+      return /^team\//i.test(rel);
+    }
+  };
   let teamActivityTimer: ReturnType<typeof setTimeout> | undefined;
   let teamsService: ReturnType<typeof registerTeams> | null = null;
   /** Your name as Today last read it from your notes (null: none is written). */
@@ -585,6 +600,9 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
   const exported = new Set<string>();
   let filesTimer: NodeJS.Timeout | undefined;
   const models = host.models;
+  // Nothing on the back of a page goes to a model or to another app.
+  const noBacks = backGuard(index);
+  models.keepOut?.(noBacks);
   const ai = new AiService(settings, index, models);
   // A project's folder is per PC (src/main/project-places.ts): this PC's choices are kept in its own settings.
   // Never the vault or Ironleaf's own data as a project's folder (src/main/project-places.ts forbids).
@@ -882,6 +900,7 @@ export async function createIronleaf(host: IronleafHost): Promise<IronleafApp> {
     return { text: reply ?? '', ...(error ? { error } : {}) };
   };
   /* wave D */ let waveDCalendar: (() => Promise<CalendarToday>) | null = null;
+  let calendarBetween: ((from: unknown, to: unknown) => Promise<CalendarRange>) | null = null;
   ai.vaultRoot = () => vault?.root;
   // What each answer changed, and what waits for a yes, kept in Ironleaf's own data on this computer.
   ai.keepIn(host.dataDir);
@@ -981,7 +1000,7 @@ null. */
     listAll: async () => (await requireVault().listAll()).files.map((f) => ({ rel: f.rel, mtime: f.mtime, size: f.size })),
     notes: () => index.allMeta().map((m) => ({ path: m.path, props: m.props, links: m.links })),
     resolve: (target, from) => index.resolveAny(target, from) ?? rowResolve(target),
-    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel)),
+    readNote: async (rel) => index.content(rel) ?? frontOf(await requireVault().read(rel)),
     writeNote: (rel, text) => writeNote(rel, text),
     movePath: (from, to, updateLinks) => movePath(from, to, updateLinks),
     added: async (rels) => {
@@ -1097,7 +1116,7 @@ null. */
   const changeSets = new ChangeSetStore(
     host.dataDir,
     {
-      read: async (p) => index.content(p) ?? (vault ? await vault.read(p).catch(() => null) : null),
+      read: async (p) => index.content(p) ?? (vault ? await vault.read(p).then(frontOf, () => null) : null),
       write: async (rel, text, by) => {
         const before = index.content(rel);
         await writeNote(rel, text, by ?? writer.getStore() ?? 'assistant');
@@ -1132,7 +1151,7 @@ null. */
     dataDir: host.dataDir,
     vaultRoot: () => vault?.root ?? null,
     listNotes: async () => index.allMeta().map((m) => m.path),
-    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel)),
+    readNote: async (rel) => index.content(rel) ?? frontOf(await requireVault().read(rel)),
     writeNote: (rel, text) => writeNote(rel, text),
     existsNote: async (rel) => !!index.get(rel),
     canWrite: () => requireCreate(),
@@ -1338,7 +1357,7 @@ null. */
   async function indexFile(v: Vault, rel: string): Promise<string | null> {
     if (kindOf(rel) !== 'note') return null;
     try {
-      const [content, stat] = await Promise.all([v.read(rel), v.stat(rel)]);
+      const [content, stat] = await Promise.all([v.readWhole(rel), v.stat(rel)]);
       index.set(rel, content, stat.mtime, stat.size, stat.born);
       return content;
     } catch (err) {
@@ -2057,7 +2076,7 @@ null. */
     },
     pcs: async () => cleanPcs(host.pcVaults ? await host.pcVaults() : homePcStub ? JSON.parse(await fsp.readFile(homePcStub, 'utf8')) : null),
     mayWrite: () => requireCreate().then(() => true, () => false),
-    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel)),
+    readNote: async (rel) => index.content(rel) ?? frontOf(await requireVault().read(rel)),
     writeNote: (rel, text) => writeNote(rel, text),
     trash: async (rel) => {
       await trashRel(rel);
@@ -2209,7 +2228,7 @@ null. */
     const isProject = isProjectProps(index.get(source)?.props);
     const isDoc = !isProject && isDocNote(source, index.get(source)?.props ?? {});
     const rel = await uniqueRel(v, `${root}/${isProject ? 'Projects' : isDoc ? 'Docs' : 'Notes'}`, cleanFileName(name, 'New template'), '.md');
-    await v.createText(rel, templateFromNote(text, { isProject, isDoc, description: typeof description === 'string' ? description : undefined }));
+    await v.createText(rel, templateFromNote(frontOf(text), { isProject, isDoc, description: typeof description === 'string' ? description : undefined }));
     await indexFile(v, rel);
     notifyChanged([rel]);
     filesChanged();
@@ -2245,7 +2264,7 @@ null. */
    *  for the tidy to offer). Capped; the rest keep dead links the tidy names. */
   async function planRemoval(pairs: [string, string][]): Promise<ReturnType<typeof planUnlinkForTrash>> {
     for (const [note] of pairs.filter(([f]) => kindOf(f) === 'note').slice(0, 500)) {
-      const text = index.content(note);
+      const text = index.whole(note);
       if (text !== undefined) await recovery.keep(note, text, true);
       suggestions.clear(note);
     }
@@ -2362,6 +2381,22 @@ null. */
     return again.length ? { ...r, namedAgain: again.length } : r;
   }
 
+  /** One notice of the desktop's; pressing it opens the note at its line. */
+  function showNotice(note: { title: string; body: string; path: string; line: number }): void {
+    const open = () => void openWindow({ note: note.path, line: note.line });
+    if (host.notify) return host.notify({ title: note.title, body: note.body, onClick: open });
+    // No Windows notification while the window is in front: the bell keeps it, like the former
+    // host app's own toasts, so news never pops over the notes being read.
+    try {
+      if (win && !win.isDestroyed() && win.isFocused()) return;
+      if (viewContents && !viewContents.isDestroyed() && viewContents.isFocused()) return;
+    } catch {
+      // The window not there just now: the notification still shows.
+    }
+    // Never holds the app where the desktop has no notification service (src/main/desktop-notify.ts); the bell
+    // keeps the reminder either way.
+    void showDesktopNotification(Notification, { title: note.title, body: note.body, icon: host.icon, onClick: open }, (m) => host.log?.(m));
+  }
   // Reminders (19 Oct 2026, approved them): task lines with ⏰ in the notes, said when they come due by a Windows
   // notification (a click opens the note at the line) and in the bell (src/main/reminders.ts).
   const reminders = new Reminders({
@@ -2371,21 +2406,9 @@ null. */
     read: (rel) => index.content(rel),
     write: (rel, text) => writeNote(rel, text),
     templatesFolder: () => settings.raw.prefs.templatesFolder,
-    show: (note) => {
-      const open = () => void openWindow({ note: note.path, line: note.line });
-      if (host.notify) return host.notify({ title: note.title, body: note.body, onClick: open });
-      // No Windows notification while the window is in front (3 Nov 2026): the bell keeps it, like the former
-      // host app's own toasts, so news never pops over the notes being read.
-      try {
-        if (win && !win.isDestroyed() && win.isFocused()) return;
-        if (viewContents && !viewContents.isDestroyed() && viewContents.isFocused()) return;
-      } catch {
-        // The window not there just now: the notification still shows.
-      }
-      // Never holds the app where the desktop has no notification service (src/main/desktop-notify.ts); the bell
-      // keeps the reminder either way.
-      void showDesktopNotification(Notification, { title: note.title, body: note.body, icon: host.icon, onClick: open }, (m) => host.log?.(m));
-    },
+    // Held while somebody works with the door shut: the bell keeps it, and it is said who came when they are done. A time
+    // they set themselves is never held, nor is an appointment (modules, below).
+    show: (note) => void ((!note.timed && partsHear?.holds(note)) || showNotice(note)),
     changed: () => {
       try {
         send('notices:changed', noticesView());
@@ -2767,6 +2790,7 @@ null. */
     remind: (notice) => {
       reminders.keep({ kind: 'rule', title: notice.title, body: notice.body, note: notice.path, line: 0 });
       const onClick = () => void openWindow(notice.path ? { note: notice.path, line: 0 } : undefined);
+      if (partsHear?.holds(notice)) return;
       if (host.notify) return host.notify({ title: notice.title, body: notice.body, onClick });
       void showDesktopNotification(Notification, { title: notice.title, body: notice.body, icon: host.icon, onClick }, (m) => host.log?.(m));
     },
@@ -3020,6 +3044,7 @@ reminders. */
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       return `${formatDate('dddd D MMMM YYYY', now)} (${formatDate('YYYY-MM-DD', now)}), ${formatDate('h:mm a', now)}${zone ? ` ${zone} time` : ''}`;
     },
+    lastTime: async (words) => (await askNotes.now?.('last', words)) as LastTime | null ?? null,
     // Where things stand, in a few short lines: kept small (it goes with every question, after the steady part).
     snapshot: async (sees) => {
       if (!vault) return '';
@@ -3143,7 +3168,7 @@ reminders. */
 
   /** What the index still has of a note about to be read again, for its first copy; null when it isn't there yet. */
   function beforeOf(rel: string): { text: string; at: number } | null {
-    const text = index.content(rel);
+    const text = index.whole(rel);
     return text === undefined ? null : { text, at: index.get(rel)?.mtime ?? 0 };
   }
 
@@ -3154,13 +3179,13 @@ reminders. */
   async function noteWritten(v: Vault, rel: string, text: string, author: VersionAuthor, r: CheckedWrite, o: { relationSync?: boolean } = {}): Promise<{ synced: SyncedBacklink[]; missed: number }> {
     // Wiped (non-empty words replaced with nothing): the earlier words are kept first, so wiping can be undone (F10).
     if (r.emptied) {
-      const was = index.content(rel);
+      const was = index.whole(rel);
       if (was && was.trim()) await recovery.keep(rel, was, true);
     }
     const before = index.content(rel);
     const was = beforeOf(rel);
     await indexFile(v, rel);
-    void recovery.keep(rel, text, { by: author, force: author === 'restored', was });
+    void recovery.keep(rel, index.whole(rel) ?? text, { by: author, force: author === 'restored', was });
     notifyChanged([rel]);
     // An import's write (o.relationSync false) brings the note in as it was: nothing else is rewritten for it.
     if (o.relationSync === false) return { synced: [], missed: 0 };
@@ -3253,18 +3278,19 @@ reminders. */
     if (dir && !(await v.any(dir))) await v.makeFolder(dir);
     const author = authorNow(by);
     // An earlier version brought back: the note as it was is kept first, so bringing it back can be undone too.
-    const was = author === 'restored' ? index.content(rel) : undefined;
+    const was = author === 'restored' ? index.whole(rel) : undefined;
     if (was !== undefined) await recovery.keep(rel, was, true);
     const known = index.content(rel);
-    const r = await v.writeChecked(rel, text, base !== undefined ? base : isNew || known === undefined ? null : textVersion(known));
+    const r = await v.writeChecked(rel, text, base !== undefined ? base : isNew || known === undefined ? null : textVersion(index.whole(rel) ?? known));
     if (!r.ok) {
       if (r.missing) throw new Error('That note is no longer there.');
       throw new Error('That note changed just now somewhere else, so this change didn’t land. Try it again.');
     }
     await noteWritten(v, rel, text, author, r, o);
     if (isNew) filesChanged();
-    /* wave B */ void rules.afterWrite(rel, known, text).catch((e) => host.log?.(`Rules: ${String(e)}`));
-    if (o.relationSync !== false) partsHear?.wrote(rel, known, text, author);
+    const front = frontOf(text);
+    /* wave B */ void rules.afterWrite(rel, known, front).catch((e) => host.log?.(`Rules: ${String(e)}`));
+    if (o.relationSync !== false) partsHear?.wrote(rel, known, front, author);
   }
 
   /**
@@ -3350,7 +3376,7 @@ reminders. */
       await trashRel(rel);
     },
     versions: (rel) => recovery.versions(rel),
-    version: (rel, id) => recovery.read(rel, id),
+    version: async (rel, id) => frontOf(await recovery.read(rel, id)),
     finished: async (days) => dayStory!.finished(days),
     load: async () => (vault ? state.load(vault.root, 'reviews') : null),
     save: async (value) => {
@@ -3776,6 +3802,22 @@ reminders. */
     return moved;
   }
 
+  /** A page on its way to a folder others share: what is on its back stays, as a note of its own where the page was. */
+  async function leaveBackBehind(rel: string, folder: string): Promise<boolean> {
+    const v = requireVault();
+    const whole = await v.readWhole(rel);
+    const words = backOf(whole);
+    if (words === null) return false;
+    const name = (rel.split('/').pop() ?? rel).replace(/\.md$/i, '');
+    if (words) await writeNote(await uniqueRel(v, folder, `${name}, the back`, '.md'), `# ${name}, the back\n\n${words}\n`);
+    const r = await v.writeChecked(rel, frontOf(whole), textVersion(whole), 'reject', true);
+    if (!r.ok) throw new Error('That note changed just now. Try the move again.');
+    await indexFile(v, rel);
+    notifyChanged([rel]);
+    filesChanged();
+    return true;
+  }
+
   async function movePath(from: unknown, to: unknown, updateLinks: boolean): Promise<MoveResult> {
     const v = requireVault();
     const src = looseRel(from);
@@ -3793,14 +3835,16 @@ reminders. */
       if (!mayEditTeamPath(src) || !mayEditTeamPath(dest)) throw new Error('This shared space is read-only on this PC.');
       const keep = target ? `People in ${target.teamName} will be able to see these files.` : 'These files will be moved to your personal notes.';
       const lose = origin ? ` People in ${origin.teamName} will lose access to the shared copy.` : '';
+      const stays = target && index.backs().some((p) => p.path === src || p.path.startsWith(`${src}/`)) ? ' What is on the back of a page stays with you, as a note of its own where the page was.' : '';
       const owner = promptOwner();
-      const options = { type: 'question', title: 'Move between spaces?', message: 'Move between spaces?', detail: keep + lose, buttons: ['Cancel', 'Move files'], defaultId: 0, cancelId: 0 } as const;
+      const options = { type: 'question', title: 'Move between spaces?', message: 'Move between spaces?', detail: keep + stays + lose, buttons: ['Cancel', 'Move files'], defaultId: 0, cancelId: 0 } as const;
       const prompt = { ...options, buttons: [...options.buttons] };
       const answer = await (owner ? dialog.showMessageBox(owner, prompt) : dialog.showMessageBox(prompt));
       if (answer.response !== 1) throw new Error('The files stayed where they were.');
       updateLinks = false;
     }
     const pairs = await movePairs(v, src, dest);
+    if (target && origin?.id !== target.id) for (const [at] of pairs) if (kindOf(at) === 'note') await leaveBackBehind(at, folder ? folderOf(src) : folderOf(at));
     const moved = new Map(pairs);
     // Before moving: in each note, which written links reach a moved note or file, and where that is going.
     // Each written link (by its target) → where it must reach now, and whether it is written from its note's folder
@@ -3827,6 +3871,17 @@ reminders. */
         }
       }
     }
+    // And the links on the backs of pages, which the index leaves out.
+    if (updateLinks)
+      for (const { path: at, whole } of index.backs())
+        for (const link of extractLinks(backOf(whole) ?? '')) {
+          const reached = index.resolveAny(link.target, at);
+          const fromFolder = index.writtenFromFolder(link.target, at);
+          if (!reached || (!moved.has(reached) && !(moved.has(at) && fromFolder))) continue;
+          let plan = plans.get(at);
+          if (!plan) plans.set(at, (plan = new Map()));
+          plan.set(normalizeTarget(link.target), { to: moved.get(reached) ?? reached, fromFolder, dotted: isRelativeTarget(link.target) });
+        }
     v.moving(pairs.flatMap(([from, to]) => (kindOf(from) === 'note' ? [{ to, text: index.content(from) ?? '' }] : [])));
     await v.move(src, dest);
     // From here the move has happened: nothing after it may fail the whole call (20 Nov 2026 audit: a link write that
@@ -3864,7 +3919,7 @@ reminders. */
       for (let attempt = 0; attempt < 3; attempt++) {
         let content: string;
         try {
-          content = await v.read(sourcePath);
+          content = await v.readWhole(sourcePath);
         } catch {
           break;
         }
@@ -4260,9 +4315,10 @@ reminders. */
     });
 
     handle('iteams:can-edit', (rel: unknown) => typeof rel === 'string' && mayEditTeamPath(rel));
-    handle('note:read', (rel: string) => requireVault().read(rel));
+    handle('note:read', async (rel: string) => frontOf(await requireVault().read(rel)));
     // A note opened in the editor: its words with the fingerprint its saves pass back (guarded, never clobbering).
-    handle('note:open', (rel: string) => requireVault().readForEdit(rel));
+    // One others have the file of comes marked: nothing in it is only this person's, so it has no back.
+    handle('note:open', async (rel: string) => ({ ...(await requireVault().readForEdit(rel)), ...(isShared(rel) ? { shared: true } : {}) }));
     // The window's own saves: the person's typing, a suggested change they kept (the assistant's, by their say), or an
     // earlier version brought back (src/renderer/src/state/docs.ts). Guarded (F1): the answer says landed, conflict
     // (both kept, the editor says so), or gone — and refused words are kept in Earlier versions too, so even a crash
@@ -4271,21 +4327,23 @@ reminders. */
       await requireCreate();
       const v = requireVault();
       const author: VersionAuthor = by === 'assistant' || by === 'restored' ? by : 'you';
-      const was = author === 'restored' ? index.content(rel) : undefined;
+      const was = author === 'restored' ? index.whole(rel) : undefined;
       if (was !== undefined) await recovery.keep(rel, was, true);
       /* wave B */ const prior = index.content(rel);
       // A save that would conflict may ask to be turned back instead (3.1 QA): the window then puts both changes
       // together when they touch different places, and saves again; only a real clash makes the copy.
       const reject = (opts as { onConflict?: unknown } | undefined)?.onConflict === 'reject';
-      const r = await v.writeChecked(rel, content, typeof base === 'string' ? base : null, reject ? 'reject' : 'keep');
+      // The page itself has its back too, so one it sends without a back has had it taken off.
+      const r = await v.writeChecked(rel, content, typeof base === 'string' ? base : null, reject ? 'reject' : 'keep', (opts as { whole?: unknown } | undefined)?.whole === true);
       if (!r.ok) {
         if (typeof content === 'string' && content.trim() && !(reject && !r.conflict && !r.missing)) void recovery.keep(rel, content, { by: author, force: true });
         return r;
       }
       // An import's merge into an existing note (state/imports.ts through docs.writeThrough) syncs nothing back.
       const s = await noteWritten(v, rel, content, author, r, { relationSync: (opts as { imported?: unknown } | undefined)?.imported !== true });
-      /* wave B */ if (typeof content === 'string') void rules.afterWrite(rel, prior, content).catch((e) => host.log?.(`Rules: ${String(e)}`));
-      if ((opts as { imported?: unknown } | undefined)?.imported !== true) partsHear?.wrote(rel, prior, content, author, true);
+      const front = frontOf(content);
+      /* wave B */ void rules.afterWrite(rel, prior, front).catch((e) => host.log?.(`Rules: ${String(e)}`));
+      if ((opts as { imported?: unknown } | undefined)?.imported !== true) partsHear?.wrote(rel, prior, front, author, true);
       return withSyncResult(r, s);
     });
     handle('suggestions:list', () => suggestions.list());
@@ -4349,7 +4407,7 @@ reminders. */
       await requireCreate();
       const v = requireVault();
       const p = cleanRel(rel);
-      const r = await v.writeTextChecked(p, content, typeof base === 'string' ? base : null);
+      const r = await v.writeTextChecked(p, content, typeof base === 'string' ? base : null, 'keep', true);
       if (!r.ok) {
         if (kindOf(p) === 'note' && typeof content === 'string' && content.trim()) void recovery.keep(p, content, { by: 'you', force: true });
         return r;
@@ -4586,7 +4644,7 @@ reminders. */
       return [...own, ...fromGit].sort((a, b) => b.time - a.time);
     });
     handle('recovery:read', (rel: unknown, id: unknown) =>
-      typeof id === 'string' && id.startsWith('git:') && backup ? backup.read(id) : recovery.read(cleanRel(rel), typeof id === 'string' ? id : ''),
+      Promise.resolve(typeof id === 'string' && id.startsWith('git:') && backup ? backup.read(id) : recovery.read(cleanRel(rel), typeof id === 'string' ? id : '')).then(frontOf),
     );
     // What changed in a project lately, from its earlier versions (Earlier versions' copies): each change in words, with
     // who made it, newest first (the project hub's Recent activity; src/shared/project-hub.ts projectChanges).
@@ -4595,7 +4653,7 @@ reminders. */
       const now = index.content(note);
       if (now === undefined) return [];
       const versions = (await recovery.versions(note)).slice(0, 16);
-      const texts = await Promise.all(versions.map((v) => recovery.read(note, v.id).catch(() => null)));
+      const texts = await Promise.all(versions.map((v) => recovery.read(note, v.id).then(frontOf, () => null)));
       const today = todayDay();
       const out: ProjectChange[] = [];
       // The file as it is now, against the newest copy (a change since it was kept), then each copy against the one before.
@@ -4754,11 +4812,13 @@ reminders. */
     handle('arrange:keep', async (raw: unknown) => {
       await requireCreate();
       requireVault();
-      const j = (raw && typeof raw === 'object' ? raw : {}) as { path?: unknown; files?: unknown; bin?: unknown; said?: unknown };
-      const files = (Array.isArray(j.files) ? j.files : []).map((f: { path?: unknown; was?: unknown; text?: unknown }) => ({ path: cleanNotePath(f?.path), was: typeof f?.was === 'string' ? f.was : null, text: String(f?.text ?? '') }));
+      const j = (raw && typeof raw === 'object' ? raw : {}) as { path?: unknown; files?: unknown; links?: unknown; bin?: unknown; said?: unknown };
+      const filesOf = (v: unknown) => (Array.isArray(v) ? v : []).map((f: { path?: unknown; was?: unknown; text?: unknown }) => ({ path: cleanNotePath(f?.path), was: typeof f?.was === 'string' ? f.was : null, text: String(f?.text ?? '') }));
+      const files = filesOf(j.files);
       const bin = (Array.isArray(j.bin) ? j.bin : []).map((b: { title?: unknown; text?: unknown }) => ({ title: String(b?.title ?? 'Part').slice(0, 160), text: String(b?.text ?? '') }));
       for (const f of files) if (!mayEditTeamPath(f.path)) throw new Error('One of these notes can only be read here, so nothing was changed.');
-      return reshapes.apply({ path: cleanNotePath(j.path), files, bin, said: String(j.said ?? '').slice(0, 300) });
+      // A link in a note that can only be read stays as it is: it still opens the page, and the page says where it went.
+      return reshapes.apply({ path: cleanNotePath(j.path), files: [...files, ...filesOf(j.links).filter((f) => f.was !== null && mayEditTeamPath(f.path))], bin, said: String(j.said ?? '').slice(0, 300) });
     });
     handle('arrange:undo', async (id: unknown) => {
       await requireCreate();
@@ -4832,7 +4892,7 @@ reminders. */
     // at their vault paths, so the file's links still find them) when it has any.
     handle('export:share-md', async (name: unknown, text: unknown, attachments: unknown) => {
       const v = requireVault();
-      const clean = withoutPrivate(withoutSecrets(typeof text === 'string' ? text : ''), { resolve: (t) => t });
+      const clean = withoutPrivate(withoutSecrets(frontOf(typeof text === 'string' ? text : '')), { resolve: (t) => t });
       if (!clean.trim()) throw new Error('There is nothing to share.');
       const base = cleanFileName(name, 'Note');
       const rels = [...new Set(Array.isArray(attachments) ? attachments.filter((r): r is string => typeof r === 'string') : [])];
@@ -4997,7 +5057,7 @@ reminders. */
     handle('replace:preview', async (raw: unknown) => {
       const q = cleanReplaceQuery(raw);
       const notes = index.allMeta().flatMap((m) => {
-        const text = index.content(m.path);
+        const text = index.whole(m.path);
         return text === undefined ? [] : [{ path: m.path, title: m.label || m.title, text }];
       });
       // Each note's version as previewed: the apply leaves a note alone when its words have changed since, as the
@@ -5034,7 +5094,7 @@ reminders. */
       for (const { rel, ids, version } of chosen) {
         if (!ids.length) continue;
         try {
-          const before = await v.read(rel);
+          const before = await v.readWhole(rel);
           // Changed since the preview (an edit, a sync): its match numbers no longer point at what was ticked.
           if (textVersion(before) !== version) missed++;
           else read.push({ rel, ids, before });
@@ -5069,7 +5129,7 @@ reminders. */
       let missed = 0;
       for (const f of lastReplace.files) {
         try {
-          const now = await v.read(f.path);
+          const now = await v.readWhole(f.path);
           if (now !== f.after) {
             missed++;
             continue;
@@ -5152,7 +5212,7 @@ reminders. */
       handle,
       send,
       root: () => vault?.root ?? null,
-      readText: (rel) => index.content(rel) ?? requireVault().read(rel),
+      readText: (rel) => index.content(rel) ?? requireVault().read(rel).then(frontOf),
       notes: () => index.allMeta().map((m) => ({ path: m.path, title: m.label || m.title, props: (m.props ?? {}) as Record<string, unknown>, tags: m.tags ?? [], mtime: m.mtime })),
       resolve: (target, from) => index.resolveAny(target, from),
       readFile: (rel) => {
@@ -5339,7 +5399,7 @@ reminders. */
       const file = cleanRel(rel);
       const v = requireVault();
       if (!(await v.any(file))) throw new Error('That board isn’t there any more.');
-      await recovery.keep(file, await v.readText(file), { force: true });
+      await recovery.keep(file, await v.readWhole(file), { force: true });
       return true;
     });
     // Every project in full (its dates, steps, people…): the Timeline reads them live from their files.
@@ -6008,7 +6068,7 @@ reminders. */
       captureToFlow(
         {
           flows: () => settings.raw.prefs.captureFlows,
-          readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel).catch(() => null)),
+          readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel).then(frontOf, () => null)),
           writeNote: (rel, words) => writeNote(rel, words),
           dailyNote: () => openDailyNote(),
           projectName: (p) => (isProjectProps(index.get(p)?.props) ? projects.view(p).project.name : null),
@@ -6547,7 +6607,7 @@ reminders. */
     };
     handle('calendar:list', () => listNow());
     const rangeKept = new Map<string, { at: number; value: Promise<CalendarRange> }>();
-    handle('calendar:range', async (from: unknown, to: unknown) => {
+    calendarBetween = async (from: unknown, to: unknown) => {
       const f = typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : '';
       const t = typeof to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(to) ? to : '';
       if (!f || !t || t < f) return { connected: false, reason: 'unavailable' } as CalendarRange;
@@ -6563,7 +6623,8 @@ reminders. */
       rangeKept.set(key, { at: Date.now(), value });
       if (rangeKept.size > 12) for (const k of [...rangeKept.keys()].slice(0, rangeKept.size - 12)) rangeKept.delete(k);
       return value;
-    });
+    };
+    handle('calendar:range', calendarBetween);
     handle('calendar:write', async (args: unknown) => {
       const a = (args && typeof args === 'object' ? args : {}) as { op?: unknown; calendarId?: unknown; eventId?: unknown; event?: unknown };
       const op = a.op === 'create' || a.op === 'update' || a.op === 'delete' ? a.op : null;
@@ -6587,6 +6648,12 @@ reminders. */
     // The morning brief on Today (src/main/brief.ts; 21 Oct 2026, gap G20): from the notes on this PC, the calendar, and
     // the former host app's overnight finds when it is there (a development build's screen tests may stand in a file for
     // them: NV_TEST_BRIEF, never set in the product). "Not useful" is remembered for this vault in Ironleaf's own data.
+    const cardsOfAll = () => {
+      const model = recordModel();
+      const propsOf = (p: string) => index.get(p)?.props;
+      const places = { templatesFolder: settings.raw.prefs.templatesFolder, assetsFolder: settings.raw.prefs.assetsFolder };
+      return personCards(model, propsOf).map((c) => purposefulCard(c, { model, propsOf, areas: areasNow(), places }));
+    };
     const testBrief = !app.isPackaged && host.kind === 'standalone' ? process.env.NV_TEST_BRIEF : '';
     registerBrief({
       handle,
@@ -6596,12 +6663,7 @@ reminders. */
       decks: () => notebook.dueDecks(),
       // People gone quiet, each with a drafted check-in (10.0 v2locked): the same served cards as People,
       // so a work person's draft never carries health words (t21, 8 Nov 2026).
-      people: () => {
-        const model = recordModel();
-        const propsOf = (p: string) => index.get(p)?.props;
-        const places = { templatesFolder: settings.raw.prefs.templatesFolder, assetsFolder: settings.raw.prefs.assetsFolder };
-        return quietBriefPeople(personCards(model, propsOf).map((c) => purposefulCard(c, { model, propsOf, areas: areasNow(), places })));
-      },
+      people: () => quietBriefPeople(cardsOfAll()),
       meetingNotes: () => {
         const out: Record<string, string> = {};
         for (const m of index.allMeta()) {
@@ -6803,6 +6865,8 @@ reminders. */
         if (teamsService?.core.view().team?.id === team) void teamsService.refresh().catch(() => {});
       },
       authorFallback: () => teamsService?.core.view().members.find((m) => m.me)?.name || undefined,
+      leaveBack: (rel) => leaveBackBehind(rel, ''),
+      backs: () => index.backs().map((p) => p.title),
       keepVersions: async (rel, mine, theirs) => {
         await recovery.keep(rel, mine, { force: true, by: 'you' });
         await recovery.keep(rel, theirs, { force: true, by: 'sync:Another PC' });
@@ -6866,7 +6930,7 @@ reminders. */
       },
       apiBase: cloudBase,
       token: cloudToken,
-      readNote: async (rel) => index.content(rel) ?? (vault ? await vault.read(rel).catch(() => null) : null),
+      readNote: async (rel) => index.content(rel) ?? (vault ? await vault.read(rel).then(frontOf, () => null) : null),
       writeNote: async (rel, content) => {
         await requireCreate();
         await writeNote(rel, content);
@@ -6998,17 +7062,36 @@ reminders. */
       dataDir: host.dataDir,
       libraryKey: () => libraryKey(requireVault().root),
       openDialog: showOpen,
-      saveDialog: showSave,
+      saveDialog: async (o) => {
+        // As the exports above: the end-to-end check's folder, never set in the product.
+        const testDir = !app.isPackaged && host.kind === 'standalone' ? process.env.NV_TEST_EXPORT_DIR : '';
+        return testDir ? { canceled: false, filePath: path.join(testDir, path.basename(o.defaultPath ?? 'file')) } : showSave(o);
+      },
       send,
       attach: (name, data, forNote) => saveAttachment(name, data, forNote),
       me: () => whoAmI ?? null,
+      people: cardsOfAll,
+      tasks: () => tasks.view(),
+      finished: async (days) => dayStory?.finished(days) ?? { since: null, finished: [], wrote: {} },
       isTemplate: isTemplateNote,
       askAi: async (o) => {
         if (!models.effectiveChoice(settings.raw.model)) throw new Error('This needs an AI: choose one in Settings \u203a AI. Everything else on this page works without one.');
-        const r = await jobs.turns({ kind: o.of ? (o.job ?? 'answers') : 'head', sources: (o.of ?? []).map((path) => ({ path })), system: o.system, messages: (given) => [{ role: 'user', text: o.of ? given.fence(o.words, { from: 'your notes' }) : o.words }], signal: o.signal, timeoutMs: 60_000, maxTokens: o.maxTokens });
+        const r = await jobs.turns({ kind: o.of ? (o.job ?? 'answers') : 'head', sources: (o.of ?? []).map((path) => ({ path })), system: o.system, messages: (given) => [{ role: 'user', text: o.of && !o.pictures ? given.fence(o.words, { from: 'your notes' }) : o.words, ...(o.pictures && { images: o.pictures }) }], signal: o.signal, timeoutMs: 60_000, maxTokens: o.maxTokens });
         if (r.error) throw new Error(r.error);
         return r.text;
       },
+      seesPictures: () => ai.designSeesPictures(),
+      pictureOf: async (rel) => {
+        const at = requireVault().absolute(rel);
+        if ((await fsp.stat(at)).size > OCR_LIMITS.imageBytes) throw new Error('That picture is too large to send.');
+        const whole = nativeImage.createFromBuffer(await fsp.readFile(at));
+        if (whole.isEmpty()) throw new Error('This kind of picture can’t be sent. Save it as a photo and try again.');
+        // Its longest side, in dots: enough to read a receipt by.
+        const { width, height } = whole.getSize();
+        const small = Math.max(width, height) <= 1600 ? whole : whole.resize(width >= height ? { width: 1600, quality: 'best' } : { height: 1600, quality: 'best' });
+        return { mediaType: 'image/jpeg', data: small.toJPEG(85).toString('base64') };
+      },
+      hearAi: (fn) => models.hear?.(fn),
       aiMayRead: (paths, job = 'answers') => jobs.sift(job, paths.map((p) => ({ path: p }))).items.map((i) => i.path),
       dayPlace: () => settings.raw.prefs.captureNoProject,
       dayPath: () => dailyPath(),
@@ -7021,12 +7104,21 @@ reminders. */
         notifyChanged([rel]);
         filesChanged();
       },
+      fetch: (url, init) => net.fetch(url, { ...init, credentials: 'omit' }),
+      onSeen: (fn) => void (sensitivity.onSeen = fn),
+      neverAi: (rel) => sensitivity.never(rel),
+      areas: async () => ({ of: areasNow(), places: { templatesFolder: settings.raw.prefs.templatesFolder, assetsFolder: settings.raw.prefs.assetsFolder } }),
+      protect: osProtect,
+      version: host.version ?? app.getVersion(),
+      mayFindPlaces,
+      events: async (from, to) => { const r = await calendarBetween?.(from, to); return r?.connected ? r.events : []; },
+      tell: (note) => showNotice({ title: note.title, body: note.body, path: note.path ?? '', line: 0 }),
       log: (words) => host.log?.(words),
     });
     registerShareLinksIpc(handle, {
       apiBase: cloudBase,
       getAccessToken: cloudToken,
-      readNote: async (rel) => index.content(rel) ?? (vault ? await vault.read(rel).catch(() => null) : null),
+      readNote: async (rel) => index.content(rel) ?? (vault ? await vault.read(rel).then(frontOf, () => null) : null),
       readComments: async (rel) => {
         if (!vault) return { version: 1, threads: [] };
         const file = commentsFileFor(rel);
@@ -7526,7 +7618,7 @@ reminders. */
         },
       };
     },
-    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel).catch(() => null)),
+    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel).then(frontOf, () => null)),
     /* wave B2 */ writeNote: (rel, text) => writeArrived(rel, text),
     removeFile: async (rel) => {
       const v = requireVault();
@@ -7579,7 +7671,7 @@ reminders. */
 
   // Full control (src/main/agent-full.ts): what an agent may do beyond Jobs, through the steps the person's own pages use.
   const fullHost: FullHost = {
-    readText: (rel) => requireVault().readText(cleanRel(rel)),
+    readText: async (rel) => { const text = await requireVault().readText(cleanRel(rel)); return /\.md$/i.test(rel) ? frontOf(text) : text; },
     createText: async (rel, text) => {
       await requireCreate();
       const p = cleanRel(rel);
@@ -7818,7 +7910,7 @@ reminders. */
     // The MCP-only tools' reads (src/main/mcp-tools.ts) and the local URL's view for Settings › AI.
     mcp: {
       versions: (rel) => recovery.versions(rel),
-      version: (rel, id) => recovery.read(rel, id),
+      version: async (rel, id) => frontOf(await recovery.read(rel, id)),
       bookmarks: async () => (vault ? state.load(vault.root, 'bookmarks') : null),
       command: () => (app.isPackaged ? process.env.APPIMAGE || process.execPath : null),
       httpView: (): LocalMcpHttpView | undefined => mcpHttp?.view(agentAccess.localMcpSettings().port ?? MCP_HTTP_PORT),
@@ -8021,7 +8113,8 @@ reminders. */
     },
     vaultRoot: () => vault?.root ?? null,
     agents: agentAccess,
-    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel)),
+    leaveOut: noBacks,
+    readNote: async (rel) => index.content(rel) ?? frontOf(await requireVault().read(rel)),
     writeNote: (rel, text) => writeNote(rel, text),
     canWrite: requireCreate,
     dailyNote: () => openDailyNote(),
@@ -8125,7 +8218,7 @@ reminders. */
       return hit ? { path: hit.path, title: hit.title || hit.path.split('/').pop()!.replace(/\.md$/, '') } : null;
     },
     // A page saved again merges into its kept note (10.0 item 16): its words and its pictures by their bytes.
-    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel).catch(() => null)),
+    readNote: async (rel) => index.content(rel) ?? (await requireVault().read(rel).then(frontOf, () => null)),
     readFile: async (rel) => fsp.readFile(requireVault().absolute(cleanRel(rel))).catch(() => null),
     writeNote,
     saveImage: async (folder, name, bytes) => {

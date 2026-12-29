@@ -10,6 +10,7 @@ import * as A from '../../state/actions';
 import { usePrefs } from '../../state/store';
 import { Btn, Part, PickOne, SheetPage, Tool, Word } from '../kit/parts';
 import type { SheetProps } from '../sheet';
+import { PartsOfLife } from './look/Parts';
 import { Small } from './look/Small';
 import { Jump } from './projects/Jump';
 import { changeLook, keepAsOwn, keepInOwn, mixColour, openLookFile, pickColour, putBack, removeOwn, renameOwn, saveAsFile, useDark, useLook, wearLook } from './look/worn';
@@ -101,7 +102,7 @@ export function LookSheet({ tab }: SheetProps) {
   // The shelf with the look that is on comes first when the page opens, and stays put while others are tried.
   const [shelves] = useState(() => SHELVES.toSorted((a, b) => Number(b.id === (base.shelf ?? 'paper')) - Number(a.id === (base.shelf ?? 'paper'))));
   const on = (id: string) => LOOKS.filter((l) => (l.shelf ?? 'paper') === id);
-  const to = [...shelves.map((s) => ({ ...s, n: on(s.id).length })), ...(looks.length ? [{ id: 'yours', name: 'Yours', n: looks.length }] : []), { id: 'make', name: 'Make it yours' }];
+  const to = [...shelves.map((s) => ({ ...s, n: on(s.id).length })), ...(looks.length ? [{ id: 'yours', name: 'Yours', n: looks.length }] : []), { id: 'make', name: 'Make it yours' }, { id: 'life', name: 'Parts of life' }];
   const says = (l: Look, words: string) => (l.id !== look ? words : changed ? 'On now, with your changes.' : 'On now.');
   return (
     <SheetPage
@@ -156,6 +157,7 @@ export function LookSheet({ tab }: SheetProps) {
         <Setting name="Size of everything"><Choice name="Size of everything" value={String(nearestSize(prefs.zoom))} of={INTERFACE_SIZES.map((z) => [String(z), sizeWords(z)] as const)} onChange={(z) => set({ zoom: Number(z) })} /></Setting>
         <Setting name="Size of the words in notes"><Choice name="Size of the words in notes" value={String(near)} of={TEXT.map((n) => [String(n), `${n} px`] as const)} onChange={(n) => set({ fontSize: Number(n) })} /></Setting>
       </Part>
+      <PartsOfLife />
       <p className="d-said" data-foot>
         A look is a small file you can give to someone. <Word onClick={() => saveAsFile(changed ? `My ${base.name}` : base.name, parts)}>Save this one</Word>, or{' '}
         <Word onClick={() => file.current?.click()}>open one you were sent</Word>.

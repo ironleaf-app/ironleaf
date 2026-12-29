@@ -139,6 +139,8 @@ function rig() {
     root: dir,
     exists: async (rel) => existsSync(abs(rel)),
     read: async (rel) => readFileSync(abs(rel), 'utf8'),
+    // These cards have no private back, so the whole is what is read.
+    readWhole: async (rel) => readFileSync(abs(rel), 'utf8'),
     write: async (rel, text) => {
       mkdirSync(path.dirname(abs(rel)), { recursive: true });
       writeFileSync(abs(rel), String(text));

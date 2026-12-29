@@ -19,7 +19,8 @@ export interface CarryNote {
   linked?: boolean;
 }
 
-export type CarryWhy = 'same' | 'after' | 'maybe' | 'record';
+/** 'sum': worked out from a figure that changed. */
+export type CarryWhy = 'same' | 'after' | 'sum' | 'maybe' | 'record';
 
 export interface CarryPlace {
   id: string;
@@ -32,7 +33,7 @@ export interface CarryPlace {
   to: number;
   said: string;
   says: string;
-  /** The day it would then be. */
+  /** The day it would then be; '' for a figure. */
   day: string;
   why: CarryWhy;
   task: boolean;
@@ -177,13 +178,13 @@ export function carryOf(moved: Moved, notes: readonly CarryNote[], today: string
       }
     }
   }
-  const order: CarryWhy[] = ['same', 'after', 'maybe', 'record'];
+  const order: CarryWhy[] = ['same', 'after', 'sum', 'maybe', 'record'];
   places.sort((a, b) => order.indexOf(a.why) - order.indexOf(b.why) || (a.why === 'after' ? a.day.localeCompare(b.day) : 0) || (a.path === moved.path ? -1 : b.path === moved.path ? 1 : a.title.localeCompare(b.title)) || a.line - b.line);
   return { moved, places };
 }
 
 /** The places that are ticked to begin with. */
-export const isSure = (p: Pick<CarryPlace, 'why'>): boolean => p.why === 'same' || p.why === 'after';
+export const isSure = (p: Pick<CarryPlace, 'why'>): boolean => p.why === 'same' || p.why === 'after' || p.why === 'sum';
 
 export interface CarryChange {
   path: string;
@@ -203,17 +204,20 @@ export function changesOf(places: readonly CarryPlace[]): CarryChange[] {
   });
 }
 
-/** A note's text with some of its lines changed, each only where it still says what it said; and how many were not found. */
+/** A note's text with some of its lines changed, each only where it still says what it said; and how many were not found.
+ *  One line may become several, and several one again. */
 export function putChanges(text: string, changes: readonly CarryChange[]): { text: string; did: CarryChange[] } {
   const lines = text.split('\n');
   const did: CarryChange[] = [];
   for (const c of changes) {
-    const is = (i: number) => lines[i]?.replace(/\r$/, '') === c.text;
+    const was = c.text.split('\n');
+    const is = (i: number) => was.every((w, k) => lines[i + k]?.replace(/\r$/, '') === w);
     // Lines may have been written above it since.
     let at = is(c.line) ? c.line : -1;
     for (let k = 1; at < 0 && k < lines.length; k++) at = is(c.line - k) ? c.line - k : is(c.line + k) ? c.line + k : -1;
     if (at < 0) continue;
-    lines[at] = c.next + (lines[at].endsWith('\r') ? '\r' : '');
+    const end = lines[at].endsWith('\r') ? '\r' : '';
+    lines.splice(at, was.length, ...c.next.split('\n').map((l) => l + end));
     did.push({ ...c, line: at });
   }
   return { text: lines.join('\n'), did };

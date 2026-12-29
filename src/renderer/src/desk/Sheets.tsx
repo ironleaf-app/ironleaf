@@ -7,6 +7,8 @@ import { openMenu } from '../components/Menu';
 import * as A from '../state/actions';
 import { setWorkspace, useWorkspace } from '../state/layout';
 import { tabMenu } from '../state/menus';
+import { wornAgain } from '../lib/wear';
+import { usePaper } from '../parts/life-paper/worn';
 import { savePrefs, useApp, usePrefs } from '../state/store';
 import * as W from '../state/workspace';
 import { useBare, useWhole } from './glance';
@@ -55,6 +57,7 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab
   // Its name follows the note's own title.
   useApp((s) => (tab.path ? s.byPath.get(tab.path)?.title : undefined));
   const name = sheetName(tab);
+  const paper = usePaper(tab);
   const bring = () => setWorkspace((ws) => W.activate(ws, ws.activeGroup, tab.id));
   const forward = useForward(bring);
   const close = () => setWorkspace((ws) => W.closeTab(ws, tab.id));
@@ -65,6 +68,7 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab
   // It lands where it lies the first time it is drawn; only a sheet that arrives later slides in.
   const [laid, setLaid] = useState(false);
   useLayoutEffect(() => setLaid(true), []);
+  useLayoutEffect(() => { if (laid) wornAgain(); }, [paper]);
   return (
     <article
       className="d-sheet"
@@ -74,6 +78,7 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab
       data-front={front || undefined}
       data-folded={lying.folded || undefined}
       data-piled={lying.piled || undefined}
+      data-paper={paper}
       data-laid={laid ? undefined : ''}
       aria-label={name}
       style={{ '--x': `${lying.x}px`, '--w': `${lying.width}px` } as React.CSSProperties}

@@ -10,6 +10,8 @@ export interface Finished {
   path: string;
   project: string | null;
   words: string;
+  /** The moment it was ticked, where that was seen: a day written on the line says no time. */
+  at?: number;
 }
 
 export interface PastWork {

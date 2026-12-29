@@ -57,13 +57,17 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 
 /* ── A page on a sheet ── */
 .d-fill { flex: 1; min-height: 0; }
+/* Where a page has moved up under its head, a line says so: words are never cut off by nothing. */
+.d-fill[data-page-scroll] { container-type: scroll-state; }
+.d-fill[data-page-scroll]::before { content: ''; position: sticky; top: 0; z-index: 7; display: block; height: 1px; margin-bottom: -1px; }
+@container scroll-state(scrollable: top) { .d-fill[data-page-scroll]::before { background: var(--rule); } }
 /* A page takes the sheet it lies on; only one that is a single question keeps to a column. */
-.d-page { max-width: max(1840px, 86cqi); margin-inline: auto; padding: clamp(10px, 2.4cqi, 30px) clamp(28px, 5.4cqi, 72px) var(--s-7); }
-.d-page[data-wide] { max-width: max(2160px, 90cqi); padding-inline: clamp(var(--s-5), 3.6cqi, var(--s-6)); }
+.d-page { max-width: max(2160px, 90cqi); margin-inline: auto; padding: clamp(10px, 2.4cqi, 30px) clamp(var(--s-5), 3.6cqi, var(--s-6)) var(--s-7); }
 .d-page[data-narrow] { max-width: clamp(800px, 42cqi, 1040px); }
 .d-page-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-3) var(--s-5); margin-bottom: var(--s-5); }
 .d-page-top > div:first-child { flex: 1 1 320px; min-width: 0; }
 .d-page-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.d-page-acts > .d-pick { align-self: center; margin-inline: 0; }
 .d-title { font: 650 var(--f-7)/1.1 var(--head); letter-spacing: -.028em; text-wrap: balance; overflow-wrap: anywhere; }
 .d-title:focus { outline: none; }
 .d-title + .d-lede { margin-top: 9px; }
@@ -84,7 +88,10 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-part-top { display: flex; align-items: baseline; gap: var(--s-2) var(--s-3); padding-bottom: 9px; border-bottom: 1px solid var(--rule); min-height: 34px; }
 .d-part-top > .d-gap, .d-gap { flex: 1; }
 .d-part-top > .d-btn { align-self: center; margin-block: -7px; }
+/* A quiet word at the end of a heading ends where the page does: only its ground goes past. */
+:is(.d-part-top, .d-page-acts, .d-bar, .d-sub) > .d-btn[data-kind='quiet']:last-child { margin-inline-end: -11px; }
 .d-part-in { padding-top: var(--s-3); }
+.d-row-acts:has(> .d-btn + .d-btn) { gap: var(--s-2); }
 .d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-4); }
 /* What stands in a column goes by the room of that column, not of the whole page: a list, a chart and a row in it all show
    what they have room for there. */
@@ -110,7 +117,7 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-row > .d-aside { pointer-events: none; }
 .d-row > .d-aside :is(button, a, select, input) { pointer-events: auto; }
 .d-row-main > b, .d-row-main > .d-name { display: block; font: 550 var(--f-3)/1.42 var(--head); letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: pretty; color: var(--ink); }
-.d-row-main > p, .d-row-main > .d-say { display: block; max-height: 2lh; overflow: hidden; margin-top: 2px; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.d-row-main > p, .d-row-main > .d-say { display: block; overflow: hidden; margin-top: 2px; font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
 .d-row-main > :is(small, .d-facts) > * { min-width: 0; overflow-wrap: anywhere; }
 .d-row-main > small, .d-row-main > .d-facts { display: flex; flex-wrap: wrap; column-gap: var(--s-4); margin-top: 3px; font: 400 var(--f-1)/1.55 var(--fact); color: var(--ink-3); }
 .d-row[data-done] .d-row-main > :is(b, .d-name) { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--ink-4); }
@@ -134,7 +141,7 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 .d-inplace { width: 100%; font: inherit; letter-spacing: inherit; background: none; border-bottom: 1.5px solid var(--leaf); outline: none; }
 .d-rows-more { margin-top: var(--s-2); }
 /* A quiet button that starts a line starts where the words above it do. */
-:is(.d-rows-more, .a-wrong > div) > .d-btn[data-kind='quiet']:first-child, .d-btn.d-rows-more[data-kind='quiet'] { margin-inline-start: -11px; }
+:is(.d-rows-more, .a-wrong > div, .ov-ways, .f-ask, .g-cell) > .d-btn[data-kind='quiet']:first-child, :is(.td-few, .pj-who) > .d-btn[data-kind='quiet'], .d-btn.d-rows-more[data-kind='quiet'] { margin-inline-start: -11px; }
 
 /* ── Tables: ruled as in a book ── */
 .d-table-box { overflow-x: auto; }

@@ -32,7 +32,7 @@ button.a-mark:is(:hover, :focus-visible, [data-on]) { background: var(--leaf); c
 .a-source > i { position: absolute; left: 10px; top: 9px; min-width: 14px; font: 400 var(--f-0)/1.5 var(--fact); color: var(--leaf-2); font-variant-numeric: tabular-nums; }
 .a-source:not(:has(> i)) { padding-inline-start: 10px; }
 .a-source > b { display: block; font: 550 var(--f-2)/1.36 var(--head); letter-spacing: -.006em; overflow-wrap: anywhere; }
-.a-source > :is(q, small) { display: block; max-height: 4lh; overflow: hidden; margin-top: 2px; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-3); quotes: '“' '”'; }
+.a-source > :is(q, small) { display: block; overflow-wrap: anywhere; margin-top: 2px; font: 400 var(--f-2)/1.45 var(--prose); color: var(--ink-3); quotes: '“' '”'; }
 .a-source:is(:hover, [data-on]) { background: var(--wash-2); }
 .a-source:is(:hover, [data-on]) > q { color: var(--ink-2); }
 /* The sources are read, so they get a column to be read in; with less room than that they go under the answer. */

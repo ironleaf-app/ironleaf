@@ -8,8 +8,10 @@ import { taskIdsOf } from '../../../../../shared/task-deps';
 import { plainText } from '../../../../../shared/plain-text';
 import { soonDay, takes } from '../../../../../shared/ahead';
 import * as A from '../../../state/actions';
+import { useApp } from '../../../state/store';
 import { Btn } from '../../kit/parts';
-import { useAhead } from '../../work/ahead';
+import { useReading } from '../../kit/reading';
+import { useAhead, type AheadView } from '../../work/ahead';
 import type { Job, JobsApi } from '../../work/jobs';
 import { usePast } from '../../work/past';
 import { whoHas } from './Band';
@@ -23,42 +25,65 @@ export interface Ending {
 const DONE = /✅️?\s*(\d{4}-\d{2}-\d{2})/u;
 const whose = (j: Job): string => whoHas(plainText(j.who || ''));
 
-/** Null while there is too little to say anything by: fewer than three steps with a day. */
-export function useEnding(api: JobsApi, jobs: readonly Job[] | null, dueSaid: string | undefined): Ending | null {
-  const ahead = useAhead(api);
+/** Whether it is a step the plan waits for. */
+const isOpen = (j: Job): boolean => !j.t.done && !j.t.someday && !j.t.reminder;
+/** A project's open steps as what decides its finish is worked out from: what each waits for, how long it takes, and the
+ *  day its own person's weeks have room for it. */
+export function stepsOf(jobs: readonly Job[], ahead: AheadView): Step[] {
+  const open = jobs.filter(isOpen);
+  const byId = new Map(open.flatMap((j) => taskIdsOf(j.t.text).map((id) => [id, j.t.key] as const)));
+  const byLine = new Map(open.map((j) => [`${j.t.path}:${j.t.line}`, j.t.key]));
+  const parts = new Map<string, string[]>();
+  for (const j of open) {
+    const over = j.t.parentLine === undefined ? undefined : byLine.get(`${j.t.path}:${j.t.parentLine}`);
+    if (over) parts.set(over, [...(parts.get(over) ?? []), j.t.key]);
+  }
+  return open.map((j): Step => ({
+    key: j.t.key,
+    who: whose(j),
+    due: j.t.due,
+    start: j.t.start,
+    after: [...(j.t.waits ?? []).flatMap((id) => byId.get(id) ?? []), ...(parts.get(j.t.key) ?? [])],
+    min: takes({ words: j.info.title || j.t.words, length: j.t.length }, ahead.learned).min,
+    lands: j.who ? null : (ahead.laid.lands.get(j.t.key) ?? null),
+    fixed: !!j.t.time,
+  }));
+}
+/** What came when in projects that are over: read again when the notes change, and kept between pages. */
+let over: Went[] | null = null;
+function useOver(): Went[] | null {
+  const revision = useApp((s) => s.revision);
+  return useReading('went', [revision], async () => (over = (await window.nv.noticed.ask<Went[]>('went').catch(() => over)) ?? []), 900) ?? over;
+}
+/** Everything done that had a day: whose it was, and how late or early it came. Null until it is read. */
+export function useWent(api: JobsApi): Went[] | null {
   const past = usePast();
-  const went = useMemo<Went[]>(() => {
+  const before = useOver();
+  return useMemo<Went[] | null>(() => {
+    if (!before) return null;
     const ticked = new Map((past?.finished ?? []).map((f) => [`${f.path}\n${f.words}`, f.iso]));
-    return (api.jobs ?? []).flatMap((j) => {
+    return [...before, ...(api.jobs ?? []).flatMap((j) => {
       const done = j.t.done && j.t.due ? (DONE.exec(j.t.text)?.[1] ?? ticked.get(`${j.t.path}\n${j.t.words}`)) : undefined;
       return done ? [{ who: whose(j), due: j.t.due!, done }] : [];
-    });
-  }, [api.jobs, past]);
+    })];
+  }, [api.jobs, past, before]);
+}
+/** What a project's finish and how sure its dates are both go by. Null until everything is read. */
+export interface Paced { steps: Step[]; went: Went[]; jobs: ReadonlyMap<string, Job>; today: string }
+export function usePaced(api: JobsApi, jobs: readonly Job[] | null): Paced | null {
+  const ahead = useAhead(api);
+  const went = useWent(api);
+  return useMemo(() => (jobs && ahead && went ? { steps: stepsOf(jobs, ahead), went, jobs: new Map(jobs.filter(isOpen).map((j) => [j.t.key, j])), today: ahead.today } : null), [jobs, ahead, went]);
+}
+/** Null while there is too little to say anything by: fewer than three steps with a day. */
+export function useEnding(of: Paced | null, dueSaid: string | undefined): Ending | null {
   return useMemo(() => {
-    if (!jobs || !ahead) return null;
-    const open = jobs.filter((j) => !j.t.done && !j.t.someday && !j.t.reminder);
-    const byId = new Map(open.flatMap((j) => taskIdsOf(j.t.text).map((id) => [id, j.t.key] as const)));
-    const byLine = new Map(open.map((j) => [`${j.t.path}:${j.t.line}`, j.t.key]));
-    const parts = new Map<string, string[]>();
-    for (const j of open) {
-      const over = j.t.parentLine === undefined ? undefined : byLine.get(`${j.t.path}:${j.t.parentLine}`);
-      if (over) parts.set(over, [...(parts.get(over) ?? []), j.t.key]);
-    }
-    const steps = open.map((j): Step => ({
-      key: j.t.key,
-      who: whose(j),
-      due: j.t.due,
-      start: j.t.start,
-      after: [...(j.t.waits ?? []).flatMap((id) => byId.get(id) ?? []), ...(parts.get(j.t.key) ?? [])],
-      min: takes({ words: j.info.title || j.t.words, length: j.t.length }, ahead.learned).min,
-      lands: j.who ? null : (ahead.laid.lands.get(j.t.key) ?? null),
-      fixed: !!j.t.time,
-    }));
-    const due = isoAs(dueSaid, dateOf(ahead.today).getTime());
-    const is = decides(steps, went, ahead.today, due);
+    if (!of) return null;
+    const due = isoAs(dueSaid, dateOf(of.today).getTime());
+    const is = decides(of.steps, of.went, of.today, due);
     // More of it without a day than with one: nothing said about its end would hold.
-    return is && is.counted >= 3 && is.none.length <= is.counted ? { is, due, jobs: new Map(open.map((j) => [j.t.key, j])) } : null;
-  }, [jobs, ahead, went, dueSaid]);
+    return is && is.counted >= 3 && is.none.length <= is.counted ? { is, due, jobs: of.jobs } : null;
+  }, [of, dueSaid]);
 }
 
 const long = (n: number): string => (n >= 14 ? `${Math.round(n / 7)} weeks` : n === 7 ? 'a week' : `${n} ${n === 1 ? 'day' : 'days'}`);

@@ -6,6 +6,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEv
 import type { PeoplePart } from '../../../shared/contact-beat';
 import type { OmniHit } from '../../../shared/entity-ref';
 import { modulesOn, partOn } from '../../../shared/life-modules';
+import { isoDay } from '../../../shared/days';
 import type { PluginCommandView } from '../../../shared/plugins';
 import type { FileKind, ListedFile } from '../../../shared/types';
 import { Icon } from '../components/Icon';
@@ -27,6 +28,14 @@ import { formatHotkey } from '../lib/hotkeys';
 import { roomOf, type TasksAsk } from '../lib/openRules';
 import { settingsFor } from '../lib/settingsSearch';
 import { intentWords, nameIn, readLine, type Intent, type LineCommand, type LineContext, type LineNote, type LinePlace, type LineSetting } from './line/intent';
+import { useAnswered } from '../parts/find/answered';
+import { takeItApart } from '../parts/heap/open';
+import { readHeap } from '../parts/heap/read';
+import { holds } from '../../../shared/heap/apart';
+import { isHeap } from '../../../shared/heap/size';
+import { seenWords, type Seen } from '../../../shared/noticed/money/seen';
+import type { Answered } from '../../../shared/noticed/find/answer';
+import { fullDay, plural } from '../../../shared/noticed/say';
 import { Btn, Key, Pick } from './kit/parts';
 import { PACK_CALLED, PAGE_PARTS } from './line/parts';
 import { OPENERS, PLACES, SAME, SHEET } from './line/places';
@@ -34,10 +43,11 @@ import { AddTo, With } from './line/With';
 import { heldOnce, keysBack } from './kit/keys';
 import { onLineAsked } from './lineFocus';
 import { saidTitle } from './work/notes';
+import { opening } from '../../../shared/notes-list';
 import { dayWords, placeWords, sayWords } from './words';
 import { aiHere } from '../state/ai';
 
-type Row = { intent: Intent; say?: string } | { hit: OmniHit };
+type Row = { intent: Intent; say?: string } | { hit: OmniHit } | { seen: Seen } | { told: Exclude<Answered, { is: 'seen' }> } | { holds: string };
 
 /** A note under the name it is said by. What it is called on the disk finds it too. */
 function lineNote(n: { path: string; title: string; label?: string; aliases?: string[]; mtime: number }): LineNote {
@@ -201,7 +211,13 @@ async function run(i: Intent, where: W.Where): Promise<boolean> {
   }
 }
 
-const keyOf = (r: Row) => ('hit' in r ? `hit:${JSON.stringify(r.hit.ref)}` : `${r.intent.kind}:${'path' in r.intent ? r.intent.path : 'command' in r.intent ? r.intent.command : 'setting' in r.intent ? r.intent.setting : 'place' in r.intent ? r.intent.place : 'tag' in r.intent ? r.intent.tag : ''}`);
+/** An answer the notes give, in a line: the rest of it is on Find. */
+function toldWords(t: Exclude<Answered, { is: 'seen' }>): { does: string; what: string; aside: string } {
+  const today = isoDay(new Date());
+  if (t.is === 'last') return { does: 'Last time', what: `What was done on ${fullDay(t.of.day, today)}`, aside: plural(t.of.steps.length, 'line') };
+  return { does: 'Also as', what: t.of.b, aside: plural(t.of.lines.length, 'line') };
+}
+const keyOf = (r: Row) => ('holds' in r ? 'holds' : 'told' in r ? 'told' : 'seen' in r ? `seen:${r.seen.thing}` : 'hit' in r ? `hit:${JSON.stringify(r.hit.ref)}` : `${r.intent.kind}:${'path' in r.intent ? r.intent.path : 'command' in r.intent ? r.intent.command : 'setting' in r.intent ? r.intent.setting : 'place' in r.intent ? r.intent.place : 'tag' in r.intent ? r.intent.tag : ''}`);
 
 export function Line() {
   const ws = useWorkspace();
@@ -269,8 +285,16 @@ export function Line() {
     };
   }, [q, typed, showing]);
 
+  const [told] = useAnswered(showing ? typed : '', showing);
+  // An email or a chat put here whole: what it holds, under what a line of that length would do anyway.
+  const inIt = useMemo(() => (showing && isHeap(typed) ? holds(readHeap(typed)) : ''), [showing, typed]);
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = intents.map((intent) => ({ intent }));
+    // Where a thing was last seen answers the words themselves: only a note of that very name comes before it.
+    if (told?.is === 'seen') out.splice(intents[0]?.kind === 'open' && intents[0].title.toLowerCase() === q.toLowerCase() ? 1 : 0, 0, ...told.of.slice(0, 2).map((s) => ({ seen: s })));
+    // The other answers come second: what Enter does with the words stays as it is.
+    else if (told) out.splice(1, 0, { told });
+    if (inIt) out.splice(1, 0, { holds: inIt });
     if (hits.of !== q || !q) return out;
     // The same thing found two ways (a project, and the note it is written in) is offered once.
     const shown = new Set(intents.flatMap((i) => (i.kind === 'open' ? [i.path, i.title.toLowerCase()] : i.kind === 'go' ? [i.name.toLowerCase()] : [])));
@@ -284,7 +308,7 @@ export function Line() {
     const whole = intents[0]?.kind === 'open' ? undefined : more.find((h) => (h.ref.kind === 'file' || h.ref.kind === 'pdf') && [h.title, h.ref.path?.split('/').pop() ?? ''].some((n) => n.toLowerCase() === q.toLowerCase()));
     const rest = more.filter((h) => h !== whole).slice(0, Math.max(3, 9 - out.length));
     return [...(whole ? [{ hit: whole }] : []), ...out, ...rest.map((hit) => ({ hit }))];
-  }, [intents, hits, q]);
+  }, [intents, hits, told, inIt, q]);
   useEffect(() => setOn(0), [typed]);
   const at = Math.min(on, Math.max(0, rows.length - 1));
 
@@ -306,6 +330,18 @@ export function Line() {
   const pick = (row: Row | undefined, where: W.Where) => {
     if (!row) return;
     if ('intent' in row && row.intent.kind === 'ask') return ask();
+    if ('seen' in row) {
+      void A.openAtLine(row.seen.from.path, row.seen.from.line ?? 0, where);
+      return done();
+    }
+    if ('told' in row) {
+      void run({ kind: 'find', text: typed.trim() }, where);
+      return done();
+    }
+    if ('holds' in row) {
+      takeItApart({ text });
+      return done();
+    }
     if ('hit' in row) {
       openEntity(row.hit.ref, { event: { ctrlKey: where === 'tab' } });
       return done();
@@ -375,8 +411,9 @@ export function Line() {
         {showing && (rows.length > 0 || !!q) && (
           <div className="d-found d-scroll" id="d-found" role="listbox" aria-label="What this could be">
             {rows.map((row, i) => {
-              const words = 'intent' in row ? intentWords(row.intent) : { does: '', what: saidTitle(row.hit.title), aside: placeWords(row.hit.subtitle) };
-              const say = 'hit' in row && row.hit.ref.kind !== 'tag' ? sayWords(row.hit.snippet ?? '', row.hit.title) : '';
+              const last = 'seen' in row ? seenWords(row.seen, isoDay(new Date())) : null;
+              const words = last ? { does: 'Last seen', ...last } : 'intent' in row ? intentWords(row.intent) : 'hit' in row ? { does: '', what: saidTitle(row.hit.title), aside: placeWords(row.hit.subtitle) } : 'told' in row ? toldWords(row.told) : 'holds' in row ? { does: 'Take it apart', what: row.holds, aside: '' } : { does: '', what: '', aside: '' };
+              const say = 'hit' in row && row.hit.ref.kind !== 'tag' ? opening(sayWords(row.hit.snippet ?? '', row.hit.title), 110) : '';
               return (
                 <button key={keyOf(row)} type="button" id={`d-found-${i}`} role="option" aria-selected={i === at} tabIndex={-1} className="d-found-row" onPointerMove={() => setOn(i)} onClick={(e) => pick(row, e.ctrlKey || e.metaKey ? 'tab' : 'current')}>
                   <p>
@@ -432,7 +469,7 @@ export function Line() {
             </Pick>
           )}
           {/* Asking is said by its button. */}
-          {showing && first && text.trim() && !('intent' in first && first.intent.kind === 'ask') ? <span className="d-line-does">{'hit' in first ? 'Open' : intentWords(first.intent).does}</span> : null}
+          {showing && first && text.trim() && !('intent' in first && first.intent.kind === 'ask') ? <span className="d-line-does">{'intent' in first ? intentWords(first.intent).does : 'Open'}</span> : null}
           {showing && text.trim() ? <Key keys="Enter" /> : !open && !text ? <Key keys="Mod+K" /> : null}
           {prefs.dictation && window.nv.dictation?.available && !busy && (
             <button type="button" className="d-tool" title={heard ?? 'Say it'} aria-label={heard ? 'Stop listening' : 'Say it'} aria-pressed={heard !== null} onClick={() => { box.current?.focus(); void dictate(fieldTarget(box.current!, setText), setHeard); }}>

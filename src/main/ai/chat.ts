@@ -31,6 +31,9 @@ import { plainRules, rules, shortRules } from './rules';
 import { fromOutside, Hands } from './tools';
 import type { WaitingDraft } from './waiting';
 import { asksForJob, leansBack, saysGo } from './words';
+import { isoDay } from '../../shared/days';
+import { fullDay } from '../../shared/noticed/say';
+import { fromNoNote } from '../../shared/stood';
 
 export interface Question {
   /** The conversation, the question last. */
@@ -64,6 +67,8 @@ export interface Answer {
   hands: Hands;
   steps: ChatStep[];
   sources: ChatSource[];
+  /** The paragraphs that stand on nothing it was given (src/shared/stood.ts). */
+  none?: string[] | 'all';
   /** What it read and changed, by path. */
   did: { read: string[]; changed: string[] };
   /** What was taken out of the words on their way to the model. */
@@ -239,6 +244,10 @@ export async function answer(q: Question): Promise<Answer> {
       const open = await hands.run({ id: 'who', name: 'about', arguments: JSON.stringify({ name: who, only: 'open items' }) }, q.signal);
       if (!open.isError && open.text) said.push(`Every open task and wait with ${who}'s name on it. A task of somebody else's that waits on them counts the same as one of their own. Asked what they are waited on for, say every one in one list:\n${open.text.slice(0, 6_000)}`);
     }
+    // What was done the last time, when that is what they ask: its lines as they went, gathered here so it costs no turn.
+    const once = !chatting && !go ? await host.lastTime?.(words).catch(() => null) : null;
+    const went = once?.steps.filter((s) => !isPrivatePath(s.path) && through.content(s.path) !== undefined) ?? [];
+    if (went.length > 1) said.push(`The last time, line by line in the order it went. Answer in short numbered steps in this order, each pointing at its line, then say what put it right, if a line does. Add no step of your own:\n\n${hands.show(went.map((s): Passage => ({ path: s.path, title: s.title, heading: fullDay(s.day, isoDay(now)), line: s.line ?? 0, endLine: s.line ?? 0, text: s.words, score: 1 })))}`);
     if (host.snapshot && !small && !chatting) {
       const stands = await host.snapshot((p) => !isPrivatePath(p) && (!gate || gate.sees(p))).catch(() => '');
       if (stands) said.push(`Where things stand:\n${fence(stands, { from: 'their projects and calendar', kind: 'note' })}`);
@@ -261,10 +270,11 @@ export async function answer(q: Question): Promise<Answer> {
 
     const offered = o.tools ? hands.specs() : undefined;
     const conversation = crypto.randomUUID();
+    let sent: ChatMessageIn[] = [];
     const ran = await run({
       messages,
       hands: o.tools ? hands : null,
-      ask: (msgs, onText) => q.models.stream(q.model, system, msgs, { signal: q.signal, onText, conversation, ...(offered ? { tools: offered } : {}), maxTokens: most }),
+      ask: (msgs, onText) => { sent = msgs; return q.models.stream(q.model, system, msgs, { signal: q.signal, onText, conversation, ...(offered ? { tools: offered } : {}), maxTokens: most }); },
       seen,
       asked: words,
       limits: small ? SMALL_LIMITS : paid ? { ...PAID_LIMITS, ...(job ? {} : { looks: 8 }) } : { ...LIMITS, ...(job ? {} : { looks: 16 }) },
@@ -278,11 +288,14 @@ export async function answer(q: Question): Promise<Answer> {
     });
     const a = hands.acts;
     const cited = seen.sources(ran.text);
+    // What it says that nothing it was given does: neither the pieces of notes sent along nor what its tools came back with.
+    const none = fromNoNote(ran.text, [...said, ...sent.flatMap((m) => (m.role === 'tool' ? [m.text] : []))]);
     const decisions = a.meetingSources.filter((s) => s.meetingDecision && ran.text.includes(s.meetingDecision.text));
     return {
       ran,
       hands,
       steps,
+      ...(none.length ? { none } : {}),
       sources: [...cited, ...decisions.filter((d) => !cited.some((s) => s.path === d.path && s.line === d.meetingDecision?.line))].slice(0, 24),
       did: { read: [...hands.read].slice(0, 24), changed: changedPaths(hands).slice(0, 24) },
       left: leftOut([], [], secrets),

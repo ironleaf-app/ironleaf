@@ -221,6 +221,7 @@ export function makeJobs(d: JobsDeps) {
     if (paths.every(isPrivatePath)) return 'Private notes aren’t sent to the AI.';
     if (gate.whyNot?.('open') === UNREADABLE) return 'Your privacy settings couldn’t be read, so every note is closed to AI until you put them right (Settings › Privacy and secrets).';
     const one = paths.length === 1;
+    if (paths.every((p) => gate.never?.(p))) return one ? `You keep this ${thingsAre(paths)} from every AI. Let it be read again on the page “What the AI has seen”.` : 'You keep all of these from every AI. Let them be read again on the page “What the AI has seen”.';
     if (elsewhere.length === paths.length) return `Only a model on your own computer may read ${one ? `this ${thingsAre(paths)}` : 'these'}, and the one you use now runs somewhere else. Choose another in Settings › AI, or change this in Settings › Privacy and secrets.`;
     if (one) return `This ${thingsAre(paths)} is marked ${levelLabel(gate.level(paths[0]))}, which the assistant isn’t allowed (Settings › Privacy and secrets).`;
     return 'Everything this needs is closed to AI. You can change that in Settings › Privacy and secrets.';

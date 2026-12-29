@@ -141,6 +141,6 @@ export function whenIn(text: string, today: Date, loose = false): When {
     const after = rest.slice(c.to);
     if (!before || /[,;:–—-]$/.test(before) || /^\s*(?:$|[,;:.!?)–—-])/.test(after)) rest = `${before}${/^\s*[,;:.!?)]/.test(after) || !before ? after.trimStart() : ` ${after.trimStart()}`}`;
   }
-  rest = rest.replace(/\s{2,}/g, ' ').replace(/\s+(?:on|at|by|for|due|before)\s*$/i, '').replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, '').replace(/\s+([,.!?])/g, '$1').trim();
+  rest = rest.replace(/\s{2,}/g, ' ').replace(/\s+(?:on|at|by|for|due|before)(?:\s+the)?\s*$/i, '').replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, '').replace(/\s+([,.!?])/g, '$1').trim();
   return { ...(day ? { due: isoDay(day.date) } : {}), ...(clock ? { time: clock.time } : {}), ...(day?.by ? { by: true } : {}), rest: rest || text.trim() };
 }

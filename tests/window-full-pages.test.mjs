@@ -33,6 +33,16 @@ before(async () => {
 }, { timeout: 200000 });
 after(() => w?.close());
 
+const CUT = `(async () => {
+  const kinds = [...document.querySelectorAll('.x-newest .d-pickone button')], cut = kinds.length ? [] : ['nothing new is offered'];
+  for (const b of kinds) {
+    b.click();
+    await new Promise((r) => setTimeout(r, 150));
+    for (const e of document.querySelectorAll('.x-newest .d-row-main > *')) if (e.scrollHeight > e.clientHeight + 3) cut.push('cut: ' + e.innerText.slice(0, 80));
+  }
+  return cut;
+})()`;
+
 // The most of each page that may be one empty block, in per cent. A list of two people or one meeting ends where it ends.
 const MOST = { default: 40, People: 55, Meetings: 58, Inbox: 50 };
 const PAGES = ['Today', 'Tasks', 'Notes', 'Projects', 'People', 'Meetings', 'Inbox', 'Bookmarks', 'Reading list', 'Changes', 'Put down', 'Rewind', 'Gone by', 'Index', 'Look', 'Settings', 'Design', 'Ask AI', 'Templates', 'Files', 'Recently deleted', 'New in 10'];
@@ -49,6 +59,8 @@ for (const [wide, high] of [[2000, 1173], [3440, 1300], [1366, 800]]) {
       said.push(`${name} ${got?.empty}`);
       if (!got || got.empty > (MOST[name] ?? MOST.default + (wide > 3000 ? 5 : 0))) faults.push(`${name} (${await w.title()}): ${JSON.stringify(got)}`);
       if (asking) (await w.press('nav button', /^Today/), await wait(700));
+      // What is new is said in our own words, so all of every line is shown.
+      if (name === 'New in 10') faults.push(...await w.ev(CUT));
       faults.push(...(await w.errors()).map((e) => `${name}: ${e}`));
     }
     console.log(`# ${wide}: ${said.join(', ')}`);

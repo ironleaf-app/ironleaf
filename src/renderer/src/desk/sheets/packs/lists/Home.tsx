@@ -37,7 +37,7 @@ function ListCard({ l, under }: { l: ListRecord; under: boolean }) {
   const few = left.length > NEXT + 1 ? NEXT : left.length;
   return (
     <Card
-      figure={<Ring part={l.done ? l.done / all : null} tone="ok" name={l.done ? `${l.done} of ${all} ${f.done[0].toLowerCase()}` : 'Nothing done yet'} />}
+      figure={l.done > 0 && <Ring part={l.done / all} tone="ok" name={`${l.done} of ${all} ${f.done[0].toLowerCase()}`} />}
       name={l.name}
       stand={<>{l.for && <small>For {l.for}</small>}<span className="d-facts">{l.open > 0 && <span>{l.open} {toDo(l.kind)}</span>}{l.doing > 0 && f.doing && <span>{l.doing} {f.doing.toLowerCase()}</span>}{l.done > 0 && <span>{l.done} {f.done[0].toLowerCase()}</span>}</span></>}
       near={l.path}

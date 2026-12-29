@@ -17,6 +17,7 @@ import {
   STAR_STORAGE_KEY,
   type StarPromptState,
 } from '../../../shared/star-prompt';
+import { useShut } from '../state/focus';
 import { useModal } from '../state/modals';
 import { useRecorder } from '../state/recorder';
 import { toast, useApp } from '../state/store';
@@ -45,6 +46,7 @@ export function CommunityStarToast({ popout }: { popout: boolean }) {
   const vaultReady = useApp((s) => !!s.vault);
   const recorder = useRecorder();
   const modal = useModal();
+  const shut = useShut();
   const [state, setState] = useState<StarPromptState>(() => readStorage());
   const [settled, setSettled] = useState(false);
 
@@ -75,7 +77,7 @@ export function CommunityStarToast({ popout }: { popout: boolean }) {
       noteCount,
       account,
       recording: isBusy(recorder.live),
-      hasModal: !!modal,
+      hasModal: !!modal || shut,
       popout,
       automated,
     });

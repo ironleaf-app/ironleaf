@@ -1,0 +1,51 @@
+/* ── The day mends itself: what moves, beside why, on Today ── */
+.t-mend { container: mend / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4) var(--s-6); margin: var(--s-4) 0; padding: var(--s-4) clamp(var(--s-4), 2.4cqi, var(--s-6)); background: var(--sheet-2); border: 1px solid var(--rule); border-inline-start: 4px solid var(--amber); border-radius: var(--r-l); }
+.t-mend h2 { font: 550 var(--f-4)/1.3 var(--head); color: var(--ink); text-wrap: balance; }
+.t-mend p { max-width: 74ch; margin-top: var(--s-1); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-2); }
+.t-mend-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+.t-mend-acts > button { min-height: 34px; padding: 0 var(--s-4); border-radius: var(--r); font: 550 var(--f-2)/1 var(--head); color: var(--ink); border: 1px solid var(--rule); background: var(--sheet); }
+.t-mend-acts > button:hover { background: var(--sheet-3); }
+.t-mend-acts > button[data-main] { background: var(--leaf); color: var(--on-leaf); border-color: transparent; }
+.t-mend-acts > button[data-main]:hover { background: var(--leaf-2); }
+.t-mend ul { align-self: center; min-width: 0; }
+.t-mend li { display: flex; align-items: baseline; gap: var(--s-4); padding: var(--s-2) 0; border-top: 1px solid var(--rule); font: 400 var(--f-3)/1.4 var(--prose); color: var(--ink); }
+.t-mend li:first-child { border-top: 0; }
+.t-mend li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.t-mend li small { display: block; font: 400 var(--f-1)/1.4 var(--fact); color: var(--ink-3); }
+.t-mend time { flex: none; font: 550 var(--f-2)/1.4 var(--fact); color: var(--ink); }
+.t-mend s { margin-inline-end: var(--s-2); font-weight: 400; color: var(--ink-3); }
+@container sheet (width >= 820px) { .t-mend[data-two] { grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr); } }
+
+/* What was said is there to be read, all of it. */
+.t-said .d-row .d-say { max-height: none; }
+
+/* A strip above a note that says a thing another note says otherwise. */
+.x-said-go { font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; border-radius: var(--r-s); }
+.x-said-go:hover { text-decoration-color: currentcolor; }
+
+/* Under the page: the same strip, at its foot. */
+.n-bar:is(.x-below, .x-said) { background: var(--sheet-2); }
+/* One at a time above a note, with a press to the next of them. */
+.n-strips { flex: none; }
+.n-strips > .n-bar:not([data-on]) { display: none; }
+.n-strips[data-many] { display: flex; align-items: stretch; margin: var(--s-2) var(--s-3) 0; }
+.n-strips[data-under][data-many] { margin: 0 var(--s-3) var(--s-2); }
+.n-strips[data-many] > .n-bar { flex: 1; min-width: 0; margin: 0; }
+.n-strips-next { flex: none; min-width: 64px; padding: 0 var(--s-3); border: 0; border-inline-start: 1px solid var(--rule); background: var(--sheet-2); font: 400 var(--f-2)/1.4 var(--fact); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.n-strips-next:hover { color: var(--ink); }
+.n-bar.x-below { margin: 0 var(--s-3) var(--s-2); }
+
+/* Next time you talk to them: above a note with somebody, ticked as you talk. */
+.x-talk { flex: none; margin: var(--s-2) var(--s-3) 0; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); background: var(--sheet-2); border-radius: var(--r); }
+.x-talk > header { display: flex; align-items: center; gap: var(--s-3); min-height: 28px; }
+.x-talk h2 { font: 600 var(--f-3)/1.3 var(--head); color: var(--ink); }
+.x-talk > header > span { flex: 1; font: 400 var(--f-1)/1.4 var(--mono); color: var(--ink-3); }
+/* Side by side where there is room for two, and only ever longer, never wider. Room at the start, so a tick's reach isn't cut. */
+.x-talk > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(340px, 40%)), 1fr)); column-gap: var(--s-6); max-height: 32vh; overflow: hidden auto; margin: 0 0 0 calc(-1 * var(--s-3)); padding: var(--s-1) 0 var(--s-1) var(--s-3); list-style: none; }
+.x-talk li { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-1) var(--s-2) var(--s-1) 0; min-width: 0; }
+.x-talk li > .d-tick { margin-top: var(--s-0); }
+.x-talk li > button:not(.d-tick) { flex: 1; min-width: 0; min-height: 24px; text-align: start; font: 400 var(--f-3)/1.45 var(--prose); color: var(--ink); overflow-wrap: anywhere; border-radius: var(--r-s); }
+.x-talk li > button:not(.d-tick):hover { text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; }
+.x-talk li[data-done] > button:not(.d-tick) { color: var(--ink-3); text-decoration: line-through; }
+.x-talk li > small { flex: none; max-width: 45%; padding-top: var(--s-1); font: 400 var(--f-1)/1.4 var(--mono); color: var(--ink-3); text-align: end; }
+.x-talk li > small[data-late] { color: var(--red); }

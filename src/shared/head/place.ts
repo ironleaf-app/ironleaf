@@ -9,7 +9,7 @@ import { LIST_FLOW, newListText, stateOf } from '../lists';
 import { applyProjectEdit, parseProject, serializeProject } from '../project-file';
 import { appendReminderLine, REMINDER_HOME } from '../reminders';
 import { setRepeat } from '../task-plan';
-import { setTaskDue } from '../tasks';
+import { setTaskDue, setTaskWho } from '../tasks';
 import type { HeadItem, HeadPlace } from './sort';
 
 /** The notes that hold what has no project: found by their names, or made by them. */
@@ -71,8 +71,15 @@ function linked(words: string, p: HeadPlace | undefined): string {
   return words;
 }
 
-const taskOf = (i: HeadItem): string => {
+/** Where it was read, under it: “Could you send it by Friday?” in [[Plans for the hall]]. */
+const read = (i: HeadItem): string => (!i.from ? '' : i.from.quote ? `“${i.from.quote}” in [[${i.from.title}]]` : `From [[${i.from.title}]]`);
+const noteOf = (i: HeadItem, words: string): string => (i.from && !words.includes(`[[${i.from.title}`) ? `${words} ([[${i.from.title}]])` : words);
+
+/** A task's line, and where it was read on a line under it. */
+const taskOf = (i: HeadItem): string[] => [taskLine(i), ...(i.from ? [`  ${read(i)}`] : [])];
+export const taskLine = (i: HeadItem): string => {
   let line = `- [ ] ${linked(i.words, i.person)}`;
+  if (i.owner) line = setTaskWho(line, i.owner);
   if (i.repeat) line = setRepeat(line, i.repeat);
   // "Remind Tom to bring the ladder on Thursday": the day is part of what is asked, so its words stay.
   if (i.due && i.kind !== 'task') return `${line} 📅 ${i.due}`;
@@ -142,7 +149,7 @@ export function withLines(text: string | null, g: HeadGroup, homes: HeadHomes, n
   if (where.is === 'steps') {
     if (text === null) throw new Error('That project isn’t there any more.');
     const p = parseProject(text, titleOf(where.path));
-    for (const i of items) applyProjectEdit(p, { kind: 'add', list: 'next', item: { what: `${linked(i.words, i.person)}${i.repeat ? ` 🔁 ${i.repeat}` : ''}${i.time ? ` at ${i.time}` : ''}`, done: false, ...(i.due ? { when: LONG_DAY(i.due) } : {}) } }, now.iso);
+    for (const i of items) applyProjectEdit(p, { kind: 'add', list: 'next', item: { what: `${linked(i.words, i.person)}${i.repeat ? ` 🔁 ${i.repeat}` : ''}${i.time ? ` at ${i.time}` : ''}`, done: false, ...(i.owner && { who: i.owner }), ...(i.from && { more: read(i) }), ...(i.due ? { when: LONG_DAY(i.due) } : {}) } }, now.iso);
     return serializeProject(p, text);
   }
   if (where.is === 'list') return onList(text, items.flatMap((i) => i.things ?? [i.words]), now.iso);
@@ -151,9 +158,9 @@ export function withLines(text: string | null, g: HeadGroup, homes: HeadHomes, n
     for (const i of items) {
       const [h, m] = (i.time ?? '09:00').split(':').map(Number);
       const day = i.due ?? (h * 60 + m > now.date.getHours() * 60 + now.date.getMinutes() ? now.iso : null);
-      const r = day && reminderLineFor(linked(i.words, i.person), `${LONG_DAY(day)} ${i.time ?? '09:00'}`, now.date);
+      const r = day && reminderLineFor(noteOf(i, linked(i.words, i.person)), `${LONG_DAY(day)} ${i.time ?? '09:00'}`, now.date);
       // A day that has gone by, or none: kept as it was typed, never dropped.
-      out = r ? appendReminderLine(out, r.line) : appendUnder(out ?? '', [taskOf(i)], 'Captured');
+      out = r ? appendReminderLine(out, r.line) : appendUnder(out ?? '', taskOf(i), 'Captured');
     }
     return out ?? '';
   }
@@ -161,7 +168,7 @@ export function withLines(text: string | null, g: HeadGroup, homes: HeadHomes, n
   for (const heading of new Set(items.map((i) => whereOf(i, homes).heading ?? 'Captured'))) {
     const mine = items.filter((i) => (whereOf(i, homes).heading ?? 'Captured') === heading);
     const stamp = where.is === 'day' && heading === 'Captured' ? `${now.time} ` : where.is === 'log' && heading === 'Log' ? `${LONG_DAY(now.iso)} ${now.time} ` : '';
-    out = appendUnder(out, mine.map((i) => (i.kind === 'task' || i.kind === 'ask' || i.kind === 'waiting' ? taskOf(i) : `- ${stamp}${where.is === 'card' ? i.words : linked(i.words, i.person)}`)), heading);
+    out = appendUnder(out, mine.flatMap((i) => (i.kind === 'task' || i.kind === 'ask' || i.kind === 'waiting' ? taskOf(i) : [`- ${stamp}${noteOf(i, where.is === 'card' ? i.words : linked(i.words, i.person))}`])), heading);
   }
   return out;
 }

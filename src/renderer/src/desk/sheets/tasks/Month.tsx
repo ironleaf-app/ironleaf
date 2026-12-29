@@ -66,7 +66,7 @@ export function Month({ jobs, api, project, onOpen }: { jobs: Job[]; api: JobsAp
         if (j && api.canEdit) (e.preventDefault(), api.tick(j.t, !book.done(j)));
       }}
     >
-      <Days book={book} rows={rows} col="due" none="Drop one on a day, or press Alt with an arrow." add={api.canEdit ? (iso) => void add(iso) : undefined} />
+      <Days now book={book} rows={rows} col="due" none="Drop one on a day, or press Alt with an arrow." add={api.canEdit ? (iso) => void add(iso) : undefined} />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 // The lines a project writes down: its key dates, decisions, risks and updates, each changed where it stands.
 
+import { splitStood, stoodSaid, withStood } from '../../../../../shared/meets/stood';
+import { openStood } from '../../../parts/meets/stood';
 import { useMemo, type ReactNode } from 'react';
 import { lineOf } from '../../../../../shared/capture';
 import { splitRiskTail, type ProjectList } from '../../../../../shared/project-file';
@@ -17,6 +19,7 @@ import { Btn, Part, Tool } from '../../kit/parts';
 import { decidedHere } from './decided';
 import { AddLine, dayMenu, Entry, Fold, plain, Some } from './edit';
 import { away, dayWords } from './say';
+import type { SureBy } from '../../../parts/ways/sure';
 import type { ProjectApi } from './useProject';
 
 export interface PartProps {
@@ -38,7 +41,7 @@ function useLines(api: ProjectApi, list: ProjectList) {
   };
 }
 
-export function Dates({ api, path, adding, onAdding, children }: PartProps & { children?: ReactNode }) {
+export function Dates({ api, path, adding, onAdding, sure, children }: PartProps & { sure: SureBy; children?: ReactNode }) {
   const { view, today, canEdit, edit } = api;
   const p = view!.project;
   const line = useLines(api, 'dates');
@@ -57,7 +60,8 @@ export function Dates({ api, path, adding, onAdding, children }: PartProps & { c
   const row = (m: HubMilestone) => {
     const i = indexOf(m);
     const asks = gone.includes(m);
-    const facts = [asks ? cap(away(m.day!, today)) : m.day !== undefined && m.day >= today ? cap(away(m.day, today)) : '', cap(plain(m.status)), m.after && `After ${plain(m.after)}`].filter(Boolean);
+    const is = sure.get(m.id);
+    const facts = [asks ? cap(away(m.day!, today)) : m.day !== undefined && m.day >= today ? cap(away(m.day, today)) : '', is ? cap(is.sure) : '', cap(plain(m.status)), m.after && `After ${plain(m.after)}`].filter(Boolean);
     return (
       <Entry
         key={m.id}
@@ -69,6 +73,7 @@ export function Dates({ api, path, adding, onAdding, children }: PartProps & { c
         onWords={canEdit && i >= 0 ? (what) => line.change(i, { what }) : undefined}
         done={m.done}
         late={asks}
+        say={is && is.sure !== 'sure' ? is.why : undefined}
         facts={facts.length ? facts.map((f, n) => <span key={f} className={asks && n === 0 ? 'd-late' : undefined}>{f}</span>) : undefined}
         aside={dayWords(m.when, today) || undefined}
         menu={canEdit && i >= 0 ? () => [{ heading: 'When' }, ...days(m), { separator: true }, m.done ? { label: 'It has not happened', icon: 'undo', run: () => line.change(i, { status: '' }) } : { label: 'It happened', icon: 'check', run: () => line.change(i, { status: 'Happened' }) }, ...line.out(i)] : undefined}
@@ -112,27 +117,30 @@ export function Decisions({ api, path, adding, onAdding, meetings }: PartProps &
     <Part name="Decisions" acts={<Plus api={api} name="Write down a decision" on={() => onAdding(true)} />}>
       {adding && <AddLine open say="What was decided" onShut={() => onAdding(false)} onAdd={(what) => line.add({ what, date: lineOf(new Date()) })} />}
       <Some of={all} limit={5} name="Decisions" className="pj-words">
-        {({ own: d, met: x }) =>
-          d ? (
+        {({ own: d, met: x }) => {
+          const said = splitStood((d ? d.what : x!.d.text).replace(/\.$/, ''));
+          const stood = said.stood && stoodSaid(said.stood);
+          return d ? (
             <Entry
               key={d.index}
               at={`decisions:${d.index}`}
               name="Decision"
               from={path}
-              words={d.what}
-              onWords={canEdit ? (what) => line.change(d.index, { what }) : undefined}
-              say={d.why ? `Because ${plain(d.why).replace(/^because\s+/i, '')}` : undefined}
+              words={stood ? said.words : d.what}
+              onWords={canEdit ? (what) => line.change(d.index, { what: said.stood ? withStood(what, said.stood) : what }) : undefined}
+              say={[d.why && `Because ${plain(d.why).replace(/^because\s+/i, '')}${stood && !/[.!?]$/.test(d.why) ? '.' : ''}`, stood].filter(Boolean).join(' ') || undefined}
               facts={d.date ? <span>{dayWords(d.date, today, false)}</span> : undefined}
               menu={canEdit ? () => [
                 { label: d.why ? 'Change the reason' : 'Say why', icon: 'quote', run: () => void prompt('Why was it decided?', { value: d.why ?? '', ok: 'Keep it' }).then((why) => why !== null && line.change(d.index, { why: why.trim() })) },
+                { label: 'Who spoke for it…', icon: 'people', run: () => openStood({ path, line: -1, words: plain(said.words), stood: said.stood, heard: null }) },
                 { label: 'When it was decided', icon: 'calendar', submenu: dayMenu({ today: isoDay(today), had: d.date ?? '', set: (iso) => line.change(d.index, { date: iso ? dayWords(iso, today, false) : '' }) }) },
                 ...line.out(d.index),
               ] : undefined}
             />
           ) : (
-            <Entry key={`${x!.m.path}:${x!.d.line}`} at={`met:${x!.m.path}:${x!.d.line}`} name="Decision" from={x!.m.path} words={x!.d.text} onOpen={(e) => void openMeetingPassage(x!.m.path, 'decisions', x!.d, A.whereOf(e))} facts={<><span>{dayWords(x!.m.date, today, false)}</span><span>{plain(x!.m.title).replace(/^\d{4}-\d{2}-\d{2}\s+/, '')}</span></>} />
-          )
-        }
+            <Entry key={`${x!.m.path}:${x!.d.line}`} at={`met:${x!.m.path}:${x!.d.line}`} name="Decision" from={x!.m.path} words={stood ? said.words : x!.d.text} say={stood || undefined} onOpen={(e) => void openMeetingPassage(x!.m.path, 'decisions', x!.d, A.whereOf(e))} facts={<><span>{dayWords(x!.m.date, today, false)}</span><span>{plain(x!.m.title).replace(/^\d{4}-\d{2}-\d{2}\s+/, '')}</span></>} />
+          );
+        }}
       </Some>
     </Part>
   );

@@ -60,10 +60,10 @@ function Folders({ state, act }: { state: PrivacyState; act: Act }) {
   const canEdit = useApp((s) => s.canEdit);
   const usual = state.folders.filter((f) => f.suggested && !f.level);
   const likely = (f: PrivacyState['folders'][number]) => !!(f.level || f.suggested || f.hereOnly);
-  const rest = state.folders.filter((f) => !likely(f));
+  const rest = state.folders.filter((f) => !likely(f) && f.notes > 0);
   const row = (f: PrivacyState['folders'][number]) => (
     <label key={f.folder}>
-      <span>{f.folder} <small>{plural(f.notes, 'note')}{f.suggested && !f.level && `, usually ${levelLabel(f.suggested)}`}</small></span>
+      <span>{f.folder.replaceAll('/', ' / ')} <small className="is-whole">{f.notes ? plural(f.notes, 'note') : 'Empty'}{f.suggested && !f.level && `, usually ${levelLabel(f.suggested)}`}</small></span>
       <Choice name={`Level of ${f.folder}`} value={f.level ?? ''} disabled={!canEdit} of={levels('No level')} onChange={(v) => act(() => window.nv.privacy.setFolder(f.folder, (v || null) as Level | null))} />
       <Tick on={f.hereOnly} name={`${f.folder} stays on your own computer`} disabled={!canEdit} onChange={(on) => act(() => window.nv.privacy.setHereOnly({ folder: f.folder }, on))} />
     </label>
@@ -159,6 +159,9 @@ export function Privacy() {
         {kept ? <WhoReads state={kept} act={act} /> : <Wait lines={4} name="Reading who may read what" />}
         {kept && <Setting name="Family-private photos" say="Even an assistant allowed to read them."><PickOne name="Family-private photos" value={kept.photos} of={[{ id: 'ask', label: 'Ask me each time' }, { id: 'never', label: 'Never' }]} onChange={(rule) => act(() => window.nv.privacy.setPhotos(rule))} /></Setting>}
         {kept && <Folders state={kept} act={act} />}
+        <Setting name="What the AI has seen" say="Every note it has read, when and what for, with a press to keep one from it.">
+          <Btn onClick={() => A.openSingle('seen', 'tab')}>See the list</Btn>
+        </Setting>
       </Part>}
       <Part name="Locked">
         <Setting name="Secrets" say="Passwords, passcodes, licence keys and ID numbers. A note links to one without holding it.">

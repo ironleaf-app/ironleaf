@@ -2,7 +2,7 @@
 // is open; and where the words looked for are written inside them.
 
 import { useEffect, useState } from 'react';
-import type { NoteListRow } from '../../../../../shared/notes-list';
+import { type NoteListRow, opening } from '../../../../../shared/notes-list';
 import { plainText } from '../../../../../shared/plain-text';
 import { markRanges, searchWords } from '../../../state/fileSearch';
 
@@ -27,7 +27,7 @@ const BEFORE = 60;
 function from(line: string, words: string[]): string {
   const text = plainText(line);
   const at = markRanges(text, words)[0]?.[0] ?? 0;
-  return at > BEFORE ? text.slice(text.indexOf(' ', at - BEFORE) + 1) : text;
+  return opening(at > BEFORE ? text.slice(text.indexOf(' ', at - BEFORE) + 1) : text, 170);
 }
 const NOWHERE: ReadonlyMap<string, string> = new Map();
 /** The line of each note that says what was typed. */

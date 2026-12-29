@@ -47,7 +47,7 @@ export function onComments(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+export const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 /** A note's threads (read from disk the first time). */
 export function loadComments(path: string): Promise<NoteComments> {
@@ -94,7 +94,7 @@ export function resetComments(): void {
 
 /** A change to a note's threads made once they are read (3.1 review: a comment added before the note's comments came
  *  back from disk was saved alone, over every comment already there). */
-function change(path: string, fn: (threads: CommentThread[]) => CommentThread[]): void {
+export function change(path: string, fn: (threads: CommentThread[]) => CommentThread[]): void {
   if (liveDocs.readonly(path)) return;
   const gen = generation;
   void loadComments(path).then(() => {
@@ -221,7 +221,7 @@ export function cancelDraft(): void {
   emit();
 }
 
-const me = () => getPerson() ?? 'Me';
+export const me = () => getPerson() ?? 'Me';
 
 /** @param by who said it, when it came in a file that was sent out (parts/send). */
 export function addThread(draft: Draft, text: string, fallbackDoc?: string, by?: string): void {

@@ -427,6 +427,8 @@ function speakFromTurn(startIndex: number): void {
   const [a, b] = speechVoicesCache;
   const names = playerState.voices.length ? playerState.voices : [lines[0].voice];
   const speed = playerState.speed;
+  // A script with nobody's name on its lines is one person reading.
+  const alone = !lines[0].voice;
 
   const currentTiming = playerTimings[clampedStart];
   updatePlayer({
@@ -448,9 +450,9 @@ function speakFromTurn(startIndex: number): void {
     }
     const line = lines[idx];
     const u = new SpeechSynthesisUtterance(line.text);
-    const second = names.length > 1 ? line.voice === names[1] : idx % 2 === 1;
+    const second = !alone && (names.length > 1 ? line.voice === names[1] : idx % 2 === 1);
     u.voice = second ? b : a;
-    if (a && b && a.name === b.name) u.pitch = second ? 0.85 : 1.1;
+    if (!alone && a && b && a.name === b.name) u.pitch = second ? 0.85 : 1.1;
     u.rate = speed;
     u.onstart = () => {
       if (session !== speechSessionId) return;
@@ -517,6 +519,25 @@ async function startSpeechFallback(
   });
   toast(notice);
   speakFromTurn(fromIndex);
+}
+
+/** Reads lines out one after another in one of this PC's own voices, with no internet. False when it has none. */
+export async function readLines(path: string, texts: readonly string[]): Promise<boolean> {
+  stopReading();
+  const available = typeof speechSynthesis === 'undefined' ? [] : await voicesSoon();
+  if (!available.length || !texts.length) return false;
+  speechVoicesCache = pickVoices(available);
+  const lines = texts.map((text) => ({ voice: '', text }));
+  playerTimings = estimateTurnTimings(lines);
+  updatePlayer({ path, mode: 'speech', lines, voices: [], hasAudioFile: false, duration: lines.length });
+  speakFromTurn(0);
+  return true;
+}
+/** Back a line, or to the start of the first. */
+export function backALine(): void {
+  const to = Math.max(0, playerState.activeTurnIndex - 1);
+  if (playerState.playing) speakFromTurn(to);
+  else updatePlayer({ activeTurnIndex: to, currentTurn: playerState.lines[to] ?? null, currentTime: to + 1, progress: playerTimings[to]?.startRatio ?? 0 });
 }
 
 /** Checks whether the user is signed into a paid Ironleaf AI plan that supports cloud audio briefings. */

@@ -178,6 +178,9 @@ export function registerEditor(tabId: string, editor: NoteEditor | null): void {
   for (const fn of editorListeners) fn();
 }
 
+/** The back of a page while a tab is turned over: what is typed, and every command that changes words, is for it then. */
+export const backEditors = new Map<string, EditorView>();
+
 export function editorFor(tabId: string): NoteEditor | undefined {
   return editors.get(tabId);
 }

@@ -2,16 +2,20 @@
 
 import { useState, type ReactNode } from 'react';
 import { howAgreed } from '../../../../../shared/meeting-sums';
+import { stoodSaid, type Heard } from '../../../../../shared/meets/stood';
 import { byWeek } from '../../../../../shared/pace';
 import { plainText } from '../../../../../shared/plain-text';
 import type { SeriesRec } from '../../../../../shared/work-meetings';
 import type { MenuItem } from '../../../components/Menu';
 import { openOnes, useAnswers } from '../../../parts/answers/answers';
 import { LookFor, MayActs, MayAnswer } from '../../../parts/answers/MayAnswer';
+import { keepStood, notStood, openStood } from '../../../parts/meets/stood';
 import * as A from '../../../state/actions';
 import { fileMenu } from '../../../state/menus';
 import { workCall, workDid } from '../../../state/workModules';
 import { Beat, Bricks, Load } from '../../kit/figures';
+import { useReading } from '../../kit/reading';
+import { useStill } from '../../kit/still';
 import { Btn, Cell, type Col, Ledger, Part, Row, Rows, Slip } from '../../kit/parts';
 import { changeIn } from '../meeting/note';
 import { bare, dayWords, listWords, midDay, shortDay } from '../meeting/say';
@@ -24,9 +28,21 @@ export type Asked = { m: Meet; q: Meet['questions'][number] };
 /** The one project the page shows, and how it is changed. */
 interface ForProject { at: string | null; nameOf(path: string): string; pick(path: string | null): void }
 
+const NONE: readonly Heard[] = [];
 /** What was decided, under the meetings it was decided in; beside it who decided and for which project. */
-export function Decisions({ meetings, today, near, project, none }: { meetings: readonly Meet[]; today: string; near(path: string): void; project: ForProject; none: ReactNode }) {
-  const all = meetings.flatMap((m) => m.decisions.map((d) => ({ m, line: d.line, ...decided(d.text) })));
+export function Decisions({ meetings, today, canEdit, near, project, none }: { meetings: readonly Meet[]; today: string; canEdit: boolean; near(path: string): void; project: ForProject; none: ReactNode }) {
+  const all = meetings.flatMap((m) => m.decisions.map((d) => ({ m, line: d.line, ...decided(d.text, m.people) })));
+  const [turn, setTurn] = useState(0);
+  const heard = useStill(useReading('stood', [meetings, turn], () => window.nv.meets.stood(meetings.filter((m) => m.decisions.length).map((m) => m.path))) ?? NONE);
+  const heardOf = (x: (typeof all)[number]) => (x.stood ? undefined : heard.find((h) => h.path === x.m.path && h.line === x.line));
+  const actsOf = (x: (typeof all)[number]): MenuItem[] => {
+    const h = heardOf(x);
+    return !canEdit ? [] : [
+      { label: x.stood ? 'Change who spoke for it…' : 'Who spoke for it…', icon: 'people', run: () => openStood({ path: x.m.path, line: x.line, words: x.name, stood: x.stood, heard: h ?? null }) },
+      ...(h ? [{ label: 'Where it was said', icon: 'quote' as const, run: () => A.openAtLine(h.path, h.said[0].line) }, { label: 'That isn’t what they said', icon: 'close' as const, run: () => notStood(h, () => setTurn((n) => n + 1)) }] : []),
+      { separator: true },
+    ];
+  };
   const by = useWhose(all, countBy(all, (x) => x.who).map((x) => ({ id: x.name, name: x.name, late: 0, open: 0, done: x.n, say: `${x.n} decided` })), (x) => x.who, 'Who decided');
   const of = countBy(all, (x) => x.m.projectPath);
   if (!all.length) return <>{none}</>;
@@ -43,7 +59,23 @@ export function Decisions({ meetings, today, near, project, none }: { meetings: 
       {shown.map(({ m, of }) => (
         <Part key={m.path} name={<button type="button" className="pp-from" onClick={(e) => A.openPath(m.path, { where: A.whereOf(e) })}>{bare(m.title)}</button>} count={shortDay(m.date, today)}>
           <Rows name={`Decided in ${bare(m.title)}`}>
-            {of.map((x) => <Row key={x.line} name={x.name} aside={x.who && `by ${x.who === 'Everyone' ? 'everyone' : x.who}`} onNear={() => near(m.path)} onOpen={(e) => A.openAtLine(m.path, x.line, A.whereOf(e))} menu={() => fileMenu(m.path)} />)}
+            {of.map((x) => {
+              const h = heardOf(x);
+              return (
+                <Row
+                  key={x.line}
+                  name={x.name}
+                  say={x.stood ? stoodSaid(x.stood) : h && `From the notes: ${stoodSaid(h.stood)}`}
+                  data={{ 'data-whole': '' }}
+                  aside={x.who && `by ${x.who === 'Everyone' ? 'everyone' : x.who}`}
+                  acts={h && canEdit ? <Btn title="Written after the decision, in the meeting’s note" onClick={() => void keepStood(h, h.stood)}>Keep that</Btn> : undefined}
+                  always={!!h}
+                  onNear={() => near(m.path)}
+                  onOpen={(e) => A.openAtLine(m.path, x.line, A.whereOf(e))}
+                  menu={() => [...actsOf(x), ...fileMenu(m.path)]}
+                />
+              );
+            })}
           </Rows>
         </Part>
       ))}

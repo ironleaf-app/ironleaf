@@ -737,14 +737,21 @@ function parseBody(body: string, facts: DocFacts, title: string, o: ParseOpts): 
       for (let i = s.line; i < s.end; i++) drop.add(i);
     } else if (FIGURE_HEADING.test(s.name) && !facts.figures.length) {
       const figs: { value: string; label: string }[] = [];
+      // Only a section that goes into the band whole: six at most, each short enough to be said there. Another stays in its place.
+      let whole = true;
       for (let i = s.line + 1; i < s.end; i++) {
         const m = LIST_RE.exec(lines[i]);
         const words = m ? m[4].replace(/^(\[[ xX]\])\s+/, '') : lines[i].trim();
-        if (!words || /^(\[[ xX]\])$/.test(words)) continue;
-        const fig = splitFigure(words.replace(/\*\*/g, ''));
-        if (fig && figs.length < 6) figs.push(fig);
+        if (!words || /^(\[[ xX]\])$/.test(words) || /^<!--.*-->$/.test(words)) continue;
+        const row = /^\|.*\|$/.test(words) ? words.slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim()) : null;
+        // The line under a table's head, and the head over it.
+        if (row && (row.every((c) => /^:?-+:?$/.test(c)) || /^\|[\s:|-]+\|$/.test(lines[i + 1]?.trim() ?? ''))) continue;
+        const said = row ? row.filter(Boolean) : [];
+        const fig = row ? (said.length > 1 ? { value: said[0].replace(/\*\*/g, ''), label: said.slice(1).join(', ').replace(/\*\*/g, '') } : null) : splitFigure(words.replace(/\*\*/g, ''));
+        if (fig && figs.length < 6 && fig.value.length <= 24 && fig.label.length < 80) figs.push(fig);
+        else whole = false;
       }
-      if (figs.length) {
+      if (figs.length && whole) {
         figures = figs;
         for (let i = s.line; i < s.end; i++) drop.add(i);
       }

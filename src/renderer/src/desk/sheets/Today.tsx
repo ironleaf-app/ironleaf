@@ -17,7 +17,8 @@ import { useApp, usePrefs } from '../../state/store';
 import { openTaskDialog } from '../../state/taskDialogs';
 import type { TabState } from '../../state/workspace';
 import { EachDay, type Sum, Tally } from '../kit/figures';
-import { Btn, Keys, Part, SheetPage, Tool } from '../kit/parts';
+import { Btn, Keys, Part, SheetPage, Tool, Wait } from '../kit/parts';
+import { plural } from '../../../../shared/words';
 import { keepPlan, useAhead } from '../work/ahead';
 import { useJobs, type Job } from '../work/jobs';
 import { Jobs } from '../work/JobRows';
@@ -40,11 +41,20 @@ import { Plugins } from './today/Plugins';
 import { daySays, otherDaySays } from './today/say';
 import { Since } from './today/Since';
 import { DayTasks } from './today/Tasks';
+import { Mend } from './today/Mend';
+import { TwoWays } from './today/TwoWays';
 import { NowBand } from './today/Now';
+import { Promised, usePromises } from './today/Promised';
+import { SoonLate } from './today/SoonLate';
+import { CanGoOn } from './today/Half';
+import { UpdateDue } from './today/UpdateDue';
+import { BackAtDesk, backSays } from './today/Back';
+import { useBack } from '../work/here';
 import { minuteOf, useDay, useNow } from './today/useDay';
 import { AllWaiting, useWaits, Waiting } from './today/Waiting';
 import { Week } from './today/Week';
 import { rewindTo } from '../../parts/story/commands';
+import { useReading } from '../kit/reading';
 
 /** What the numbers at the top count. */
 type Which = 'late' | 'due' | 'meets' | 'look' | 'waiting' | 'done' | 'made' | 'changed' | 'free';
@@ -81,18 +91,14 @@ export function TodaySheet({ tab }: { tab: TabState }) {
   const { hub, meets } = useDay(day, now);
   const api = useJobs();
   const plan6 = useAhead(api);
+  const promises = usePromises();
+  // The first day back after days away begins with what matters, until the whole of it is asked for.
+  const gap = useBack();
+  const back = isToday && !!gap && !gap.whole;
   const cards = useCards();
   const past = usePast();
-  const [data, setData] = useState<TodayData | null>(todayDataSync);
-  useEffect(() => {
-    let live = true;
-    const t = setTimeout(() => void todayData().then((d) => live && setData(d), () => undefined), data ? 300 : 0);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revision, today]);
+  const [had] = useState<TodayData | null>(todayDataSync);
+  const data = useReading('today', [revision, today], todayData, 300) ?? had;
 
   const mine = useMemo(() => (api.jobs ?? []).filter((j) => j.info.ownership === 'mine'), [api.jobs]);
   const of = (group: Job['info']['group']) => mine.filter((j) => j.info.group === group);
@@ -182,11 +188,29 @@ export function TodaySheet({ tab }: { tab: TabState }) {
   const standing = isToday && (
     <>
       {shows('risk') && which !== 'look' && <Going cards={[...going.look, ...going.moved]} risks={risks} />}
+      {shows('waiting') && which !== 'waiting' && <SoonLate api={api} a={plan6} />}
+      {shows('waiting') && which !== 'waiting' && <Promised of={promises} today={today} a={plan6} />}
       {shows('waiting') && which !== 'waiting' && <Waiting of={waits} today={today} />}
+      {shows('waiting') && which !== 'waiting' && <CanGoOn today={today} />}
     </>
   );
   // With the tasks put away these take their place, or the side they stand on runs on alone.
-  const fills = !shows('tasks') && which === null;
+  // So they do on a day with nothing for it: that side would end after a few lines beside a long blank.
+  const fills = which === null && (!shows('tasks') || (isToday && !late.length && !due.length && !meets.length));
+  const told = which === null && isToday && (
+    <>
+      <Keeping />
+      {shows('brief') && <TwoWays canEdit={canEdit} />}
+      {shows('brief') && <Noticed canEdit={canEdit} />}
+      <section className="d-part t-also">
+        <header className="d-part-top"><h2 className="d-sub">Also</h2></header>
+        <div className="d-part-in"><FirstFew name="Also"><Also data={data} noDay={of('none').length} /></FirstFew></div>
+      </section>
+      <Plugins />
+      {shows('tasks') && soon.length > 0 && <Part name="The next seven days" count={soon.length}><Jobs jobs={soon} api={api} name="The next seven days" limit={6} /></Part>}
+    </>
+  );
+  const restSays = [late.length && `${late.length} late`, due.length && `${due.length} for today`, meets.length && plural(meets.length, 'meeting')].filter(Boolean).join(', ');
   const lede: ReactNode = waiting ? ' ' : isToday ? daySays({ now, meets, due: due.map((j) => ({ words: j.info.title || j.t.words, time: j.t.time })), late: late.length, done: did.length }) : otherDaySays({ ahead, due: due.length, meetings: meets.length, made: hub?.counts.made ?? 0, changed: hub?.counts.changed ?? 0 });
 
   return (
@@ -212,10 +236,10 @@ export function TodaySheet({ tab }: { tab: TabState }) {
         <header className="d-page-top">
           <div>
             <h1 className="d-title" tabIndex={-1}>{longDay(day, today).replace(/,? \d{4}$/, (y) => (day.slice(0, 4) === today.slice(0, 4) ? '' : y))}</h1>
-            <p className="d-lede">{lede}</p>
+            <p className="d-lede">{back ? backSays(gap) : lede}</p>
             {isToday && shows('actions') && (
               <div className="t-acts">
-                <Btn kind={evening ? undefined : 'main'} disabled={!canEdit} onClick={plan}>Plan my day</Btn>
+                <Btn kind={evening || back ? undefined : 'main'} disabled={!canEdit} onClick={plan}>Plan my day</Btn>
                 {evening && <Btn kind="main" disabled={!canEdit} onClick={finish}>Finish the day</Btn>}
                 <Btn kind="quiet" onClick={() => A.openSingle('head', 'current')}>Empty your head</Btn>
                 <Btn kind="quiet" disabled={!canEdit} onClick={record}>Record a meeting</Btn>
@@ -224,56 +248,54 @@ export function TodaySheet({ tab }: { tab: TabState }) {
           </div>
           <div className="d-page-acts"><Week day={day} today={today} loads={loads} onDay={go} onDrop={canEdit ? dropOn : undefined} /></div>
         </header>
-        {isToday && <FirstDays />}
-        {isToday && shows('tasks') && plan6 && minute !== undefined && <NowBand a={plan6} api={api} minute={minute} meets={meets} />}
-        {!waiting && counted && <Tally name={isToday ? 'Today in numbers' : 'The day in numbers'} value={which ?? ('' as Which)} onChange={press} of={sums} />}
-        {shows('day') && (isToday || ahead || slots.length > 0) && <DayHours day={day} today={today} now={now} meets={meets} api={api} waiting={[...due, ...(isToday ? late : [])].filter((j) => !j.t.time && !j.t.reminder)} held={held} />}
-        <div className="d-spread" data-diary data-one={bare || undefined}>
-          {!bare && (
-            <div className="t-plan">
-              {isToday && which === null && <ForYourYes />}
-              {isToday && shows('tasks') && late.length > 0 && on('late') && (
-                <Part name="Late" count={late.length} acts={<>{which === 'late' && <Btn kind="quiet" onClick={() => A.openTasks('current', { when: 'late' })}>See them in Tasks</Btn>}{spread && <Btn disabled={!canEdit} title={`Each gets a day with room for it, the last on ${longDay(spread.last, today)}. The day it was due stays on it`} onClick={() => keepPlan(api, plan6!, spread.last, spread.keys, (n) => `${n === 1 ? 'It has' : `${n} tasks have`} a day with room for ${n === 1 ? 'it' : 'them'}, by ${longDay(spread.last, today)}.`)}>Give each a day</Btn>}{movable.length > 0 && <Btn kind="quiet" disabled={!canEdit} onClick={() => api.setDue(movable, today)}>{movable.length === 1 ? 'Move it to today' : 'Move them all to today'}</Btn>}</>}>
-                  {tasks(late, 'Late', which === 'late' ? undefined : 6)}
-                </Part>
+        {back ? (
+          plan6 && minute !== undefined ? <BackAtDesk gap={gap!} api={api} a={plan6} meets={meets} minute={minute} promises={promises} rest={restSays} /> : <Wait lines={7} name="Looking at what matters" />
+        ) : (
+          <>
+            {isToday && <FirstDays />}
+            {isToday && shows('tasks') && plan6 && minute !== undefined && <NowBand a={plan6} api={api} minute={minute} meets={meets} />}
+            {!waiting && counted && <Tally name={isToday ? 'Today in numbers' : 'The day in numbers'} value={which ?? ('' as Which)} onChange={press} of={sums} />}
+            {isToday && shows('day') && canEdit && plan6 && minute !== undefined && <Mend a={plan6} api={api} minute={minute} meets={meets} />}
+            {shows('day') && (isToday || ahead || slots.length > 0) && <DayHours day={day} today={today} now={now} meets={meets} api={api} waiting={[...due, ...(isToday ? late : [])].filter((j) => !j.t.time && !j.t.reminder)} held={held} />}
+            <div className="d-spread" data-diary data-one={bare || undefined}>
+              {!bare && (
+                <div className="t-plan">
+                  {isToday && which === null && <ForYourYes />}
+                  {isToday && which === null && shows('brief') && <UpdateDue api={api} a={plan6} finished={finished} data={data} />}
+                  {isToday && shows('tasks') && late.length > 0 && on('late') && (
+                    <Part name="Late" count={late.length} acts={<>{which === 'late' && <Btn kind="quiet" onClick={() => A.openTasks('current', { when: 'late' })}>See them in Tasks</Btn>}{spread && <Btn disabled={!canEdit} title={`Each gets a day with room for it, the last on ${longDay(spread.last, today)}. The day it was due stays on it`} onClick={() => keepPlan(api, plan6!, spread.last, spread.keys, (n) => `${n === 1 ? 'It has' : `${n} tasks have`} a day with room for ${n === 1 ? 'it' : 'them'}, by ${longDay(spread.last, today)}.`)}>Give each a day</Btn>}{movable.length > 0 && <Btn kind="quiet" disabled={!canEdit} onClick={() => api.setDue(movable, today)}>{movable.length === 1 ? 'Move it to today' : 'Move them all to today'}</Btn>}</>}>
+                      {tasks(late, 'Late', which === 'late' ? undefined : 6)}
+                    </Part>
+                  )}
+                  {shows('tasks') && on('due') && (due.length > 0 || add) && (
+                    <Part name={isToday ? 'For today' : ahead ? `For ${dueDayWords(day, today).replace('Tomorrow', 'tomorrow')}` : 'Still open from it'} count={due.length || undefined}>
+                      {due.length > 0 && tasks(due, 'For the day')}
+                      {add}
+                    </Part>
+                  )}
+                  {shows('day') && on('meets') && <Meets day={day} today={today} meets={meets} minute={minute} />}
+                  {fills && standing}
+                  {which === 'look' && <NeedsLook cards={going.look} risks={risks} api={api} />}
+                  {which === 'waiting' && <AllWaiting of={waits} today={today} />}
+                  {which === 'done' && (isToday ? <DoneLately finished={finished} today={today} /> : <Done of={did} name="Done" />)}
+                  {(which === 'made' || which === 'changed') && hub && <Written hub={hub} only={which} />}
+                  {which === null && !isToday && !ahead && <Done of={did} name="Done" limit={8} />}
+                  {which === null && !isToday && shows('activity') && hub && <Written hub={hub} />}
+                  {!fills && told}
+                </div>
               )}
-              {shows('tasks') && on('due') && (due.length > 0 || add) && (
-                <Part name={isToday ? 'For today' : ahead ? `For ${dueDayWords(day, today).replace('Tomorrow', 'tomorrow')}` : 'Still open from it'} count={due.length || undefined}>
-                  {due.length > 0 && tasks(due, 'For the day')}
-                  {add}
-                </Part>
-              )}
-              {shows('day') && on('meets') && <Meets day={day} today={today} meets={meets} />}
-              {fills && standing}
-              {which === 'look' && <NeedsLook cards={going.look} risks={risks} api={api} />}
-              {which === 'waiting' && <AllWaiting of={waits} today={today} />}
-              {which === 'done' && (isToday ? <DoneLately finished={finished} today={today} /> : <Done of={did} name="Done" />)}
-              {(which === 'made' || which === 'changed') && hub && <Written hub={hub} only={which} />}
-              {which === null && !isToday && !ahead && <Done of={did} name="Done" limit={8} />}
-              {which === null && !isToday && shows('activity') && hub && <Written hub={hub} />}
-              {which === null && isToday && (
-                <>
-                  <Keeping />
-                  {shows('brief') && <Noticed canEdit={canEdit} />}
-                  <section className="d-part t-also">
-                    <header className="d-part-top"><h2 className="d-sub">Also</h2></header>
-                    <div className="d-part-in"><FirstFew name="Also"><Also data={data} noDay={of('none').length} /></FirstFew></div>
-                  </section>
-                  <Plugins />
-                  {shows('tasks') && soon.length > 0 && <Part name="The next seven days" count={soon.length}><Jobs jobs={soon} api={api} name="The next seven days" limit={6} /></Part>}
-                </>
-              )}
+              <div className="t-side">
+                {hub && shows('note') && <DayNote key={day} iso={day} dayWords={longDay(day, today)} isToday={isToday} daily={hub.daily} canEdit={canEdit} />}
+                {!fills && standing}
+                {fills && told}
+                {!ahead && <Habits day={day} today={today} />}
+                {isToday && shows('activity') && <Since data={data} finished={finished} />}
+                {isToday && shows('activity') && <OnThisDay day={day} />}
+              </div>
             </div>
-          )}
-          <div className="t-side">
-            {hub && shows('note') && <DayNote key={day} iso={day} dayWords={longDay(day, today)} isToday={isToday} daily={hub.daily} canEdit={canEdit} />}
-            {!fills && standing}
-            {!ahead && <Habits day={day} today={today} />}
-            {isToday && shows('activity') && <Since data={data} finished={finished} />}
-            {isToday && shows('activity') && <OnThisDay day={day} />}
-          </div>
-        </div>
-        <Keys of={[['←  →', 'another day'], ...(isToday ? [] : [['T', 'today'] as const]), ['↑  ↓', 'line to line'], ...(shows('tasks') && (due.length || (isToday && late.length + soon.length)) ? TASK_KEYS : [])]} />
+          </>
+        )}
+        <Keys of={[['←  →', 'another day'], ...(isToday ? [] : [['T', 'today'] as const]), ['↑  ↓', 'line to line'], ...(!back && shows('tasks') && (due.length || (isToday && late.length + soon.length)) ? TASK_KEYS : [])]} />
       </SheetPage>
     </div>
   );

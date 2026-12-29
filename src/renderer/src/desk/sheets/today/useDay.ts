@@ -6,7 +6,10 @@ import { clockWords, timeMinutes } from '../../../../../shared/clock';
 import { MEETING_LENGTH, onDay, type Span } from '../../../../../shared/day-hours';
 import { isoOf, type HubDay } from '../../../../../shared/hub';
 import { showError, useApp } from '../../../state/store';
+import { useRecorder } from '../../../state/recorder';
 import { bare } from '../meeting/say';
+import { useRan } from './ran';
+import { useReading } from '../../kit/reading';
 
 export interface DayMeet {
   id: string;
@@ -18,6 +21,8 @@ export interface DayMeet {
   at: Span | null;
   /** Its end was said, not supposed. */
   ends: boolean;
+  /** When it was meant to end, once it has gone on past that. */
+  meant?: number;
   time: string;
   people: string[];
   where: string;
@@ -28,8 +33,14 @@ export interface DayMeet {
 export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
+    const look = () => setNow(Date.now());
+    const t = setInterval(look, 30_000);
+    // Back at it after a while, or a computer woken: what time it is has moved on without a tick.
+    window.addEventListener('focus', look);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('focus', look);
+    };
   }, []);
   return now;
 }
@@ -38,19 +49,10 @@ export const minuteOf = (now: number): number => new Date(now).getHours() * 60 +
 export function useDay(day: string, now: number): { hub: HubDay | null; meets: DayMeet[] } {
   const revision = useApp((s) => s.revision);
   const notes = useApp((s) => s.notes);
-  const [hub, setHub] = useState<HubDay | null>(null);
+  const hub = useReading<HubDay>(day, [revision], () => window.nv.hub.day(day).catch((e) => { showError(e); throw e; }), 400);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [tick, setTick] = useState(0);
   useEffect(() => window.nv.connect?.onChanged?.(() => setTick((n) => n + 1)), []);
-  useEffect(() => {
-    let live = true;
-    const wait = setTimeout(() => void window.nv.hub.day(day).then((d) => live && setHub(d), showError), hub?.date === day ? 400 : 0);
-    return () => {
-      live = false;
-      clearTimeout(wait);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, revision]);
   useEffect(() => {
     let live = true;
     window.nv.calendar.range(day, day).then((r) => live && setEvents(r.connected ? r.events : []), () => live && setEvents([]));
@@ -60,6 +62,9 @@ export function useDay(day: string, now: number): { hub: HubDay | null; meets: D
   const here = hub?.date === day ? hub : null;
   const today = isoOf(now);
   const minute = minuteOf(now);
+  const ran = useRan();
+  const { live } = useRecorder();
+  const recording = live.phase === 'recording' || live.phase === 'paused' ? live.note : null;
   const meets = useMemo(() => {
     // An event whose note is written is one meeting, not two.
     const noteOf = new Map(notes.flatMap((n) => (typeof n.props?.['calendar-event'] === 'string' ? [[n.props['calendar-event'], n.path] as const] : [])));
@@ -75,7 +80,16 @@ export function useDay(day: string, now: number): { hub: HubDay | null; meets: D
       const at = from === null ? null : { from, to: Math.min(24 * 60, from + MEETING_LENGTH) };
       out.push({ id: m.path, name: bare(m.title), path: m.path, at, ends: false, time: m.time ? clockWords(m.time) : '', people: m.attendees, where: '', is: is(at) });
     }
+    // One that is still going: somebody said so, or it is being recorded past its end.
+    if (day === today) {
+      for (const m of out) {
+        if (!m.at) continue;
+        const to = Math.max(ran.day === day ? (ran.to[m.id] ?? 0) : 0, m.path && m.path === recording && minute >= m.at.to ? (Math.floor(minute / 5) + 2) * 5 : 0);
+        if (to > m.at.to) Object.assign(m, { meant: m.at.to, at: { from: m.at.from, to: Math.min(24 * 60, to) } });
+        m.is = is(m.at);
+      }
+    }
     return out.sort((a, b) => (a.at?.from ?? -1) - (b.at?.from ?? -1) || a.name.localeCompare(b.name));
-  }, [events, here, notes, day, today, minute]);
+  }, [events, here, notes, day, today, minute, ran, recording]);
   return { hub: here, meets };
 }

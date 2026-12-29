@@ -74,7 +74,11 @@ const Blocks = late(() => import('./sheets/Blocks'), (m) => m.BlocksSheet);
 const New = late(() => import('./sheets/New'), (m) => m.NewSheet);
 const Ahead = late(() => import('./sheets/Ahead'), (m) => m.AheadSheet);
 const Head = late(() => import('./sheets/Head'), (m) => m.HeadSheet);
+const Beside = late(() => import('./sheets/Beside'), (m) => m.BesideSheet);
 const Away = late(() => import('./sheets/Away'), (m) => m.AwaySheet);
+const Seen = late(() => import('./sheets/Seen'), (m) => m.SeenSheet);
+const Will = late(() => import('./sheets/Will'), (m) => m.WillSheet);
+const Margins = late(() => import('./sheets/Margins'), (m) => m.MarginsSheet);
 
 const SHEETS: Record<ViewType, Sheet> = {
   today: Today,
@@ -138,7 +142,11 @@ const SHEETS: Record<ViewType, Sheet> = {
   new: New,
   ahead: Ahead,
   head: Head,
+  beside: Beside,
   away: Away,
+  seen: Seen,
+  will: Will,
+  margins: Margins,
 };
 
 /** Pages the AI makes: said to be off, with the way back, when one was left open or is asked for by a link. */

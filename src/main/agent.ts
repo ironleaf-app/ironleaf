@@ -1,3 +1,5 @@
+import type { LastTime } from '../shared/noticed/find/last-time';
+import { frontOf } from '../shared/page-back';
 import { plainText } from '../shared/plain-text';
 import { cardLines } from '../shared/canvas-text';
 import { notePage } from '../shared/note-passage';
@@ -92,6 +94,8 @@ export interface AgentHost {
   /** A few lines on where things stand (the active projects, how much is overdue, what is next on the calendar), for
    *  the end of the assistant's instructions; '' when there is nothing to say. `sees`: the notes it may name (its gate). */
   snapshot?(sees: (rel: string) => boolean): Promise<string>;
+  /** What was done the last time, when the words ask that. */
+  lastTime?(words: string): Promise<LastTime | null>;
   /** The time now (reminders: "in 2 hours", "tomorrow at 3pm"); the PC's clock when not given. */
   now?(): Date;
   /** A document's words (Word, Excel, PowerPoint, PDF, emails…) when Ironleaf runs inside the former host app; null: not one. */
@@ -1676,6 +1680,7 @@ export class AgentTools {
           const bytes = await readFile(real);
           if (bytes.subarray(0, Math.min(bytes.length, 8000)).includes(0)) return `${path.basename(real)} is not a text file.`;
           text = bytes.toString('utf8');
+          if (/\.md$/i.test(real)) text = frontOf(text);
         }
         const parts = Math.max(1, Math.ceil(text.length / PART_CHARS));
         if (part > parts) return `${path.basename(real)} has ${parts} ${parts === 1 ? 'part' : 'parts'}.`;

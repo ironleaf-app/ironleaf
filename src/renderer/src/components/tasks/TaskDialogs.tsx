@@ -3,22 +3,28 @@
 // has somewhere to go.
 
 import { useEffect, useMemo, useState } from 'react';
+import { alikeFrom, alikeSays, inGoodOrder, isHard } from '../../../../shared/ahead';
 import { appendUnder } from '../../../../shared/capture';
 import { doneToday, planGroups, plannedAlready, planStart, shutdownRows, timeBlocks, type RoutineTask } from '../../../../shared/day-routine';
 import { findJobs, jobLine, type FoundJob } from '../../../../shared/find-tasks';
 import { addDays, dueDayWords, isoOf } from '../../../../shared/hub';
 import { plainLabel } from '../../../../shared/mind-map';
+import type { LeftToday } from '../../../../shared/noticed/day/enough';
+import type { NextDay } from '../../../../shared/noticed/day/tomorrow';
+import { clockAt, inWords, quote, soonIn, upper } from '../../../../shared/noticed/say';
 import { isPrivatePath } from '../../../../shared/private';
 import { dayLoad, minutesWords } from '../../../../shared/task-plan';
 import type { VaultTask } from '../../../../shared/tasks';
 import { plural } from '../../../../shared/words';
-import { Btn, Field, None, Part, Pick, PickOne, Row, Rows, Tick, Wait } from '../../desk/kit/parts';
+import { Btn, Field, None, Part, Pick, PickOne, Row, Rows, Tick, Wait, Word } from '../../desk/kit/parts';
 import { Ask } from '../../desk/sheets/places/Ask';
 import { some } from '../../desk/sheets/today/say';
+import { useAhead } from '../../desk/work/ahead';
 import { clock, useJobs } from '../../desk/work/jobs';
 import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
 import { showError, toast } from '../../state/store';
+import { TomorrowWalk, walkSays } from '../../parts/day/TomorrowWalk';
 import { closeTaskDialog, useTaskDialog, type TaskDialog } from '../../state/taskDialogs';
 import { taskInfos } from '../plan/plan';
 import { aiHere } from '../../state/ai';
@@ -29,13 +35,14 @@ const wordsOf = (t: RoutineTask, today: string) => plainLabel(t.words).replace(/
 
 /** Your own tasks, by the same reading of whose is whose as Tasks. */
 function useMine() {
-  const { data, me, today, reload } = useJobs();
+  const api = useJobs();
+  const { data, me, today, reload } = api;
   const mine = useMemo(() => {
     if (!data) return null;
     const infos = taskInfos(data.tasks.map((t) => ({ words: t.words, due: t.due, done: t.done, people: t.people.map((p) => A.titleOf(p)) })), me, today, data.known);
     return data.tasks.filter((_, i) => infos[i].ownership === 'mine') as Mine[];
   }, [data, me, today]);
-  return { mine, today, reload };
+  return { api, mine, today, reload };
 }
 
 // ── Jobs found in words ──
@@ -117,7 +124,8 @@ const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
 const GROUPS = [['planned', 'Planned for today'], ['due', 'Due today'], ['late', 'Late'], ['someday', 'Someday'], ['undated', 'With no day']] as const;
 
 function PlanDay() {
-  const { mine, today, reload } = useMine();
+  const { api, mine, today, reload } = useMine();
+  const a = useAhead(api);
   const groups = useMemo(() => mine && planGroups(mine, today), [mine, today]);
   const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [lengths, setLengths] = useState<ReadonlyMap<string, number>>(new Map());
@@ -125,8 +133,17 @@ function PlanDay() {
   const all = groups ? GROUPS.flatMap(([id]) => groups[id]) : [];
   const isOn = (t: Mine) => chosen.get(t.key) ?? plannedAlready(t, today);
   const lengthOf = (t: Mine) => lengths.get(t.key) ?? t.length ?? 0;
-  const day = all.filter(isOn);
   const start = planStart(new Date());
+  const minOf = (t: Mine) => lengthOf(t) || (a?.takes.get(t.key)?.min ?? 30);
+  const good = a?.good && start < a.good.to ? a.good : null;
+  const day = inGoodOrder(all.filter(isOn).map((t) => ({ t, min: minOf(t), hard: isHard(wordsOf(t, today), lengthOf(t)) })), start, good).map((x) => x.t);
+  const hard = !!good && day.some((t) => isHard(wordsOf(t, today), lengthOf(t))) && day.length > 1;
+  // As many as a day like this has held: what is due today first, then what Ahead puts on today.
+  const like = a?.like;
+  const best = like?.n && like.n < all.length ? [...new Set([...(groups?.due ?? []).map((t) => t.key), ...a!.laid.days[0].of.map((b) => b.key), ...(groups?.planned ?? []).map((t) => t.key), ...all.map((t) => t.key)])].filter((k) => all.some((t) => t.key === k)).slice(0, like.n) : [];
+  const chooseBest = () => setChosen(new Map(all.map((t) => [t.key, best.includes(t.key)])));
+  const says = like && <> <span title={alikeFrom(like)}>{alikeSays(like)}</span>{best.length > 0 && !(day.length === best.length && day.every((t) => best.includes(t.key))) && <> <Word onClick={chooseBest}>{best.length === 1 ? 'Choose the one that matters most' : `Choose the ${inWords(best.length)} that matter most`}</Word>.</>}</>;
+  const when = hard && <> The hard ones go {good!.words}, when you finish them.</>;
   const blocks = timeBlocks(day.map((t) => ({ key: t.key, text: t.text, minutes: lengthOf(t) || null })), start);
   const load = dayLoad(day.map((t) => (lengthOf(t) ? `⏱ ${lengthOf(t)}m` : '')), hours);
   const hoursPick = <Pick name="How long you have" menu={() => Array.from({ length: 12 }, (_, i) => ({ label: plural(i + 1, 'hour'), checked: hours === i + 1, run: () => (localStorage.setItem(HOURS, String(i + 1)), setHours(i + 1)) }))}>{plural(hours, 'hour')}</Pick>;
@@ -146,7 +163,7 @@ function PlanDay() {
     <Ask onClose={closeTaskDialog}
       wide
       title="Plan my day"
-      say={groups && !all.length ? undefined : !day.length ? 'Tick what you will do today.' : load.tooFull ? <>That is about {minutesWords(load.minutes)}, and you have {hoursPick}. Leave {minutesWords(load.over)} of it for another day.</> : <>{some(day.length, 'task', 'tasks', true)}, about {minutesWords(load.minutes)} of the {hoursPick} you have.</>}
+      say={groups && !all.length ? undefined : !day.length ? <>Tick what you will do today.{says}</> : load.tooFull ? <>That is about {minutesWords(load.minutes)}, and you have {hoursPick}. Leave {minutesWords(load.over)} of it for another day.{says}{when}</> : <>{some(day.length, 'task', 'tasks', true)}, about {minutesWords(load.minutes)} of the {hoursPick} you have.{says}{when}</>}
       ok={groups && !all.length ? undefined : 'Plan the day'}
       onGo={day.length || all.some((t) => plannedAlready(t, today)) ? plan : undefined}
     >
@@ -187,39 +204,60 @@ function PlanDay() {
   );
 }
 
-type Fate = 'done' | 'tomorrow' | 'someday' | 'leave';
-const FATES: { id: Fate; label: string }[] = [{ id: 'done', label: 'Done' }, { id: 'tomorrow', label: 'Tomorrow' }, { id: 'someday', label: 'Someday' }, { id: 'leave', label: 'Leave it' }];
+type Fate = 'done' | 'tomorrow' | 'room' | 'someday' | 'leave';
+const FATES: { id: Fate; label: string; title?: string }[] = [{ id: 'done', label: 'Done' }, { id: 'tomorrow', label: 'Tomorrow' }, { id: 'someday', label: 'Someday' }, { id: 'leave', label: 'Leave it' }];
 
 function FinishDay() {
   const { mine, today, reload } = useMine();
-  const left = useMemo(() => (mine ? shutdownRows(mine, today) : []), [mine, today]);
-  const did = useMemo(() => (mine ? doneToday(mine, today).length : 0), [mine, today]);
+  // The list holds still while each line of it is put where it was said to go.
+  const [held, setHeld] = useState<{ left: Mine[]; did: number } | null>(null);
+  const now = useMemo(() => (mine ? { left: shutdownRows(mine, today), did: doneToday(mine, today).length } : { left: [], did: 0 }), [mine, today]);
+  const { left, did } = held ?? now;
   const [fates, setFates] = useState<ReadonlyMap<string, Fate>>(new Map());
-  const fateOf = (t: Mine): Fate => fates.get(t.key) ?? 'tomorrow';
+  const [walk, setWalk] = useState<{ of: NextDay; said: string } | null>(null);
+  // Where tomorrow is full or a day off, what harms nobody by waiting goes to the next day with room for it.
+  const [rooms, setRooms] = useState<ReadonlyMap<string, string> | null>(null);
+  useEffect(() => void window.nv.noticed.ask<LeftToday>('enough').then((l) => setRooms(new Map((l?.waits ?? []).filter((w) => w.to > addDays(today, 1)).map((w) => [`${w.path}\n${w.line}`, w.to]))), () => setRooms(new Map())), [today]);
+  const roomOf = (t: Mine) => rooms?.get(`${t.path}\n${t.line}`);
+  const fatesOf = (t: Mine) => { const iso = roomOf(t); return iso ? [...FATES.slice(0, 2), { id: 'room' as const, label: upper(soonIn(iso, today)), title: 'The next day with room for it' }, ...FATES.slice(2)] : FATES; };
+  const fateOf = (t: Mine): Fate => fates.get(t.key) ?? (roomOf(t) ? 'room' : 'tomorrow');
   const finish = async () => {
+    setHeld({ left, did });
     for (const t of left) {
       const fate = fateOf(t);
       if (fate === 'done') await window.nv.tasks.tick(t.path, t.line, t.text, true);
       else if (fate === 'tomorrow') await window.nv.tasks.plan(t.path, t.line, t.text, 'scheduled', addDays(today, 1));
+      else if (fate === 'room') await window.nv.tasks.plan(t.path, t.line, t.text, 'scheduled', roomOf(t)!);
       else if (fate === 'someday') await window.nv.tasks.plan(t.path, t.line, t.text, 'someday', true);
     }
     reload();
-    closeTaskDialog();
     const moved = left.filter((t) => fateOf(t) === 'tomorrow').length;
-    toast(`That is the day done.${moved ? ` ${some(moved, 'task waits', 'tasks wait', true)} for tomorrow.` : ''}`);
+    const later = left.filter((t) => fateOf(t) === 'room').length;
+    const said = `That is the day done.${moved ? ` ${some(moved, 'task waits', 'tasks wait', true)} for tomorrow.` : ''}${later ? ` ${some(later, 'task has', 'tasks have', true)} a day with room for ${later === 1 ? 'it' : 'them'}.` : ''}`;
+    // The last of it is tomorrow, walked through while there is still tonight to put it right.
+    const next = await window.nv.noticed.ask<NextDay>('tomorrow').catch(() => null);
+    if (next?.hitches) return setWalk({ of: next, said });
+    const first = next?.steps.find((s) => s.at !== null);
+    closeTaskDialog();
+    toast(`${said}${first ? ` ${upper(next!.words)} begins with ${quote(first.name)} at ${clockAt(first.at!)}${rooms?.size ? '' : ', and nothing stands in its way'}.` : ''}`);
   };
   const done = did ? `${some(did, 'task', 'tasks', true)} done today.` : '';
+  if (walk) return (
+    <Ask onClose={closeTaskDialog} wide title={`${upper(walk.of.words)}, before you stop`} say={<>{walk.said} {walkSays(walk.of)}</>} no="That will do">
+      <div className="dy-list"><TomorrowWalk of={walk.of} onLeave={closeTaskDialog} /></div>
+    </Ask>
+  );
   return (
     <Ask onClose={closeTaskDialog}
       wide={left.length > 0}
       title="Finish the day"
-      say={!mine ? 'Reading your tasks' : left.length ? `${done} ${some(left.length, 'is', 'are', true)} still open. Say where ${left.length === 1 ? 'it goes' : 'each goes'}.`.trim() : `${done} Nothing for today is left open.`.trim()}
+      say={!mine || !rooms ? 'Reading your tasks' : left.length ? `${done} ${some(left.length, 'is', 'are', true)} still open. Say where ${left.length === 1 ? 'it goes' : 'each goes'}.`.trim() : `${done} Nothing for today is left open.`.trim()}
       ok="Finish the day"
-      onGo={mine ? finish : undefined}
+      onGo={mine && rooms ? () => finish().catch((e) => { setHeld(null); throw e; }) : undefined}
     >
-      {left.length > 0 && (
+      {rooms && left.length > 0 && (
         <Rows name="Still open" className="sl-list d-scroll sl-fates">
-          {left.map((t) => <Row key={t.key} name={wordsOf(t, today)} aside={<PickOne<Fate> name={`Where “${wordsOf(t, today)}” goes`} of={FATES} value={fateOf(t)} onChange={(fate) => setFates((m) => new Map(m).set(t.key, fate))} />} />)}
+          {left.map((t) => <Row key={t.key} name={wordsOf(t, today)} aside={<PickOne<Fate> name={`Where “${wordsOf(t, today)}” goes`} of={fatesOf(t)} value={fateOf(t)} onChange={(fate) => setFates((m) => new Map(m).set(t.key, fate))} />} />)}
         </Rows>
       )}
     </Ask>

@@ -192,7 +192,9 @@ export function taskChips(line: string, ref: Date = new Date(), ownNames: readon
   // The time written straight after its day belongs to it: "Today at 1 pm", never a chip and then "13:00".
   let clock = '';
   let at: string | undefined;
-  const timed = canonical || parsed.done ? null : timedDay(text, ref);
+  const spoken = canonical || parsed.done ? null : timedDay(text, ref);
+  // A time told in passing, "(it failed, 28 Dec 07:54)", is not the day the task is due, and Tasks doesn't take it for one.
+  const timed = spoken && !parsed.due && text.slice(0, spoken.from).lastIndexOf('(') > text.slice(0, spoken.from).lastIndexOf(')') ? null : spoken;
   if (canonical && due) {
     const after = canonical.index + canonical[0].length;
     const time = parsed.time ? /^\s+\d{1,2}:\d{2}(?=\s|$)/.exec(text.slice(after)) : null;
@@ -203,7 +205,9 @@ export function taskChips(line: string, ref: Date = new Date(), ownNames: readon
     plain = true;
     at = timed.time;
     clock = ` at ${shortTime(new Date(`${due}T${at}`))}`;
-    dueSpan = [textAt + timed.from, textAt + timed.to];
+    // The weekday before it is part of the day: "Thu 7 Jan" is one chip, never "Thu" and then a chip that says it again.
+    const weekday = /\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+$/i.exec(text.slice(0, timed.from));
+    dueSpan = [textAt + (weekday?.index ?? timed.from), textAt + timed.to];
   } else {
     // A "by …" day, or a plain-words day standing at the end. When tasks.ts already read the due, the span
     // must read that same day (p16): the first phrase in the words ("failed on Friday") is not the due when

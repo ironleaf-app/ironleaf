@@ -2,7 +2,7 @@
 
 import { dayWords } from '../../../../../shared/days';
 import { dateOf, midDay, plainDay } from '../../../../../shared/hub';
-import { leaveNext, startNext, useNextNotes } from '../../../parts/again/again';
+import { isDueUpdate, leaveNext, startNext, useNextNotes } from '../../../parts/again/again';
 import { useState } from 'react';
 import { today } from '../../../parts/days/known';
 import { useApp } from '../../../state/store';
@@ -13,7 +13,7 @@ import { some } from './say';
 
 export function NextNotes() {
   const canEdit = useApp((s) => s.canEdit);
-  const due = useNextNotes();
+  const due = useNextNotes().filter((n) => !isDueUpdate(n, today()));
   const [all, setAll] = useState(false);
   if (!canEdit) return null;
   // Two at a time: more would be a list to get through.

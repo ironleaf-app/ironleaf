@@ -53,7 +53,7 @@ import * as A from './actions';
 import { addBookmark, isBookmarked, toggleBookmark } from './bookmarks';
 import { docs } from './docs';
 import { openTaskDialog } from './taskDialogs';
-import { editorFor, getWorkspace, goBack, goForward, setWorkspace } from './layout';
+import { backEditors, editorFor, getWorkspace, goBack, goForward, setWorkspace } from './layout';
 import { openModal, requestSearch } from './modals';
 import { openBizSetup } from './bizSetups';
 import { getState, loadNotes, prefs, savePrefs, showError, toast } from './store';
@@ -74,6 +74,8 @@ export interface CommandContext {
   tab: W.TabState;
   path?: string;
   view?: EditorView | null;
+  /** The page is turned over: `view` is its back. */
+  back?: boolean;
 }
 
 export interface Command {
@@ -112,6 +114,8 @@ export function commandContext(): CommandContext {
   const tab = W.activeTab(ws);
   const editor = editorFor(tab.id);
   const mode = tab.mode ?? prefs().defaultMode;
+  const back = backEditors.get(tab.id);
+  if (back) return { tab, path: tab.path, view: back, back: true };
   return { tab, path: tab.path, view: tab.type === 'note' && mode !== 'reading' ? editor?.view() ?? null : null };
 }
 
@@ -119,6 +123,8 @@ const vaultFileTabs = new Set<W.ViewType>(['note', 'canvas', 'drawing', 'view', 
 
 export function available(cmd: Command, ctx: CommandContext = commandContext()): boolean {
   if (cmd.ai && !aiHere()) return false;
+  // No AI writes on the back of a page, or reads it.
+  if (ctx.back && cmd.ai && cmd.editor) return false;
   if (cmd.editor && !ctx.view) return false;
   if (cmd.note && ctx.tab.type !== 'note') return false;
   if (cmd.file && (!ctx.path || !vaultFileTabs.has(ctx.tab.type))) return false;
@@ -431,6 +437,9 @@ export const COMMANDS: Command[] = [
   { id: 'notices', name: 'Open notices', keywords: 'notifications alerts reminders', icon: 'bell', run: () => void window.dispatchEvent(new CustomEvent('nv-notices')) },
   { id: 'changes', name: 'Open Changes', keywords: 'changes waiting assistant rules keep undo', icon: 'review', run: () => A.openChanges() },
   { id: 'ahead', name: 'Ahead', keywords: 'plan week weeks coming capacity workload fits late start by last day overload spread room hours', icon: 'calendar', run: () => A.openSingle('ahead', 'current') },
+  { id: 'ai-seen', name: 'What the AI has seen', keywords: 'ai read history privacy log which notes keep from ai trail', icon: 'eye', ai: true, run: () => A.openSingle('seen', 'current') },
+  { id: 'will', name: 'A will for your notes', keywords: 'legacy death die emergency access family next of kin inherit sealed envelope who gets', icon: 'key', run: () => A.openSingle('will', 'current') },
+  { id: 'margins', name: 'Margins', keywords: 'margin notes annotate annotations scribble beside gather', icon: 'pencil', run: () => A.openSingle('margins', 'current') },
   { id: 'away', name: 'Going away', keywords: 'holiday leave vacation handover hand over cover out of office time off days off away trip', icon: 'calendar', run: () => A.openSingle('away', 'current') },
   { id: 'head', name: 'Empty your head', keywords: 'brain dump braindump capture many lines list sort everything out of my head jot tasks ideas shopping gtd', icon: 'inbox', run: () => A.openSingle('head', 'current') },
   { id: 'timeline', name: 'Open the Timeline', keywords: 'timeline roadmap schedule gantt dates gant gannt', icon: 'timeline', run: () => A.openTimeline() },
@@ -439,6 +448,7 @@ export const COMMANDS: Command[] = [
   // The vault as a life OS (Wave 4): the Inbox, people's cards, tags and the areas of life.
   { id: 'inbox', name: 'Open the Inbox', keywords: 'captures waiting to be filed', icon: 'inbox', run: () => void import('./life').then((l) => l.openInbox()) },
   { id: 'people', name: 'Open People', keywords: 'organisations contacts crm client clients', icon: 'people', run: () => void import('./life').then((l) => l.openPeople()) },
+  { id: 'carrying', name: 'Who is carrying too much', keywords: 'workload capacity busy load overloaded balance team weeks room pace', icon: 'chart', run: () => void import('./life').then((l) => l.openPeople(undefined, 'weeks')) },
   { id: 'tags', name: 'Manage tags', keywords: 'rename merge take off', icon: 'tag', run: () => void import('./life').then((l) => l.openLife({ kind: 'tags' })) },
   { id: 'areas', name: 'Organise areas', keywords: 'areas of life rename reorder', icon: 'layers', run: () => void import('./life').then(async (l) => l.openLife({ kind: (await import('./areas')).getAreas() ? 'areas' : 'migration' })) },
   // Legacy household bot spaces only exist in host-app (embedded) mode; standalone Ironleaf uses Ironleaf Teams.

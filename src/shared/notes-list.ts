@@ -6,6 +6,7 @@
 // Markdown: "**Telstra invoice due Mon**" reads "Telstra invoice due Mon".
 
 import { plainText } from './plain-text';
+import { sentenceEnds } from './lean-cut';
 import { headingWords } from './note-page';
 import { isHistoryNote } from './note-side';
 import { isMachineryPath, isQuietPath, type MachineryCtx } from './fewer-folders';
@@ -94,16 +95,47 @@ function withoutFrontMatter(text: string): string {
   return end < 0 ? t : t.slice(end + 4);
 }
 
+/** Another part of the page begins here, so what came before it has ended. */
+const STARTS = /^(?:#{1,6}\s|>|\||```|~~~|!\[|[-*+]\s|\d+[.)]\s|(?:[-*_]\s*){3,}$|\[![\w-]+\]|%%|<!--)/;
+const ENDED = /[.!?:…]["”’')\]*_]*$/;
+
+/** A file with its lines broken at a width goes on in the next line: what is said there is one sentence, not a line of it. */
+function wrapped(lines: readonly string[], at: number): string {
+  let said = lines[at].trim();
+  for (let i = at + 1; i < lines.length && said.length < 600; i++) {
+    const [before, next] = [lines[i - 1], lines[i].trim()];
+    if (!next || STARTS.test(next) || ENDED.test(said) || / {2,}$|\\$/.test(before.replace(/\r$/, ''))) break;
+    // A short line that stops of itself, with a capital after it, is a line of its own: a list of names, an address.
+    if (before.trim().length < 55 && !/^\p{Ll}/u.test(next)) break;
+    said += ` ${next}`;
+  }
+  return said;
+}
+
+/** As many whole sentences as a row has room for. A first one too long for it stops where one of its thoughts does, and one
+ *  with nowhere to stop is said whole. */
+export function opening(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const ends = sentenceEnds(text);
+  const end = ends.filter((e) => e <= max).at(-1);
+  if (end) return text.slice(0, end).trim();
+  const first = text.slice(0, ends[0] ?? text.length).trim();
+  if (first.length <= max) return first;
+  const shut = (s: string) => s.split('(').length === s.split(')').length;
+  const stop = [...first.matchAll(/[;:,](?=\s)|\s[(–—]/g)].map((m) => m.index).findLast((at) => at >= 40 && at <= max && shut(first.slice(0, at)));
+  return stop ? first.slice(0, stop).trim() : first;
+}
+
 /**
- * One plain line of a note for a list: the first readable line of its text, its Markdown marks left out, cut to
- * about a line. Headings, empty lines, picture embeds, table rows and tick boxes on their own are passed over:
+ * What a note says first, for a list: its first readable words with their Markdown marks left out, ending where a sentence
+ * does. Headings, empty lines, picture embeds, table rows and tick boxes on their own are passed over:
  * a preview is never table headers ("Date · Status · Note"), and a note with only a table or nothing to say
  * shows no preview line (5 Nov 2026, "your notes are yours"). '' when the note has no words of its own.
  */
-export function plainSnippet(text: string, max = 150): string {
+export function plainSnippet(text: string, max = 170): string {
   const lines = withoutFrontMatter(text).split(/\r?\n/);
-  for (const raw of lines) {
-    const line = raw.trim();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
     if (!line || /^```|^~~~/.test(line)) continue;
     if (/^!\[\[/.test(line) || /^!\[/.test(line)) continue;
     // A table's rows (its headers, its rule and its data alike) are never a preview.
@@ -115,17 +147,14 @@ export function plainSnippet(text: string, max = 150): string {
     if (callout && !callout[1].trim()) continue;
     // Plain words the plainText way (29 Oct 2026, sweep 047/055): a comment is never a snippet, and a link
     // to a file keeps its label, never "[[path|label]]" or the path itself.
-    const plain = withoutTemplateWords(plainText(callout ? callout[1] : line).replace(/^\[( |x|X)\]\s*/, ''));
+    const plain = withoutTemplateWords(plainText(callout ? callout[1] : wrapped(lines, i)).replace(/^\[( |x|X)\]\s*/, ''));
     if (!plain || /^\[.\]$/.test(plain)) continue;
-    return cutLine(plain, max);
+    return opening(oneSpaced(plain), max);
   }
   return '';
 }
 
-// Whole words: note rows wrap or clip with hover (t207 pass 2).
-function cutLine(text: string, _max: number): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
+const oneSpaced = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /** A row's snippet: from the note's text when the caller read it, else its first heading that isn't its title,
  *  else a summary-like property (summary, description, about), else ''. */
@@ -133,13 +162,13 @@ export function snippetFor(note: NoteListNote, text?: string): string {
   if (text !== undefined) return plainSnippet(text);
   const heading = (note.headings ?? []).find((h) => h.trim() && h.trim().toLowerCase() !== note.title.trim().toLowerCase());
   if (heading) {
-    const words = cutLine(withoutTemplateWords(plainText(heading)), 150);
+    const words = oneSpaced(withoutTemplateWords(plainText(heading)));
     if (words) return words;
   }
   for (const key of ['summary', 'description', 'about']) {
     const v = note.props?.[key];
     if (typeof v === 'string' && v.trim()) {
-      const words = cutLine(withoutTemplateWords(plainText(v)), 150);
+      const words = opening(oneSpaced(withoutTemplateWords(plainText(v))), 170);
       if (words) return words;
     }
   }
@@ -190,14 +219,17 @@ export function dailyTitleWords(title: string): string {
 const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** A note's name in the middle of a line: a day "28 Oct", a week "Week 44", and a dated note without its day. */
+/** A note's name in the middle of a line: a day "28 Oct", a week "Week 44", a month "October 2026", a dated note without
+ *  its day, and "No. 1 – 2026-07-11" as "No. 1, 11 Jul". Never a date as a file writes it. */
 export function nameInLine(title: string, now = new Date()): string {
   const [, day, month, year] = dailyTitleWords(title).split(' ');
   const other = (y: string) => (Number(y) === now.getFullYear() ? '' : ` ${y}`);
   if (day) return `${day} ${month}${other(year)}`;
   const week = /^(\d{4})-W(\d{2})$/.exec(title.trim());
   if (week) return `Week ${Number(week[2])}${other(week[1])}`;
-  return title.replace(/^\d{4}-\d{2}-\d{2}[ _-]+(?=\S)/, '');
+  const whole = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(title.trim());
+  if (whole) return `${FULL_MONTHS[Number(whole[2]) - 1]} ${whole[1]}`;
+  return title.replace(/^\d{4}-\d{2}-\d{2}[ _-]+(?=\S)/, '').replace(/(?<=\S)[\s·,–—_-]+(\d{4}-\d{2}-\d{2})$/, (was, iso: string) => (dailyTitleWords(iso) ? `, ${nameInLine(iso, now)}` : was));
 }
 
 /** A daily note's day for its page title ("Friday 30 October", with its year when that isn't this one), from its ISO

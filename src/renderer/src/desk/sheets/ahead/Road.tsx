@@ -17,6 +17,8 @@ export interface Flag {
   iso: string;
   name: string;
   say: string;
+  /** How sure the day is, where somebody's record speaks for it. */
+  sure?: 'sure' | 'likely' | 'doubtful';
 }
 export interface OnDay {
   name: string;
@@ -151,7 +153,7 @@ export function Road({ of, booked, flags, today, value, wordsOf, toneOf, onPick,
     <div ref={box} className="ah-road" role="group" aria-label={`The next ${plural(Math.ceil(days.length / 7), 'week')}`} style={vars({ '--tall': `${tall}px`, '--flags': `${rows * FLAG + (rows ? 6 : 0)}px` })} onKeyDown={onKeyDown}>
       {hung.map((f) => <i key={`l${f.id}`} className="ah-pole" aria-hidden="true" style={vars({ left: `${f.at}px`, top: `${(rows - f.row) * FLAG}px` })} />)}
       {hung.map((f) => (
-        <button key={f.id} type="button" className="ah-flag" style={vars({ left: `${f.left}px`, top: `${(rows - 1 - f.row) * FLAG}px` })} title={f.say} onClick={() => onOpenFlag(f.id)}>
+        <button key={f.id} type="button" className="ah-flag" data-sure={f.sure} style={vars({ left: `${f.left}px`, top: `${(rows - 1 - f.row) * FLAG}px` })} title={f.say} onClick={() => onOpenFlag(f.id)}>
           {f.name}
         </button>
       ))}

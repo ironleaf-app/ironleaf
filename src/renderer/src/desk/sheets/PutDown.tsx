@@ -20,6 +20,8 @@ import { Begin, Lately, OnDesk } from '../kit/Begin';
 import { Btn, Find, Keys, None, SheetPage, Tool, useMore, usePageKeys, Wait } from '../kit/parts';
 import type { SheetProps } from '../sheet';
 import { Write } from './projects/edit';
+import { HalfPile } from './today/Half';
+import { useReading } from '../kit/reading';
 
 const MOST_SHEETS = 6;
 /** What has changed is worked out as each comes into sight: a long list opens at once. */
@@ -36,19 +38,17 @@ function One({ of, today, first, onDesk }: { of: PutDown; today: number; first: 
   const revision = useApp((s) => s.revision);
   const box = useRef<HTMLLIElement>(null);
   const [seen, setSeen] = useState(false);
-  const [since, setSince] = useState(() => known.get(of.id) ?? null);
   const [writing, setWriting] = useState(false);
   useEffect(() => {
     const watch = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setSeen(true), { rootMargin: '400px' });
     watch.observe(box.current!);
     return () => watch.disconnect();
   }, []);
-  useEffect(() => {
-    if (!seen) return;
-    let on = true;
-    window.nv.trial.since(of.id).then((next) => on && (known.set(of.id, next), setSince(next)), showError);
-    return () => void (on = false);
-  }, [seen, of.id, of.at, revision]);
+  const since = useReading(seen ? of.id : null, [of.at, revision], async () => {
+    const next = await window.nv.trial.since(of.id).catch((e) => { showError(e); throw e; });
+    known.set(of.id, next);
+    return next;
+  }) ?? known.get(of.id) ?? null;
 
   const pick = () => void pickUp(of).catch(showError);
   const drop = () => void forget(of, `Forgot ‘${of.name}’.`).catch(showError);
@@ -125,15 +125,19 @@ export function PutDownSheet({ tab, focused }: SheetProps) {
       {!downs ? (
         <Wait />
       ) : !downs.length ? (
+        <>
+        <HalfPile today={isoOf(Date.now())} />
         <Begin title="Nothing is put down" act={something ? <Btn kind="main" onClick={() => askPutDown()}>Put this down</Btn> : undefined} say="When something else comes up, press Put down at the top of the window, or Ctrl+Alt+P. Say what you were about to do, and the desk clears. It waits here with every sheet as it lay, and tells you what changed while you were away.">
           <OnDesk of={lying} name="On your desk now" />
           <Lately name="What you worked on last" most={Math.max(4, 14 - lying.length)} />
         </Begin>
+        </>
       ) : (
         <>
           {downs.length > 8 && <Find value={find} onChange={setFind} placeholder="Find what you put down" />}
           {shown.length ? <ul className="x-trial-downs">{shown.slice(0, most).map((d, i) => <One key={d.id} of={d} today={today} first={i === 0} onDesk={picked?.down.id === d.id} />)}</ul> : <None title="Nothing put down has those words" />}
           {more}
+          <HalfPile today={isoOf(Date.now())} />
           <Keys of={[['↑ ↓', 'read the next'], ['Enter', 'pick it up'], ['E', 'change what was next'], ['Delete', 'forget it']]} />
         </>
       )}

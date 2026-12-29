@@ -89,7 +89,7 @@ export function DueDay({ c, today, change, canEdit }: { c: Card; today: number; 
   const day = readDay(c.due, today);
   const open = standOf(c, today).open;
   const late = open && day !== null && day < today;
-  const words: ReactNode = day === null ? c.due?.trim() || <span className="pj-none">No day yet</span> : <><b>{dayShort(isoDay(day))}{isoDay(day).slice(0, 4) !== isoDay(today).slice(0, 4) && ` ${isoDay(day).slice(0, 4)}`}</b>{open && <small data-late={late || undefined}>{late ? `${today - day} ${today - day === 1 ? 'day' : 'days'} late` : day - today < 2 ? away(day, today) : `${day - today} days left`}</small>}</>;
+  const words: ReactNode = day === null ? c.due?.trim() || (open ? <span className="pj-none">No day yet</span> : null) : <><b>{dayShort(isoDay(day))}{isoDay(day).slice(0, 4) !== isoDay(today).slice(0, 4) && ` ${isoDay(day).slice(0, 4)}`}</b>{open && <small data-late={late || undefined}>{late ? `${today - day} ${today - day === 1 ? 'day' : 'days'} late` : day - today < 2 ? away(day, today) : `${day - today} days left`}</small>}</>;
   const menu = (): MenuItem[] => dayMenu({ today: isoDay(today), had: c.due ?? '', set: (iso) => change(c, [{ kind: 'set', field: 'due', value: iso }]), canEdit });
   return canEdit ? <button type="button" className="g-press pj-due" title="Change the day it is due" aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, menu())}>{words}</button> : <span className="pj-due">{words}</span>;
 }

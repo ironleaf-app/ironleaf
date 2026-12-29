@@ -458,6 +458,9 @@ export const isPicture = (rel: string) => PICTURE.test(rel);
 export type Decision = { ok: true; level: Level } | { ok: false; level: Level; consent: boolean; why: string };
 
 /** The refusal while the vault's privacy settings can't be read and there is no copy of them. */
+export const NEVER_REFUSAL = 'The person keeps this one from every AI. Don’t guess at what it says. Stop and tell them that in one line.';
+/** What a note says of itself to be kept from every AI: `ai: never`. */
+export const aiNever = (v: unknown): boolean => v === false || (typeof v === 'string' && /^(?:never|no|none|off)$/i.test(v.trim()));
 export const UNREADABLE = 'Ironleaf can’t read this vault’s privacy settings, so every note is closed to AI until the person puts them right (Ironleaf › Settings › Privacy and secrets). Don’t guess at what it says. Stop and tell them that in one line.';
 
 /** Whether an agent may have a note or file of that level: refused in words an agent can pass on, or waiting for the

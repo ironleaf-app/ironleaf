@@ -2,7 +2,9 @@
 // promised and the projects you share; then what is open both ways, ticked and added to there; then everything that
 // happened with them on one dated line, and beside it where else they turn up.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useNoticed } from '../../../parts/noticed/noticed';
+import { NoticedPart } from '../../../parts/noticed/Rows';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CommentMention } from '../../../../../shared/comments';
 import { isoDay } from '../../../../../shared/days';
 import { CADENCE_CHOICES, cadenceOf, cadenceWords, datesAhead } from '../../../../../shared/keep-in-touch';
@@ -33,6 +35,10 @@ import { agoWords, knownOf } from './known';
 import { type Kind, SoFar } from './SoFar';
 import { walk } from './walk';
 import { WithAi } from '../../kit/doors';
+import { ReaderPart } from '../../../parts/theirs/Reader';
+import { TalkPart } from '../../../parts/said/Talk';
+import { useTalk } from '../../../parts/said/raised';
+import { useReading } from '../../kit/reading';
 
 const EVERY: TaskFilter = { ...DEFAULT_FILTER, status: 'all' };
 
@@ -64,16 +70,11 @@ function Owes({ side, name, items, kept, owed, under }: { side: Side; name: stri
   );
 }
 
+const NOBODY: CommentMention[] = [];
 /** Where they were mentioned in a comment beside a note. */
 function useMentions(name: string): CommentMention[] {
   const revision = useApp((s) => s.revision);
-  const [list, setList] = useState<CommentMention[]>([]);
-  useEffect(() => {
-    let live = true;
-    void window.nv.comments.mentions(name).then((l) => live && setList(l), () => undefined);
-    return () => void (live = false);
-  }, [name, revision]);
-  return list;
+  return useReading(name, [revision], () => window.nv.comments.mentions(name)) ?? NOBODY;
 }
 
 export function Person({ tab, id, focused }: { tab: TabState; id: string; focused: boolean }) {
@@ -91,6 +92,7 @@ function Page({ tab, card, crumb, focused }: { tab: TabState; card: PersonCard; 
   const byPath = useApp((s) => s.byPath);
   const owed = useOwed(EVERY);
   const mentions = useMentions(card.name);
+  const talk = useTalk(card.type === 'person' ? card.path ?? undefined : undefined);
   const [kind, setKind] = useState<Kind>('');
   const page = useRef<HTMLDivElement>(null);
   const undoKey = useUndoKey(focused);
@@ -132,7 +134,10 @@ function Page({ tab, card, crumb, focused }: { tab: TabState; card: PersonCard; 
   const tags = k.tags.map((t) => t.replace(/[-_/]+/g, ' ')).join(', ');
   const does = !person ? tags.replace(/^./, (x) => x.toLocaleUpperCase('en-AU')) : role || org ? <span className="pp-who">{role}{role && org && (c.role && c.orgName ? ' at ' : ' ')}{org}</span> : undefined;
 
-  const left = (canEdit || c.youOweItems.length > 0) && <Owes side="owe" name={`You owe ${first}`} items={c.youOweItems} kept={keptBy(c, 'owe')} owed={owed} under={canEdit ? { say: `Something you owe ${first}`, owed: { name: c.name, first, note: !!path } } : undefined} />;
+  // What is to be raised with them is said there, and only there.
+  const raised = new Set(talk?.items.map((x) => `${x.path}:${x.line}`));
+  const youOwe = c.youOweItems.filter((x) => !raised.has(`${x.path}:${x.line}`));
+  const left = (canEdit || youOwe.length > 0) && <Owes side="owe" name={`You owe ${first}`} items={youOwe} kept={keptBy(c, 'owe')} owed={owed} under={canEdit ? { say: `Something you owe ${first}`, owed: { name: c.name, first, note: !!path } } : undefined} />;
   const right = <Owes side="owed" name={`${first} owes you`} items={c.owesYouItems} kept={keptBy(c, 'owed')} owed={owed} under={canEdit && person ? { say: `Something ${first} owes you`, facts: { who: c.name } } : undefined} />;
   return (
     <SheetPage
@@ -151,6 +156,8 @@ function Page({ tab, card, crumb, focused }: { tab: TabState; card: PersonCard; 
         </Band>
         <div ref={page} className="pp-spread" onKeyDownCapture={(e) => void walk(e, page.current, '.d-row', '.d-row-main')}>
           <div>
+            {person && path && <div data-part="talk"><TalkPart path={path} name={c.name} canEdit={canEdit} api={owed.api} talk={talk} /></div>}
+            {person && path && <NoticedPart on="person" about={path} canEdit={canEdit} />}
             {left}
             <div data-part="so-far"><SoFar c={c} coming={coming} notes={naming} owed={owed} first={first} today={today} kind={kind} onKind={setKind} /></div>
           </div>
@@ -163,6 +170,7 @@ function Page({ tab, card, crumb, focused }: { tab: TabState; card: PersonCard; 
                   : <p className="d-said">None yet. <AddBirthday path={path!} first={first} /></p>}
               </Part>
             )}
+            {person && path && <ReaderPart name={c.name} onOpen={(at) => A.openAtLine(at.path, at.line, 'current')} />}
             {rooms.length > 0 && <Part name="Also in"><Rows name="Also in">{rooms.flatMap((g) => g.notes.slice(0, 4).map((n) => <Row key={n.path} name={bare(n.title)} aside={g.room} onOpen={(e) => openInRoom(n.path, A.whereOf(e)) || A.openPath(n.path, { where: A.whereOf(e) })} />))}</Rows></Part>}
             {mentions.length > 0 && <Part name="Named in comments" count={mentions.length}><Rows name="Named in comments"><Some of={mentions} limit={4}>{(m) => <Row key={`${m.note}:${m.thread}:${m.at}`} name={m.text.replace(/@\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, '$1')} facts={<><span>{m.author}, on “{m.quote}”</span><span>{bare(A.titleOf(m.note))}</span></>} done={m.resolved} onOpen={() => comment(m)} />}</Some></Rows></Part>}
           </div>
@@ -178,6 +186,8 @@ function Reached({ c, canEdit, quiet, every, fact }: { c: PersonCard; canEdit: b
   const { path } = c;
   const first = firstName(c);
   const change = canEdit && !!path;
+  // What is noticed about them has the letter written already, from where you left off.
+  const letter = useNoticed('person', path).some((n) => n.by === 'quiet');
   const setEvery = (n: number | null) => {
     void window.nv.contacts.setCadence(path!, n).then((w) => offer(w ? `Keeping in touch with ${first} ${w}.` : 'No reminder to keep in touch.', () => window.nv.contacts.setCadence(path!, every)), showError);
   };
@@ -198,7 +208,7 @@ function Reached({ c, canEdit, quiet, every, fact }: { c: PersonCard; canEdit: b
         <div>
           {path && c.type === 'person' && <Pick name="How often to be in touch" menu={() => [...CADENCE_CHOICES.map((x) => ({ label: x.words.replace(/^e/, 'E'), checked: !!every && Math.abs(every - x.days) <= 1, run: () => setEvery(x.days) })), { separator: true }, { label: 'Don’t remind me', disabled: !every, run: () => setEvery(null) }]}>{every ? `Keep in touch ${cadenceWords(every)}` : 'Keep in touch'}</Pick>}
           {path && c.type === 'person' && <Btn kind="quiet" title={`Note that you were in touch with ${first} today`} onClick={() => void spokeToday(path, first)}>Spoke today</Btn>}
-          {quiet && <Btn kind="quiet" onClick={() => draftInChat(checkInDraft(c))}>Draft a check-in</Btn>}
+          {quiet && !letter && <Btn kind="quiet" onClick={() => draftInChat(checkInDraft(c))}>Draft a check-in</Btn>}
           {!path && <Btn onClick={() => noteFor(c)}>Make a note for them</Btn>}
         </div>
       )}

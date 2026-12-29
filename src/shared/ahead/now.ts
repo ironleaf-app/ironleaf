@@ -10,6 +10,8 @@ export interface Pick {
   why: Bit['why'];
   /** It is longer than the time there is, so only a start can be made on it. */
   start?: true;
+  /** It is a hard one, and these are the hours they get finished in. */
+  good?: true;
 }
 export interface Now {
   one: Pick | null;
@@ -18,7 +20,7 @@ export interface Now {
   /** Minutes until something booked, null when nothing is. */
   until: number | null;
 }
-export function whatNow({ laid, work, minute, booked, not = new Set() }: { laid: Laid; work: ReadonlyMap<string, Work>; minute: number; booked: readonly { from: number; to: number }[]; not?: ReadonlySet<string> }): Now {
+export function whatNow({ laid, work, minute, booked, not = new Set(), hard }: { laid: Laid; work: ReadonlyMap<string, Work>; minute: number; booked: readonly { from: number; to: number }[]; not?: ReadonlySet<string>; /** Given in somebody's good hours: which are hard, so one of today's comes first. */ hard?: (key: string) => boolean }): Now {
   const day = laid.days[0];
   const next = booked.filter((b) => b.from > minute).sort((a, b) => a.from - b.from)[0];
   const busy = booked.some((b) => b.from <= minute && b.to > minute);
@@ -35,6 +37,8 @@ export function whatNow({ laid, work, minute, booked, not = new Set() }: { laid:
   const all = laid.days.flatMap((d, i) => d.of.filter((b) => could(b.key, i > 0))).map((b): Pick => ({ key: b.key, min: b.min, why: b.why }));
   if (!all.length) return { one: null, then: [], until };
   const fits = until === null ? all[0] : all.find((p) => p.min <= until - 5);
-  const one = fits ?? (until !== null && until >= 20 ? { ...all[0], start: true as const } : all[0]);
+  const todays = new Set(day.of.map((b) => b.key));
+  const good = hard && all.find((p) => todays.has(p.key) && hard(p.key) && (until === null || p.min <= until - 5));
+  const one = good ? { ...good, good: true as const } : fits ?? (until !== null && until >= 20 ? { ...all[0], start: true as const } : all[0]);
   return { one, then: all.filter((p) => p.key !== one.key).slice(0, 3), until };
 }

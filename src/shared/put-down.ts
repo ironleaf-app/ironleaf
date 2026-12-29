@@ -42,7 +42,7 @@ const size = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >
 /** A sheet's path can hold a line break of its own ("project\nfile"), so only its length is held to. */
 const place = (v: unknown) => (typeof v === 'string' && v && v.length < 2000 && !v.includes('\u0000') ? v : undefined);
 
-function cleanSheet(v: unknown): KeptSheet | null {
+export function cleanSheet(v: unknown): KeptSheet | null {
   const s = record(v);
   const [id, type, path] = [words(s.id, 60), words(s.type, 40), place(s.path)];
   if (!/^[\w-]+$/.test(id) || !/^[a-z-]+$/.test(type) || isPrivatePath(path)) return null;

@@ -265,6 +265,28 @@ function placesOf(name: string, props: Record<string, unknown>): Set<string> {
   return out;
 }
 
+/** The few whose name could be in a note with these words, in their own order: with many projects, looking each of them up in
+ *  every note is most of the work a change makes. */
+function byRarestWord<T extends { forms: NameForm[] }>(all: readonly T[]): (words: Set<string>) => T[] {
+  const often = new Map<string, number>();
+  for (const f of all) for (const form of f.forms) for (const w of form.words) often.set(w, (often.get(w) ?? 0) + 1);
+  const at = new Map<string, number[]>();
+  const always: number[] = [];
+  all.forEach((f, i) => {
+    for (const { words } of f.forms) {
+      if (!words.length) { always.push(i); continue; }
+      const rarest = words.reduce((a, b) => (often.get(b)! < often.get(a)! ? b : a));
+      at.get(rarest)?.push(i) ?? at.set(rarest, [i]);
+    }
+  });
+  return (words) => {
+    const found = new Set(always);
+    if (words.size < at.size) for (const w of words) for (const i of at.get(w) ?? []) found.add(i);
+    else for (const [w, of] of at) if (words.has(w)) for (const i of of) found.add(i);
+    return [...found].sort((a, b) => a - b).map((i) => all[i]);
+  };
+}
+
 // ── Working it out ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function computeRelations(notes: RelationNote[], cache?: WordCache): Relations {
@@ -389,11 +411,12 @@ export function computeRelations(notes: RelationNote[], cache?: WordCache): Rela
     return { path: p.path, forms: projectForms([p.label, facts.name, ...(p.aliases ?? [])]) };
   });
   dropSharedAcronyms(forms, projects.map((p) => `${p.label} ${parsed.get(p.path)!.name} ${(p.aliases ?? []).join(' ')}`.toLowerCase()));
+  const near = byRarestWord(forms);
   for (const n of notes) {
     if (!forms.length) break;
     const words = wordsOf(n, cache);
     const own = isProject(n) ? n.path : owner.get(n.path);
-    for (const f of forms) {
+    for (const f of near(words)) {
       if (f.path === n.path || f.path === own || linked.has(`${n.path}\u0000${f.path}`)) continue;
       // Every word of the name somewhere in the note before the (slower) exact look.
       const hit = f.forms.find((form) => form.words.every((w) => words.has(w)) && form.re.test(n.content));
@@ -405,9 +428,10 @@ export function computeRelations(notes: RelationNote[], cache?: WordCache): Rela
   const docs = notes.filter((n) => isDocNote(n.path, n.props));
   const docForms = docs.map((d) => ({ path: d.path, forms: projectForms([d.label, parseDoc(d.content, d.path).name, ...(d.aliases ?? [])]) }));
   dropSharedAcronyms(docForms, docs.map((d) => `${d.label} ${parseDoc(d.content, d.path).name} ${(d.aliases ?? []).join(' ')}`.toLowerCase()));
+  const nearDocs = byRarestWord(docForms);
   for (const n of docs) {
     const words = wordsOf(n, cache);
-    for (const f of docForms) {
+    for (const f of nearDocs(words)) {
       if (f.path === n.path || linked.has(`${n.path}\u0000${f.path}`) || linked.has(`${f.path}\u0000${n.path}`)) continue;
       const hit = f.forms.find((form) => form.words.every((w) => words.has(w)) && form.re.test(n.content));
       if (hit) add(n.path, f.path, 'mentions', `${n.label} mentions ${hit.text}`, 0.6);

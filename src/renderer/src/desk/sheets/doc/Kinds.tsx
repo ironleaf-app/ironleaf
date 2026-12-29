@@ -21,9 +21,9 @@ export function Picture({ src, alt, marks, onFail }: { src: string; alt: string;
   const [own, setOwn] = useState<{ w: number; h: number }>();
   const [full, setFull] = useState(false);
   // A small picture is drawn up to three times its size, and no further: past that there is only blur.
-  const fits = own && Math.min((room.w - 48) / own.w, (room.h - 48) / own.h, 3);
+  const fits = own && Math.min((room.w - 56) / own.w, (room.h - 56) / own.h, 3);
   const scale = full ? Math.max(1, fits ?? 1) : (fits ?? 1);
-  useSpare((wide) => !!own && room.h > 0 && wide > 900 && own.w * Math.min((wide - 48) / own.w, (room.h - 48) / own.h, 3) < wide * 0.72);
+  useSpare((wide) => !!own && room.h > 0 && wide > 900 && own.w * Math.min((wide - 56) / own.w, (room.h - 56) / own.h, 3) < wide * 0.72);
   return (
     <div ref={box} className="rd-pdf rd-one-thing" tabIndex={0} role="region" aria-label={alt}>
       <button type="button" className="rd-picture" data-full={full || undefined} title={full ? 'Fit it to the page' : 'See it at its full size'} onClick={() => setFull(!full)}>
