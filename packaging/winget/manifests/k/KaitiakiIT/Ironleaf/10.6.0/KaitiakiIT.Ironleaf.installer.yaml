@@ -18,7 +18,7 @@ Installers:
   - Architecture: x64
     Scope: user
     InstallerUrl: https://github.com/ironleaf-app/ironleaf/releases/download/v10.6.0/Ironleaf-Setup-10.6.0.exe
-    InstallerSha256: 9B08ABC76BDCD5DC192E69ABAE9195A2CEDF94864A107474A871F4AFB19C7B62
+    InstallerSha256: CD4CEFC24B9600598EEF493827E39CB564CD55FCB1B1930400B95096B037A300
     InstallerSwitches:
       Custom: /currentuser
       InstallLocation: /D=<INSTALLPATH>
@@ -31,7 +31,7 @@ Installers:
   - Architecture: x64
     Scope: machine
     InstallerUrl: https://github.com/ironleaf-app/ironleaf/releases/download/v10.6.0/Ironleaf-Setup-10.6.0.exe
-    InstallerSha256: 9B08ABC76BDCD5DC192E69ABAE9195A2CEDF94864A107474A871F4AFB19C7B62
+    InstallerSha256: CD4CEFC24B9600598EEF493827E39CB564CD55FCB1B1930400B95096B037A300
     InstallerSwitches:
       Custom: /allusers
       InstallLocation: /D=<INSTALLPATH>

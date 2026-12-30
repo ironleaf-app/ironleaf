@@ -60,6 +60,8 @@ const FORMS: { re: RegExp; read(m: RegExpExecArray): { thing: string; where: str
 const NOT_YET = /\?|\b(?:should|could|would|might|may|will|shall|must|can|cannot|can[’']t|if|never|not|don[’']t|didn[’']t|want(?:s|ed)?|needs?|need(?:ed)? to|remember|please|ask(?:ed|s)?|going to|wants to|plan|idea|has to|have to|let[’']s|used to|once)\b/i;
 /** Nothing you can lose. */
 const NO_THING = /\b(?:it|this|that|them|these|those|he|she|they|we|you|i|there|here|which|what|who|one|day|week|date|time|meeting|call|deadline|opening|price|question|job|task|step|project|event|talk|vote|idea|point|name|words?|word|email|message|note|pressure|focus|blame|order|decision|hour|start|end|rest|most|half|money|number|line|plan|trip|visit|lesson|class|shift|door|lights?|window|kettle|oven|heating|phone call|team|crew|people|kids|children|everyone|nobody|work|thing|things|stuff|report|update|review|answer|look|go|trouble|weather|house|party|dinner|lunch|breakfast|session|match|game|appointment)$/i;
+/** What somebody did, not what they held: "given up and gone back to their cars", "has gone back". */
+const NO_START = /^(?:(?:gone|come|been|went|going|never|not)(?=\s|$)|(?:up|down|off|on|in|away)(?=\s+and\b|$))/i;
 const NO_PLACE = /^(?:in|on|at|by|with|into|under|inside|behind)\s+(?:(?:the|a|an|its|his|her|their|my|our)\s+)?(?:list|risk|once|least|calendar|diary|agenda|plan|budget|notes?|report|email|order|spreadsheet|system|record|hold|time|track|place|trouble|charge|progress|use|sale|offer|order|way|end|start|beginning|middle|morning|afternoon|evening|night|weekend|week|month|year|summer|winter|spring|autumn|past|future|case|doubt|question|review|discussion|full|total|general|good|bad|great|mind|play|works?|same|other|next|last|first|air|cards?|table|line|fire|it|this|that|them|us|me|him|which|what|front|back|two|three|four|five|six|\d+)\b/i;
 const NO_DAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|\b(?:january|february|april|june|july|august|september|october|november|december)\b|\b\d{1,2}(?::\d\d)?\s?(?:am|pm)\b|\b(?:tomorrow|tonight|noon|midday)\b/i;
 const STOP = /\s+(?:until|till|because|so|for|since|when|after|before|while|where|which|who|that|and|but|as|if|then|today|yesterday|this|last|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day|on\s+(?:the\s+)?\d+|from|to)\b.*$/i;
@@ -68,7 +70,7 @@ function clean(got: { thing: string; where: string; back?: true }): { thing: str
   const thing = got.thing.replace(/^(?:the|my|our|your|a|an|some|now|just|also|then|out|back|over|i|we|and)\s+/gi, '').replace(/\s+(?:is|are|was|now|out|away|over)$/i, '').trim();
   let where = got.where.replace(/\binto\b/i, 'in').replace(/\s+/g, ' ').trim();
   if (!/^with you, from /.test(where)) where = where.replace(STOP, '').replace(/\s+(?:now|again|too|today|yesterday|there|here|just|safely|ok|okay)$/i, '').trim();
-  if (!thing || thing.split(/\s+/).length > 5 || NO_THING.test(thing) || /\d{3}/.test(thing) || !rootsOf(thing).length) return null;
+  if (!thing || thing.split(/\s+/).length > 5 || NO_THING.test(thing) || NO_START.test(thing) || /\d{3}/.test(thing) || !rootsOf(thing).length) return null;
   if (!got.back && (!where || /^\S+$/.test(where))) return null;
   if (where && (NO_PLACE.test(where) || NO_DAY.test(where))) return got.back ? { thing, where: '' } : null;
   return { thing, where };

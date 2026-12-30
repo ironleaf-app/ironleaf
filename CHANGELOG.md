@@ -19,6 +19,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 - A notebook’s tabs, colours and page order go with it when you sync between computers.
 - “Write as a book” has become Notebooks. The page where the AI answers from the notes in one folder is now called Study.
 - Find keeps the keys while you are typing in it.
+- A page’s whole name, typed and Enter pressed, opens that page. A line in a note about a thing of that name could come first.
 - “New in 10” starts with Notebooks and Free page, each with a press that opens it.
 - Shortcuts in menus name the arrow and page keys as they are on your keyboard.
 - Ironleaf is not affiliated with or endorsed by the makers of other notes apps.

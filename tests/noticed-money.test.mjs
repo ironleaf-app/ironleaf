@@ -208,6 +208,13 @@ test('last seen: why a thing went is no doubt that it did, and an if is', async 
   l.close();
 });
 
+test('last seen: people who have gone back somewhere are not a thing that came back, and a down jacket is a thing', async () => {
+  const l = await lib({ ...day(-6, 'We do not count the people who have given up and gone back to their cars. Dad has gone back to work.'), ...day(-4, 'Lent the down jacket to Tom Bell.') });
+  for (const q of ['gone by', 'gone', 'up and gone', 'where is gone']) assert.deepEqual(await where(l, q), [], q);
+  assert.deepEqual(await where(l, 'down jacket'), [`down jacket: with Tom Bell ${iso(-4)}`]);
+  l.close();
+});
+
 test('a recipe, a meeting that moved, something still to do and an idea of it are not things put somewhere', async () => {
   const l = await lib({ 'Food/Beans.md': '# Beans\n\nPut the butter in the pan. Put the beans in a bowl.\n', ...day(-3, 'Moved the meeting to Friday. The council put the opening on its list. We should put the freezer in the garage. Gave the talk to the crew.'), 'Me/Jobs.md': '# Jobs\n\n- [ ] Put the oars in the shed\n' });
   for (const q of ['butter', 'beans', 'where is the butter', 'where is the meeting', 'opening', 'where is the freezer', 'where are the oars', 'talk']) assert.deepEqual(await where(l, q), [], q);
