@@ -352,7 +352,7 @@ export function RecordTables({ module, part, made, records, editable, people = [
       editable: (r) => editable[r.kind] ?? [],
       setField: async (r: WsRecord, field: string, value: FieldValue) =>
         (await workDid(workCall<string | null>(module, 'set-field', { kind: r.kind, id: r.id, path: r.path ?? null, ref: r.ref ?? null, field, value }).then((said) => ({ said })), (x) => x.said ?? '')) !== null,
-      open: (r, e) => (r.path && (e?.ctrlKey || e?.metaKey) ? A.openPath(r.path, { where: 'tab' }) : open(r)),
+      open: (r, e) => (r.path && (e?.ctrlKey || e?.metaKey) ? A.openPath(r.path, { where: 'beside' }) : open(r)),
       plan: () => null,
       drop: () => undefined,
       byId: new Map(records.map((r) => [r.id, r])),

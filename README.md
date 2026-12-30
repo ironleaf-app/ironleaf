@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 10.6.0. Free, open source, and every update is free.
+  Version 10.7.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -60,9 +60,13 @@ Tick it in one place and it is ticked in all of them, because there is only one 
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-dark.webp"><img alt="A recipe open as a sheet of paper on a desk, two more standing behind it by their edges, and what it is linked to in a column beside it" src="docs/images/desk-light.webp" width="100%"></picture>
 
-Notes are sheets of paper. Open one and it comes to the front, lay another beside it, and close what you have finished
-with. The page in front always has the most of the window. What a note is linked to waits in one column beside it, with
-why in plain words, and a press hides the column.
+Notes are sheets of paper. Open one and it comes to the front with the desk to itself, and the one before it stands behind
+by its edge. Hold Ctrl as you open one and the two lie side by side, half each. What a note is linked to waits in one column
+beside it, with why in plain words, and a press hides the column.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/out-dark.webp"><img alt="The same recipe pushed out: nothing beside it, and its words the whole way across the window" src="docs/images/out-light.webp" width="100%"></picture>
+
+The arrows at the top of any page push it out to fill the window. Press them again and it goes back.
 
 ### Notebooks, with tabs along the top
 
@@ -313,10 +317,10 @@ Cards, notes, stickies, ink and arrows on an open page, saved in the open JSON C
 
 ## An assistant that shows its working
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.webp"><img alt="A question about a meeting, answered with two numbered sources beside it" src="docs/images/ask-light.webp" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ask-dark.webp"><img alt="A meeting note with a question about it answered beside it, and the two numbered sources of the answer" src="docs/images/ask-light.webp" width="100%"></picture>
 
-Ask about your notes and each fact comes with a number that opens the line it was read from. When it changes a note, the
-change arrives in pencil. Keep it, or rub it out.
+Ask about your notes and each fact comes with a number that opens the line it was read from. Tell it to move, tick or delete
+something and it does it there and then, with Undo. New words for a note arrive in pencil: keep them, or rub them out.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pencil-dark.webp"><img alt="A suggested change to a note in pencil, with Keep and Rub out beside it" src="docs/images/pencil-light.webp" width="100%"></picture>
 
@@ -440,6 +444,9 @@ where it came from. We couldn't find another notes app that does those four.
 - **Blocks of your own**, tabs in a note, and a filter on any table.
 - **Long tables print whole.** Every row is there on paper and in a PDF, with the headings again on each page.
 
+**In 10.7:** Ask AI does what you tell it there and then, with Undo, and plans a day in three to five things. Any page can be
+pushed out to fill the window, and opening something opens that and nothing else.
+
 **In 10.6:** notebooks with coloured tabs and pages down the side, and free pages you can type on anywhere and draw over. Pages
 from OneNote open as notebooks, with what stood side by side still side by side.
 
@@ -509,8 +516,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.6.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-10.6.0.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.7.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-10.7.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

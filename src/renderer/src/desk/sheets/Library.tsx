@@ -161,7 +161,8 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
   useEffect(() => setWhich(tab.section === APART ? 'apart' : 'all'), [tab.section]);
   useEffect(() => {
     setBare(tab.id, !flat.length, !!query.trim());
-    if (focused && flat[0]) setGlance(tab.id, { path: flat[0].path });
+    // The first with something in it: a note just made has nothing to show.
+    if (focused && flat[0]) setGlance(tab.id, { path: (flat.find((r) => r.snippet) ?? flat[0]).path });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folder, which, picks, tab.id, !!flat.length]);
   // A table has the whole desk: its facts are what it is for.
@@ -182,7 +183,7 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
   const picked = useMemo(() => [...chosen].filter((p) => flat.some((r) => r.path === p)), [chosen, flat]);
   const hand: Hand = {
     within: folder, chosen, choose, pinned, pin: flipPin, unread, words: typed ? words : [], inside, kind, into,
-    open: (e: MouseEvent, r) => (e.shiftKey ? choose(r.path, true) : picked.length && (e.ctrlKey || e.metaKey) ? choose(r.path) : A.openPath(r.path, { where: e.button === 1 ? 'tab' : A.whereOf(e) })),
+    open: (e: MouseEvent, r) => (e.shiftKey ? choose(r.path, true) : picked.length && (e.ctrlKey || e.metaKey) ? choose(r.path) : A.openPath(r.path, { where: e.button === 1 ? 'beside' : A.whereOf(e) })),
     near: (r) => near(r.path),
     lift: (e, r) => {
       const these = chosen.has(r.path) ? picked : [r.path];

@@ -25,7 +25,7 @@ export function Look() {
     <>
       <Part name="Light and size">
         <Setting name="Look" say={`${base.name}${changed ? ', with your changes' : ''}. Twelve to start from, each yours to change: its colours, letters, corners and space.`}>
-          <Btn onClick={() => setWorkspace((w) => open(w, { type: 'look' }, 'beside'))}>Choose a look</Btn>
+          <Btn onClick={() => setWorkspace((w) => open(w, { type: 'look' }, 'tab'))}>Choose a look</Btn>
         </Setting>
         <Setting name="Theme" say="Match this PC follows its own light and dark.">
           <PickOne name="Theme" value={prefs.theme} of={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'Match this PC' }]} onChange={(theme) => set({ theme })} />
@@ -40,6 +40,7 @@ export function Look() {
           <Choice name="Text size in notes" value={String(near)} of={TEXT.map((n) => [String(n), `${n} px`] as const)} onChange={(n) => set({ fontSize: Number(n) })} />
         </Setting>
         <OnOff of="readableWidth" name="Comfortable line length" say="Lines stay easy to read, however wide the sheet." />
+        <OnOff of="pushOut" name="Every page pushed out" say="Pages fill the window: nothing beside them, and words run the whole way across. The arrows at the top of a page do the same." />
         <OnOff of="beside" name="What is beside a page" say="One column at the right, where there is room: what a note is linked to, or the row under the pointer in a list." />
         <OnOff of="hoverPreview" name="Preview links on hover" say="Rest the pointer on a link to see the note it leads to, or on a short form for what it stands for. Off, hold Ctrl as well." />
         <WithAi><OnOff of="chatSuggestions" name="Questions to ask the AI" say="A few that suit the day or the note, beside it and in an empty conversation." /></WithAi>

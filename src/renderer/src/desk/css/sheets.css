@@ -65,6 +65,9 @@
 .d-look { display: block; width: 100%; padding: 26px 30px 0; background: var(--sheet); border-radius: var(--r); box-shadow: var(--lift-0); text-align: start; overflow: hidden; max-height: calc(100% - 8px); animation: d-look-cut linear both; animation-timeline: scroll(self); }
 .d-look:hover { box-shadow: var(--lift); }
 .d-look + .d-cards { margin-top: var(--s-3); }
+/* It stands as tall as the page it is beside: a short note leaves no bare desk under it. */
+.d-near[data-kind='list'] > .d-look { min-height: calc(100% - 1px); max-height: calc(100% - 1px); align-content: start; }
+.d-look > p { font: italic 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
 .d-look > b { display: block; font: 650 var(--f-5)/1.22 var(--head); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .d-look > small { display: block; margin: 5px 0 var(--s-4); font: 400 var(--f-1)/1.5 var(--fact); color: var(--ink-3); }
 .d-look > .markdown { font-size: var(--f-3); padding-bottom: 26px; }

@@ -50,7 +50,7 @@ export function Bring({ way, onClose, onMade, onUndone }: { way: Way; onClose():
   const open = (path: string, beside?: string) => {
     onClose();
     A.openPath(path, { reuse: true });
-    if (beside) A.openPath(beside, { where: 'right' });
+    if (beside) A.openPath(beside, { where: 'tab' });
   };
   return (
     <Slip onClose={close} name={way.name}>

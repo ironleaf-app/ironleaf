@@ -17,6 +17,9 @@ const read = () => window.nvManaged?.view() ?? Promise.reject(new Error('Not man
 /** What the policy lets this window offer: everything, when there is none. */
 export const usePolicyAllows = (): ManagedView['policy']['allows'] => useRead(read)[0]?.policy.allows ?? { providers: null, personalKeys: true, mcp: true, mcpWrite: true };
 
+/** Whether they have said the assistant always asks, even when it was told to do it. */
+export const useAlwaysAsks = (): boolean => !!useRead(read)[0]?.policy.locks.some((l) => l.area === 'askBeforeChanges');
+
 export function Managed({ section }: { section: SettingsSectionId }) {
   const [view] = useRead(read);
   const locks = view?.policy.locks.filter((l) => AREAS[section]?.includes(l.area)) ?? [];

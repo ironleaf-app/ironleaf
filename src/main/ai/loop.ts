@@ -13,7 +13,7 @@ import { addUsage } from '../providers/usage';
 import { MarkStream, type Seen } from './cite';
 import { tokens } from './history';
 import type { Did, Hands } from './tools';
-import { announcesWork, asksAgain, asksForJob, calledLateTooSoon, claimsWork, offersToLook, saysGo } from './words';
+import { admitsNotReading, announcesWork, asksAgain, asksForJob, calledLateTooSoon, claimsWork, offersToLook, saysGo } from './words';
 
 export interface Limits {
   /** Turns of the model. */
@@ -83,7 +83,8 @@ const NOT_TRUE_YET = 'Nothing has been made or changed in this answer, so that i
 const DO_IT = 'They are waiting for the result, not a plan. Do it now, then say what you did.';
 const ALREADY_SAID_GO = 'Their yes is to your last answer. Do what it offered or, if it listed things missing or wrong, put right each one their notes let you, and name what only they know. Ask only if two different things could be meant and nothing here tells you which.';
 const NOT_SEEN = 'Carry on until all of it is done. They can’t see what you wrote before using a tool, so whatever in it answers them goes in your last message too.';
-const ASKED_FOR = 'They asked you to do it, not to offer it. Do it now, then say what you did. Ask only if two different things could be meant and nothing here tells you which.';
+const ASKED_FOR = 'They asked you to do it, not to offer it, and it can all be undone. Do it now, then say what you did. Ask only if two different things could be meant and nothing here tells you which.';
+const READ_IT = 'Don’t hand the reading back to them, or judge what you haven’t read. Read every one you haven’t, now, then do what they asked and give the whole answer.';
 const LOOK_NOW = 'Don’t offer to look: look now, with your tools, then give the whole answer.';
 const SAY_SOMETHING = 'You haven’t written an answer. Write it now, with what you have.';
 
@@ -108,6 +109,7 @@ export async function run(o: RunOptions): Promise<Ran> {
   let calls = 0;
   let stuck = 0;
   let nudged = false;
+  let toldToRead = false;
   let warned = false;
   let unseen = false;
   let used = 0;
@@ -196,6 +198,11 @@ export async function run(o: RunOptions): Promise<Ran> {
       }
       if (o.hands && !nudged && !o.small && steps < o.limits.looks - 1 && idle() && offersToLook(reply)) {
         sendBack(reply, r.replay, LOOK_NOW);
+        continue;
+      }
+      if (o.hands && !toldToRead && !o.small && steps < o.limits.steps - 2 && admitsNotReading(reply)) {
+        toldToRead = true;
+        sendBack(reply, r.replay, READ_IT);
         continue;
       }
       // It knows today's date and still gets this wrong now and then; here it can be checked.

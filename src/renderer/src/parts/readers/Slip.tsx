@@ -30,7 +30,7 @@ export default function MakeSlip({ path }: { path: string }) {
     if (await makeFor(path, who, ai)) closeOneFor();
     else setBusy(null);
   };
-  const open = (p: string) => (closeOneFor(), A.openPath(p, { where: 'beside' }));
+  const open = (p: string) => (closeOneFor(), A.openPath(p, { where: 'tab' }));
   const found = (known ?? []).filter((k) => !find || `${k.name} ${k.is ?? ''}`.toLowerCase().includes(find)).slice(0, FIRST);
   const typed = q.trim() && !known?.some((k) => k.name.toLowerCase() === find) ? q.trim() : null;
   return (

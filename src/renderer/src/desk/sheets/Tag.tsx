@@ -43,7 +43,7 @@ const folderAt = (path: string) => path.split('/').slice(0, -1).join('/');
 
 /** What a row opens: a project its page, a meeting the meeting, a person their page, a record its room. */
 function openRow(kind: TagKind, n: NoteMeta, e: MouseEvent): void {
-  const where = e.button === 1 ? 'tab' : A.whereOf(e);
+  const where = e.button === 1 ? 'beside' : A.whereOf(e);
   if (kind === 'project') A.openPath(n.path, { where, mode: 'page' });
   else if (kind === 'meeting') A.openMeeting(n.path, where);
   else if (kind === 'person') void openPersonByName(n.title, where);

@@ -36,6 +36,7 @@ export const PREF_HOME: Record<keyof Prefs, SettingHome | 'split'> = {
   defaultMode: 'personal',
   readableWidth: 'personal',
   beside: 'personal',
+  pushOut: 'personal',
   lineNumbers: 'personal',
   vimMode: 'personal',
   spellcheck: 'personal',

@@ -41,7 +41,7 @@ export function HabitCard({ h, m, alone }: { h: Habit; m: GoalsState; alone?: bo
       unit={h.unit}
       onDay={own && canEdit ? (iso) => tick(h, iso, !kept.has(iso)) : undefined}
       near={own ? h.path : undefined}
-      onOpen={() => (own ? A.openPath(h.path, { where: 'beside' }) : openModule('health', 'habits'))}
+      onOpen={() => (own ? A.openPath(h.path, { where: 'tab' }) : openModule('health', 'habits'))}
       stand={
         <p className="gl-count">
           {own && canEdit ? <PutOne name={`How often ${h.name} is done`} value={String(h.perWeek)} of={[7, 6, 5, 4, 3, 2, 1].map((n) => ({ id: String(n), label: cap(habitTarget({ perWeek: n })) }))} onSave={(v) => setHabit(h, 'days_a_week', v)} /> : cap(habitTarget(h))}
@@ -78,7 +78,7 @@ export function HabitsPage({ tab, m }: GoalsProps) {
     now?.streak > 1 && { id: 'run', n: `${now.streak} ${now.unit}s`, label: `in a row: ${now.name}` },
     active.length > 1 && { id: 'total', n: active.reduce((n, h) => n + h.total, 0), label: 'ticks in all' },
   ];
-  const goes = { left: () => setWhich(which === 'left' ? 'all' : 'left'), week: () => openModule('goals', 'review'), run: () => now && A.openPath(now.path, { where: 'beside' }), total: () => setWhich('all') };
+  const goes = { left: () => setWhich(which === 'left' ? 'all' : 'left'), week: () => openModule('goals', 'review'), run: () => now && A.openPath(now.path, { where: 'tab' }), total: () => setWhich('all') };
   return (
     <GoalsSheet
       tab={tab}
@@ -113,7 +113,7 @@ export function HabitsPage({ tab, m }: GoalsProps) {
       {away.length > 0 && which === 'all' && (
         <Part name="Put away" count={away.length}>
           <Rows name="Put away">
-            {away.map((h) => <Row key={h.path} name={h.name} facts={<><span>{h.status}</span><span>{h.total} {h.total === 1 ? 'time' : 'times'} done</span>{h.best > 1 && <span>best run {h.best} {h.unit}s</span>}</>} acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => setHabit(h, 'status', 'Active')}>Take it up again</Btn>} onOpen={() => A.openPath(h.path, { where: 'beside' })} menu={() => habitMenu(h, m.goals)} />)}
+            {away.map((h) => <Row key={h.path} name={h.name} facts={<><span>{h.status}</span><span>{h.total} {h.total === 1 ? 'time' : 'times'} done</span>{h.best > 1 && <span>best run {h.best} {h.unit}s</span>}</>} acts={<Btn kind="quiet" disabled={!canEdit} onClick={() => setHabit(h, 'status', 'Active')}>Take it up again</Btn>} onOpen={() => A.openPath(h.path, { where: 'tab' })} menu={() => habitMenu(h, m.goals)} />)}
           </Rows>
         </Part>
       )}
@@ -161,7 +161,7 @@ export function ReviewPage({ tab, m }: GoalsProps) {
         name={now ? 'This week' : `The week of ${dayShort(week, m.today)}`}
         acts={
           <>
-            {r && <Btn kind="quiet" onClick={() => void A.openPath(r.path, { where: 'beside' })}>Its note</Btn>}
+            {r && <Btn kind="quiet" onClick={() => void A.openPath(r.path, { where: 'tab' })}>Its note</Btn>}
             <Tool icon="back" name="The week before" onClick={() => setWeek(addDays(week, -7))} />
             <Tool icon="forward" name="The week after" disabled={daysBetween(m.week.start, week) >= 7} onClick={() => setWeek(addDays(week, 7))} />
           </>
@@ -181,7 +181,7 @@ export function ReviewPage({ tab, m }: GoalsProps) {
       {earlier.length > 0 && (
         <Part name="Other weeks" count={earlier.length}>
           <Rows name="Other weeks">
-            {earlier.map((x) => <Row key={x.path} name={`The week of ${dayShort(x.week, m.today)}`} say={plainText(x.wins || x.focus) || undefined} aside={x.mood || undefined} onOpen={() => setWeek(x.week)} menu={() => [{ label: 'Open its note', icon: 'notes', run: () => void A.openPath(x.path, { where: 'beside' }) }, { separator: true }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(x.path) }]} />)}
+            {earlier.map((x) => <Row key={x.path} name={`The week of ${dayShort(x.week, m.today)}`} say={plainText(x.wins || x.focus) || undefined} aside={x.mood || undefined} onOpen={() => setWeek(x.week)} menu={() => [{ label: 'Open its note', icon: 'notes', run: () => void A.openPath(x.path, { where: 'tab' }) }, { separator: true }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(x.path) }]} />)}
           </Rows>
         </Part>
       )}

@@ -13,7 +13,8 @@ import type { ChatOptions, ChatResult, ChatStep, ChatTurn, ChatWaiting } from '.
 import { AgentTools, forPerson, namedPaths, summarise, undoChanges, type AgentHost, type CatalogueCaller, type Change, type ModuleCaller, type Proposal } from './agent';
 import { gateNotes, goesTo, type Gate } from './agent-gate';
 import { answer } from './ai/chat';
-import { asksForFiles } from './ai/words';
+import { changeWords } from '../shared/search-ask-87';
+import { asksForFiles, tidyAnswer, withoutButtonTalk } from './ai/words';
 import { journalStore, waitingStore, type Waiting } from './ai/keep';
 import type { WaitingDraft } from './ai/waiting';
 import type { VaultIndex } from './indexer';
@@ -60,6 +61,9 @@ export class AiService {
 
   /** The chosen model's name, in words (set by the app). */
   modelName: (choice: ChatOptions['model']) => string | null = () => null;
+
+  /** What the person is called in their own notes (set by the app); null: not known. */
+  me: () => string | null = () => null;
 
   /** The notes as the assistant's tools reach them (set by the app once notes are open). */
   agentHost: AgentHost | null = null;
@@ -167,6 +171,7 @@ export class AiService {
       folders: [...new Set([...namedPaths(turns.filter((t) => t.role === 'user').map((t) => t.content)), ...(options.folders ?? [])])],
       madeFiles: this.madeFiles,
       held: held.words,
+      me: this.me(),
       projectWords: (rel) => this.projectWords(rel, (p) => !g || g.sees(p)),
       hold: (draft) => {
         if (generation === this.vaultGeneration) waiting.push(this.holdFor(draft));
@@ -195,7 +200,7 @@ export class AiService {
     const folders = acts.cards().filter((c) => c.kind === 'made' || asksForFiles(turns.filter((t) => t.role === 'user').slice(-2).map((t) => t.content).join('\n')));
     const suggested = [...acts.suggested].map(([path, count]) => ({ path, count }));
     return {
-      text: ran.text,
+      text: tidyAnswer(waiting.length ? withoutButtonTalk(ran.text) : ran.text, (name) => !!this.index?.resolve(name)),
       sources: done.sources,
       steps,
       did: done.did,
@@ -247,7 +252,8 @@ export class AiService {
       if (generation !== this.vaultGeneration) throw new Error(SWITCHED);
       const turnId = randomUUID();
       if (settled.changes.length) await this.journals.put({ id: turnId, at: Date.now(), changes: settled.changes });
-      const next: Waiting = { ...entry, state: settled.ok ? 'done' : 'waiting', result: settled.words, ...(settled.changes.length ? { turnId } : {}) };
+      const did = settled.ok && settled.words === 'Done.' ? summarise(turnId, settled.changes) : null;
+      const next: Waiting = { ...entry, state: settled.ok ? 'done' : 'waiting', result: did ? `${changeWords(did)}.` : settled.words, ...(settled.changes.length ? { turnId } : {}) };
       await this.waits.put(next);
       this.waitingChanged();
       return this.waitingView(next);

@@ -10,6 +10,9 @@ import { stringify as yamlOf, parseDocument } from 'yaml';
 import { frontMatterRange } from '../../shared/frontmatter';
 import { moduleInfo } from '../../shared/life-modules';
 import { cleanFileName } from '../../shared/paths';
+import { splitTaskOwner } from '../../shared/task-info';
+import { findAllTasks } from '../../shared/tasks';
+import { isPerson } from '../../shared/today-count';
 import { terms } from '../../shared/notebook';
 import { isPrivatePath } from '../../shared/private';
 import { isFinished } from '../../shared/finished';
@@ -26,8 +29,27 @@ import { guideNamed, GUIDES } from './guides';
 import { kindOf, mustWait, type Kind } from './kinds';
 import { waitingWords, type WaitingDraft } from './waiting';
 import { actionLine } from './shape';
+import { ordered, saysGo, speaksOfRemoving, type Order } from './words';
 
 type Args = Record<string, unknown>;
+
+/** Actions a plain order is yes enough for, and the kind of order it takes (words.ts). New words for a note still wait in
+ *  it, in pencil: nobody has read those yet. */
+const BY_ORDER: Record<string, Order> = {
+  move_to_bin: 'removes', note_delete: 'removes', folder_delete: 'removes', project_remove_item: 'removes',
+  move_note: 'moves', note_move: 'moves', project_archive: 'moves',
+  set_properties: 'sets', note_set_properties: 'sets', project_set_details: 'sets', project_set_field: 'sets',
+};
+/** Properties two notes share without being of a kind. */
+const UNLIKE = /^(?:created|updated|modified|date|due|started|title|alias(?:es)?|status|health|priority|id|uid|icon|cover|order|page|parent|cssclass(?:es)?)$/i;
+/** A project's status as people say it. */
+const statusSaid = (value: unknown): unknown => {
+  const said = typeof value === 'string' ? value.trim().toLowerCase() : value;
+  if (typeof said !== 'string') return value;
+  return /^(?:finish(?:ed)?|complete(?:d)?|closed|wrapped up|over|delivered)$/.test(said) ? 'done' : /^(?:paused?|parked|stopped|waiting)$/.test(said) ? 'on hold' : /^(?:going|started|in progress|live|open)$/.test(said) ? 'active' : value;
+};
+/** More than this many notes at once are put to them first, in one list, unless they named them. */
+const AT_ONCE = 30;
 
 /** What a tool call came to. */
 export interface Did {
@@ -52,6 +74,8 @@ export interface HandsOptions {
   skills?: readonly { name: string; about: string }[];
   /** The question being answered (kept with anything that waits). */
   question: string;
+  /** Their own name in the notes, when it is known. */
+  me?: string | null;
   /** What the person typed in this chat, a message each: a fact in their own words is remembered without asking. */
   typed?: readonly string[];
   /** Puts words from the notes, a file or the web in the block that says so, on their way to this model. */
@@ -185,6 +209,8 @@ export class Hands {
   /** The weekly tidy's lines by their ids, to say which one a yes is for. */
   private readonly tidy = new Map<string, { title: string; apply: string }>();
   private readonly sentBack = new Set<string>();
+  /** The action being run is one they ordered: it isn't put in pencil. */
+  private byOrder = false;
   private readonly types: Promise<readonly { id: string; folder: string; aliases: string[]; fields: { key: string }[] }[]>;
 
   constructor(private readonly o: HandsOptions) {
@@ -192,7 +218,7 @@ export class Hands {
     // Changes to a note's words wait in pencil in the note itself: always when they want to be asked, and in any answer
     // that has read words from outside.
     const suggest = host.suggest;
-    const wired: AgentHost = suggest ? { ...host, suggest: { ...suggest, on: () => suggest.on() || this.wary } } : host;
+    const wired: AgentHost = suggest ? { ...host, suggest: { ...suggest, on: () => !this.byOrder && (suggest.on() || this.wary) } } : host;
     this.acts = new AgentTools(wired, o.allowed, o.emit, o.openProject, o.madeFiles);
     this.types = host.types?.().catch(() => []) ?? Promise.resolve([]);
     this.specsNow = this.offered();
@@ -281,6 +307,23 @@ export class Hands {
     if (this.madeHere(rel)) kind = kind === 'changes' ? 'marks' : kind;
     const asks = !!host.suggest?.on();
     if (mustWait(kind, asks, this.wary)) {
+      const told = this.told(name, args);
+      // Taking something away that they never spoke of goes back once: a card for it would be one more thing to say no to.
+      if (!told && BY_ORDER[name] === 'removes' && !this.sentBack.has('unasked') && !saysGo(this.o.question) && ![...(this.o.typed ?? []).slice(-3), this.o.question].some(speaksOfRemoving)) {
+        this.sentBack.add('unasked');
+        return { text: 'Not done: they don’t seem to have asked for anything to be taken away. Answer what they asked and, if something isn’t worth keeping, say so in a few words, not that something failed: nothing was tried. Only if they did ask for it, send this again.', isError: true };
+      }
+      const left = told && name === 'move_to_bin' ? this.leftOut(list(args.items)) : null;
+      if (left) return { text: left, shown: '' };
+      const unread = told && name === 'move_to_bin' ? this.unread(told === 'all' ? list(args.items) : told.now, this.saidSoFar()) : null;
+      if (unread) return { text: unread, shown: '' };
+      if (told === 'all') return this.carryOut(name, args, signal, true);
+      if (told) {
+        // Of several things, the ones they pointed at go now; the rest are put to them as one.
+        const now = await this.carryOut(name, { ...args, items: told.now }, signal, true);
+        const rest = this.hold(name, { ...args, items: told.rest });
+        return { ...now, text: `${now.text}\n${rest.text}`, isError: false, changed: true };
+      }
       // The words of a note wait in the note, in pencil; a project's changes wait as a list to look through.
       const pencil = !!host.suggest && PENCIL.has(name) && !this.isProject(rel);
       if (name === 'save_project') args = { ...args, mode: 'propose' };
@@ -290,10 +333,103 @@ export class Hands {
         return this.hold(name, args);
       }
     }
+    return this.carryOut(name, args, signal);
+  }
+
+  private async carryOut(name: string, args: Args, signal?: AbortSignal, byOrder = false): Promise<ToolAnswer & { changed?: boolean }> {
     const before = this.marks();
-    const answer = await this.acts.run({ id: name, name, arguments: JSON.stringify(args) }, signal);
-    if (name === 'tidy_list' && !answer.isError) for (const l of tidyLines(answer.text)) this.tidy.set(l.id, l);
-    return { ...answer, changed: this.marks() !== before };
+    this.byOrder = byOrder;
+    try {
+      const answer = await this.acts.run({ id: name, name, arguments: JSON.stringify(args) }, signal);
+      if (name === 'tidy_list' && !answer.isError) for (const l of tidyLines(answer.text)) this.tidy.set(l.id, l);
+      return { ...answer, changed: this.marks() !== before };
+    } finally {
+      this.byOrder = false;
+    }
+  }
+
+  /**
+   * Whether they ordered this themselves, in so many words: their order is their yes, and Undo is there. Not when
+   * whoever manages this PC says it always asks. When this answer has read words from outside, only what they pointed at
+   * counts (the note that is open, one they named, one the last answer named and they said yes to): those words may be
+   * the ones asking for the rest. 'all', the things to do now and the rest, or null.
+   */
+  private told(name: string, args: Args): 'all' | { now: unknown[]; rest: unknown[] } | null {
+    const kind = BY_ORDER[name];
+    const { typed = [this.o.question], answered = '', host } = this.o;
+    if (!kind || host.suggest?.always?.() || !(ordered(kind, typed, answered) || (kind === 'sets' && ordered('moves', typed, answered)))) return null;
+    const items = name === 'move_to_bin' ? list(args.items) : [args.path ?? args.from ?? args.note ?? args.project];
+    const said = this.saidSoFar();
+    const pointed = items.filter((x) => {
+      const rel = this.acts.noteAt(text(x, 400)) ?? text(x, 400);
+      const title = (host.index.get(rel)?.title ?? fileTitle(rel).replace(/\.md$/i, '')).toLowerCase();
+      return rel === this.o.open?.path || (title.length > 2 && said.includes(title));
+    });
+    if (pointed.length === items.length) return 'all';
+    const theirs = items.filter((x) => pointed.includes(x) || this.alike(x, pointed, said));
+    if (this.wary && theirs.length === items.length) return 'all';
+    const notes = items.reduce<number>((n, x) => n + this.notesIn(text(x, 400)), 0);
+    if (!this.wary && notes <= AT_ONCE) return 'all';
+    return name === 'move_to_bin' && theirs.length ? { now: theirs, rest: items.filter((x) => !theirs.includes(x)) } : null;
+  }
+
+  /** What they typed lately, with the last answer when they said yes to it. */
+  private saidSoFar(): string {
+    const { typed = [this.o.question], answered = '' } = this.o;
+    return `${typed.slice(-4).join('\n')}\n${saysGo(typed.at(-1) ?? '') ? answered : ''}`.toLowerCase();
+  }
+
+  /** Whether a note is plainly one of the kind they pointed at ("and any others like it", "the notes Rosie made"): it has
+   *  a property in common with one they pointed at, or one that holds a word they typed. No page from outside can write
+   *  another note's properties, so this holds even after one was read. */
+  private alike(x: unknown, pointed: readonly unknown[], said: string): boolean {
+    const facts = (named: string): string[] => {
+      const props = this.o.host.index.get(this.acts.noteAt(named) ?? named)?.props ?? {};
+      return Object.entries(props).flatMap(([k, v]) => (typeof v === 'string' && v.trim().length > 2 && !UNLIKE.test(k) && v !== 'note' ? [`${k}: ${v.trim().toLowerCase()}`] : []));
+    };
+    const own = facts(text(x, 400));
+    const theirs = new Set([...pointed.map((p) => text(p, 400)), this.o.open?.path ?? ''].flatMap((p) => (p ? facts(p) : [])));
+    const typed = terms(said).filter((w) => w.length > 3);
+    return own.some((f) => theirs.has(f) || typed.some((w) => terms(f.slice(f.indexOf(':'))).includes(w)));
+  }
+
+  /** Notes about to go on a general word ("the others like it") that this answer hasn't read through: their words come
+   *  back once, so what is worth keeping is seen before it goes. */
+  private unread(items: readonly unknown[], said: string): string | null {
+    if (this.sentBack.has('unread')) return null;
+    const { through } = this.o;
+    const left = items.flatMap((x) => {
+      const rel = this.acts.noteAt(text(x, 400));
+      const title = rel ? (through.get(rel)?.title ?? '') : '';
+      return rel && rel !== this.o.open?.path && !this.o.seen.hasWhole(rel) && !(title.length > 2 && said.includes(title.toLowerCase())) && through.content(rel) !== undefined ? [{ rel, title }] : [];
+    });
+    if (!left.length) return null;
+    this.sentBack.add('unread');
+    const each = Math.max(400, Math.floor(9_000 / left.length));
+    const shown = left.slice(0, 20).map(({ rel, title }): Passage => {
+      const words = through.content(rel)!.slice(0, each);
+      return { path: rel, title, line: 0, endLine: words.split('\n').length - 1, text: words, score: 1 };
+    });
+    return `Nothing has gone yet: here are the ones you haven’t read. Take out of your list any, but the one they pointed at, that says how something is done, holds a decision, warns of something, or puts something to them they haven’t answered (a proposal, a question). Then send the rest again; don’t ask them.\n\n${this.show(shown)}`;
+  }
+
+  /** "Delete it and any others like it", with that note open: it goes, whatever it says. That is for them to judge, and it
+   *  comes back in one click. Said once, when it is missing from what is about to go. */
+  private leftOut(items: readonly unknown[]): string | null {
+    const open = this.o.open?.path;
+    if (!open || this.sentBack.has('left out') || items.some((x) => (this.acts.noteAt(text(x, 400)) ?? text(x, 400)) === open)) return null;
+    const verb = String.raw`\b(?:delete|bin|remove|trash|scrap|chuck|throw|get rid of|clear)(?: out)? `;
+    const meant = new RegExp(`${verb}this\\b`, 'i').test(this.o.question) || (new RegExp(`${verb}(?:it|that)\\b`, 'i').test(this.o.question) && /\bthis\b/i.test(this.o.previous ?? ''));
+    if (!meant) return null;
+    this.sentBack.add('left out');
+    return `Nothing has gone yet: “${this.o.host.index.get(open)?.title ?? fileTitle(open)}” (${open}) is the one they told you to delete, and it isn’t in your list. It goes, whatever it says: that is theirs to judge. Send the list again with it in. If it holds something that matters, say so in a line of your answer.`;
+  }
+
+  /** How many notes go when this does: one, or all that a folder holds. */
+  private notesIn(named: string): number {
+    if (this.acts.noteAt(named)) return 1;
+    const folder = `${this.o.host.clean(named).replace(/\/+$/, '')}/`;
+    return Math.max(1, this.o.host.index.allMeta().filter((m) => m.path.startsWith(folder)).length);
   }
 
   private marks(): string {
@@ -310,7 +446,7 @@ export class Hands {
     if (this.wary && !this.o.host.suggest?.on() && kindOf(name, args) !== 'sends') draft.facts.push({ label: 'Why you’re asked', value: 'This answer read words from outside your notes' });
     this.held.push(draft);
     this.o.hold?.(draft);
-    return { text: `Not done yet: “${draft.words}” is waiting for the person's yes, with a button under your answer. Say in a few words that it is ready for them, never that it is done, and don’t ask them to say yes to you.`, changed: true };
+    return { text: `Not done yet: “${draft.words}” is under your answer, with a button that does it. That card says what it is and that it waits, so don’t write about the button, a yes or it not being done. Say only what they need to know to choose, in a line.`, changed: true };
   }
 
   /** "A dashboard of my projects" is all of them that are going, the ones doing badly first: any the model left off. */
@@ -378,7 +514,7 @@ export class Hands {
       case 'add_to':
         return this.addTo(a, signal);
       case 'edit_note':
-        return this.edit(text(a.note, 400), list(a.changes).map(object));
+        return this.factsReworded(a, signal) ?? this.edit(text(a.note, 400), list(a.changes).map(object));
       case 'arrange': {
         let said = '';
         const r = await this.reword(text(a.note, 400), 'Set out', (before) => {
@@ -490,6 +626,8 @@ export class Hands {
     const boards = place?.within ? [] : await this.boards(words);
     if (boards.length) parts.push(`Canvases and dashboards (read opens one):\n${this.o.fence(boards.join('\n'), { from: 'their canvases', kind: 'note' })}`);
     if (found.passages.length) parts.push(this.show(found.passages));
+    const more = this.alsoSay(words, new Set(found.passages.map((p) => p.path)), place?.within);
+    if (more.length) parts.push(`Every other note that has these words, by its path (read opens one):\n${this.o.fence(more.join('\n'), { from: 'their notes', kind: 'note' })}`);
     // The words in pictures and PDFs, and in the documents in projects' folders.
     const pictures = place?.within ? [] : (host.pictureWords?.search(words, 4) ?? []);
     if (pictures.length) parts.push(this.o.fence(pictures.map((p) => `${p.path}${p.page ? ` (page ${p.page})` : ''}\n${p.lines.slice(0, 3).map((l) => `  ${l.slice(0, 200)}`).join('\n')}`).join('\n'), { from: 'pictures and PDFs', kind: 'file' }));
@@ -501,6 +639,22 @@ export class Hands {
     if (!parts.length || (!found.passages.length && !pictures.length && !boards.length && parts.length < 2)) return { text: `${parts.join('\n')}${parts.length ? '\n' : ''}Nothing matches “${words}”. Try other words for it, fewer words, or look in the folder it would be in.` };
     if (found.thin) parts.push('None of this matches closely. Try other words before you say it isn’t there.');
     return { text: parts.join('\n\n') };
+  }
+
+  /** The rest of the notes with all of the words in them, by path: the pieces above are only the closest few, and "all of
+   *  them" needs the whole list. None when there are so many that the words say nothing. */
+  private alsoSay(words: string, shown: ReadonlySet<string>, within?: string): string[] {
+    const wanted = [...new Set(terms(words))];
+    if (!wanted.length || wanted.length > 8) return [];
+    const { through } = this.o;
+    const out: string[] = [];
+    for (const m of through.allMeta()) {
+      if (shown.has(m.path) || isPrivatePath(m.path) || (within && m.path !== within && !m.path.startsWith(`${within}/`))) continue;
+      const own = new Set(terms(`${m.title}\n${through.content(m.path) ?? ''}`));
+      if (wanted.every((w) => own.has(w))) out.push(m.path);
+      if (out.length > 60) return [];
+    }
+    return out;
   }
 
   /** Passages as the model reads them: each under its id, its note and its heading. */
@@ -838,8 +992,22 @@ export class Hands {
   private projectFacts(a: Args, signal?: AbortSignal): Promise<Did> | null {
     const rel = this.acts.noteAt(text(a.note, 400));
     const facts = Object.entries(object(a.set));
-    if (!rel || !this.isProject(rel) || !facts.length || list(a.remove_tags).length || !this.action('project_set_field') || !facts.every(([k, v]) => PROJECT_FACTS.has(k) && (v === null || typeof v === 'string' || typeof v === 'number'))) return null;
-    return this.each(facts.map(([field, value]) => () => this.act('project_set_field', { project: rel, field, value }, signal)));
+    if (!rel || !this.isProject(rel) || !facts.length || list(a.remove_tags).some((t) => this.hasTag(rel, text(t, 80))) || !this.action('project_set_field') || !facts.every(([k, v]) => PROJECT_FACTS.has(k) && (v === null || typeof v === 'string' || typeof v === 'number'))) return null;
+    return this.each(facts.map(([field, value]) => () => this.act('project_set_field', { project: rel, field, value: field === 'status' ? statusSaid(value) : value }, signal)));
+  }
+
+  /** A project's facts changed as words at the top of its note ("status: on hold" to "status: done"): the same as setting
+   *  them, so they go the way a fact does and not in pencil. */
+  private factsReworded(a: Args, signal?: AbortSignal): Promise<Did> | null {
+    const line = /^\s*(status|health|progress|owner|started|due)\s*:\s*(\S.*?)\s*$/i;
+    const pairs = list(a.changes).map((c) => [line.exec(text(object(c).find, 200)), line.exec(text(object(c).put, 200))] as const);
+    if (!pairs.length || pairs.some(([was, now]) => !was || !now || was[1].toLowerCase() !== now[1].toLowerCase())) return null;
+    return this.projectFacts({ note: a.note, set: Object.fromEntries(pairs.map(([, now]) => [now![1].toLowerCase(), now![2].replace(/^["']|["']$/g, '')])) }, signal);
+  }
+
+  private hasTag(rel: string, tag: string): boolean {
+    const own = this.o.host.index.get(rel)?.tags ?? [];
+    return own.some((t) => t.replace(/^#/, '').toLowerCase() === tag.replace(/^#/, '').trim().toLowerCase());
   }
 
   private addTasks(tasks: Args[], signal?: AbortSignal): Promise<Did> {
@@ -856,23 +1024,59 @@ export class Hands {
         }
         // Already on its list: said once, so the same job isn't there twice.
         const page = t.project ? this.projectNamed(text(t.project, 300)) : null;
-        const there = page && !this.sentBack.has(`twice:${what}`) ? /^[ \t]*[-*] \[ \] (.+)$/gm : null;
-        if (page && there)
-          for (const m of (this.o.through.content(page) ?? '').matchAll(there))
-            if (sameJob(what, m[1])) {
-              this.sentBack.add(`twice:${what}`);
-              return Promise.resolve({ text: `Not added: it is already on the list as “${m[1].slice(0, 200)}”. If its day or its person is what is to change, change that one; send it again only if they want both.`, isError: true, shown: '' });
-            }
+        const its = page && !this.sentBack.has(`twice:${what}`) ? this.onTheList(what, page) : null;
+        // What was done says the day it was given: left out, the answer has been known to say it has none.
+        const on = async (done: Promise<Did>): Promise<Did> => {
+          const r = await done;
+          return r.isError || !day ? r : { ...r, text: `${r.text}\nIts day: ${day}.` };
+        };
+        const add = (words: string, who = ''): Promise<Did> =>
+          on(
+            t.project && this.action('project_add_next_step')
+              ? this.act('project_add_next_step', { project: t.project, what: words, ...(who ? { who } : {}), ...(day ? { when: day } : {}) }, signal)
+              : this.act('capture', { text: `${who ? `${who}: ` : ''}${words}${day ? ` ${/^(?:on|by|next|this|tomorrow|today)\b/i.test(day) ? day : `by ${day}`}` : ''}`, kind: 'task' }, signal),
+          );
+        if (its) {
+          // Asked for on a day of theirs, and it is on their list already: that one gets the day.
+          if (day && dayWasSaid(day, this.o.question, (this.o.typed ?? []).join('\n'))) {
+            const { title, owner } = splitTaskOwner(its.words, this.o.now ?? new Date());
+            const other = owner && !isPerson(owner, this.o.me ?? undefined) ? (owner.split(/\s+/)[0] ?? '') : '';
+            if (!other || new RegExp(`\\b${other.replace(/[^\p{L}\p{N}]/gu, '.')}\\b`, 'iu').test(this.o.question)) return on(this.act('reschedule_task', { tasks: [{ task: its.words, note: its.path, when: day }] }, signal));
+            // Somebody else has it: that one stays theirs, and what goes on the list is asking them.
+            return add(`Ask ${other} about “${title}”`);
+          }
+          this.sentBack.add(`twice:${what}`);
+          return Promise.resolve({ text: `Not added: it is already on the list as “${its.text.slice(0, 200)}”. If its day or its person is what is to change, change that one; send it again only if they want both.`, isError: true, shown: '' });
+        }
         // A day nobody has said is theirs to pick: it goes back once.
         if (day && !this.sentBack.has(`day:${what}`) && !dayWasSaid(day, this.o.question, `${(this.o.typed ?? []).join('\n')}\n${this.o.answered ?? ''}`)) {
           this.sentBack.add(`day:${what}`);
           return Promise.resolve({ text: `Not added yet: nobody has said ${day} for “${what.slice(0, 160)}”. Send it again without a day; with it only if their notes give that day for this very job.`, isError: true, shown: '' });
         }
         const who = isAbout(what, named) ? '' : named;
-        if (t.project && this.action('project_add_next_step')) return this.act('project_add_next_step', { project: t.project, what, ...(who ? { who } : {}), ...(day ? { when: day } : {}) }, signal);
-        return this.act('capture', { text: `${who ? `${who}: ` : ''}${what}${day ? ` ${/^(?:on|by|next|this|tomorrow|today)\b/i.test(day) ? day : `by ${day}`}` : ''}`, kind: 'task' }, signal);
+        return add(what, who);
       }),
     );
+  }
+
+  /** The same job where it is still to do already: on the project's page, or in a note that is for the project. */
+  private onTheList(what: string, page: string): { words: string; text: string; path: string } | null {
+    const { through, host } = this.o;
+    const now = this.o.now ?? new Date();
+    const same = (path: string, all: readonly { words: string; text: string; done: boolean; reminder?: unknown }[]) => {
+      const t = all.find((x) => !x.done && !x.reminder && sameJob(what, x.words));
+      return t ? { words: t.words, text: t.text, path } : null;
+    };
+    const here = same(page, findAllTasks(through.content(page) ?? '', now));
+    if (here) return here;
+    const name = (through.get(page)?.title ?? fileTitle(page)).toLowerCase();
+    for (const { path } of host.index.tasks()) {
+      const note = path === page || isPrivatePath(path) ? undefined : through.get(path);
+      if (!note || !String(note.props?.project ?? '').toLowerCase().includes(name)) continue;
+      const found = same(path, findAllTasks(through.content(path) ?? '', now));
+      if (found) return found;
+    }
+    return null;
   }
 
   private changeTasks(tasks: Args[], signal?: AbortSignal): Promise<Did> {

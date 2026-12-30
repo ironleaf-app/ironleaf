@@ -2,7 +2,7 @@
 // what reads like it. For a list: the note under the pointer or the keys, read before it is opened. For Today: what
 // changed lately, to pick up where you were.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isoDay } from '../../../shared/days';
 import { isPrivatePath } from '../../../shared/private';
 import { isProjectProps } from '../../../shared/project-file';
@@ -26,6 +26,7 @@ import type { TabState } from '../state/workspace';
 import { begin, useDayFacts } from './asks';
 import { useGlance } from './glance';
 import { LOOKS } from './looks';
+import { setHollow } from './push';
 import { withoutProps } from './sheets/note/changes';
 import { Side } from './sheets/note/Side';
 import { daysSaid, dayWords, plainLine } from './words';
@@ -42,7 +43,7 @@ export const besideOf = (tab: TabState): 'look' | 'near' | null => { const kind 
 /** A day's note often opens with its own day, which its name has said already. */
 const sayDate = (words: string): boolean => /^(?:\p{L}+,? )?\d{1,2} \p{L}+ \d{4}$/u.test(words.trim());
 
-const where = (e: { ctrlKey: boolean; metaKey: boolean }) => (e.ctrlKey || e.metaKey ? 'tab' : 'current');
+const where = (e: { ctrlKey: boolean; metaKey: boolean }) => (e.ctrlKey || e.metaKey ? 'beside' : 'current');
 
 interface Card {
   path: string;
@@ -184,12 +185,13 @@ function Look({ tab }: { tab: TabState }) {
         {own.show(seen)}
       </section>
     );
-  if (!at || !note || !page) return null;
+  if (!at || !note) return <div className="d-look" data-none><p>The row you point at shows here.</p></div>;
+  if (!page) return <div className="d-look" data-none />;
   return (
     <button type="button" className="d-look" onClick={(e) => (at.line === undefined ? A.openPath(at.path, { where: where(e) }) : A.openAtLine(at.path, at.line, where(e)))}>
       <b>{saidTitle(note.title, note.label)}</b>
       <small>{at.path.split('/').slice(0, -1).join(' / ')}</small>
-      <div className="markdown" inert dangerouslySetInnerHTML={{ __html: page.html }} />
+      {page.html.trim() ? <div className="markdown" inert dangerouslySetInnerHTML={{ __html: page.html }} /> : <p>Nothing is written in it yet.</p>}
     </button>
   );
 }
@@ -251,12 +253,26 @@ function Lately() {
   );
 }
 
-export function Nearby({ tab, x, width }: { tab: TabState; x: number; width: number }) {
+/** `at`: where it lies; nowhere while it has nothing in it, when it waits out of sight for something to show. */
+export function Nearby({ tab, at: lies }: { tab: TabState; at: { x: number; width: number } | null }) {
   const kind = kindOf(tab);
+  const ref = useRef<HTMLElement>(null);
+  const { type, path } = tab;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || kind === 'list') return;
+    let timer = 0;
+    const read = () => setHollow({ type, path }, ![...el.children].some((c) => !c.matches('.d-near-hide') && c.textContent?.trim()));
+    const soon = (ms: number) => (clearTimeout(timer), (timer = window.setTimeout(read, ms)));
+    soon(900);
+    const watch = new MutationObserver(() => soon(300));
+    watch.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => (clearTimeout(timer), watch.disconnect());
+  }, [kind, type, path]);
   const at = useGlance(tab.id);
   const project = useApp((s) => tab.mode === 'page' && isProjectProps(s.byPath.get(tab.path ?? '')?.props));
   return (
-    <aside className="d-near d-scroll" aria-label="Nearby" style={{ '--x': `${x}px`, '--w': `${width}px` } as React.CSSProperties}>
+    <aside ref={ref} className="d-near d-scroll" aria-label="Nearby" data-kind={kind ?? undefined} inert={!lies} hidden={!lies} style={{ '--x': `${lies?.x ?? 0}px`, '--w': `${lies?.width ?? 300}px` } as React.CSSProperties}>
       {kind === 'note' ? <div className="n-beside"><Asks note={tab.path!} /><Side key={tab.path} path={tab.path!} whole={project} /><Neighbours path={tab.path!} held whole={project} /></div> : kind === 'list' ? <Look tab={tab} /> : kind === 'pack' ? (at ? <><Look tab={tab} /><div className="d-cards"><Neighbours key={at.path} path={at.path} /></div></> : <LatelyIn id={moduleOfTab(tab) ?? ''} />) : <Lately />}
       <button type="button" className="d-tool d-near-hide" title="Hide this column" aria-label="Hide what is beside the page" onClick={() => (notebookAt(tab.path) ? showBookBeside(false) : void savePrefs({ beside: false }))}><Icon name="sidebarRight" size={15} /></button>
     </aside>

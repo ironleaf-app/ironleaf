@@ -21,7 +21,7 @@ import { passage } from '../../../../../shared/words';
 /** The place a number points at: the note, laid beside the conversation, at that line. */
 export function openSource(s: ChatSource, e: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): void {
   const where = A.whereOf(e);
-  if (s.meetingDecision) return void openMeetingPassage(s.path, 'decisions', s.meetingDecision, where === 'tab' ? 'tab' : 'current');
+  if (s.meetingDecision) return void openMeetingPassage(s.path, 'decisions', s.meetingDecision, where === 'beside' ? 'beside' : 'current');
   A.openPath(s.path, { where, ...(s.line === undefined ? {} : { line: s.line, span: 0 }) });
 }
 
@@ -37,13 +37,16 @@ function marked(html: string, sources: readonly ChatSource[], pending: boolean):
   });
 }
 
+/** A note that isn't there (any more) by its name alone: a link would offer to make it. */
+const named = (html: string): string => html.replace(/<a class="internal-link is-unresolved"[^>]*>([\s\S]*?)<\/a>/g, '<span>$1</span>');
+
 export function Words({ m, on, onMark }: { m: ChatMessage; on: number | null; onMark(n: number | null): void }) {
   // Links to notes the answer itself made are found once those notes are listed.
   const notes = useApp((s) => s.notes);
   const words = wholeMarks(useSmoothText(m.content, !!m.pending));
   const box = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the notes decide which links are found
-  const html = useMemo(() => marked(renderMarkdown(words, { remoteImages: false }), m.sources ?? [], !!m.pending), [words, m.sources, m.pending, notes]);
+  const html = useMemo(() => named(marked(renderMarkdown(words, { remoteImages: false }), m.sources ?? [], !!m.pending)), [words, m.sources, m.pending, notes]);
   // Charts, diagrams and sums are drawn once the words have stopped moving.
   useEffect(() => {
     if (!m.pending && box.current) void hydrate(box.current);
@@ -97,11 +100,18 @@ function sayNone(box: HTMLElement, none: ChatMessage['none']): void {
 
 const SHOWN = 6;
 
+/** The sources worth a place beside an answer: the numbered ones; without numbers, those its words don't already link
+ *  to. A note that has gone since is left out. */
+export function worthShowing(m: ChatMessage, there: (path: string) => boolean): ChatSource[] {
+  const here = (m.sources ?? []).filter((s) => !/\.md$/i.test(s.path) || there(s.path));
+  const cited = here.filter((s) => s.n);
+  const said = m.content.toLowerCase();
+  return cited.length ? cited : here.filter((s) => !said.includes(`[[${s.title.toLowerCase()}`) && !said.includes(`[[${s.path.replace(/\.md$/i, '').toLowerCase()}`));
+}
+
 /** Where the answer came from: beside it on a wide sheet, under it on a narrow one. */
-export function From({ sources, on, onMark }: { sources: readonly ChatSource[]; on: number | null; onMark(n: number | null): void }) {
+export function From({ list, on, onMark }: { list: readonly ChatSource[]; on: number | null; onMark(n: number | null): void }) {
   const [all, setAll] = useState(false);
-  const cited = sources.filter((s) => s.n);
-  const list = cited.length ? cited : sources;
   if (!list.length) return null;
   const shown = all || list.length <= SHOWN + 1 ? list : list.slice(0, SHOWN);
   return (
@@ -131,7 +141,7 @@ export function Doing({ steps, quiet }: { steps: readonly ChatStep[]; quiet: boo
   if (!last.length && quiet) return null;
   return (
     <ol className="a-doing d-pencil" aria-live="polite">
-      {last.length ? last.map((s, i) => <li key={`${steps.length - last.length + i}`} data-now={i === last.length - 1 || undefined}>{stepWords(s)}</li>) : <li data-now>Reading your question</li>}
+      {last.length ? last.map((s, i) => <li key={`${steps.length - last.length + i}`} data-now={i === last.length - 1 || undefined}>{passage(stepWords(s), 110)}</li>) : <li data-now>Reading your question</li>}
     </ol>
   );
 }
@@ -141,7 +151,7 @@ export function Did({ steps }: { steps: readonly ChatStep[] }) {
   const did = steps.filter((s) => s.kind !== 'say');
   if (!did.length) return null;
   const words = foldSteps(did);
-  if (did.length === 1) return <p className="a-did d-pencil"><StepLine s={did[0]} /></p>;
+  if (did.length === 1 && did[0].kind !== 'search') return <p className="a-did d-pencil"><StepLine s={did[0]} /></p>;
   return (
     <details className="a-did d-pencil">
       <summary>{words}</summary>

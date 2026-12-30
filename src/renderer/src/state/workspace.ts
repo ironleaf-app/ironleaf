@@ -55,6 +55,8 @@ export interface TabState {
   from?: string;
   /** Laid down beside on purpose (Ctrl+click): a plain click in the sheet before it does not take it away. */
   kept?: boolean;
+  /** The sheet this one was asked for beside (Ctrl+click, “Open beside”): the two lie open together. */
+  by?: string;
   /** The page's own tab (a project's Overview, Key dates…): in history, so Back returns to the tab it was on. */
   section?: string;
   /** Pane-scoped transient navigation parameters (target line, canvas card, comment thread, date, filter). */
@@ -115,10 +117,11 @@ export interface Workspace {
 export const CALM = 2;
 
 /**
- * Where something opens: `current` lays it right of the sheet in front, in place of what was opened from there before;
- * `fresh` starts a new trail (the pinned sheets stay); the others lay it beside and keep everything. Three words for
- * one thing, because pages from before the desk still say `tab`, `right`, `down` and `beside`. `turn` turns the sheet in
- * front to it, as the pages of a notebook turn; `instead` does so with no way back, for a place that only led there.
+ * Where something opens: `current` lays it over the sheet in front, which folds to its edge, in place of what was opened
+ * from there before; `tab` does too and keeps that; `fresh` starts a new trail (the pinned sheets stay). `beside` (`right`
+ * and `down`, from before the desk) is the one way two lie open together, so only somebody asking for it says it. `turn`
+ * turns the sheet in front to it, as the pages of a notebook turn; `instead` does so with no way back, for a place that
+ * only led there.
  */
 export type Where = 'current' | 'fresh' | 'tab' | 'right' | 'down' | 'beside' | 'turn' | 'instead';
 
@@ -295,6 +298,22 @@ function bringForward(ws: Workspace, group: Group, tab: TabState, place: Place, 
   return activate(next, group.id, tab.id);
 }
 
+/** The sheet that lies open with this one, because somebody asked for the two of them. */
+export function pairOf<T extends Pick<TabState, 'id' | 'by'>>(tabs: readonly T[], id: string): T | undefined {
+  const at = tabs.findIndex((t) => t.id === id);
+  if (at < 0) return undefined;
+  const [left, right] = [tabs[at - 1], tabs[at + 1]];
+  return left && tabs[at].by === left.id ? left : right?.by === id ? right : undefined;
+}
+
+/** This sheet on its own again: the one that lay open with it folds to its edge. */
+export function alone(ws: Workspace, tabId: string): Workspace {
+  const group = findTab(ws, tabId)?.group;
+  const other = group && pairOf(group.tabs, tabId);
+  if (!group || !other) return ws;
+  return setGroup(ws, { ...group, tabs: group.tabs.map((t) => ((t.id === tabId && t.by === other.id) || (t.id === other.id && t.by === tabId) ? { ...t, by: undefined } : t)) });
+}
+
 const moved = (ws: Workspace): Workspace => ({ ...ws, nav: (ws.nav ?? 0) + 1 });
 
 export function open(ws: Workspace, place: Place, where: Where = 'current', mode?: ViewMode): Workspace {
@@ -309,13 +328,21 @@ export function open(ws: Workspace, place: Place, where: Where = 'current', mode
     if (same?.pinned) return bringForward(kept.length === group.tabs.length ? ws : moved(setGroup(ws, { ...group, tabs: kept, active: same.id })), findGroup(ws, group.id)!, same, place, mode);
     const alone = same && kept.length + 1 === group.tabs.length;
     if (alone) return bringForward(ws, group, same, place, mode);
-    const sheet = same ? { ...same, from: undefined, kept: undefined, ...(mode ? { mode } : {}), ...(place.section !== undefined ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) } : sheetOf(place, mode, {});
+    const sheet = same ? { ...same, from: undefined, kept: undefined, by: undefined, ...(mode ? { mode } : {}), ...(place.section !== undefined ? { section: place.section } : {}), ...(place.navParams ? { navParams: place.navParams } : {}) } : sheetOf(place, mode, {});
     if (!same) disarmRestore(sheet.id);
     return moved({ ...setGroup(ws, { ...group, tabs: [...kept, sheet], active: sheet.id }), activeGroup: group.id });
   }
 
   // Already on the desk: it comes forward, wherever it lies. Nothing is ever laid down twice.
+  const asked = where === 'beside' || where === 'right' || where === 'down';
   const same = group.tabs.find((t) => t.id !== here?.id && shows(t, place));
+  if (same && asked && here && here.type !== 'empty' && !same.pinned && !shows(here, place)) {
+    // Asked for beside this one: it is moved next to it.
+    const rest = group.tabs.filter((t) => t.id !== same.id);
+    const to = rest.findIndex((t) => t.id === here.id) + 1;
+    const next = { ...group, tabs: [...rest.slice(0, to), { ...same, kept: true, by: here.id }, ...rest.slice(to)] };
+    return bringForward(setGroup(ws, next), next, same, place, mode);
+  }
   if (same) return bringForward(ws, group, same, place, mode);
 
   // The page in front turning to another part of itself, or to the next page of its notebook.
@@ -330,7 +357,9 @@ export function open(ws: Workspace, place: Place, where: Where = 'current', mode
 
   // The next sheet, laid to the right of this one.
   const at = here ? group.tabs.findIndex((t) => t.id === here.id) : -1;
-  const sheet = sheetOf(place, mode, { ...(here ? { from: here.id } : {}), ...(where === 'current' ? {} : { kept: true }) });
+  // Two lie open together once somebody has asked for two: what is opened from either then takes the other's place.
+  const two = here && here.type !== 'empty' && (asked || !!pairOf(group.tabs, here.id));
+  const sheet = sheetOf(place, mode, { ...(here ? { from: here.id } : {}), ...(where === 'current' ? {} : { kept: true }), ...(two ? { by: here.id } : {}) });
   const right = group.tabs.slice(at + 1);
   const tabs = [...group.tabs.slice(0, at + 1), sheet, ...(where === 'current' ? right.filter((t) => t.pinned || t.kept) : right)];
   return moved({ ...setGroup(ws, { ...group, tabs, active: sheet.id }), activeGroup: group.id });
@@ -368,7 +397,7 @@ export function twice(ws: Workspace): Workspace {
   const group = activeGroup(ws);
   const here = group.tabs.find((t) => t.id === group.active);
   if (!here || here.type === 'empty') return ws;
-  const copy: TabState = { ...emptyTab(), type: here.type, path: here.path, mode: here.mode, section: here.section, from: here.id, kept: true };
+  const copy: TabState = { ...emptyTab(), type: here.type, path: here.path, mode: here.mode, section: here.section, from: here.id, kept: true, by: here.id };
   const at = group.tabs.findIndex((t) => t.id === here.id);
   return moved(setGroup(ws, { ...group, tabs: [...group.tabs.slice(0, at + 1), copy, ...group.tabs.slice(at + 1)], active: copy.id }));
 }

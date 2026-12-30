@@ -71,7 +71,7 @@ export function library(o = {}) {
     clean: (rel) => (typeof rel === 'string' && rel && !rel.split('/').includes('..') ? rel.replace(/^\/+/, '') : ''),
     today: () => 'Thursday 10 December 2026, 3:00 pm',
     now: () => new Date(2026, 11, 10, 15, 0),
-    suggest: { on: () => !!o.asks, pending: (rel, now) => pencil.pending(rel, now), offer: (rel, now, after) => pencil.offer(rel, now, after), waiting: () => pencil.list().map((e) => e.path) },
+    suggest: { on: () => !!o.asks || !!o.always, always: () => !!o.always, pending: (rel, now) => pencil.pending(rel, now), offer: (rel, now, after) => pencil.offer(rel, now, after), waiting: () => pencil.list().map((e) => e.path) },
     memory: { facts: () => facts, remember: (fact) => (facts.push({ fact, updated: '' }), { kept: true, words: 'Kept.' }), forget: () => ({ forgot: [], words: 'Nothing like that is kept.' }) },
     ...o.host,
   };

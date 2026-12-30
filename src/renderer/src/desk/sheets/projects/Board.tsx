@@ -40,7 +40,7 @@ export function Board({ cards, by, today, canEdit, change, finish, menu, api, ne
   const book: TicketBook<Card> = {
     id: (c) => c.path,
     name: (c) => c.name,
-    open: (c, e) => A.openPath(c.path, { where: e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'tab' : 'current' }),
+    open: (c, e) => A.openPath(c.path, { where: e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'beside' : 'current' }),
     menu,
     done: () => false,
     lift: (e, c) => {

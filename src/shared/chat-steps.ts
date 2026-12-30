@@ -34,7 +34,7 @@ export const stepWords = (s: ChatStep): string => (s.times && s.times > 1 ? `${s
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const DID: [ChatStep['kind'], (n: number) => string][] = [
-  ['search', (n) => (n === 1 ? 'searched once' : `searched ${often(n)}`)],
+  ['search', (n) => (n === 1 ? 'searched your notes' : `searched ${often(n)}`)],
   ['read', (n) => `read ${many(n, 'note')}`],
   ['list', (n) => `looked through ${many(n, 'list')}`],
   ['pc', (n) => `looked in ${many(n, 'folder')} on this PC`],
@@ -46,10 +46,11 @@ const joined = (parts: string[]) => (parts.length < 2 ? (parts[0] ?? '') : `${pa
 const sentence = (s: string) => s.charAt(0).toLocaleUpperCase('en-AU') + s.slice(1);
 
 /** A finished answer's steps in one line: their own words when there are one or two, what they came to when there are
- *  more ("Searched twice, read 3 notes and made 1 change"). Thinking aloud isn't counted. */
+ *  more ("Searched twice, read 3 notes and made 1 change"). What it searched for is its own business: that is only said
+ *  as a search. Thinking aloud isn't counted. */
 export function foldSteps(steps: ChatStep[]): string {
   const did = steps.filter((s) => s.kind !== 'say');
-  if (did.length <= 2) return did.map((s, i) => (i ? `then ${stepWords(s).charAt(0).toLocaleLowerCase('en-AU')}${stepWords(s).slice(1)}` : stepWords(s))).join(', ');
+  if (did.length <= 2 && !did.some((s) => s.kind === 'search')) return did.map((s, i) => (i ? `then ${stepWords(s).charAt(0).toLocaleLowerCase('en-AU')}${stepWords(s).slice(1)}` : stepWords(s))).join(', ');
   const count = (kind: ChatStep['kind']) => did.reduce((n, s) => (s.kind === kind ? n + (s.times ?? 1) : n), 0);
   return sentence(joined(DID.flatMap(([kind, say]) => (count(kind) ? [say(count(kind))] : []))));
 }

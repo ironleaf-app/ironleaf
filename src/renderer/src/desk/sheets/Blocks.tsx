@@ -55,7 +55,7 @@ export function BlocksSheet({ tab }: SheetProps) {
   }, [lost, tab.path]);
   const menu = (): MenuItem[] => [
     { label: 'Make a copy…', icon: 'copy', run: () => void newBlock({ about: one!.about, starts: one!.starts, ...one!.code }, `${one!.name} two`) },
-    ...(one!.path ? [{ label: 'Open its note', icon: 'file', run: () => A.openPath(one!.path!, { where: 'beside' }) } satisfies MenuItem, { separator: true } as MenuItem, { label: 'Put it in the Bin', icon: 'trash', danger: true, run: () => void A.trashPath(one!.path!).then((gone) => gone && openBlock(null)) } satisfies MenuItem] : []),
+    ...(one!.path ? [{ label: 'Open its note', icon: 'file', run: () => A.openPath(one!.path!, { where: 'tab' }) } satisfies MenuItem, { separator: true } as MenuItem, { label: 'Put it in the Bin', icon: 'trash', danger: true, run: () => void A.trashPath(one!.path!).then((gone) => gone && openBlock(null)) } satisfies MenuItem] : []),
   ];
   const fresh = canEdit && <Btn kind={one ? undefined : 'main'} onClick={() => void newBlock()}>New block</Btn>;
   if (tab.path && tab.path !== 'new' && all && (one || gone === tab.path)) {

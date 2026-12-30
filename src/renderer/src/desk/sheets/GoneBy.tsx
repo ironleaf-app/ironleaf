@@ -98,7 +98,7 @@ export function GoneBySheet({ tab, focused }: SheetProps) {
     await load();
     setGoing('');
   };
-  const open = (g: GoneLine, where: 'beside' | 'tab' = 'beside') => A.openPath(g.path, { where, ...(g.line >= 0 && { line: g.line }) });
+  const open = (g: GoneLine, where: 'beside' | 'tab' = 'tab') => A.openPath(g.path, { where, ...(g.line >= 0 && { line: g.line }) });
 
   const actsFor = (g: GoneLine): Act[] => {
     const aside: Act = { key: 'N', label: 'Not this', run: () => void run(g, () => putAside(g, 'never')) };
@@ -176,7 +176,7 @@ export function GoneBySheet({ tab, focused }: SheetProps) {
                         say={`${g.why}${g.more ? ` ${some(g.more, 'other line', 'other lines', true)} like it in this note.` : ''}`}
                         facts={g.kind !== 'check' && <span data-below="l">{called(g.title)}</span>}
                         title={g.path}
-                        onOpen={(e) => open(g, e.ctrlKey || e.metaKey ? 'tab' : 'beside')}
+                        onOpen={(e) => open(g, e.ctrlKey || e.metaKey ? 'beside' : 'tab')}
                         onNear={() => setGlance(tab.id, { path: g.path, line: Math.max(0, g.line) })}
                         cells={
                           <>
@@ -191,7 +191,7 @@ export function GoneBySheet({ tab, focused }: SheetProps) {
                           </>
                         }
                         menu={() => [
-                          { label: 'Open it in a new tab', icon: 'newTab', run: () => open(g, 'tab') },
+                          { label: 'Open beside', icon: 'splitRight', run: () => open(g, 'beside') },
                           { separator: true },
                           ...acts.toReversed().map((a): MenuItem => ({ label: a.label, hotkey: a.key, disabled: writes(a) && !canEdit, ...(a.menu ? { submenu: a.menu() } : { run: a.run }) })),
                         ]}

@@ -10,6 +10,7 @@ import { EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { applyHunks, mapHunks, minimalChange, placeHunks, rebaseHunks, type Hunk } from '../../../shared/note-diff';
 import type { NoteSuggestionEvent } from '../../../shared/types';
+import { pencilBy } from './chat';
 import { docs } from './docs';
 import { editorsOf, getWorkspace, setWorkspace } from './layout';
 import { prefs, toast } from './store';
@@ -262,3 +263,5 @@ export async function reviewSuggestions(path: string): Promise<void> {
   for (let i = 0; i < 30 && !editorsOf(path)[0]?.view(); i++) await new Promise((r) => setTimeout(r, 50));
   reveal(path, true);
 }
+
+pencilBy({ left: (path) => suggestionsOf(path)?.hunks.length ?? 0, keep: keepAllFromChat, rubOut: discardAllSuggestions });

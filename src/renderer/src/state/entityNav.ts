@@ -1,5 +1,5 @@
 // Universal entity navigation router: opens any of the 15 canonical EntityRef kinds through one consistent path,
-// honouring unified click/key modifiers (plain = current, Ctrl/Cmd = new tab, Alt = beside split, Shift = pop-out).
+// honouring unified click/key modifiers (plain = current, Ctrl/Cmd or Alt = beside, Shift = pop-out).
 
 import type { EntityRef } from '../../../shared/entity-ref';
 import { notebookTabPath } from '../../../shared/notebook';

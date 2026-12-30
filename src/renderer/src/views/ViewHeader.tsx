@@ -67,7 +67,7 @@ function wayTo(tab: TabState, above: PageNote[]): CrumbStep[] {
   if (folders.length && folders[folders.length - 1] === titleOf(tab.path)) folders = folders.slice(0, -1);
   return folders.slice(-3).map((name, i, shown) => {
     const upTo = folders.slice(0, folders.length - shown.length + i + 1).join('/');
-    return { key: upTo, label: name, title: `Open ${name}`, onClick: (e) => (isPrivatePath(folders[0]) ? openPrivate() : openNotesFolder(upTo, e.ctrlKey || e.metaKey ? 'tab' : 'current')) };
+    return { key: upTo, label: name, title: `Open ${name}`, onClick: (e) => (isPrivatePath(folders[0]) ? openPrivate() : openNotesFolder(upTo, e.ctrlKey || e.metaKey ? 'beside' : 'current')) };
   });
 }
 

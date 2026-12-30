@@ -1174,6 +1174,7 @@ null. */
   }
   settings.aiStatus = aiStatus;
   ai.modelName = (choice) => aiStatus(choice ?? null).modelName;
+  ai.me = () => (vault ? todayData(index, undefined).me || null : null);
 
   function modelsView(): ModelsView {
     const view = models.view();

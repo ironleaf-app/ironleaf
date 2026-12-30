@@ -338,6 +338,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'journal', group: 'write', title: 'Journal with a prompt a day', words: 'A rotating prompt for the day note, a writing streak and a year of days as a heatmap. Kept on this PC.', target: cmd('journal') },
   /* end wave B */
   /* wave B2 */
+  { id: 'push-out', group: 'organise', title: 'Push a page out', words: 'The arrows at the top of a page make it fill the window: nothing beside it, and its words the whole way across. Press them again and it goes back.', target: cmd('push-out') },
   { id: 'look', group: 'organise', title: 'Your own look', words: 'Twenty-eight looks to start from, by day and by night, then your own colours, letters, corners and space. Keep it, or give it to someone as a file.', target: cmd('look') },
   { id: 'query-blocks', group: 'organise', title: 'Query blocks', words: 'A live table, list, board or calendar of notes, tasks or typed lines inside any note, from a few plain rules.', target: cmd('insert-query') },
   { id: 'typed-lines', group: 'write', title: 'Typed lines', words: 'Any line can be a small record: “idea:: a herb shelf [cost:: 40]”, listed by query blocks across your notes.', target: cmd('insert-typed-line') },

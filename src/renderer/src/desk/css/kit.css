@@ -64,6 +64,8 @@ select.d-box { appearance: base-select; display: flex; align-items: center; just
 /* A page takes the sheet it lies on; only one that is a single question keeps to a column. */
 .d-page { max-width: max(2160px, 90cqi); margin-inline: auto; padding: clamp(10px, 2.4cqi, 30px) clamp(var(--s-5), 3.6cqi, var(--s-6)) var(--s-7); }
 .d-page[data-narrow] { max-width: clamp(800px, 42cqi, 1040px); }
+/* Pushed out, a page and its words take all the sheet there is. */
+.d-sheet[data-out] .d-page { max-width: none; }
 .d-page-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-3) var(--s-5); margin-bottom: var(--s-5); }
 .d-page-top > div:first-child { flex: 1 1 320px; min-width: 0; }
 .d-page-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }

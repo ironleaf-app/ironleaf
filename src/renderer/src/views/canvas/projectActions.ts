@@ -33,7 +33,7 @@ export function useProjectActionRows(paths: string[]): ActionRows {
 }
 
 /** A dashboard action opens its editable project row or cites the line in its source note. */
-export function openDashboardAction(action: VaultRecord, where: 'current' | 'tab'): void {
+export function openDashboardAction(action: VaultRecord, where: 'current' | 'beside'): void {
   if (action.item || action.line === undefined) return openRecordPage(action, where);
   openPath(action.path, { where, line: action.line, mode: 'reading', reuse: true });
 }

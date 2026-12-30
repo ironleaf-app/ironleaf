@@ -21,7 +21,7 @@ import { Btn, Key, None, Part, Pick, PickOne, Row, Rows, SheetPage, Tool, Wait, 
 import { openTurned } from '../../parts/meets/turned';
 import { useAnswer } from '../work/answer';
 import { factWords } from '../words';
-import { Did, Doing, From, Words } from './ask/Answer';
+import { Did, Doing, From, Words, worthShowing } from './ask/Answer';
 import { canAnswer, lastWords, useFound, type Found, type FoundPart, type Order, type Said } from './find/found';
 import { WAYS } from './find/ways';
 import { Answered } from './find/Answered';
@@ -136,6 +136,8 @@ export function FindSheet({ tab, focused }: SheetProps) {
   const area = usePick('search');
   const kept = useBookmarks().filter((b) => b.type === 'search');
   const { answer, ask, stop, clear } = useAnswer();
+  const there = useApp((s) => s.byPath);
+  const beside = answer && !answer.m.pending ? worthShowing(answer.m, (p) => there.has(p)) : [];
   const [on, setOn] = useState<number | null>(null);
   const q = words.trim();
   const [told, askAgain] = useAnswered(q);
@@ -311,7 +313,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
         {told && !answer && (total > 0 || !found.busy) && <Answered told={told} onSettled={askAgain} />}
         {q && canAnswer() && (answer ? (
           <section className="f-answer" aria-label="Answer">
-            <div className="a-answer" data-from={(!answer.m.pending && !!answer.m.sources?.length) || undefined}>
+            <div className="a-answer" data-from={beside.length > 0 || undefined}>
               <div className="a-body">
                 {answer.m.pending ? <Doing steps={answer.m.steps ?? []} quiet={!!answer.m.content} /> : <Did steps={answer.m.steps ?? []} />}
                 {answer.m.content && <Words m={answer.m} on={on} onMark={setOn} />}
@@ -325,7 +327,7 @@ export function FindSheet({ tab, focused }: SheetProps) {
                   )}
                 </div>
               </div>
-              {!answer.m.pending && <From sources={answer.m.sources ?? []} on={on} onMark={setOn} />}
+              {beside.length > 0 && <From list={beside} on={on} onMark={setOn} />}
             </div>
           </section>
         ) : (

@@ -289,7 +289,7 @@ export function useNoteBook(def: ViewDef, notes: Notes, near?: (r: ViewRow) => v
         else void link(r, col, named, write);
         return true;
       },
-      open: (r, e) => A.openPath(r.path, { where: e?.button === 1 ? 'tab' : A.whereOf(e as MouseEvent) }),
+      open: (r, e) => A.openPath(r.path, { where: e?.button === 1 ? 'beside' : A.whereOf(e as MouseEvent) }),
       menu: (r) => fileMenu(r.path),
       owns: () => canEdit,
       bin: (these) => void A.trashPaths(these.map((r) => r.path)),

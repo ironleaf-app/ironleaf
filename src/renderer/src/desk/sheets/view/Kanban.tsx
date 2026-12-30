@@ -256,7 +256,7 @@ export function Kanban({ def, notes, book, path, change, add, laidOut, find, ite
   // ── Drawn ──
   const mine: Book<ViewRow> = {
     ...book,
-    open: (r, e) => A.openPath(r.path, { where: e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'tab' : 'right' }),
+    open: (r, e) => A.openPath(r.path, { where: e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'beside' : 'tab' }),
     menu: (r) => [
       { label: 'Move to', icon: 'forward', submenu: columns.filter((g) => g.key).map((g) => ({ label: g.label, checked: colOf(r) === g.key, run: () => void move(held(r), g) })) },
       { label: 'Move to another board', icon: 'board', disabled: fixed, run: () => void elsewhere(held(r)) },

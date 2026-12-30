@@ -25,14 +25,14 @@ async function toTask(s: StickyNote) {
     const next = `${(before ?? '# Tasks').trimEnd()}\n${stickyToTaskLine(s)}\n`;
     if (before === null) await window.nv.notes.create(TASKS, next);
     else await docs.writeThrough(TASKS, next, 'sticky-task');
-    toast('It’s a task now, in Inbox, Tasks.', { label: 'Open', run: () => A.openPath(TASKS, { where: 'beside' }) });
+    toast('It’s a task now, in Inbox, Tasks.', { label: 'Open', run: () => A.openPath(TASKS, { where: 'tab' }) });
   } catch (e) {
     showError(e);
   }
 }
 const toNote = (s: StickyNote) => {
   const { title, markdown } = stickyToNoteContent(s);
-  void A.newNote('', 'beside', markdown, title);
+  void A.newNote('', 'tab', markdown, title);
 };
 const popOut = (s: StickyNote) => void window.nv.stickies.pinWindow({ id: s.slug, color: s.color, alwaysOnTop: true }).catch(showError);
 

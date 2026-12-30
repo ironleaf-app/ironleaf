@@ -312,7 +312,7 @@ function Bench({ tab, path, name, onNote }: { tab: W.TabState; path: string; nam
             {done && !changed ? (
               <p className="dn-said" role="status">
                 Kept. <Word onClick={() => void undoJob(done.id)}>Undo it</Word>
-                {done.made.length > 0 && <> Made {done.made.map((p, i) => <span key={p}>{i ? ', ' : ''}<Word onClick={() => A.openPath(p, { where: 'beside' })}>{A.titleOf(p)}</Word></span>)}.</>}
+                {done.made.length > 0 && <> Made {done.made.map((p, i) => <span key={p}>{i ? ', ' : ''}<Word onClick={() => A.openPath(p, { where: 'tab' })}>{A.titleOf(p)}</Word></span>)}.</>}
               </p>
             ) : (
               <p className="dn-check">

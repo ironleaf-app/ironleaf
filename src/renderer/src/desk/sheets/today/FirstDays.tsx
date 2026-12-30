@@ -115,7 +115,7 @@ function Tries({ guide, written }: { guide: GuideNow; written: boolean }) {
     { id: 'pack', name: 'Say what you use it for', say: 'Money, a house, a business: each adds its own pages, and only when you ask.', run: uses },
     { id: 'template', name: 'Start from a template', say: 'A trip, a reading list, habits, a meeting.', run: () => (guide.try('template'), openStarterPicker()) },
     { id: 'bring', name: 'Bring in notes you have', say: 'From another app or a folder, with their links, tags and tasks.', run: () => (guide.try('bring'), A.openImport()) },
-    { id: 'abilities', name: 'See what the assistant can do', say: 'It answers from your own notes, and asks before it changes one.', run: () => (guide.try('abilities'), A.openAbilities()) },
+    { id: 'abilities', name: 'See what the assistant can do', say: 'It answers from your own notes, and does what you tell it, with Undo.', run: () => (guide.try('abilities'), A.openAbilities()) },
   ];
   const done = (id: string) => (id === 'note' && written) || !!guide.tried?.[id];
   const ticked = all.filter((t) => done(t.id)).length;

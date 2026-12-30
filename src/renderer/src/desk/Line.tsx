@@ -219,6 +219,9 @@ function toldWords(t: Exclude<Answered, { is: 'seen' }>): { does: string; what: 
 }
 const keyOf = (r: Row) => ('holds' in r ? 'holds' : 'told' in r ? 'told' : 'seen' in r ? `seen:${r.seen.thing}` : 'hit' in r ? `hit:${JSON.stringify(r.hit.ref)}` : `${r.intent.kind}:${'path' in r.intent ? r.intent.path : 'command' in r.intent ? r.intent.command : 'setting' in r.intent ? r.intent.setting : 'place' in r.intent ? r.intent.place : 'tag' in r.intent ? r.intent.tag : ''}`);
 
+/** Words that ask the line for a command or a tag, over a conversation too: a mark and a word or three, not a sentence. */
+const isMarked = (words: string): boolean => /^(?:[>/]\s*(?:[^\s/]+(?:\s+\S+){0,3})?|#[\w-]*)$/.test(words.trim());
+
 export function Line() {
   const ws = useWorkspace();
   const front = W.activeTab(ws);
@@ -240,8 +243,9 @@ export function Line() {
   const turn = useRef(0);
   const ctx = useContext(open, talking);
   const typed = useDeferredValue(text);
-  // In a conversation plain words go to it: the rows wait until something else is asked for.
-  const showing = open && !(talking && !typed.trim());
+  // In a conversation what is typed goes to it, and nothing comes up over the answer: only a mark in front asks for
+  // something else (">" or "/" a command, "#" a tag), and Ctrl+K looks for things as it does anywhere.
+  const showing = open && (!talking || isMarked(typed));
 
   useEffect(() => {
     const focus = (words?: string, find = false) => {
@@ -346,7 +350,7 @@ export function Line() {
       return done();
     }
     if ('hit' in row) {
-      openEntity(row.hit.ref, { event: { ctrlKey: where === 'tab' } });
+      openEntity(row.hit.ref, { event: { ctrlKey: where === 'beside' } });
       return done();
     }
     // The line is done with at once: the next thing is often begun while this one is still being saved. What is only
@@ -382,10 +386,10 @@ export function Line() {
       heldOnce('Enter');
       if (e.ctrlKey || e.metaKey) ask();
       // The rows follow a beat behind the typing: Enter means the words in the box now.
-      else if (talking && !showing) ask();
+      else if (talking && !isMarked(text)) ask();
       else {
         const now = typed === text ? rows[at] : readLine(text, ctx)[0];
-        pick(now && 'kind' in now ? { intent: now } : now, e.altKey ? 'tab' : 'current');
+        pick(now && 'kind' in now ? { intent: now } : now, e.altKey ? 'beside' : 'current');
       }
     } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length && !(text.includes('\n') && !e.ctrlKey)) {
       e.preventDefault();
@@ -418,7 +422,7 @@ export function Line() {
               const words = last ? { does: 'Last seen', ...last } : 'intent' in row ? intentWords(row.intent) : 'hit' in row ? { does: '', what: saidTitle(row.hit.title), aside: placeWords(row.hit.subtitle) } : 'told' in row ? toldWords(row.told) : 'holds' in row ? { does: 'Take it apart', what: row.holds, aside: '' } : { does: '', what: '', aside: '' };
               const say = 'hit' in row && row.hit.ref.kind !== 'tag' ? opening(sayWords(row.hit.snippet ?? '', row.hit.title), 110) : '';
               return (
-                <button key={keyOf(row)} type="button" id={`d-found-${i}`} role="option" aria-selected={i === at} tabIndex={-1} className="d-found-row" onPointerMove={() => setOn(i)} onClick={(e) => pick(row, e.ctrlKey || e.metaKey ? 'tab' : 'current')}>
+                <button key={keyOf(row)} type="button" id={`d-found-${i}`} role="option" aria-selected={i === at} tabIndex={-1} className="d-found-row" onPointerMove={() => setOn(i)} onClick={(e) => pick(row, e.ctrlKey || e.metaKey ? 'beside' : 'current')}>
                   <p>
                     {words.does && <em>{words.does}</em>}
                     {words.what}

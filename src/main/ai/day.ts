@@ -119,7 +119,18 @@ function linesAt(today: string | null, tasks: readonly string[], fit: Fit): stri
   const days = [...new Set(lines.map((l) => l.day).filter((d) => d >= now && d <= last))];
   const later = lines.filter((l) => l.day > last).length;
   const late = lines.filter((l) => l.day && l.day < monday);
+  // How many are late as Today counts them: a number made from the lines below would be another one, beside it.
+  const counts = lists.map((x) => x!.late).filter((x): x is Row => !!x && typeof x === 'object');
+  const most = (k: string): number => Math.max(0, ...counts.map((c) => Number(c[k]) || 0));
+  const whole = lines.filter((l) => l.about === 'project due' && l.day && l.day < now).length;
+  const told = [
+    `${most('yours')} of their own (the number Today shows; when you say how many are late, say this one)`,
+    most('others') ? `${most('others')} that somebody else has` : '',
+    most('old') ? `${most('old')} more than a month old` : '',
+    whole ? `${whole} whole project${whole === 1 ? '' : 's'} past the day ${whole === 1 ? 'it was' : 'they were'} due` : '',
+  ].filter(Boolean);
   const out = [
+    counts.length ? `How many are late: ${told.join('; ')}.` : '',
     part('Late from before this week', late.slice(-fit.late), fit.late, true).replace(/\((\d+)\):/, `(${late.length}):`),
     part('Due earlier this week and now late', lines.filter((l) => l.day >= monday && l.day < now), fit.each, true),
     lines.some((l) => l.day === now) ? '' : `Today, ${named(now, now)}: nothing due.`,

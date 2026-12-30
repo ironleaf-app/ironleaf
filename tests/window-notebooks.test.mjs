@@ -127,6 +127,8 @@ test('pages go under one another, fold away, and move with one Undo', async () =
   // To another section, with the page under it.
   await menu('.nb-pg', /Paint and tiles/, /^\s*Move to/, /^\s*Planning/);
   await until(`!document.querySelector('.nb-list').innerText.includes('Paint and tiles')`, 'gone from here');
+  // The page goes first and the one under it straight after.
+  for (let n = 0; n < 60 && !existsSync(at('Bakery move/Planning/Which grout.md')); n++) await new Promise((r) => setTimeout(r, 50));
   assert.ok(existsSync(at('Bakery move/Planning/Paint and tiles.md')) && existsSync(at('Bakery move/Planning/Which grout.md')), 'the page and the one under it');
   await undo();
   await until(`document.querySelector('.nb-list').innerText.includes('Which grout')`, 'both are back');
@@ -188,6 +190,8 @@ test('deleting the open page opens the one beside it, and Undo brings it back', 
   await w.press('.nb-tab', /The new shop/);
   await w.press('.nb-pg', /Opening hours/);
   await isOpen('The new shop', 'Opening hours');
+  // The page takes the keys as it opens; then somebody goes back to the list.
+  await until(`document.activeElement?.matches('.cm-content')`, 'the page has the keys');
   await w.ev(`document.querySelector('.nb-pg[aria-current]').focus()`);
   await w.key('Delete');
   await until(`!document.querySelector('.nb-list')?.innerText.includes('Opening hours')`, 'it is gone from the list');

@@ -82,6 +82,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="10.7.0" date="2026-12-31">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.7.0</url>
+      <description>
+        <p>An assistant that does what it is told, and any page as wide as your window:</p>
+        <ul>
+          <li>Ask AI does what you ask there and then, with Undo, and plans a day in three to five things</li>
+          <li>The arrows at the top of a page push it out to fill the window, and back</li>
+          <li>Opening something opens that and nothing else. Two pages lie side by side when you ask for it</li>
+          <li>Words typed straight after naming a new free page are all kept</li>
+        </ul>
+      </description>
+    </release>
     <release version="10.6.0" date="2026-12-30">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.6.0</url>
       <description>

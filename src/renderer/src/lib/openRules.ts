@@ -1,16 +1,16 @@
 // One rule per link (3.1 links, 9 Dec 2026): the pure parts of "open what this names", shared by every row, chip and
-// pill. A plain click opens here; Ctrl or Cmd opens it in a new tab. A person's name reaches their page; a day opens
+// pill. A plain click opens here; Ctrl or Cmd opens it beside. A person's name reaches their page; a day opens
 // that day; a record note opens in its room. state/actions.ts, state/openRef.ts and state/modules.ts do the opening.
 
 import { personKey } from '../../../shared/relations';
 import { moduleOfType } from '../../../shared/module-records';
 import { offsetIsoDay } from '../../../shared/days';
 
-export type LinkWhere = 'current' | 'tab';
+export type LinkWhere = 'current' | 'beside';
 
-/** Where a click opens: Ctrl or Cmd held means a new tab, anything else here. One rule everywhere. */
+/** Where a click opens: Ctrl or Cmd held means beside this, anything else here. One rule everywhere. */
 export function whereOf(e?: { ctrlKey?: boolean; metaKey?: boolean } | null): LinkWhere {
-  return e && (e.ctrlKey || e.metaKey) ? 'tab' : 'current';
+  return e && (e.ctrlKey || e.metaKey) ? 'beside' : 'current';
 }
 
 /** A person's card id by their name ("Dr Bettina Maddox (Tessaly)" → "person:bettina maddox"), or null for a group,

@@ -114,7 +114,7 @@ export function Heard({ path, said, known }: { path: string; said: ReturnType<ty
               {about.map((h, i) => (
                 <span key={h.id}>
                   {i > 0 && (i === about.length - 1 ? ' and ' : ', ')}
-                  <button type="button" className="d-link" onClick={() => A.openPath(h.path!, { where: 'beside' })}>{bare(h.title)}</button>
+                  <button type="button" className="d-link" onClick={() => A.openPath(h.path!, { where: 'tab' })}>{bare(h.title)}</button>
                 </span>
               ))}
               .

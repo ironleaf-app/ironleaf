@@ -130,8 +130,10 @@
 .d-tool:disabled { opacity: .4; }
 
 /* A sheet's head: where it is, and what can be done to it. */
-.d-head { flex: none; display: flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 7px 42px 0 var(--s-4); color: var(--ink-3); font: 400 var(--f-1)/1.4 var(--fact); }
-.d-sheet-tools:has(> :nth-child(2)) ~ .d-sheet-body .d-head { padding-inline-end: 72px; }
+.d-head { flex: none; display: flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 7px calc(12.5px + 29.5px * var(--tools, 1)) 0 var(--s-4); color: var(--ink-3); font: 400 var(--f-1)/1.4 var(--fact); }
+.d-sheet-tools:has(> :nth-child(2)) ~ .d-sheet-body .d-head { --tools: 2; }
+.d-sheet-tools:has(> :nth-child(3)) ~ .d-sheet-body .d-head { --tools: 3; }
+.d-sheet-tools:has(> :nth-child(4)) ~ .d-sheet-body .d-head { --tools: 4; }
 /* Without room for all of it, the folders furthest up are left out whole: they wrap away, stand on no height of their own and are cut off
    above the line. The last one always stays whole, on as many lines as it needs. */
 .d-crumb { flex: 0 1 auto; min-width: 0; min-height: 28px; display: flex; flex-wrap: wrap; place-content: end start; align-items: end; clip-path: inset(-5px -9px); white-space: nowrap; }

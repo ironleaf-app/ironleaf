@@ -52,7 +52,7 @@ export function Missing({ path, found, looking, due, today, onAdd }: { path: str
               onOpen={(e) => A.openPath(u.in[0].path, { where: A.whereOf(e) })}
               always
               acts={<><Btn kind="quiet" onClick={() => void notHere(path, u.key)}>Not here</Btn><Btn disabled={busy === u.key} onClick={() => void add()}>Add it</Btn></>}
-              menu={() => u.in.map((p) => ({ label: `Open ${plainText(p.name)}`, icon: 'forward' as const, run: () => A.openPath(p.path, { where: 'beside' }) }))}
+              menu={() => u.in.map((p) => ({ label: `Open ${plainText(p.name)}`, icon: 'forward' as const, run: () => A.openPath(p.path, { where: 'tab' }) }))}
             />
           );
         })}

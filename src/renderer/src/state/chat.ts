@@ -7,6 +7,7 @@ import { ATTACH_LIMITS } from '../../../shared/chat-attach';
 import { addStep } from '../../../shared/chat-steps';
 import { formatDate } from '../../../shared/dates';
 import { isPrivatePath } from '../../../shared/private';
+import { saysGo, saysNo } from '../../../shared/said-go';
 import { changeWords } from '../../../shared/search-ask-87';
 import type { ChatAttachment, ChatChanges, ChatFolderCard, ChatProposal, ChatResult, ChatSource, ChatStep, ChatSuggested, ChatTurn, ChatWaiting } from '../../../shared/types';
 import { focusLine } from '../desk/lineFocus';
@@ -156,7 +157,10 @@ export function chatTitle(messages: readonly ChatMessage[]): string {
 
 function putAway(id: string, messages: ChatMessage[], at = Date.now()): void {
   const kept = keepable(messages);
-  if (kept.some((m) => m.role === 'user')) writePast([{ id, title: chatTitle(kept), at, library, messages: kept }, ...past.filter((c) => c.id !== id)]);
+  // One that was only read again keeps the day it is from.
+  const had = past.find((c) => c.id === id);
+  const when = had && had.messages.length === kept.length ? had.at : at;
+  if (kept.some((m) => m.role === 'user')) writePast([{ id, title: chatTitle(kept), at: when, library, messages: kept }, ...past.filter((c) => c.id !== id)].toSorted((a, b) => b.at - a.at));
 }
 
 const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -290,8 +294,66 @@ async function next(): Promise<void> {
   const [ask, ...rest] = store.queued;
   if (!ask || store.requestId) return;
   const q: ChatMessage = { id: ask.id, role: 'user', content: ask.question, ...(ask.note ? { note: ask.note } : {}), ...(ask.only ? { only: true } : {}), ...(ask.attachments.length ? { attachments: ask.attachments } : {}) };
+  const done = settled(q, rest);
+  if (done) {
+    await done;
+    return next();
+  }
   const messages = [...store.messages, q];
   await write(messages, q, { queued: rest });
+}
+
+/** What an answer wrote in pencil in a note, to keep or rub out from here. state/suggestions.ts says how: this file knows
+ *  no editor. */
+interface Pencil { left(path: string): number; keep(path: string): Promise<number>; rubOut(path: string): void }
+let inPencil: Pencil = { left: () => 0, keep: async () => 0, rubOut: () => undefined };
+export const pencilBy = (p: Pencil): void => void (inPencil = p);
+
+/** A yes or a no typed under something that waits for one: it is done here, as its button would do it, and no AI is asked. */
+function settled(q: ChatMessage, queued: QueuedAsk[]): Promise<void> | null {
+  const under = store.messages.at(-1);
+  const yes = saysGo(q.content);
+  if (under?.role !== 'assistant' || q.attachments?.length || (!yes && !saysNo(q.content))) return null;
+  const cards = under.waiting?.filter((w) => w.state === 'waiting') ?? [];
+  const changes = under.proposals?.filter((p) => !p.state) ?? [];
+  const pencil = under.suggested?.filter((s) => inPencil.left(s.path)) ?? [];
+  if (!cards.length && !changes.length && !pencil.length) return null;
+  // What waited goes with the yes, so it is said once, where they are looking.
+  const answer: ChatMessage = { id: newId(), role: 'assistant', content: '', ...(under.waiting ? { waiting: cards } : {}), ...(changes.length ? { proposals: changes } : {}), ...(pencil.length ? { suggested: pencil } : {}) };
+  const rest = store.messages.map((m) => {
+    if (m.id !== under.id) return m;
+    const waiting = m.waiting?.filter((w) => w.state !== 'waiting');
+    const proposals = m.proposals?.filter((p) => p.state);
+    const suggested = m.suggested?.filter((s) => !pencil.includes(s));
+    return { ...m, waiting: waiting?.length ? waiting : undefined, proposals: proposals?.length ? proposals : undefined, suggested: suggested?.length ? suggested : undefined };
+  });
+  set({ messages: [...rest, q, answer], queued, requestId: answer.id });
+  const all = async () => {
+    if (yes) await doEvery(cards.map((c) => c.id));
+    else for (const c of cards) await leaveWaiting(c.id);
+    for (const p of changes) {
+      if (yes) await acceptProposal(answer.id, p.id);
+      else dismissProposal(answer.id, p.id);
+    }
+    for (const s of pencil) {
+      if (yes && (await inPencil.keep(s.path))) continue;
+      if (!yes) inPencil.rubOut(s.path);
+      choseFor(answer.id, s.path, yes ? 'kept' : 'discarded');
+    }
+  };
+  return all().catch(showError).finally(() => store.requestId === answer.id && set({ requestId: null }));
+}
+
+/** What came of what an answer put to them, in words for the next question: its own words were written before it. */
+function cameOf(m: ChatMessage): string[] {
+  // "Move 5 things to Recently deleted" says nothing later without their names.
+  const of = (w: ChatWaiting) => { const what = w.facts?.find((f) => f.label === 'What')?.value; return what ? ` (${what})` : ''; };
+  const how = { done: 'they said yes and it is done', left: 'they said no, or put it back', waiting: 'it still waits for their yes' };
+  return [
+    ...(m.waiting ?? []).map((w) => `${w.words}${of(w)}: ${how[w.state]}`),
+    ...(m.proposals ?? []).map((p) => `Changes to ${p.name}: ${p.state === 'accepted' ? how.done : p.state ? how.left : how.waiting}`),
+    ...(m.undone ? ['They undid what this answer changed'] : []),
+  ];
 }
 
 /** Changes its mind about a question still waiting. */
@@ -301,8 +363,9 @@ export const dropQueued = (id: string): void => set({ queued: store.queued.filte
 export function turnsUpTo(messages: readonly ChatMessage[], questionId: string): ChatTurn[] {
   return messages
     .slice(0, messages.findIndex((m) => m.id === questionId) + 1)
-    .filter((m) => m.content.trim() || m.attachments?.length)
-    .map((m) => ({ role: m.role, content: m.content, ...(m.attachments?.length ? { attachments: m.attachments } : {}), ...(m.did ? { did: m.did } : {}) }));
+    .map((m) => ({ m, came: m.role === 'assistant' ? cameOf(m) : [] }))
+    .filter(({ m, came }) => m.content.trim() || m.attachments?.length || came.length)
+    .map(({ m, came }) => ({ role: m.role, content: m.content.trim() ? m.content : came.map((c) => `${c}.`).join(' '), ...(m.attachments?.length ? { attachments: m.attachments } : {}), ...(m.did || came.length ? { did: { ...m.did, ...(came.length ? { came } : {}) } } : {}) }));
 }
 
 /** One answer written under its question. */
@@ -324,7 +387,7 @@ async function write(messages: ChatMessage[], q: ChatMessage, patch: Partial<Cha
   set({
     // A conversation begun since has its own answer coming.
     requestId: store.requestId === requestId ? null : store.requestId,
-    messages: store.messages.map((m) => (m.id === answer.id ? { ...m, ...rest, ...cards, content: text || m.content, steps: r.steps ?? m.steps, pending: false } : m)),
+    messages: store.messages.map((m) => (m.id === answer.id ? { ...m, ...rest, ...cards, content: text || (r.waiting?.length ? '' : m.content), steps: r.steps ?? m.steps, pending: false } : m)),
   });
   if (!was || !onShow()) said(answer.id, r);
   await next();

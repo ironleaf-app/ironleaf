@@ -3,7 +3,7 @@ import { openPath } from '../../state/actions';
 import { docs } from '../../state/docs';
 import { showError, toast } from '../../state/store';
 
-export async function openMeetingPassage(path: string, kind: 'agenda' | 'decisions', item: Pick<MeetingItem, 'text' | 'line'>, where: 'tab' | 'current' = 'current') {
+export async function openMeetingPassage(path: string, kind: 'agenda' | 'decisions', item: Pick<MeetingItem, 'text' | 'line'>, where: 'beside' | 'current' = 'current') {
   try {
     await docs.changedOnDisk([path]);
     const content = docs.text(path) ?? await window.nv.notes.read(path);

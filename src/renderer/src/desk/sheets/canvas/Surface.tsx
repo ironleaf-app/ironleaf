@@ -235,7 +235,7 @@ export const Surface = memo(function Surface({ c, card }: { c: Canvas; card?: st
         const to = wikilinkFromClick(e);
         if (to === null) return;
         e.preventDefault();
-        void A.openLink(to, thingAt(c, e.target).node?.file ?? c.path, e.ctrlKey || e.metaKey ? 'tab' : 'current');
+        void A.openLink(to, thingAt(c, e.target).node?.file ?? c.path, e.ctrlKey || e.metaKey ? 'beside' : 'current');
       }}
       onDoubleClick={(e) => {
         if (tool !== 'select' || presenting || (e.target as Element).closest('button, a, input, textarea, .cm-editor')) return;

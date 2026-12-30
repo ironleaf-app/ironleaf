@@ -95,6 +95,7 @@ import { BODY_MAX, DESCRIPTION_MAX, FILE_MAX, findSkill, readableSkillFile, skil
 import { builtInSkills } from '../shared/skills-builtin';
 import { SKILL_FILE_MOST, skillAnswer, skillFileAnswer, type SkillsReach } from './skills';
 import { filterTasks, findAllTasks, setTaskDue, type TaskFilter, type TaskStatus, type TaskWhen, type VaultTask } from '../shared/tasks';
+import { taskInfos } from '../shared/task-info';
 import type { CalendarToday } from '../shared/calendar';
 import { readDay } from '../shared/today';
 import { localMcpUnderPolicy } from './policy';
@@ -159,7 +160,7 @@ export interface AgentAccessHost {
   /** Every file Ironleaf keeps, with its record (src/main/vault-files.ts catalogue). */
   fileCatalogue?(): Promise<FileFound[]>;
   /** Every task across the notes (src/main/tasks.ts). */
-  tasks?(): { today: string; tasks: VaultTask[] };
+  tasks?(): { today: string; tasks: VaultTask[]; known?: string[] };
   /** Short texts to the on-device meaning model's vectors (null: the model is off — the write check stays exact). */
   embed?(texts: string[]): Promise<number[][] | null>;
   /** Today's calendar (src/main/calendar.ts). */
@@ -1478,9 +1479,20 @@ export class AgentAccess {
     const mine = view.tasks.filter((t) => !isPrivatePath(t.path) && (!gate || gate.sees(t.path)));
     const list = filterTasks(mine, filter, view.today);
     const limit = num(a.limit, 1, 200, 50);
+    // For the assistant's list of the day: how many are late, counted as Today counts them (yours, and not a month gone),
+    // so the two never say different numbers side by side. The rest of what is late is told apart.
+    const late = { yours: 0, others: 0, old: 0 };
+    if (a.brief === true && when !== 'none' && when !== 'someday') {
+      const open = filterTasks(mine, { ...filter, status: 'open', when: 'any' }, view.today);
+      for (const i of taskInfos(open, this.host.today().me ?? null, view.today, view.known)) {
+        if (i.group === 'stale') late.old++;
+        else if (i.group === 'late') late[i.ownership === 'mine' ? 'yours' : 'others']++;
+      }
+    }
     return json({
       today: view.today,
       count: list.length,
+      ...(late.yours + late.others + late.old ? { late } : {}),
       tasks: list.slice(0, limit).map((t) => ({ what: a.brief === true ? brief(t.words) : t.words, done: t.done || undefined, due: t.due, time: t.time, overdue: !t.done && !!t.due && t.due < view.today ? true : undefined, reminder: t.reminder || undefined, note: t.path, project: t.projectName })),
       ...(list.length > limit ? { more: list.length - limit } : {}),
     });

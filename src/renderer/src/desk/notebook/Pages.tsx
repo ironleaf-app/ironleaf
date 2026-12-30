@@ -70,7 +70,7 @@ export function Pages({ book, section, open, over, onChosen }: { book: Notebook;
     return pageSays({ free: isFreePage(note?.props), canvas: /\.canvas$/i.test(p.path), mtime: p.mtime, day: note && madeDay(note) }, ticks.get(p.path), now);
   };
   const go = (p: NotebookPage) => (e: MouseEvent) => {
-    A.openPath(p.path, { where: e.button === 1 || e.ctrlKey || e.metaKey ? 'tab' : 'turn' });
+    A.openPath(p.path, { where: e.button === 1 || e.ctrlKey || e.metaKey ? 'beside' : 'turn' });
     onChosen?.();
   };
   const onKey = (p: NotebookPage, i: number) => (e: KeyboardEvent<HTMLElement>) => {

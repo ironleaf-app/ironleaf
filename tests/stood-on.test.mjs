@@ -131,6 +131,8 @@ test('in an answer, a paragraph nothing it was given says is told apart', () => 
   const notes = ['Mia agreed to $4,850 for the kitchen, floor included'];
   assert.deepEqual(S.fromNoNote('The kitchen is agreed at $4,850.[^1]\n\nKitchens like this usually take six weeks to fit, so allow for that.', notes), [lineMark('Kitchens like this usually take six weeks to fit, so allow for that.')]);
   assert.deepEqual(S.fromNoNote('Here is what I found:\n\n- Mia agreed on $4,850 for the kitchen and the floor\n\nWould you like me to tell Tom about all of this today?', notes), []);
+  assert.deepEqual(S.fromNoNote('Here is who you need to chase from the whole of the waiting list today.\n\n- Mia agreed on $4,850 for the kitchen and the floor', notes), [], 'it leads in to a list, whatever it ends with');
+  assert.deepEqual(S.fromNoNote('Mia agreed on $4,850 for the kitchen.\n\nYour notes don’t give a price for the oven or for having it fitted.', notes), [], 'what isn’t there');
   assert.equal(S.fromNoNote('Proof the dough in the fridge for twelve hours or so.\n\nBake it in a very hot oven with some steam until the crust sounds hollow.', notes), 'all');
   assert.deepEqual(S.fromNoNote('Done.', notes), []);
 });

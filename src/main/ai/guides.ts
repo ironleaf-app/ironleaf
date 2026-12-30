@@ -97,6 +97,23 @@ const TIDY = `First see how they keep things (look with nothing in it), and foll
 - Moving and renaming keep links working. Nothing is deleted for good: Recently deleted keeps things for 30 days.
 - A recording's transcript tells speakers apart by voice. The names are in the note's speakers properties: a voice with no name is "Speaker 2", never guessed.`;
 
+const CLEARING = `They have told you to clear out, so finish it: whatever goes to Recently deleted comes back for 30 days, in one click.
+- Find all of them first: find gives every note with a word in it, and look shows a folder's. Notes of one kind share something: a type, a line in their properties (who made them, where they came from), a folder, a way of being named. Look for each of those, more than one way.
+- The one they point at ("it", "this") goes, whatever it says: that is theirs to judge. What stays is only ever said of the others.
+- Read each one you haven't read before you decide on it.
+- What goes: logs, run reports and check-ins nobody will read again, scraped lists, failed imports, empty notes, copies, the numbers of something that has stopped.
+- What stays: how something is done, what was decided, anything that puts something to them they haven't answered (a proposal, a question), people, projects still going, warnings, what they wrote themselves, the note of a thing they still have.
+- Bin all that goes in one call, without asking. One that could go either way stays, and you name it with why.
+- Then two or three sentences: how many went and which, and what you left and why. No headings, and no list of all you looked at.
+- "Any others?": look again in other words, read what you find, then say yes with their names and why, or no.`;
+
+const DAY_PLAN = `They want a plan they can start on, not a list of all that is open.
+- First, in one sentence, how the day stands: what is fixed (meetings), or that it is clear.
+- Then three to five things to do today, numbered, in the order to do them. Each is one short line: the thing itself, then why it comes now, in a few words (somebody is stuck without it, a date it holds up, quick to clear). Link the project it is for as [[Its name]], two brackets each side.
+- Pick for them. First what holds other people or a coming date up, then what is late and still matters, then what is quick. Several small ones of one kind can be one line.
+- Then one sentence on the rest: how many of their own are late in all (the number given, not one you add up), and the one thing most worth asking somebody about, by name.
+- A key date gone by is not a thing to do. Leave out health, progress and headings.`;
+
 const TEMPLATES = `- template_apply makes a note from one of their templates. templates_list says which there are.
 - template_from_note keeps a note as a template. template_create writes a new one.`;
 
@@ -115,6 +132,20 @@ const NOTEBOOKS = `- A notebook is a folder, each folder in it is a section (a c
 - ${FREE_PAGE_WORDS}. To make one, write page: free in the note's properties and a mark before each box: 72 150 640 is where the first one usually stands, and a page is about 1100 wide.`;
 
 export const GUIDES: Guide[] = [
+  {
+    id: 'day',
+    about: 'plan a day or a week, or say what to do first',
+    meant: /\b(?:plan (?:out )?(?:my|the|our) (?:day|morning|afternoon|week)|(?:what|which|where)\b.{0,30}\b(?:first|start|focus|tackle|priorit)\w*|priorit(?:y|ies|ise|ize))\b/i,
+    how: DAY_PLAN,
+    actions: [],
+  },
+  {
+    id: 'clearing',
+    about: 'delete or clear out notes that are junk, old logs or left over',
+    meant: /\b(?:clean(?:ing)? (?:\w+ ){0,4}?(?:up|out)|clear(?:ing)? (?:\w+ ){0,4}?out|get(?:ting)? rid of|throw (?:\w+ ){0,4}?(?:out|away)|(?:delete|bin|remove)\b.{0,60}\b(?:others?|all|every|any|like (?:it|that|this|them)|same)|(?:which|what|any)\b.{0,40}\b(?:junk|garbage|rubbish|clutter|do without|get rid of)|any others)\b/i,
+    how: CLEARING,
+    actions: ['list_notes'],
+  },
   { id: 'notebooks', about: 'a notebook, its sections and pages; a free page', meant: /\b(?:notebooks?|free page)\b/i, how: NOTEBOOKS, actions: ['create_folder'] },
   {
     id: 'boards',

@@ -47,7 +47,7 @@ import { useGoneByCount } from '../parts/days/count';
 import { usePutDownCount } from '../parts/trial/downs';
 
 /** Opened from the contents: a fresh trail, or beside what is there with Ctrl held (or the wheel pressed). */
-const whereOf = (e: { ctrlKey?: boolean; metaKey?: boolean; button?: number }): W.Where => (e.ctrlKey || e.metaKey || e.button === 1 ? 'tab' : 'fresh');
+const whereOf = (e: { ctrlKey?: boolean; metaKey?: boolean; button?: number }): W.Where => (e.ctrlKey || e.metaKey || e.button === 1 ? 'beside' : 'fresh');
 /** Over the desk (a narrow window) the contents step aside once something is chosen. */
 const chosen = () => void (contentsShown() === 'over' && hideSide('left'));
 
@@ -384,7 +384,7 @@ function Folders({ front }: { front: W.TabState }) {
               }}
               onClick={(e) => go(r, whereOf(e))}
               onDoubleClick={() => isFolder && openNotesFolder(r.at.path, 'fresh')}
-              onAuxClick={(e) => e.button === 1 && go(r, 'tab')}
+              onAuxClick={(e) => e.button === 1 && go(r, 'beside')}
               onContextMenu={(e) => r.kind !== 'more' && !isRun && menu(r.at.path, isFolder, e)}
               {...(isFolder ? drop(r.at.path) : {})}
             >
@@ -423,7 +423,7 @@ export function Contents({ over }: { over?: boolean }) {
       <div className="d-toc-foot">
         <Row small name="New in 10" title="Each new thing, to play with" here={front.type === 'new'} onGo={(e) => { A.openSingle('new', whereOf(e)); chosen(); }} />
         <Row small name="Index" title="Everything Ironleaf can do, A to Z" here={front.type === 'index'} onGo={(e) => { setWorkspace((w) => W.open(w, { type: 'index' }, whereOf(e))); chosen(); }} />
-        <Row small name="Look" title="Change how Ironleaf looks" here={front.type === 'look'} onGo={(e) => { setWorkspace((w) => W.open(w, { type: 'look' }, e.ctrlKey || e.metaKey ? 'tab' : 'beside')); chosen(); }} />
+        <Row small name="Look" title="Change how Ironleaf looks" here={front.type === 'look'} onGo={(e) => { setWorkspace((w) => W.open(w, { type: 'look' }, e.ctrlKey || e.metaKey ? 'beside' : 'tab')); chosen(); }} />
         <Row small name="Settings" title="Settings (Ctrl+,)" here={front.type === 'settings'} onGo={(e) => { A.openSettings(undefined, whereOf(e)); chosen(); }} />
       </div>
     </nav>

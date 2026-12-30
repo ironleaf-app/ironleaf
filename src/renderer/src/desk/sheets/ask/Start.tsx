@@ -19,6 +19,7 @@ import { focusLine } from '../../lineFocus';
 import { Btn, Part, Row, Rows } from '../../kit/parts';
 import { openArrange } from '../arrange/tab';
 import { openDesign } from '../design/tab';
+import { useAlwaysAsks } from '../settings/Managed';
 import { Waiting } from './Cards';
 import { Starters } from './Starters';
 
@@ -92,6 +93,7 @@ export function Start({ note }: { note?: string }) {
   const kind = useApp((s) => (note ? s.byPath.get(note)?.props?.type : undefined));
   const hasProjects = useApp((s) => s.notes.some((n) => isProjectProps(n.props)));
   const ready = ai?.ready !== false;
+  const always = useAlwaysAsks();
   const suggest = ready && !!prefs.chatSuggestions && !chat.pack;
   const seen = useSeen(note);
   const jobs = JOBS.filter((j) => canEdit && !prefs.skillsOff.includes(j.ability) && (!j.needs || (j.needs === 'note' ? note : hasProjects)));
@@ -100,7 +102,7 @@ export function Start({ note }: { note?: string }) {
       <header className="d-page-top">
         <div>
           <h1 className="d-title" tabIndex={-1}>Ask your notes</h1>
-          <p className="d-lede">It reads them before it answers, and numbers each fact so you can see the line it came from.{ready && canEdit && <> {prefs.askBeforeChanges ? 'It asks before it changes one.' : 'It changes them without asking.'} <button type="button" className="d-link" onClick={(e) => A.openSettings('models', A.whereOf(e), 'Ask before the assistant changes a note')}>{prefs.askBeforeChanges ? 'Change that' : 'Have it ask first'}</button></>}</p>
+          <p className="d-lede">It reads them before it answers, and numbers each fact so you can see the line it came from.{ready && canEdit && <> {!prefs.askBeforeChanges ? 'It changes them without asking.' : always ? 'It asks before it changes one.' : 'What you tell it to do is done at once, with Undo. It asks before anything else.'} <button type="button" className="d-link" onClick={(e) => A.openSettings('models', A.whereOf(e), 'Ask before the assistant changes a note')}>{prefs.askBeforeChanges ? 'Change that' : 'Have it ask first'}</button></>}</p>
         </div>
       </header>
       {!ready && <AiSetup why={ai?.note} />}

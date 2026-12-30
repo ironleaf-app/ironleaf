@@ -73,6 +73,8 @@ const PATHS = {
   more: 'M5.5 12h.5M11.75 12h.5M18 12h.5',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
+  pushOut: 'M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16',
+  drawIn: 'M4 8l4 4-4 4M20 8l-4 4 4 4M2 12h6M16 12h6',
   splitRight: 'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM12 5v14',
   splitDown: 'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 12h16',
   newTab: 'M5 6h14a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM12 9.5v6M9 12.5h6',

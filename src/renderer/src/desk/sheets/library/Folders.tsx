@@ -28,7 +28,7 @@ export function Folders({ rows, within, into }: { rows: readonly NoteListRow[]; 
       {folders.map(([name, { n, at }]) => {
         const path = `${within}/${name}`;
         return (
-          <button key={name} type="button" onClick={(e) => (e.ctrlKey || e.metaKey ? openNotesFolder(path, 'tab') : into(path))} onAuxClick={(e) => e.button === 1 && openNotesFolder(path, 'tab')} onContextMenu={(e) => (e.preventDefault(), openMenu(e, folderMenu(path, into)))}>
+          <button key={name} type="button" onClick={(e) => (e.ctrlKey || e.metaKey ? openNotesFolder(path, 'beside') : into(path))} onAuxClick={(e) => e.button === 1 && openNotesFolder(path, 'beside')} onContextMenu={(e) => (e.preventDefault(), openMenu(e, folderMenu(path, into)))}>
             <Icon name="folder" size={18} />
             <b>{name}</b>
             <span>{plural(n, 'note')}, {shortWhen(at)}</span>

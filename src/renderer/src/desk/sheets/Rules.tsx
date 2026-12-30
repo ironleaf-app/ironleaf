@@ -273,7 +273,7 @@ export function RulesSheet({ tab, focused }: SheetProps) {
                 <h3>{dayWords(day, today)}</h3>
                 <Rows name={`What the rules did, ${midDay(dayWords(day, today))}`}>
                   {shown.filter((e) => isoOf(e.at) === day).map((e) => (
-                    <Row key={e.id ?? e.at} name={deed(e)[0]} say={!mine && deed(e)[1]} aside={e.undoneAt ? 'Undone' : clock(e.at)} done={!!e.undoneAt} onOpen={e.targetPath ? () => A.openPath(e.targetPath!, { where: 'beside' }) : undefined} acts={e.id && e.undo && !e.undoneAt && <Btn kind="quiet" onClick={() => undo(e)}>Undo</Btn>} />
+                    <Row key={e.id ?? e.at} name={deed(e)[0]} say={!mine && deed(e)[1]} aside={e.undoneAt ? 'Undone' : clock(e.at)} done={!!e.undoneAt} onOpen={e.targetPath ? () => A.openPath(e.targetPath!, { where: 'tab' }) : undefined} acts={e.id && e.undo && !e.undoneAt && <Btn kind="quiet" onClick={() => undo(e)}>Undo</Btn>} />
                   ))}
                 </Rows>
               </section>

@@ -141,6 +141,7 @@ export function unsaid(line: string, on: readonly string[]): string[] {
     .slice(0, 4);
 }
 
+const LISTED = /^\s*(?:[-*+]|\d{1,3}[.)])\s/;
 /** The paragraphs of an answer that say something and stand on none of what it was given, by their marks; 'all' when
  *  that is every one of them. One with a number of its own, one that asks, and one that only leads in to a list say where
  *  they are from, or need no saying. */
@@ -149,7 +150,8 @@ export function fromNoNote(answer: string, given: readonly string[]): string[] |
   const none: string[] = [];
   let stands = 0;
   let fence = false;
-  for (const raw of answer.split('\n')) {
+  const all = answer.split('\n');
+  for (const [i, raw] of all.entries()) {
     if (/^\s*(?:```|~~~)/.test(raw)) fence = !fence;
     const words = plainLine(raw);
     if (fence || /^\s*(?:#|```|~~~|---)/.test(raw)) continue;
@@ -157,6 +159,10 @@ export function fromNoNote(answer: string, given: readonly string[]): string[] |
     if (/^\s*\|/.test(raw) || /[:?]\s*$/.test(words) || terms(words).length < 5) continue;
     // What it did, or offers to do, is about itself.
     if (/^(?:I|I['’]\w+|Done|Would you|Do you|Let me|Tell me|If you)\b/.test(words)) continue;
+    // A line that only leads in to a list, whatever it ends with: the list says where it is from.
+    if (!LISTED.test(raw) && LISTED.test(all.slice(i + 1).find((l) => l.trim()) ?? '')) continue;
+    // What it says isn't there needs no note to say so.
+    if (/\b(?:no|not|none|nothing|never|without|\w+n['’]t)\b[^.]{0,80}\bnotes?\b|\bnotes?\b[^.]{0,30}(?:\bnot\b|\bnothing\b|n['’]t\b)/i.test(words)) continue;
     if (standsOn(raw, lines).length) stands++;
     else none.push(lineMark(words));
   }

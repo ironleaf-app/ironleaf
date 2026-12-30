@@ -70,6 +70,7 @@ import { openTour } from './moduleFills';
 import { moduleOfTab } from './module-tabs';
 import { aiHere } from './ai';
 import { bookBeside, isFree, notebookAt, showBookBeside } from './notebooks';
+import { pushOut } from '../desk/push';
 /* wave A */ import { WAVE_A_COMMANDS } from './waveACommands';
 import { PART_COMMANDS } from '../parts/commands';
 /* wave A */ import { outlineMove } from '../editor/outliner';
@@ -328,7 +329,7 @@ export const COMMANDS: Command[] = [
   // Finding and making notes
   // One line for all of it. Over a chat, plain words are asked: Ctrl+O and Ctrl+P still open what they name.
   { id: 'switcher', name: 'Open a note…', hotkey: 'Mod+O', also: ['Mod+P'], icon: 'search', run: () => focusLine('', true) },
-  { id: 'palette', name: 'Write, find or ask', hotkey: 'Mod+K', also: ['Mod+T'], icon: 'command', run: () => focusLine() },
+  { id: 'palette', name: 'Write, find or ask', hotkey: 'Mod+K', also: ['Mod+T'], icon: 'command', run: () => focusLine(undefined, true) },
   // New note writes first (5 Nov 2026, one rule): no kind or folder asked; the same filing proposes
   // a home after. "What is it?" stays on the other New commands for those who want it.
   { id: 'new-note', name: 'New note', hotkey: 'Mod+N', icon: 'filePlus', run: () => void newNoteWriteFirst() },
@@ -562,6 +563,7 @@ export const COMMANDS: Command[] = [
   // This note
   { id: 'toggle-mode', name: 'Switch between reading and editing', hotkey: 'Mod+E', icon: 'book', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'reading' ? (prefs().defaultMode === 'reading' ? 'live' : prefs().defaultMode) : 'reading') },
   { id: 'read-aloud', name: 'Read aloud', keywords: 'selection whole note voice', icon: 'audio', note: true, run: (c) => void import('../lib/ironleafAi').then((r) => r.readAloudHere(c.path, c.view ?? null, c.path ? docs.text(c.path) : undefined)) },
+  { id: 'push-out', name: 'Push the page out to fill the window, or back', keywords: 'full width wide widen fill gaps fullscreen full screen stretch expand maximise', hotkey: 'Mod+Shift+\\', icon: 'pushOut', run: () => pushOut() },
   { id: 'beside', name: 'Show or hide what is beside a page', keywords: 'nearby side column right panel wide full width', icon: 'sidebarRight', run: (c) => (notebookAt(c.path) ? showBookBeside(!bookBeside()) : void savePrefs({ beside: !prefs().beside })) },
   { id: 'focus-writing', name: 'Focus writing on or off', hotkey: 'Mod+Shift+Enter', icon: 'pencil', run: () => { const on = !prefs().focusWriting; void savePrefs({ focusWriting: on }); toast(on ? 'Focus writing on: the paragraph you write stays bright.' : 'Focus writing off.'); } },
   { id: 'toggle-source', name: 'Show or hide the Markdown', keywords: 'source live preview', icon: 'code', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'source' ? 'live' : 'source') },
@@ -703,7 +705,7 @@ export const COMMANDS: Command[] = [
   { id: 'ai-agents', ai: true, name: 'Other AI apps on this PC, and what they did', icon: 'agent', run: () => openModal({ kind: 'settings', section: 'agents' }) },
   { id: 'hotkeys', name: 'Change keyboard shortcuts', icon: 'keyboard', run: () => openModal({ kind: 'settings', section: 'keys' }) },
   { id: 'recovery', name: 'Earlier versions of notes', keywords: 'history recovery backup backups', icon: 'history', run: () => openModal({ kind: 'recovery' }) },
-  { id: 'look', name: 'Change the look', keywords: 'theme themes appearance customise customize colours fonts letters skin template paper desk accent dark light', icon: 'palette', run: () => setWorkspace((ws) => W.open(ws, { type: 'look' }, 'beside')) },
+  { id: 'look', name: 'Change the look', keywords: 'theme themes appearance customise customize colours fonts letters skin template paper desk accent dark light', icon: 'palette', run: () => setWorkspace((ws) => W.open(ws, { type: 'look' }, 'tab')) },
   { id: 'theme', name: 'Switch between light and dark', keywords: 'theme mode night day', icon: 'sun', run: () => void savePrefs({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
   // The six interface sizes (src/shared/interface-size.ts). With their usual keys the main side steps the size before
   // the page sees the keys; these run from Commands, and from keys the person gave them in Settings › Keys.

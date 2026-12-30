@@ -18,7 +18,7 @@ test('closed and opened again: an answer can still be undone, and a waiting acti
   const c = chat(lib, [{ calls: [['new_note', { title: 'Beans to try', text: 'Kenya AA.' }], ['move', { from: 'Shop/Suppliers.md', to: 'Contacts/Suppliers.md' }]] }, 'One made, one ready.']);
   c.ai.keepIn(data);
   await c.ai.openedVault('/made-up');
-  const r = await c.ask('Make a note of beans to try and move Suppliers to Contacts');
+  const r = await c.ask('Make a note of beans to try. Where should Suppliers live?');
   assert.ok(lib.files.has('Beans to try.md'));
   await c.ai.saved();
 
