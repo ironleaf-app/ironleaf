@@ -52,6 +52,8 @@ export interface Prefs {
   readableWidth: boolean;
   /** The column beside a page, where there is room for one: what lies near a note, a look at the row under the pointer. */
   beside: boolean;
+  /** Every page pushed out: nothing beside it, and its words run the whole way across. */
+  pushOut: boolean;
   lineNumbers: boolean;
   spellcheck: boolean;
   inlineTitle: boolean;
@@ -295,6 +297,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: 'live',
   readableWidth: true,
   beside: true,
+  pushOut: false,
   lineNumbers: false,
   spellcheck: true,
   inlineTitle: true,
@@ -461,7 +464,7 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   if (has('autoSize')) next.autoSize = bool(p.autoSize, current.autoSize);
   if (has('fontSize')) next.fontSize = Math.round(num(p.fontSize, 12, 26, current.fontSize));
   if (has('defaultMode')) next.defaultMode = pick(p.defaultMode, ['live', 'source', 'reading'] as const, current.defaultMode);
-  for (const key of ['offerTasks', 'dayWords', 'offerAnswers', 'readableWidth', 'beside', 'lineNumbers', 'spellcheck', 'inlineTitle', 'autoPair', 'foldHeadings', 'focusWriting', 'quietWriting', 'showMarks', 'toolbar', 'wordBar', 'rightTools', 'slashMenu', 'wordCount', 'confirmDelete', 'wikilinks', 'showAllFiles'] as const) {
+  for (const key of ['offerTasks', 'dayWords', 'offerAnswers', 'readableWidth', 'beside', 'pushOut', 'lineNumbers', 'spellcheck', 'inlineTitle', 'autoPair', 'foldHeadings', 'focusWriting', 'quietWriting', 'showMarks', 'toolbar', 'wordBar', 'rightTools', 'slashMenu', 'wordCount', 'confirmDelete', 'wikilinks', 'showAllFiles'] as const) {
     if (has(key)) next[key] = bool(p[key], current[key]);
   }
   if (has('paper')) next.paper = pick(p.paper, ['', 'a4', 'letter', 'legal', 'a5', 'a3'] as const, current.paper);

@@ -1631,6 +1631,12 @@
       "words": "A rotating prompt for the day note, a writing streak and a year of days as a heatmap. Kept on this PC."
     },
     {
+      "id": "push-out",
+      "group": "organise",
+      "title": "Push a page out",
+      "words": "The arrows at the top of a page make it fill the window: nothing beside it, and its words the whole way across. Press them again and it goes back."
+    },
+    {
       "id": "look",
       "group": "organise",
       "title": "Your own look",

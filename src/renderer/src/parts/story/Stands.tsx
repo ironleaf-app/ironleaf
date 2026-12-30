@@ -51,7 +51,7 @@ function saidOf(s: Standing, line: string): { top: string; foot?: string } {
 
 export function Stands({ path, wordings, now, got }: { path: string; wordings: readonly string[]; /** The line as it reads. */ now: string; got: Standing }) {
   const { top, foot } = saidOf(got, wordings[got.of] ?? now);
-  const open = (to: string, line?: number) => (closeLine(), A.openPath(to, { where: 'beside', ...(line !== undefined && { line, span: 0 }) }));
+  const open = (to: string, line?: number) => (closeLine(), A.openPath(to, { where: 'tab', ...(line !== undefined && { line, span: 0 }) }));
   return (
     <div className="x-stands">
       {wordings[got.of] !== now && <p>As the AI wrote it:</p>}

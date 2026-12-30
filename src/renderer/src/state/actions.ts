@@ -259,13 +259,13 @@ export function takeTasksAsk(): TasksAsk | null {
   return a;
 }
 
-/** One rule for new tab everywhere (3.1 links): Ctrl or Cmd held opens a new tab, a plain click opens here. */
+/** One rule everywhere (3.1 links): Ctrl or Cmd held opens it beside, a plain click opens here. */
 export { whereOf } from '../lib/openRules';
-/** Where the click being handled now asks to open (for callbacks handed no event): Ctrl or Cmd held means a tab. */
+/** Where the click being handled now asks to open (for callbacks handed no event): Ctrl or Cmd held means beside. */
 export function whereNow(): W.Where {
   try {
     const e = window.event as (Event & { ctrlKey?: boolean; metaKey?: boolean }) | undefined;
-    return e && (e.ctrlKey || e.metaKey) ? 'tab' : 'current';
+    return e && (e.ctrlKey || e.metaKey) ? 'beside' : 'current';
   } catch {
     return 'current';
   }

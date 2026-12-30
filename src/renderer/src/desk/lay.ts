@@ -1,8 +1,9 @@
 // How the sheets lie: which are open, which are folded to their edge, and how wide each one is. A pure sum over the
 // room there is, so the desk never scrolls sideways, nothing is ever half covered, and the sheet in front always shows
 // in full. The page leads: it has all the desk there is, whatever it is and whatever the window, so going from one page to
-// the next moves nothing. One other sheet may lie open beside it, or one column of what lies near it, and neither ever
-// has more than its share (tests/desk-lay.test.mjs holds them to that). How wide its words run is the page's own affair.
+// the next moves nothing. One other sheet lies open beside it when somebody asks for the two of them, or one column of
+// what lies near it, which never has more than its share (tests/desk-lay.test.mjs holds them to that). How wide its
+// words run is the page's own affair.
 
 import type { TabState } from '../state/workspace';
 
@@ -27,8 +28,6 @@ export const BESIDE_MOST = 380;
 export const LOOK_MOST = 600;
 /** And never more of the desk than this: the page is what the desk is for. */
 export const SHARE = 0.27;
-/** The least of the desk the page in front has with another open beside it. */
-export const LEADS = 0.58;
 
 // A sheet is opened beside another only with room to be read in: rather one page at its ease than three squeezed.
 const NOTE: Room = { min: 620, ideal: 860 };
@@ -102,8 +101,9 @@ export function besideIn(width: number, room: Room, look: boolean): number {
   return wide >= BESIDE && width - wide - GAP >= room.ideal ? wide : 0;
 }
 
-/** Lays the sheets out left to right in `width` pixels. `beside`: what the column beside the page would show, if any. */
-export function layDesk(sheets: readonly { id: string; room: Room }[], front: string, width: number, beside: 'near' | 'look' | null = 'near'): Lay {
+/** Lays the sheets out left to right in `width` pixels. `beside`: what the column beside the page would show, if any.
+ *  `pair`: the sheet next to it that was asked for beside it; nobody having asked, every other one is folded. */
+export function layDesk(sheets: readonly { id: string; room: Room }[], front: string, width: number, beside: 'near' | 'look' | null = 'near', pair: string | null = null): Lay {
   if (!sheets.length || width <= 0) return { sheets: [], piles: [], spare: null };
   const at = Math.max(0, sheets.findIndex((s) => s.id === front));
   const edges = edgesIn(width);
@@ -125,10 +125,9 @@ export function layDesk(sheets: readonly { id: string; room: Room }[], front: st
     }
     return sum + (a ? SPINE + TUCK : 0) + (b < sheets.length - 1 ? SPINE + TUCK : 0);
   };
-  // One other sheet lies open with it, the one it came from (its left) first, while the page in front still leads.
+  // The one asked for beside it lies open with it wherever there is room to use both.
   const own = sheets[at].room;
-  const leads = Math.max(own.ideal, width * LEADS);
-  const fits = (i: number, lo: number, hi: number) => i >= 0 && i < sheets.length && !own.whole && taken(lo, hi) - own.min + leads <= width;
+  const fits = (i: number, lo: number, hi: number) => !!pair && sheets[i]?.id === pair && !own.whole && !sheets[i].room.whole && taken(lo, hi) <= width;
   if (fits(at - 1, at - 1, at)) from--;
   else if (fits(at + 1, at, at + 1)) to++;
 
@@ -145,14 +144,20 @@ export function layDesk(sheets: readonly { id: string; room: Room }[], front: st
     left -= more;
   };
   const other = from < at ? from : to > at ? to : -1;
-  give(at, other < 0 ? own.ideal : leads);
+  if (other < 0) give(at, own.ideal);
+  else {
+    // Half each, or as near to it as what each needs allows: pressing in either moves neither.
+    const both = left + widths[at] + widths[other];
+    widths[from] = Math.round(Math.min(both - widths[to], Math.max(widths[from], both / 2)));
+    widths[to] = both - widths[from];
+    left = 0;
+  }
   // Beside a page on its own, one column; the page has the rest.
   let nearby = 0;
   if (other < 0 && beside && !own.whole) {
     nearby = besideIn(width - (taken(at, at) - own.min), own, beside === 'look');
     if (nearby) left -= nearby + GAP;
   }
-  if (other >= 0) give(other, sheets[other].room.ideal);
   widths[at] += left;
 
   const out: Lying[] = [];

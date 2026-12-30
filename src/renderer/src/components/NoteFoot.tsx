@@ -221,7 +221,7 @@ export function NoteFoot({ path, onOpen }: { path: string; onOpen(path: string, 
         !shownJoined.length && !groups.length && <p className="foot-empty">Nothing here matches “{query}”.</p>
       )}
       {shownJoined.map((g) => (
-        <ConnectedGroupList key={g.key} g={g} onOpen={(r, page) => (page ? openRecordPage(r, 'tab') : openRef({ id: r.id }, { title: r.title, type: r.type }))} below={linesOf} shownAtFirst={FIRST} page={displayName(path)} />
+        <ConnectedGroupList key={g.key} g={g} onOpen={(r, page) => (page ? openRecordPage(r) : openRef({ id: r.id }, { title: r.title, type: r.type }))} below={linesOf} shownAtFirst={FIRST} page={displayName(path)} />
       ))}
       {groups.map((g) => (
         <section key={g.reason} className="foot-group" aria-label={reasonWords(g.reason)}>

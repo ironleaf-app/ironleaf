@@ -183,6 +183,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'look', title: 'Text size in notes', hint: 'The size of the words in your notes.', words: 'font size bigger smaller text' },
   { section: 'look', title: 'Interface size', hint: 'The whole window larger or smaller: the contents, menus, pages and words.', words: 'zoom scale bigger smaller size of everything magnify' },
   { section: 'look', title: 'Grow with the window', hint: 'A wide window gets bigger words and spacing, on top of the interface size.', words: 'auto size ultrawide wide screen bigger scale grow window width zoom' },
+  { section: 'look', title: 'Every page pushed out', hint: 'Pages fill the window: nothing beside them, and words run the whole way across. The arrows at the top of a page do the same.', words: 'full width wide fullscreen full screen fill gaps stretch expand push out' },
   { section: 'look', title: 'What is beside a page', hint: 'One column at the right, where there is room: what a note is linked to, or the row under the pointer in a list.', words: 'side column panel nearby right wide full width hide show' },
   { section: 'look', title: 'Preview links on hover', hint: 'Rest the pointer on a link to see the note it leads to in a small card.', words: 'hover preview popover link card ctrl' },
   { section: 'look', title: 'Questions to ask the AI', hint: 'A few that suit the day or the note, beside it and in an empty conversation.', words: 'chat suggested suggestions prompts assistant slip' },

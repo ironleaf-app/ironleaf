@@ -42,7 +42,7 @@ function ListCard({ l, under }: { l: ListRecord; under: boolean }) {
       stand={<>{l.for && <small>For {l.for}</small>}<span className="d-facts">{l.open > 0 && <span>{l.open} {toDo(l.kind)}</span>}{l.doing > 0 && f.doing && <span>{l.doing} {f.doing.toLowerCase()}</span>}{l.done > 0 && <span>{l.done} {f.done[0].toLowerCase()}</span>}</span></>}
       near={l.path}
       onOpen={() => openList(l.path)}
-      menu={() => [...listMenu(l), { separator: true }, { label: 'Open its note', icon: 'notes', run: () => void A.openPath(l.path, { where: 'beside' }) }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(l.path) }]}
+      menu={() => [...listMenu(l), { separator: true }, { label: 'Open its note', icon: 'notes', run: () => void A.openPath(l.path, { where: 'tab' }) }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(l.path) }]}
     >
       <div className="ps-next-few">
         {!left.length && l.items.length > 0 && <p className="d-said">Nothing left to {f.verb}.</p>}

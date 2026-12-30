@@ -20,8 +20,8 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 
 test('one rule for a new tab: Ctrl or Cmd opens a tab, a plain click opens here', () => {
-  assert.equal(R.whereOf({ ctrlKey: true }), 'tab');
-  assert.equal(R.whereOf({ metaKey: true }), 'tab');
+  assert.equal(R.whereOf({ ctrlKey: true }), 'beside');
+  assert.equal(R.whereOf({ metaKey: true }), 'beside');
   assert.equal(R.whereOf({}), 'current');
   assert.equal(R.whereOf(undefined), 'current');
   assert.equal(R.whereOf(null), 'current');

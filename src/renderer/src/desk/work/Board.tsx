@@ -115,7 +115,7 @@ export function Board({ api, board, jobs, picked, onPick, waits, partOf, doneOn,
   const book: TicketBook<Job> = {
     id: (j) => j.t.key,
     name: (j) => j.info.title || j.t.words,
-    open: (j, e) => (e?.button === 1 ? A.openAtLine(j.t.path, j.t.line, 'tab') : onOpen(j, !!e && (e as MouseEvent).detail === 0)),
+    open: (j, e) => (e?.button === 1 ? A.openAtLine(j.t.path, j.t.line, 'beside') : onOpen(j, !!e && (e as MouseEvent).detail === 0)),
     menu: (j) => [
       ...(by === 'project' ? [] : [{ label: 'Move to', icon: 'forward' as const, disabled: !api.canEdit, submenu: columns.filter((c) => c.facts).map((c) => ({ label: c.label, checked: c.jobs.includes(j), run: () => move(held(j), c) })) }]),
       { label: picked.has(j.t.key) ? 'Take off the pile' : 'Choose', icon: 'check', hint: 'Ctrl+click', run: () => onPick(pickCards([...picked], j.t.key, { toggle: true })) },

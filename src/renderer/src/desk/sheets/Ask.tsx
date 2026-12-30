@@ -18,7 +18,7 @@ import { setState, showError, useApp } from '../../state/store';
 import type { SheetProps } from '../sheet';
 import { Pick, SheetPage, Tool, Word } from '../kit/parts';
 import { After, Files } from './ask/After';
-import { Did, Doing, From, Words } from './ask/Answer';
+import { Did, Doing, From, Words, worthShowing } from './ask/Answer';
 import { Changed, Folder, Pencil, Proposals, Stopped, Waiting, Wrong } from './ask/Cards';
 import { Start } from './ask/Start';
 
@@ -52,9 +52,10 @@ function Question({ m }: { m: ChatMessage }) {
 
 function Answered({ m, question, last, busy, note, waiting }: { m: ChatMessage; question: string; last: boolean; busy: boolean; note?: string; waiting: number }) {
   const [on, setOn] = useState<number | null>(null);
-  const sources = m.sources ?? [];
+  const there = useApp((s) => s.byPath);
+  const from = m.pending ? [] : worthShowing(m, (p) => there.has(p));
   return (
-    <div className="a-answer" data-from={(!m.pending && sources.length > 0) || undefined}>
+    <div className="a-answer" data-from={from.length > 0 || undefined}>
       <div className="a-body">
         {m.pending ? <Doing steps={m.steps ?? []} quiet={!!m.content} /> : <Did steps={m.steps ?? []} />}
         {m.content && <Words m={m} on={on} onMark={setOn} />}
@@ -71,7 +72,7 @@ function Answered({ m, question, last, busy, note, waiting }: { m: ChatMessage; 
           </>
         )}
       </div>
-      {!m.pending && <From sources={sources} on={on} onMark={setOn} />}
+      {from.length > 0 && <From list={from} on={on} onMark={setOn} />}
       {!m.pending && m.content && <After m={m} question={question} last={last} busy={busy} note={note} />}
     </div>
   );

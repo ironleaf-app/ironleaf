@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './desk-load.mjs';
 
-const { BESIDE, BESIDE_MOST, edgesIn, GAP, layDesk, LEADS, LOOK_MOST, roomFor, SHARE, SPINE, TUCK } = await load('src/renderer/src/desk/lay.ts');
+const { BESIDE, BESIDE_MOST, edgesIn, GAP, layDesk, LOOK_MOST, roomFor, SHARE, SPINE, TUCK } = await load('src/renderer/src/desk/lay.ts');
+const { menuFlyout } = await load('src/shared/menu-place.ts');
 
 const room = (min, ideal) => ({ min, ideal });
 const NOTE = room(500, 760);
@@ -30,14 +31,14 @@ const KINDS = ['note', 'today', 'tasks', 'inbox', 'meetings', 'people', 'type', 
 const WIDTHS = Array.from({ length: 74 }, (_, i) => 560 + i * 40);
 
 test('the page leads: whatever is beside it, on every kind of page and at every width', () => {
-  for (const width of WIDTHS) for (const type of KINDS) for (const beside of ['near', 'look', null]) for (const n of [1, 2, 3, 7]) for (const at of new Set([0, n >> 1, n - 1])) {
-    const lay = layDesk(row(n, roomFor({ type })), `s${at}`, width, beside);
+  for (const width of WIDTHS) for (const type of KINDS) for (const beside of ['near', 'look', null]) for (const n of [1, 2, 3, 7]) for (const at of new Set([0, n >> 1, n - 1])) for (const pair of [null, `s${at - 1}`, `s${at + 1}`]) {
+    const lay = layDesk(row(n, roomFor({ type })), `s${at}`, width, beside, pair);
     const open = lay.sheets.filter((s) => !s.folded);
     const me = open.find((s) => s.id === `s${at}`);
     const said = `${type} at ${width} with ${n} sheets: ${me.width}`;
     const edges = (lay.sheets.filter((s) => s.folded && !s.piled).length + lay.piles.length) * (SPINE + TUCK);
     assert.ok(open.length <= 2 && !(open.length === 2 && lay.spare), `${said}, and more than one thing beside it`);
-    if (open.length === 2) assert.ok(me.width >= width * LEADS - 1 && open.every((s) => s.width <= me.width), said);
+    if (open.length === 2) assert.ok(open.some((s) => s.id === pair) && Math.abs(open[0].width - open[1].width) <= 1, said);
     else assert.ok(me.width >= (width - edges) * (1 - SHARE) - GAP - 1, said);
     if (lay.spare) assert.ok(lay.spare.width >= BESIDE && lay.spare.width <= Math.min(width * SHARE + 1, beside === 'look' ? LOOK_MOST : BESIDE_MOST), `${said}, ${lay.spare.width} beside it`);
   }
@@ -49,10 +50,24 @@ test('one frame: going from one page to the next moves nothing', () => {
   for (const width of WIDTHS) assert.equal(sizes(width, null).size, 1, 'with nothing beside it, a page has the whole desk');
 });
 
-test('one other sheet opens beside it while the page still leads, the one it came from first', () => {
-  assert.deepEqual(layDesk(row(4), 's2', 1100).sheets.map((s) => s.folded), [true, true, false, true]);
-  for (const width of [1500, 2300, 3400]) assert.deepEqual(layDesk(row(4), 's2', width).sheets.map((s) => s.folded), [true, false, false, true]);
-  assert.deepEqual(layDesk(row(4), 's0', 2300).sheets.map((s) => s.folded), [false, false, true, true]);
+// One opened from a list left the list open at its left, and each of them had a notebook's tabs over it (31 Dec 2026).
+test('a page is open on its own: whatever else is on the desk is folded, on any window', () => {
+  for (const width of WIDTHS) for (const front of ['s0', 's2', 's3']) assert.deepEqual(layDesk(row(4), front, width).sheets.filter((s) => !s.folded).map((s) => s.id), [front]);
+});
+
+test('two asked for side by side lie so, half each, wherever both have room, and pressing in either moves neither', () => {
+  const open = (front, width, pair) => layDesk(row(4), front, width, 'near', pair).sheets.map((s) => (s.folded ? 0 : s.width));
+  assert.deepEqual(open('s2', 1100, 's1').map(Boolean), [false, false, true, false], 'no room for the two of them');
+  for (const width of [1500, 2300, 3400]) {
+    assert.deepEqual(open('s2', width, 's1').map(Boolean), [false, true, true, false]);
+    assert.deepEqual(open('s2', width, 's1'), open('s1', width, 's2'));
+    assert.deepEqual(open('s0', width, 's2').map(Boolean), [true, false, false, false], 'only its own neighbour');
+  }
+  const map = { id: 'map', room: roomFor({ type: 'graph' }) };
+  for (const front of ['map', 's0']) assert.equal(layDesk([map, ...row(1)], front, 2300, 'near', front === 'map' ? 's0' : 'map').sheets.filter((s) => !s.folded).length, 1, 'a map has all of it');
+  // A page that needs more than half of what there is has it.
+  const both = layDesk([{ id: 'a', room: room(500, 760) }, { id: 'b', room: room(900, 1200) }], 'a', 1500, 'near', 'b').sheets.map((s) => s.width);
+  assert.ok(both[1] >= 900 && both[0] >= 500, both.join(' and '));
 });
 
 test('no desk is left blank, and what wants all of it has it', () => {
@@ -63,6 +78,13 @@ test('no desk is left blank, and what wants all of it has it', () => {
   const map = layDesk([{ id: 'map', room: roomFor({ type: 'graph' }) }], 'map', 2300);
   assert.equal(map.spare, null);
   assert.equal(ends(map), 2300);
+});
+
+test('a submenu with no room at the right opens at the left, never over the row it came from', () => {
+  const [size, view] = [{ width: 320, height: 110 }, { width: 1919, height: 1142 }];
+  assert.equal(menuFlyout({ top: 300, left: 1500, right: 1700 }, size, view, 40).left, 1180);
+  assert.equal(menuFlyout({ top: 300, left: 200, right: 400 }, size, view, 40).left, 400);
+  assert.equal(menuFlyout({ top: 300, left: 60, right: 260 }, size, { width: 420, height: 900 }, 40).left, 94, 'no room at either side: as far over as it goes');
 });
 
 test('a folded sheet is a readable edge, tucked against its neighbour', () => {

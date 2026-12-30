@@ -57,11 +57,21 @@ export class Seen {
 
   private source(s: Shown, sentence: string): ChatSource {
     const lines = s.text.split('\n');
-    // A name says nothing the source's own name doesn't: the words under it are what is worth showing.
+    // A name says nothing the source's own name doesn't, and neither does a property kept for filing or a bare address:
+    // the words under it are what is worth showing.
+    const inProps = propsEnd(s);
+    const says = (i: number): boolean => !!lines[i]?.trim() && !/^\s*#{1,6}\s/.test(lines[i]) && !isName(lines[i], s.title) && !BARE_LINK.test(lines[i]) && !(i < inProps && KEPT_FOR_FILING.test(lines[i])) && !(i < inProps && !/:\s*\S/.test(lines[i]));
     const found = placeOf(s.text, sentence)?.line ?? bodyLine(lines, 0);
-    const at = isName(lines[found], s.title) ? bodyLine(lines, found + 1) : found;
+    let at = found;
+    for (let i = 0; i < lines.length && !says(at); i++) {
+      const next = bodyLine(lines, i ? at + 1 : Math.max(found + 1, inProps));
+      if (next <= at) break;
+      at = next;
+    }
+    const good = says(at);
+    if (!good) at = found;
     const heading = s.heading ?? headingAt(s.text, at);
-    return { path: s.path, title: s.title, section: heading ?? '', line: (s.line ?? 0) + at, quote: isName(lines[at], s.title) ? '' : plainQuote(lines[at] ?? '') };
+    return { path: s.path, title: s.title, section: at < inProps ? '' : (heading ?? ''), line: (s.line ?? 0) + at, quote: good ? plainQuote(at < inProps ? propWords(lines[at]) : lines[at]) : '' };
   }
 
   /** Numbers start again: what was written so far was thinking aloud, not the answer. */
@@ -110,9 +120,10 @@ export class Seen {
 
   /**
    * What the answer used, numbered in the order it used them. An answer that names notes by link but gives no marks has
-   * those listed, each with the line closest to what was said.
+   * those listed, each with the line closest to what was said. `guess`: a model too small to give marks has the pieces
+   * closest to its words listed; for any other, an answer that points at nothing lists nothing.
    */
-  sources(answer: string): ChatSource[] {
+  sources(answer: string, guess = true): ChatSource[] {
     const out = [...this.used];
     const said = answer.toLowerCase();
     for (const path of this.paths()) {
@@ -122,7 +133,7 @@ export class Seen {
       if (at < 0) continue;
       out.push(this.source(bestShown(this.shown.filter((x) => x.path === path), sentenceAt(answer, at)), sentenceAt(answer, at)));
     }
-    return (out.length ? out : this.likely(answer)).slice(0, 24);
+    return (out.length || !guess ? out : this.likely(answer)).slice(0, 24);
   }
 
   /** For a model that gives no marks: the pieces that share the most of the answer's own words, three at most. */
@@ -152,6 +163,22 @@ function bestShown(list: Shown[], sentence: string): Shown {
   }
   return best;
 }
+
+/** The heading the piece of a note that is its properties goes by (find.ts). */
+const PROPS = 'Properties';
+/** Properties that say how a note is filed, not what it says. */
+const KEPT_FOR_FILING = /^\s*(?:-\s|(?:type|tags?|alias(?:es)?|created|updated|modified|id|uid|cssclass(?:es)?|label|title|source|url|link|page|icon|cover|parent|order|made[ -]?by)\s*:)/i;
+const BARE_LINK = /^\s*(?:[-*]\s+)?<?https?:\/\/\S+>?\s*$/i;
+/** Where a piece's properties end, in its own lines: all of it when it is them. */
+function propsEnd(s: Shown): number {
+  if (s.heading === PROPS || (s.line === 1 && !s.heading && /^[\w -]+:/.test(s.text))) return s.text.split('\n').length;
+  if (s.line) return 0;
+  const fm = frontMatterRange(s.text);
+  return fm ? s.text.slice(0, fm.to).split('\n').length - 1 : 0;
+}
+/** "due-date: "2 March"" as people say it: "Due date: 2 March". */
+const propWords = (line: string): string =>
+  line.replace(/^\s*([\w -]+?)\s*:\s*(.*)$/, (_, key: string, value: string) => `${key.charAt(0).toUpperCase()}${key.slice(1).replace(/[_-]+/g, ' ')}: ${value.replace(/^["']|["']$/g, '')}`);
 
 const isName = (line: string | undefined, title: string): boolean => plainQuote((line ?? '').replace(/^title:\s*/i, '')).toLocaleLowerCase('en-AU') === title.toLocaleLowerCase('en-AU');
 

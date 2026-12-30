@@ -40,6 +40,14 @@ test('late first, then a day at a time, each thing once, with the weekday said',
   assert.doesNotMatch(said, /[[\]]/, 'square brackets are for sources');
 });
 
+test('how many are late is the number Today shows, with what others have and whole projects told apart', () => {
+  const list = JSON.stringify({ ...JSON.parse(week), late: { yours: 18, others: 3, old: 0 } });
+  const said = D.dayLines(today, [list, week]);
+  assert.match(said, /^How many are late: 18 of their own \(the number Today shows; .*\); 3 that somebody else has; 1 whole project past the day it was due\.\n\nLate from before this week/);
+  assert.equal(D.dayCount(said), 6, 'that line is no thing to do');
+  assert.match(D.nextFew(said, 2), /^- Saturday 5 December: Replace/);
+});
+
 test('a long task is cut at a word, with no marks or addresses in it', () => {
   const line = D.brief(long);
   assert.ok(line.length <= 120 && line.endsWith('…'));

@@ -30,7 +30,7 @@ import { LIMITS, PAID_LIMITS, run, SMALL_LIMITS, type Ran } from './loop';
 import { plainRules, rules, shortRules } from './rules';
 import { fromOutside, Hands } from './tools';
 import type { WaitingDraft } from './waiting';
-import { asksForJob, leansBack, saysGo } from './words';
+import { asksForJob, leansBack, saysGo, asksWhatThisIs } from './words';
 import { isoDay } from '../../shared/days';
 import { fullDay } from '../../shared/noticed/say';
 import { fromNoNote } from '../../shared/stood';
@@ -53,6 +53,8 @@ export interface Question {
   madeFiles: Set<string>;
   /** Something the model should know about what is open and why it can't be read. */
   held: string;
+  /** What the person is called in their own notes, when that is known. */
+  me?: string | null;
   /** The project a note is the page of, in words. */
   projectWords(rel: string): { place: string; says: string };
   hold(draft: WaitingDraft): void;
@@ -94,7 +96,7 @@ export function personMeant(question: string, notes: readonly { path: string; ti
   return first.length === 1 ? first[0].title : null;
 }
 
-const DAY = /\b(?:on my plate|(?:left|still|yet) to do|outstanding|next (?:few |two |three |four |five |\d+ )?(?:actions?|steps?|tasks?|jobs?)|what(?:'|’)?s next|today|tonight|tomorrow|this (?:week|morning|afternoon|evening)|due|overdue|to-?dos?|calendar|agenda|schedule|what(?:'|’)?s on|my (?:day|tasks|week))\b/i;
+const DAY = /\b(?:on my plate|(?:left|still|yet) to do|outstanding|next (?:few |two |three |four |five |\d+ )?(?:actions?|steps?|tasks?|jobs?)|what(?:'|’)?s next|today|tonight|tomorrow|this (?:week|morning|afternoon|evening)|due|overdue|to-?dos?|calendar|agenda|schedule|what(?:'|’)?s on|my (?:day|tasks|week)|(?:do|start|tackle|focus)\b.{0,20}\b(?:first|on|next)|priorit(?:y|ies|ise|ize)|chas(?:e|ing)|follow(?:ing)? up|waiting (?:on|for)|owes? me|late|behind)\b/i;
 
 /** The most one turn's words are asked to be, in tokens. Thinking has its own room on top. */
 const ANSWER = 16_000;
@@ -165,6 +167,7 @@ export async function answer(q: Question): Promise<Answer> {
       madeFiles: q.madeFiles,
       skills: q.skills,
       question: words,
+      me: q.me,
       previous,
       answered: q.turns.filter((t) => t.role === 'assistant').at(-1)?.content,
       seen,
@@ -193,7 +196,7 @@ export async function answer(q: Question): Promise<Answer> {
         ? ` They have the note “${cleanName(openMeta.title, to)}” (${cleanName(open!, to)}) open${options.scope === 'note' ? ', and are asking about it' : ''}.`
         : '';
     said.push(
-      `${APP_SAYS} it is ${host.today()}. ${weekWords(now)}${place}${q.folders.length ? ` Folders on this PC they let you into: ${q.folders.join(', ')}.` : ''}${q.held ? ` ${q.held.trim()}` : ''}${host.web && !webToolsOffered(host) ? ` ${WEB_OFF_WORDS}` : ''}${options.answerOnly ? ' This is a look only: nothing can be made or changed here.' : ''}`,
+      `${APP_SAYS} it is ${host.today()}. ${weekWords(now)}${q.me ? ` The person you are talking to is ${cleanName(q.me, to)}: where a note has that name, it is them, so say “you”.` : ''}${place}${q.folders.length ? ` Folders on this PC they let you into: ${q.folders.join(', ')}.` : ''}${q.held ? ` ${q.held.trim()}` : ''}${host.web && !webToolsOffered(host) ? ` ${WEB_OFF_WORDS}` : ''}${options.answerOnly ? ' This is a look only: nothing can be made or changed here.' : ''}`,
     );
     if (project && o.tools && !small) {
       const { place: where, says } = q.projectWords(project);
@@ -212,7 +215,9 @@ export async function answer(q: Question): Promise<Answer> {
         else if (text.trim()) passages.push(...(await findPassages({ index: through, question: words, previous, open: { path: open, text }, within: open, now, passages: 8, chars: letters })).passages);
       }
       const inHand = new Set(passages.map((p) => p.path));
-      const found = await findPassages({
+      // "What is this?" is about the one note, which is there whole: the words name nothing to look for, so whatever came
+      // up would only be other notes to get it mixed up with.
+      const found = inHand.size && !job && asksWhatThisIs(words) ? { passages: [], named: [] } : await findPassages({
         index: through,
         question: back ? `${previous} ${words}` : words,
         previous,
@@ -255,7 +260,7 @@ export async function answer(q: Question): Promise<Answer> {
     // How to do the jobs it plainly asks for (or that the go-ahead is for).
     if (o.tools && !small && !options.answerOnly) for (const g of guidesMeant(go ? `${previous ?? ''}\n${lastAnswer(q.turns)}` : back ? `${words}\n${previous}` : words)) said.push(hands.guide(g.id) ?? '');
 
-    if (go) said.push('What they say next is a yes to your last answer, above: do what it offered or, if it listed things missing or wrong, put right each one their notes let you, and name what only they know.');
+    if (go) said.push('What they say next is a yes to your last answer, above: do what it offered or, if it listed things missing or wrong, put right each one their notes let you, and name what only they know. If all of it is done already, say so in one short sentence and ask nothing.');
     if (back) said.push('What they say next points at your last answer, above: “that”, “those”, “it” and “the first two” are the things you said there.');
 
     // ── The conversation ──
@@ -287,7 +292,7 @@ export async function answer(q: Question): Promise<Answer> {
       today: now,
     });
     const a = hands.acts;
-    const cited = seen.sources(ran.text);
+    const cited = seen.sources(ran.text, small || !o.tools);
     // What it says that nothing it was given does: neither the pieces of notes sent along nor what its tools came back with.
     const none = fromNoNote(ran.text, [...said, ...sent.flatMap((m) => (m.role === 'tool' ? [m.text] : []))]);
     const decisions = a.meetingSources.filter((s) => s.meetingDecision && ran.text.includes(s.meetingDecision.text));

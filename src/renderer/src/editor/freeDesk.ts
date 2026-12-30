@@ -35,8 +35,9 @@ export interface FreeHost {
 /** Told to the note's editor when a box has moved or grown: what lies on them goes with them. */
 export const BOXES = 'fp-boxes';
 const desks = new WeakMap<EditorView, FreeDesk>();
-/** Where the person was, for a page that is made again under their hands. */
-const kept = new WeakMap<EditorView, { i: number; at: number }>();
+/** Where the person was, for a page that is made again under their hands: in a box, or in one with nothing in it yet. */
+type Was = { i: number; at: number } | { begun: Omit<Box, 'text'> };
+const kept = new WeakMap<EditorView, Was>();
 /** The free page an editor is showing, when it is one. */
 export const freeOn = (view: EditorView | null | undefined): FreeDesk | undefined => (view ? desks.get(view) : undefined);
 /** The words a tool or a command works on: on a free page, those of the box last written in. */
@@ -88,11 +89,13 @@ export class FreeDesk implements BoxPage {
     this.take();
     const was = kept.get(note);
     kept.delete(note);
-    if (was) requestAnimationFrame(() => this.written[was.i]?.enter(was.at));
+    // At once, as soon as the page is in its note: a letter typed a frame later has nowhere to go (30 Dec 2026, a new free
+    // page just named lost the second letter written on it, or all of them).
+    if (was) queueMicrotask(() => (this.dom.isConnected ? this.resume(was) : requestAnimationFrame(() => this.resume(was))));
   }
   destroy(): void {
-    const i = this.active?.view.hasFocus ? this.written.indexOf(this.active) : -1;
-    if (i >= 0) kept.set(this.note, { i, at: this.active!.view.state.selection.main.head });
+    const was = this.where();
+    if (was) kept.set(this.note, was);
     this.off();
     this.sizes.disconnect();
     for (const b of this.boxes) b.destroy();
@@ -103,11 +106,24 @@ export class FreeDesk implements BoxPage {
   }
   /** Made again with the settings as they are now. */
   again(): void {
-    const at = this.active?.view.hasFocus ? { i: this.written.indexOf(this.active), at: this.active.view.state.selection.main.head } : null;
+    const was = this.where();
     for (const b of [...this.boxes]) this.drop(b);
     this.written = [];
     this.take();
-    if (at) this.written[at.i]?.enter(at.at);
+    if (was) this.resume(was);
+  }
+  private where(): Was | null {
+    const box = this.active;
+    if (!box?.view.hasFocus) return null;
+    const i = this.written.indexOf(box);
+    if (i >= 0) return { i, at: box.view.state.selection.main.head };
+    const { text: _none, ...begun } = box.box;
+    return { begun };
+  }
+  private resume(was: Was): void {
+    if (desks.get(this.note) !== this) return;
+    if ('i' in was) this.written[was.i]?.enter(was.at);
+    else if (!this.fixed) this.begin(was.begun);
   }
 
   private get fixed(): boolean {

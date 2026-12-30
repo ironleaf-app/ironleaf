@@ -377,7 +377,7 @@ export async function findPassages(req: FindRequest): Promise<Found> {
 }
 
 /** Properties that file a note away and say nothing about what is in it. */
-const FILING = /^\s*(?:type|tags?|alias(?:es)?|created|updated|modified|id|cssclass(?:es)?|label)\s*:/i;
+const FILING = /^\s*(?:type|tags?|alias(?:es)?|created|updated|modified|id|cssclass(?:es)?|label|project|people|attendees|with|area|client|parent|source|url|page|made[ -]?by)\s*:/i;
 
 /**
  * Where in a note a sentence came from: the line whose words are closest to it, with a few words of it to show. For an

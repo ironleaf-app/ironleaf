@@ -19,7 +19,7 @@ import { askNotebook, bookMenu, newBookItems, sectionMenu, showAll } from './men
 const SECTION = 'application/x-nv-section';
 const GAP = 4;
 const MORE = 104;
-const whereOf = (e: { ctrlKey: boolean; metaKey: boolean; button?: number }): Where => (e.ctrlKey || e.metaKey || e.button === 1 ? 'tab' : 'turn');
+const whereOf = (e: { ctrlKey: boolean; metaKey: boolean; button?: number }): Where => (e.ctrlKey || e.metaKey || e.button === 1 ? 'beside' : 'turn');
 
 /** A name being typed where the tab will stand. */
 function Naming({ value = '', what, onDone }: { value?: string; what: string; onDone(name: string | null): void }) {
@@ -49,7 +49,7 @@ function Naming({ value = '', what, onDone }: { value?: string; what: string; on
   );
 }
 
-export function Strip({ tab, frame, x, width, listed, over, onOver, press }: { tab: TabState; frame: Frame; x: number; width: number; listed: boolean; over: boolean; onOver(on: boolean): void; press: HTMLAttributes<HTMLElement> }) {
+export function Strip({ tab, frame, x, width, listed, pages, over, onOver, press }: { tab: TabState; frame: Frame; x: number; width: number; /** The pages are down its side, under its name. */ listed: boolean; /** They wait behind a button. */ pages: boolean; over: boolean; onOver(on: boolean): void; press: HTMLAttributes<HTMLElement> }) {
   const canEdit = useApp((s) => s.canEdit);
   const none = !useNotebooks().length;
   const book = useNotebook(frame.book);
@@ -130,7 +130,7 @@ export function Strip({ tab, frame, x, width, listed, over, onOver, press }: { t
           <button type="button" className="nb-door" aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, newBookItems().slice(1))}>More ways to start one<Icon name="chevronDown" size={14} /></button>
         </div>
       ) : null}
-      {frame.section && !listed && (
+      {frame.section && pages && (
         <button type="button" className="nb-door nb-pages" aria-expanded={over} title="The pages of this section" onClick={() => onOver(!over)}><Icon name="list" size={15} />Pages</button>
       )}
       <nav ref={bar} className="nb-tabs" data-own-keys aria-label={book ? `Sections of ${book.name}` : undefined}>

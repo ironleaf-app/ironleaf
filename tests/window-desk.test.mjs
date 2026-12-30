@@ -44,7 +44,11 @@ test('a folded page opens at a press on its edge', { timeout: 60000 }, async () 
 test('a press in a page that isn’t in front does what it says and brings the page forward', { timeout: 60000 }, async () => {
   await w.size(2560, 1440);
   await w.go('Tasks', 700);
-  await w.go('Kickoff', 700);
+  // Ctrl and a press lays the two side by side.
+  await w.key('Control+k');
+  await w.type('Kickoff');
+  await w.press('.d-found-row', /Kickoff/, { hold: 'Control' });
+  await wait(700);
   const other = (await sheets()).find((s) => !s.front && !s.folded);
   assert.ok(other, 'another page is open beside it');
   const before = w.files('Projects').length;
@@ -132,12 +136,18 @@ test('a double click on a row opens that one, wherever the list moves to as its 
   await w.size(1440, 900);
 });
 
-test('over a chat plain words are asked, and Ctrl+O still opens what they name', { timeout: 60000 }, async () => {
+test('over a chat nothing comes up for plain words, and Ctrl+K and Ctrl+O still open what they name', { timeout: 60000 }, async () => {
   await w.key('Control+j');
   await w.until(`document.querySelector('.d-sheet[data-front] .a-page') != null`, 'the chat is in front');
+  await w.until(`document.activeElement?.closest('.d-line') != null`, 'the line has the keys');
+  await w.type('Receipts spec');
+  await wait(700);
+  assert.equal(await w.ev(`document.querySelectorAll('.d-found-row').length`), 0, 'it would be asked');
+  await w.key('Escape');
   await w.key('Control+k');
   await w.type('Receipts spec');
-  await w.until(`/ask/i.test(document.querySelector('.d-found-row')?.innerText ?? '')`, 'the line would ask it');
+  await w.until(`/Receipts spec/i.test(document.querySelector('.d-found-row')?.innerText ?? '')`, 'Ctrl+K finds it');
+  await w.key('Escape');
   await w.key('Escape');
   await w.key('Control+o');
   await w.type('Receipts spec');

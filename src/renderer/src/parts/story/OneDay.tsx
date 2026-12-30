@@ -34,7 +34,7 @@ export function OneDay({ day, today, look, onLook, canEdit, onOpen, onDone }: { 
   const back = (these: readonly Then[]) => void putBack(these.map((x) => ({ path: x.note.path, at: x.note.at[x.copy] })), () => (pick([]), onDone()));
   const menu = (x: Then): MenuItem[] => [
     { label: 'See it as it was', icon: 'eye', run: () => onOpen(x.note.path) },
-    ...(x.note.here ? [{ label: 'Open it as it is now', icon: 'file' as const, run: () => A.openPath(x.note.path, { where: 'beside' }) }] : []),
+    ...(x.note.here ? [{ label: 'Open it as it is now', icon: 'file' as const, run: () => A.openPath(x.note.path, { where: 'tab' }) }] : []),
     { separator: true },
     { label: 'Put it back as it was', icon: 'undo', disabled: !canEdit || !canGoBack(x), run: () => back([x]) },
     { label: 'Copy it out as a new note', icon: 'copy', disabled: !canEdit || x.copy < 0, run: () => void copyOut(x.note.path, x.note.at[x.copy], called(x.note.title)) },

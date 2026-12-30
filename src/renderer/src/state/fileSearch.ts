@@ -92,7 +92,7 @@ export function takeFoundBy(project: string, rel: string): FoundBy {
 }
 
 /** Opens a project file found by a search: the file itself, at the words looked for where it can show them. */
-export function showFileHit(hit: Pick<FileHit, 'project' | 'rel' | 'snippets'>, words = '', where: 'current' | 'tab' = 'current'): void {
+export function showFileHit(hit: Pick<FileHit, 'project' | 'rel' | 'snippets'>, words = '', where: 'current' | 'beside' = 'current'): void {
   if (words.trim()) {
     if (foundBy.size > 20) foundBy.delete(foundBy.keys().next().value!);
     foundBy.set(`${hit.project}\n${hit.rel}`, { words, page: /^page (\d+)$/.exec(hit.snippets[0]?.where ?? '')?.[1] });
@@ -154,7 +154,7 @@ export function markRanges(line: string, words: string[]): [number, number][] {
 }
 
 /** A link to a project's file (nv-file:…, in the assistant's answers). */
-export function openProjectFileLink(href: string, where: 'current' | 'tab'): void {
+export function openProjectFileLink(href: string, where: 'current' | 'beside'): void {
   const at = parseProjectFileHref(href);
   if (at) A.openFolderFile(at.project, at.rel, where);
 }

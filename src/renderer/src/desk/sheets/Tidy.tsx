@@ -72,7 +72,7 @@ const day = (ms: number) => (new Date(ms).toDateString() === new Date().toDateSt
 /** The notes it is in: the first two by name, the rest on a menu. */
 function Places({ of }: { of: readonly string[] }) {
   const shown = of.length > 3 ? of.slice(0, 2) : of;
-  const go = (p: string, e?: { ctrlKey: boolean; metaKey: boolean }) => A.openPath(p, { where: e?.ctrlKey || e?.metaKey ? 'tab' : 'beside' });
+  const go = (p: string, e?: { ctrlKey: boolean; metaKey: boolean }) => A.openPath(p, { where: e?.ctrlKey || e?.metaKey ? 'beside' : 'tab' });
   return (
     <>
       {shown.map((p) => <button key={p} type="button" className="g-press" title={p} onClick={(e) => go(p, e)}>{noteOf(p)}</button>)}

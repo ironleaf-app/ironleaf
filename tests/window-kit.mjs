@@ -67,20 +67,20 @@ export async function person(h) {
     return !!at;
   };
   let last = null;
-  const point = async (at, button = 'left', clicks = 1) => {
+  const point = async (at, button = 'left', clicks = 1, hold) => {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     // A press at the same place, meant as one of its own, comes later than the second one of a double click.
     if (last && Math.hypot(at.x - last.x, at.y - last.y) < 9) await wait(Math.max(0, 520 - (Date.now() - last.when)));
     last = { x: at.x, y: at.y, when: Date.now() };
     for (let n = 1; n <= clicks; n++) {
-      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button, clickCount: n });
-      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button, clickCount: n });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button, clickCount: n, modifiers: HELD[hold] ?? 0 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button, clickCount: n, modifiers: HELD[hold] ?? 0 });
     }
   };
   /** Presses it, waiting for it to be there first. */
   /** A page still sliding in: on a busy computer it can stand still for a moment half way. */
   const sliding = () => ev(`[...document.querySelectorAll('.d-sheet, .d-slip')].some((e) => e.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)))`);
-  const press = async (sel, words, { button = 'left', clicks = 1, ms = 9000 } = {}) => {
+  const press = async (sel, words, { button = 'left', clicks = 1, ms = 9000, hold } = {}) => {
     const end = Date.now() + ms;
     let at = await spot(sel, words);
     while (!at && Date.now() < end) {
@@ -96,7 +96,7 @@ export async function person(h) {
       at = now ?? at;
       if (still && !(await sliding())) break;
     }
-    await point(at, button, clicks);
+    await point(at, button, clicks, hold);
     return at;
   };
 

@@ -33,7 +33,7 @@ export function openWorkspace(projectPath: string, where: W.Where = 'current'): 
   const found = W.groups(ws.root)
     .flatMap((g) => g.tabs.map((t) => ({ g, t })))
     .find(({ t }) => t.type === 'notebook' && t.path === path);
-  if (found && where !== 'tab') {
+  if (found && where !== 'beside') {
     setWorkspace((w) => W.activate(w, found.g.id, found.t.id));
     return;
   }

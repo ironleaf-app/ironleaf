@@ -21,7 +21,7 @@
 /* ── The answer ── */
 .a-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4) var(--s-6); }
 .a-answer + .a-answer { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--rule-2); }
-.a-body { min-width: 0; max-width: 70ch; }
+.a-body { min-width: 0; max-width: 96ch; }
 .a-words { font-size: var(--f-4); }
 .a-mark { position: relative; display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-inline: 3px 1px; padding-inline: 3px; border-radius: var(--r-s); vertical-align: .34em; background: var(--wash-2); color: var(--leaf-2); font: 400 var(--f-0)/1 var(--fact); font-variant-numeric: tabular-nums; }
 .a-mark::before { content: ''; position: absolute; inset: -7px -3px; }
@@ -37,10 +37,33 @@ button.a-mark:is(:hover, :focus-visible, [data-on]) { background: var(--leaf); c
 .a-source:is(:hover, [data-on]) > q { color: var(--ink-2); }
 /* The sources are read, so they get a column to be read in; with less room than that they go under the answer. */
 @container sheet (width >= 860px) {
-  .d-page.a-page:has(.a-answer[data-from]) { max-width: clamp(860px, 94cqi, 1200px); }
-  .a-answer[data-from] { grid-template-columns: minmax(0, 1fr) clamp(240px, 25cqi, 330px); }
+  .d-page.a-page:has(.a-answer[data-from]) { max-width: clamp(860px, 94cqi, 1300px); }
+  .a-answer[data-from] { grid-template-columns: minmax(0, 1fr) clamp(240px, 26cqi, 350px); }
   .a-answer[data-from] > .a-from { grid-area: 1 / 2; align-self: start; position: sticky; top: var(--s-3); max-height: calc(100cqh - var(--s-5)); overflow-y: auto; padding-inline: 10px; margin-inline: -10px; }
   .a-answer[data-from] > .a-from > ol { border-top: 0; padding-top: 0; }
+}
+
+/* An answer with nothing beside it doesn't stand off to one side of the sheet. */
+@container sheet (860px <= width < 1360px) {
+  .d-page.a-page:has(.a-turn):not(:has(.a-answer[data-from])) { max-width: 900px; }
+  .d-page.a-page:not(:has(.a-answer[data-from])) .a-body { max-width: none; }
+}
+/* With room for it, the words keep to the middle whether or not there are sources, which stand in the margin. */
+@container sheet (width >= 1360px) {
+  .d-page.a-page:is(:has(.a-turn), :has(.a-turn .a-body)) { --a-wide: clamp(780px, 47cqi, 960px); --a-side: clamp(230px, calc(50cqi - var(--a-wide) / 2 - 96px), 400px); max-width: none; }
+  .a-page .a-turn, .a-page .a-aloud, .a-page:has(.a-turn) .ila-slim { width: var(--a-wide); margin-inline: auto; }
+  .a-page .a-answer[data-from] { grid-template-columns: minmax(0, 1fr) var(--a-side); margin-inline-end: calc(-1 * (var(--a-side) + var(--s-6))); }
+  .a-page .a-body { max-width: none; }
+}
+
+/* Pushed out, the conversation runs the whole way across, its sources down the right. */
+@container sheet (width >= 860px) {
+  .d-sheet[data-out] .d-page.a-page.a-page.a-page { max-width: none; }
+  .d-sheet[data-out] .a-page .a-body { max-width: none; }
+}
+@container sheet (width >= 1360px) {
+  .d-sheet[data-out] .a-page.a-page :is(.a-turn, .a-aloud, .ila-slim) { width: auto; margin-inline: 0; }
+  .d-sheet[data-out] .a-page.a-page .a-answer[data-from] { grid-template-columns: minmax(0, 1fr) clamp(300px, 24cqi, 460px); margin-inline-end: 0; }
 }
 
 /* ── What it is doing, and what it did: in pencil ── */

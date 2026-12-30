@@ -108,7 +108,7 @@ export function Rewards({ of, state }: { of: Reward[]; state?: FamilyState }) {
             name={r.habit}
             stand={<p className="gl-count">{state && <span><Names of={[r.who]} state={state} /></span>}<span>{r.earned ? `${r.earned.reward} is earned` : next ? `${next.left} more ${next.left === 1 ? 'day' : 'days'} for ${(prize ?? 'the next reward').toLowerCase()}` : 'Every reward is earned'}</span></p>}
             near={r.path}
-            menu={() => [{ label: 'Open its note', icon: 'notes', run: () => void A.openPath(r.path, { where: 'beside' }) }, { separator: true }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(r.path) }]}
+            menu={() => [{ label: 'Open its note', icon: 'notes', run: () => void A.openPath(r.path, { where: 'tab' }) }, { separator: true }, { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(r.path) }]}
             foot={<>{by(r.streak.current ? plural(r.streak.current, 'day') : 'None', 'in a row now')}{by(r.streak.best ? plural(r.streak.best, 'day') : 'None yet', 'the best run')}{by(given, given === 1 ? 'reward given' : 'rewards given')}</>}
           >
             <Squares row size={24} name={`${r.habit}, the last fortnight`} today={today} of={r.streak.days.map((d) => ({ iso: d.day, is: d.yes === null ? 'none' : d.yes ? 'yes' : 'no' }))} onPick={canEdit ? mark(r) : undefined} />

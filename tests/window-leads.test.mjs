@@ -42,7 +42,7 @@ after(() => w?.close());
 const wrongs = (at, s) => [
   s.open === 1 && s.near.length === 0 && s.front < s.desk * 0.72 ? `${at}: the page has only ${s.front} of ${s.desk}` : '',
   s.open === 1 && s.desk - s.front - (s.near[0] ?? 0) - s.edges * 50 > 40 ? `${at}: ${s.front} of ${s.desk}, with ${s.near[0] ?? 0} beside it and the rest left bare` : '',
-  s.front < s.desk * 0.57 ? `${at}: the page in front doesn’t lead, ${s.front} of ${s.desk}` : '',
+  s.open === 1 && s.front < s.desk * 0.57 ? `${at}: the page in front doesn’t lead, ${s.front} of ${s.desk}` : '',
   s.open > 2 ? `${at}: ${s.open} pages are open at once` : '',
   s.near.length > 1 || (s.near.length && s.open > 1) ? `${at}: more than one thing lies beside the page` : '',
   s.near[0] > Math.min(600, s.desk * 0.28) ? `${at}: what is beside it has ${s.near[0]} of ${s.desk}` : '',
@@ -76,9 +76,9 @@ test('every page on its own has the desk, with one narrow column beside it at th
   assert.ok(heard.some((s) => s.near.length), 'and something was beside one of them');
 });
 
-test('opened one after another, the one in front still leads and only one other lies open', async () => {
+test('opened one after another, only the one in front lies open', async () => {
   const heard = await everywhere(['Tasks', 'Lighthouse refit plan', 'Dana Whitcombe-Okonkwo', PROJECT, 'Dana 1-2-1'], false);
-  assert.ok(heard.some((s) => s.open === 2), 'and two were open on a wide window');
+  assert.ok(heard.every((s) => s.open === 1), 'and never two of them, on any window');
   for (let i = 0; i < 5; i++) await w.key('Control+w');
 });
 

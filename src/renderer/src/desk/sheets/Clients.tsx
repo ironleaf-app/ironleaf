@@ -65,7 +65,7 @@ const dueBook = (api: JobsApi, of: readonly Known[], onRequest: (k: Known) => vo
   can: () => false,
   set: refuse,
   used: () => [],
-  open: (d, e) => A.openPath(d.client.path, { where: e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'tab' : 'current' }),
+  open: (d, e) => A.openPath(d.client.path, { where: e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'beside' : 'current' }),
   menu: (d) => [...dateMenu(d, api), { separator: true }, ...clientMenu(d.client, api.today, api.canEdit, () => onRequest(of.find((k) => k.client === d.client)!))],
   owns: () => false,
   bin: refuse,

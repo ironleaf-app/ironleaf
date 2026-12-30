@@ -102,7 +102,7 @@ export function TagLink({ tag, children, className = '' }: { tag: string; childr
 
 /** A link inside a task's words: a day opens that day, a person their page, a note itself. A name with no note never
  *  makes one from a row (a person's name says "has no page yet" with Make one, as everywhere else). */
-async function openWordLink(target: string, from: string | undefined, where: 'current' | 'tab'): Promise<void> {
+async function openWordLink(target: string, from: string | undefined, where: 'current' | 'beside'): Promise<void> {
   const name = target.split('#')[0].trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(name)) return A.openDay(name, where);
   const path = await window.nv.files.resolve(name, from).catch(() => null);

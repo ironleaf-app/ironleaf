@@ -40,7 +40,7 @@ export function habitMenu(h: Habit, goals: readonly Goal[]): MenuItem[] {
     { label: 'It is', icon: 'flag', disabled: !canEdit, submenu: HABIT_STATUSES.map((s) => ({ label: s, checked: h.status === s, run: () => setHabit(h, 'status', s) })) },
     { separator: true },
     renameItem(h.path, h.name, () => undefined),
-    { label: 'Open its note', icon: 'notes', run: () => void A.openPath(h.path, { where: 'beside' }) },
+    { label: 'Open its note', icon: 'notes', run: () => void A.openPath(h.path, { where: 'tab' }) },
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(h.path) },
   ];

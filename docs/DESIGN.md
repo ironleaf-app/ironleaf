@@ -17,7 +17,7 @@ Everything lives in `src/renderer/src/desk/`: tokens in `css/tokens.css`, parts 
 | Part | What it is |
 |---|---|
 | **Contents** | The left column, like a book's contents page. Where you go. Under 1060 px it folds away and opens over the desk. |
-| **Sheets** | A page is a sheet, and the one in front leads: it always has most of the desk. A link opens the next sheet beside it; what no longer fits folds to a spine you can read. |
+| **Sheets** | A page is a sheet, and the one in front leads: it has the desk to itself. A link opens the next sheet over it, and the one it came from folds to a spine you can read. Two lie side by side when somebody asks for two. |
 | **Beside a page** | One column, and only where there is room: what a note is linked to, the row under the pointer in a list, what changed lately. It can be put away, and comes back with one press. |
 | **The line** | One line at the foot to write, find or ask. It says what Enter will do before you press it. |
 
@@ -26,8 +26,11 @@ window. In `desk/lay.ts`, held to it by `tests/desk-lay.test.mjs`:
 
 - On its own, a page has all the desk but one column. That column is at most 27% of it and 380 px (600 for a note being
   read there), and is not there at all on a desk too small for both.
-- With another sheet open beside it, the page in front keeps at least 58%. Never two others, and never a sheet and a
-  column.
+- Two sheets lie open together only when it was asked for (Ctrl and a press, "Open beside", Ask AI about a note). Each has
+  half, or as near to it as what each needs allows. Never three, never a sheet and a column, and never two rows of a
+  notebook's tabs.
+- Pushed out (`desk/push.ts`), a page has all of it, whatever it is: no column beside it, and its words run the whole way
+  across. A page that can gain by it has the button at its top.
 - Every page has the same frame, so going from one to the next moves nothing. How wide its words run is the page's own
   affair: `--measure` for prose, `.d-page` for lists.
 

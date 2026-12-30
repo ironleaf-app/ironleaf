@@ -25,7 +25,7 @@ export async function makeFor(path: string, who: string, ai: boolean): Promise<b
     // What was typed a moment ago is on the page too.
     await docs.flush(path);
     const got = await window.nv.readers.make(path, who, ai);
-    A.openPath(got.path, { where: 'beside' });
+    A.openPath(got.path, { where: 'tab' });
     toast(made(got, who), { label: 'Undo', run: () => void window.nv.theirs.unkeep(got.path, got.text).then((did) => did || toast('It has changed since, so nothing was undone.'), showError) }, 12000);
     return true;
   } catch (e) {

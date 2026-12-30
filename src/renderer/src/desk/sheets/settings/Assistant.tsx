@@ -18,6 +18,7 @@ import { setState, showError, toast, useApp, usePrefs } from '../../../state/sto
 import { Btn, Find, Part, PickOne, Row, Rows, Switch, Tick, Wait } from '../../kit/parts';
 import { AiApps } from './AiApps';
 import { Connect, NOT_YOURS, useKinds } from './connect';
+import { useAlwaysAsks } from './Managed';
 import { Ask, Box, Choice, set, Setting, useRead } from './parts';
 
 type Show = { view: ModelsView; onView(v: ModelsView): void };
@@ -326,6 +327,7 @@ function Skills() {
 
 export function Assistant() {
   const { askBeforeChanges, useAi: on } = usePrefs();
+  const always = useAlwaysAsks();
   const settings = useApp((s) => s.settings);
   const ai = useIronleafAi();
   const [view, setView] = useRead(() => window.nv.models.view());
@@ -355,7 +357,7 @@ export function Assistant() {
       {all}
       {none && connections}
       <Answers view={view} setView={setView} />
-      <Setting name="Ask before the assistant changes a note" say={askBeforeChanges ? 'Its words stand in the note in pencil, each to keep or rub out. New notes are made straight away, with Undo.' : 'Its changes go in straight away, with Undo.'}>
+      <Setting name="Ask before the assistant changes a note" say={askBeforeChanges ? (always ? 'Its words stand in the note in pencil, and anything else it would do waits for your yes.' : 'Its words stand in the note in pencil, each to keep or rub out. What you tell it to move, rename or delete is done at once, with Undo.') : 'Its changes go in straight away, with Undo.'}>
         <Switch on={askBeforeChanges} name="Ask before the assistant changes a note" onChange={(on) => set({ askBeforeChanges: on, askBeforeChangesChosen: true })} />
       </Setting>
       <Setting name="What it may read" say="Every note has a level, and you say which levels the assistant reads.">

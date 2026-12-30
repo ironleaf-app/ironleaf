@@ -54,7 +54,7 @@ function GoalCard({ g, goals, today }: { g: Goal; goals: Goal[]; today: string }
         { label: 'Add a habit for it', icon: 'plus', disabled: !canEdit, run: () => habitForm(goals, g.name) },
         { separator: true },
         renameItem(g.path, g.name, () => undefined),
-        { label: 'Open its note', icon: 'notes', run: () => void A.openPath(g.path, { where: 'beside' }) },
+        { label: 'Open its note', icon: 'notes', run: () => void A.openPath(g.path, { where: 'tab' }) },
         { separator: true },
         { label: 'Delete', icon: 'trash', danger: true, disabled: !canEdit, run: () => void A.trashPath(g.path) },
       ]}

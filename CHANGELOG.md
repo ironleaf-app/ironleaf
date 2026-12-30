@@ -6,6 +6,27 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 10.7.0 — 2026-12-31
+
+- Ask AI does what you tell it. “Delete it and any others like it”, “move that to Finished” or “do the same with the rest” is done at once, with Undo, instead of being put on a button first. New words for a note still stand in pencil until you keep them, and where your team has said the assistant always asks, it still does.
+- Before it deletes on a general word like “the others”, it reads each note through, keeps what holds a decision, a warning, a how-to or a question for you, and says what it kept and why.
+- Typing “do it”, “yes” or “leave it” under something that waits for a yes carries it out there and then.
+- Typing in a conversation no longer brings up a list of notes and commands over the answer. Press Ctrl+K to look for something, or start with > for a command or # for a tag.
+- “Plan my day” and “What should I do first?” give three to five things to do, in order, each with why, in place of a long list of all that is late.
+- When it says how many tasks are late, it is the number Today shows. What other people have, and whole projects past their day, are told apart.
+- “Put that on my list for tomorrow” moves a task that is on your list already to that day, in place of asking you or adding it twice. What somebody else has stays theirs.
+- What stands beside an answer is only what the answer points at, each with a line worth reading: never a guess, a bare property or a web address.
+- An answer keeps to the middle of its page, with its sources in the margin.
+- A note that has been deleted shows as its name in a conversation, not as a link that would make it again.
+- Opening an old conversation to read it no longer gives it today's date.
+- Any page can be pushed out to fill the window. Press Ctrl+Shift+\ or the arrows at the top of the page: what is beside it goes and its words run the whole way across. It stays so on every page until you press them again. It is in the page's menu and in Settings, Look too.
+- Opening something opens that and nothing else. A list no longer stays open beside the note you opened from it. Two pages lie side by side when you ask for it: hold Ctrl as you press, or choose “Open beside”. Each then has half.
+- Two pages of a notebook side by side have one row of section tabs over them, not two.
+- What is beside a list is as tall as the list, and an empty note no longer leaves a bare column there.
+- A menu that opens beside another, at the right edge of the window, opens to its left and no longer covers the line you pressed.
+- Words typed straight after naming a new free page are all kept. Before, a fast typist could lose a letter, or the whole first line.
+- Ironleaf is not affiliated with or endorsed by the makers of other notes apps.
+
 ## 10.6.0 — 2026-12-30
 
 - Notebooks: a folder of yours opens as a notebook, with a coloured tab along the top for each section and its pages down the side. They are on the side menu where Notes was, and all your notes are one press away inside.

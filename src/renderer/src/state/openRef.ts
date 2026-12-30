@@ -50,7 +50,7 @@ function titledNote(title: string): string | null {
 /** What a reference names, opened: a file in a project's folder in the viewer, a file among the notes as itself, a
  *  person or organisation by name at their page, and anything named by its id found first. */
 export function openRef(ref: RecordRef, opts: OpenRefOpts = {}): void {
-  const where = opts.where ?? (dispatchingNewTab() ? 'tab' : 'current');
+  const where = opts.where ?? (dispatchingNewTab() ? 'beside' : 'current');
   if (ref.folderFile && ref.path) return A.openFolderFile(ref.path, ref.folderFile, where);
   // A task opens at its own line: a note with forty tick-boxes is no use opened at its top.
   if (ref.path && ref.type === 'action' && ref.line) return A.openAtLine(ref.path, ref.line, where);
@@ -102,7 +102,7 @@ export function openPersonPage(id: string, where: Where = 'current'): void {
  * someone with a card. Ctrl or Cmd (held on the click) opens it in a new tab.
  */
 export async function openPersonByName(name: string, where?: Where): Promise<void> {
-  const w: Where = where ?? (dispatchingNewTab() ? 'tab' : 'current');
+  const w: Where = where ?? (dispatchingNewTab() ? 'beside' : 'current');
   const shown = plainName(name);
   if (!shown) return;
   const id = personCardId(shown);
@@ -121,7 +121,7 @@ const WHOLE: RecordType[] = ['project', 'meeting', 'note', 'person', 'org'];
 
 /** Opens a record's own page: a note, meeting, person or project as itself; an item on its project's page (at it).
  *  A file in a project's folder opens in the full viewer, never in its program. */
-export function openRecordPage(r: VaultRecord, where: 'current' | 'tab' = 'current'): void {
+export function openRecordPage(r: VaultRecord, where: 'current' | 'beside' = 'current'): void {
   if (r.type === 'file') {
     if (r.folderFile) return A.openFolderFile(r.path, r.folderFile, where);
     return A.openPath(r.path, { where });

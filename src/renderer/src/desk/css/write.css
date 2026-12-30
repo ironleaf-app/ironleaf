@@ -4,6 +4,7 @@
 /* On a wide sheet the lines grow a little and stop; a table that has more to say goes on past them, up to `--wide`. */
 .n-page { --measure: clamp(42rem, 68cqi, 70rem); --wide: 92rem; --out: calc(-1 * max(0px, (min(100cqi - 2 * var(--pad), var(--wide)) - var(--measure)) / 2)); --pad: clamp(38px, 7.4cqi, 92px); --gut: 50px; --body: calc(var(--note-size, 16px) * 1.09); font: 400 var(--body)/1.64 var(--prose); color: var(--ink); }
 .n-page[data-wide] { --measure: 200rem; }
+.d-sheet[data-out] .n-page:not([data-paper], [data-free]) { --measure: 100cqi; --wide: 100cqi; --pad: clamp(30px, 3.6cqi, 64px); }
 
 /* ── Where the words sit ── */
 .note-editor { flex: 1; min-height: 0; position: relative; }

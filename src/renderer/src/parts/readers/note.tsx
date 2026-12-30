@@ -65,7 +65,7 @@ function MovedAbove({ path, text, canEdit, isPrivate }: NotePlace) {
       {open && (
         <div className="d-scroll">
           <ul>{got.changes.map((c) => <One key={c.key} c={c} path={path} text={text} canEdit={canEdit} />)}</ul>
-          <p>From <Word onClick={() => A.openPath(got.path, { where: 'beside' })}>{nameInLine(got.title)}</Word>.</p>
+          <p>From <Word onClick={() => A.openPath(got.path, { where: 'tab' })}>{nameInLine(got.title)}</Word>.</p>
         </div>
       )}
     </div>

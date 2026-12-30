@@ -4,6 +4,7 @@ import { partMenus } from '../parts/note';
 import { templateFor } from '../../../shared/folder-templates';
 import { openDesign } from '../desk/sheets/design/tab';
 import { openArrange } from '../desk/sheets/arrange/tab';
+import { pushOut } from '../desk/push';
 import { POPOUT, canPopOut, popOut } from '../lib/popout';
 import { isDocPath } from '../lib/docPath';
 import { addQuietFolder, isQuietFolder, isQuietPath, removeQuietFolder } from '../../../shared/fewer-folders';
@@ -21,7 +22,7 @@ import * as A from './actions';
 import { isBookmarked, toggleBookmark } from './bookmarks';
 import { docs } from './docs';
 import { exportPdf } from './commands';
-import { editorFor, setWorkspace } from './layout';
+import { editorFor, getWorkspace, setWorkspace } from './layout';
 import { openModal } from './modals';
 import { canBeNotebook, notebooks } from './notebooks';
 import { getNoteTypes } from './noteTypes';
@@ -36,6 +37,9 @@ import { levelMenuEntry } from '../components/LevelPicker';
 export function openItems(path: string): MenuItem[] {
   return [{ label: 'Open beside', icon: 'splitRight', run: () => A.openPath(path, { where: 'beside' }) }];
 }
+
+/** The page in front, pushed out to fill the window or put back. */
+const pushItem = (): MenuItem => ({ label: prefs().pushOut ? 'Back to its usual width' : 'Push it out to fill the window', icon: prefs().pushOut ? 'drawIn' : 'pushOut', hotkey: 'Mod+Shift+\\', run: pushOut });
 
 /** Whether a folder is the Inbox itself, however written (8 Nov 2026, item 1: it stays in view). */
 const isInboxFolder = (folder: string): boolean => String(folder ?? '').replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase() === INBOX_FOLDER.toLowerCase();
@@ -255,6 +259,7 @@ export function noteMenu(tab: W.TabState): MenuItem[] {
       label: 'Sheet',
       icon: 'newTab',
       submenu: [
+        pushItem(),
         { label: 'Lay a copy beside it', icon: 'splitRight', run: () => setWorkspace(W.twice) },
         { label: tab.pinned ? 'Unpin it' : 'Pin it to the desk', icon: 'pin', run: () => setWorkspace((ws) => W.setPinned(ws, tab.id, !tab.pinned)) },
       ],
@@ -282,6 +287,7 @@ export function tabMenu(tab: W.TabState): MenuItem[] {
     { label: 'Close the others', run: () => setWorkspace((ws) => W.closeOthers(ws, tab.id)) },
     { separator: true },
     { label: tab.pinned ? 'Unpin' : 'Pin to the desk', icon: 'pin', run: () => setWorkspace((ws) => W.setPinned(ws, tab.id, !tab.pinned)) },
+    ...(W.activeTab(getWorkspace()).id === tab.id ? [pushItem()] : []),
     { label: 'Lay a copy beside it', icon: 'splitRight', run: () => setWorkspace(W.twice) },
     /* wave C: the page in its own window (lib/popout.ts). */
     ...(canPopOut(tab) && !POPOUT ? [{ label: 'Open in a new window', icon: 'external', run: () => popOut(tab) } as MenuItem] : []),

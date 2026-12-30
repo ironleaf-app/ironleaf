@@ -99,7 +99,7 @@ export default function Slip({ at, line }: { at: NotePlace; line: number }) {
   };
   const play = () => {
     if (!recording || !moment) return;
-    if (!playAt(recording, moment.at)) A.openPath(recording, { where: 'beside' });
+    if (!playAt(recording, moment.at)) A.openPath(recording, { where: 'tab' });
     closeLine();
   };
   const rewind = () => {
@@ -114,7 +114,7 @@ export default function Slip({ at, line }: { at: NotePlace; line: number }) {
       <p key="page">Copied from <a className="d-link" href={pasted.url} target="_blank" rel="noreferrer" title={pasted.url}>{siteOf(pasted.url)}</a>{pasted.note && <> by way of your note <b>{A.displayName(pasted.note)}</b></>}</p>,
       ...(at.canEdit && !told!.text.includes(pasted.url) ? [<Btn key="add" onClick={addSource}>Add the source to the note</Btn>] : []),
     );
-  else if (pasted?.note) from.push(<p key="note">Copied from your note <Word onClick={() => (closeLine(), A.openPath(pasted.note!, { where: 'beside' }))}>{A.displayName(pasted.note)}</Word></p>);
+  else if (pasted?.note) from.push(<p key="note">Copied from your note <Word onClick={() => (closeLine(), A.openPath(pasted.note!, { where: 'tab' }))}>{A.displayName(pasted.note)}</Word></p>);
   else if (pasted) from.push(<p key="paste">{pasted.from ? `Copied from ${pasted.from}.` : 'Where it was copied wasn’t said.'}</p>);
   if (origin?.kind === 'page') from.push(<p key="clip">This page was saved from <a className="d-link" href={origin.url} target="_blank" rel="noreferrer" title={origin.url}>{origin.site}</a>{origin.by && <>, written by {origin.by}</>}</p>);
   if (origin?.kind === 'mail') from.push(<p key="mail">This came in an e-mail from {origin.from}{origin.day && ` ${onDay(Date.parse(origin.day), now)}`}{origin.subject && <>, called “{origin.subject}”</>}</p>);

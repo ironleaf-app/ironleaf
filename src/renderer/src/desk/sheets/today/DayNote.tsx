@@ -68,7 +68,7 @@ export function DayNote({ iso, dayWords, isToday, daily, canEdit }: DayNoteProps
       <header className="d-part-top">
         <h2 className="d-sub">{isToday ? 'Today’s note' : 'The day’s note'}</h2>
         <span className="d-gap" />
-        {exists && <Btn kind="quiet" onClick={() => A.openPath(daily.path, { where: 'beside' })}>Open it</Btn>}
+        {exists && <Btn kind="quiet" onClick={() => A.openPath(daily.path, { where: 'tab' })}>Open it</Btn>}
       </header>
       <div className="note-editor">
         {exists && <NoteEditorInline key={daily.path} path={daily.path} canEdit={canEdit} pending={made ? () => starterText.current() : null} onReady={() => setReady(true)} />}

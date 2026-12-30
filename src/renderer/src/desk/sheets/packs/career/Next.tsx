@@ -68,7 +68,7 @@ function Lanes({ m, of, steps }: { m: CareerView; of: Application[]; steps: bool
         id={(a) => a.path}
         title={(a) => a.role || a.name}
         note={(a) => a.path}
-        open={(a, e) => openJob(a.path, e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'tab' : undefined)}
+        open={(a, e) => openJob(a.path, e?.ctrlKey || e?.metaKey || e?.button === 1 ? 'beside' : undefined)}
         menu={(a) => jobMenu(a, canEdit)}
         put={canEdit ? (a, stage) => stage !== a.stage && move(a, stage) : undefined}
         lanes={STEPS.map((s) => ({ id: s, label: s, mark: s === 'Offer' || s === 'Accepted' ? 'leaf' : undefined, rows: of.filter((a) => a.stage === s), add: canEdit ? () => newJob(m, s) : undefined }))}

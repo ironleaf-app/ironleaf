@@ -387,7 +387,7 @@ export class Sketch {
       const read = await window.nv.ink.toMarkdown(this.path, 1, url);
       const words = read.source === 'summary' ? typed.join('\n\n') : read.markdown.replace(/^## Page 1 ink notes\s*/, '');
       if (!words) return void toast('No words could be read in this drawing.');
-      await A.newNote(A.folderOf(this.path), 'beside', `${words}\n\n![[${this.path.split('/').pop()}]]\n`, this.name);
+      await A.newNote(A.folderOf(this.path), 'tab', `${words}\n\n![[${this.path.split('/').pop()}]]\n`, this.name);
     } catch (e) {
       showError(e);
     }

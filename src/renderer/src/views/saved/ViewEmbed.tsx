@@ -33,7 +33,7 @@ export function ViewEmbed({ path, part }: { path: string; part?: string }) {
   // A board or a month reads here as a table of what its cards show.
   const cols = useMemo(() => (layout === 'table' ? def.columns : [layout === 'board' ? def.groupBy : layout === 'calendar' || layout === 'timeline' ? def.dateProp : undefined, ...(def.cardProps.length ? def.cardProps : def.columns)]).filter((c, i, all): c is string => !!c && c !== FIELD_TITLE && all.indexOf(c) === i), [def, layout]);
   const name = part ?? viewName(path);
-  const open = (e: MouseEvent) => A.openPath(path, { where: e.ctrlKey || e.metaKey ? 'tab' : 'current', heading: part });
+  const open = (e: MouseEvent) => A.openPath(path, { where: e.ctrlKey || e.metaKey ? 'beside' : 'current', heading: part });
   return (
     <section className="nv-view-embed rc rc-embed" aria-label={name}>
       <header>

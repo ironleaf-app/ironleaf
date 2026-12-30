@@ -8,6 +8,7 @@ import * as A from '../state/actions';
 import { setWorkspace, useWorkspace } from '../state/layout';
 import { tabMenu } from '../state/menus';
 import { wornAgain } from '../lib/wear';
+import { formatHotkey } from '../lib/hotkeys';
 import { usePaper } from '../parts/life-paper/worn';
 import { savePrefs, useApp, usePrefs } from '../state/store';
 import * as W from '../state/workspace';
@@ -22,6 +23,7 @@ import { Pages } from './notebook/Pages';
 import { Strip } from './notebook/Strip';
 import { Page } from './Page';
 import { PATHS } from './paths';
+import { hasColumn, pushOut, showing, useHollow } from './push';
 import { useStands } from './stand';
 
 /** Sheets this far folded from the one in front are put down: their place is kept, their page is drawn again on return. */
@@ -75,7 +77,7 @@ function useSide(frame: Frame | null, lying: Lying) {
   return { book, section, listed, over: over && !listed, setOver };
 }
 
-const Sheet = memo(function Sheet({ tab, lying, front, live, only, away, books, last }: { tab: W.TabState; lying: Lying; front: boolean; live: boolean; only: boolean; away: boolean; books: readonly string[]; last: string | null }) {
+const Sheet = memo(function Sheet({ tab, lying, front, live, only, away, push, strip, books, last }: { tab: W.TabState; lying: Lying; front: boolean; live: boolean; only: boolean; away: boolean; push: 'out' | 'back' | null; strip: string | null; books: readonly string[]; last: string | null }) {
   const frame = useMemo(() => (lying.folded ? null : frameOf(tab, books, last)), [tab, books, last, lying.folded]);
   const { book, section, listed, over, setOver } = useSide(frame, lying);
   // Where the person is, so the notebook opens there again.
@@ -99,7 +101,7 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away, books, 
   const press = front || lying.folded ? {} : forward;
   return (
     <>
-    {frame && <Strip tab={tab} frame={frame} x={lying.x} width={lying.width} listed={listed} over={over} onOver={setOver} press={press} />}
+    {frame && strip && <Strip tab={tab} frame={frame} x={Number(strip.split(' ')[0])} width={Number(strip.split(' ')[1])} listed={listed && strip.startsWith(`${lying.x} `)} pages={!listed} over={over} onOver={setOver} press={press} />}
     <article
       className="d-sheet"
       data-sheet={tab.id}
@@ -109,6 +111,7 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away, books, 
       data-folded={lying.folded || undefined}
       data-piled={lying.piled || undefined}
       data-paper={paper}
+      data-out={push === 'back' || undefined}
       data-laid={laid ? undefined : ''}
       data-book={frame ? (listed ? 'listed' : 'plain') : undefined}
       aria-label={name}
@@ -123,6 +126,11 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away, books, 
       ) : (
         <div className="d-sheet-tools">
           {away && <button type="button" title="Show what is beside this page" aria-label="Show what is beside this page" onClick={() => (frame?.section ? showBookBeside(true) : void savePrefs({ beside: true }))}><Icon name="sidebarRight" size={15} /></button>}
+          {push && (
+            <button type="button" className="d-push" aria-pressed={push === 'back'} title={`${push === 'out' ? 'Push the page out to fill the window' : 'Back to its usual width'} (${formatHotkey('Mod+Shift+\\')})`} aria-label={push === 'out' ? 'Push the page out' : 'Back to its usual width'} onClick={pushOut}>
+              <Icon name={push === 'out' ? 'pushOut' : 'drawIn'} size={16} />
+            </button>
+          )}
           {tab.pinned && (
             <button type="button" title="Unpin" aria-label="Unpin this sheet" onClick={() => setWorkspace((ws) => W.setPinned(ws, tab.id, false))}>
               <Icon name="pin" size={14} />
@@ -192,7 +200,9 @@ export function Sheets() {
   const front = tabs.find((t) => t.id === group.active) ?? tabs[0];
   const bare = useBare(front.id);
   const whole = useWhole();
+  const pair = W.pairOf(tabs, front.id);
   const near = bare || whole.has(front.id) ? null : besideOf(front);
+  const hollow = useHollow(front);
   const books = useNotebooks();
   const last = useLastNotebook();
   // The pages are down the side of a notebook's page already: what else is near it waits to be asked for.
@@ -200,11 +210,23 @@ export function Sheets() {
   const prefs = usePrefs();
   const besideBook = useBookBeside();
   const shown = inBook ? besideBook : prefs.beside;
-  const { lay, away } = useMemo(() => {
+  const { lay, away, gains } = useMemo(() => {
     const sheets = tabs.map((t) => ({ id: t.id, room: whole.has(t.id) ? WHOLE : t.type !== 'canvas' && frameOf(t, books, last)?.section ? IN_BOOK : roomFor(t) }));
-    const all = layDesk(sheets, front.id, width, near);
-    return shown || !all.spare ? { lay: all, away: false } : { lay: layDesk(sheets, front.id, width, null), away: true };
-  }, [tabs, front.id, width, near, whole, shown, books, last]);
+    const all = layDesk(sheets, front.id, width, hollow ? null : near, pair?.id);
+    const two = all.sheets.filter((s) => !s.folded).length > 1;
+    // Pushed out, it has the desk to itself; two asked for side by side still lie so.
+    const none = shown && !prefs.pushOut ? all : layDesk(sheets, front.id, width, null, pair?.id);
+    return { lay: none, away: !!all.spare && !shown && !prefs.pushOut, gains: two || (!!all.spare && shown) || (width > 700 && hasColumn(front)) };
+  }, [tabs, front, width, near, hollow, whole, shown, prefs.pushOut, books, last, pair?.id]);
+  const open = lay.sheets.filter((s) => !s.folded);
+  showing(open.length > 1, gains);
+  // One notebook's tabs over the desk, never two: with two pages open they run over both, and are the front one's.
+  const framed = open.map((l) => tabs.find((t) => t.id === l.id)!).filter((t) => frameOf(t, books, last));
+  const strips = (t: W.TabState, l: Lying): string | null => {
+    if (framed.length < 2) return `${l.x} ${l.width}`;
+    return t.id === front.id ? `${open[0].x} ${open.at(-1)!.x + open.at(-1)!.width - open[0].x}` : null;
+  };
+  const push = !gains ? null : prefs.pushOut && open.length < 2 ? 'back' : 'out';
   const at = tabs.indexOf(front);
 
   // A note dragged from the contents or a list, dropped on the desk, is laid down here.
@@ -229,10 +251,10 @@ export function Sheets() {
       {width > 0 &&
         tabs.map((tab, i) => {
           const lying = lay.sheets.find((s) => s.id === tab.id);
-          return lying && <Sheet key={tab.id} tab={tab} lying={lying} front={tab.id === front.id} live={!lying.folded || Math.abs(i - at) <= KEEP} only={tabs.length === 1 && (tab.type === 'today' || group.tabs[0].type === 'empty')} away={away && tab.id === front.id} books={books} last={last} />;
+          return lying && <Sheet key={tab.id} tab={tab} lying={lying} front={tab.id === front.id} live={!lying.folded || Math.abs(i - at) <= KEEP} only={tabs.length === 1 && (tab.type === 'today' || group.tabs[0].type === 'empty')} away={away && tab.id === front.id} push={tab.id === front.id ? push : null} strip={lying.folded ? null : strips(tab, lying)} books={books} last={last} />;
         })}
       {lay.piles.map((p) => <PileOf key={p.side} pile={p} tabs={tabs} />)}
-      {lay.spare && near && <Nearby tab={front} x={lay.spare.x} width={lay.spare.width} />}
+      {near && (lay.spare || (hollow && shown && !prefs.pushOut)) && <Nearby tab={front} at={lay.spare} />}
     </main>
   );
 }

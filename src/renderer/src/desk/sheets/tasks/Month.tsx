@@ -26,7 +26,7 @@ export function Month({ jobs, api, project, onOpen }: { jobs: Job[]; api: JobsAp
       can: (j) => api.canEdit && !j.t.reminder && !done(j),
       set: (j, _col, next) => api.setDue([j.t], typeof next === 'string' ? next : null, next === null ? null : undefined),
       used: () => [],
-      open: (j, e) => (e?.button === 1 || e?.ctrlKey || e?.metaKey ? A.openAtLine(j.t.path, j.t.line, 'tab') : onOpen(j, !!e && (e as MouseEvent).detail === 0)),
+      open: (j, e) => (e?.button === 1 || e?.ctrlKey || e?.metaKey ? A.openAtLine(j.t.path, j.t.line, 'beside') : onOpen(j, !!e && (e as MouseEvent).detail === 0)),
       menu: (j) => [{ label: done(j) ? 'Not done' : 'Done', icon: 'check', hint: 'X', disabled: !api.canEdit, run: () => api.tick(j.t, !done(j)) }, { separator: true }, ...api.menu(j)],
       owns: () => false,
       bin: () => undefined,

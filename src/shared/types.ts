@@ -335,7 +335,7 @@ export interface ChatTurn {
   attachments?: ChatAttachment[];
   /** What an answer read and changed, by path: sent back with later questions, so "do the same for the other three"
    *  needs no second reading. */
-  did?: { read?: string[]; changed?: string[] };
+  did?: { read?: string[]; changed?: string[]; /** What came of the things it put to them for a yes, a sentence each. */ came?: string[] };
 }
 
 /**

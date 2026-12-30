@@ -27,6 +27,30 @@ test('beside keeps everything, and so does a pin', () => {
   ws = W.open(W.activate(ws, ws.activeGroup, a.id), note('c'));
   assert.deepEqual(names(ws), ['today', 'a.md', 'c.md', 'b.md']);
 });
+// Two lie open together only when somebody asked for two (31 Dec 2026).
+const two = (ws) => W.pairOf(W.activeGroup(ws).tabs, W.activeTab(ws).id)?.path ?? null;
+test('a page opened from another has the desk; two lie side by side when that was asked for', () => {
+  assert.equal(two(go(start(), note('a'), note('b'))), null);
+  assert.equal(two(go(start(), note('a'), [note('b'), 'tab'])), null);
+  const ws = go(start(), note('a'), [note('b'), 'beside']);
+  assert.equal(two(ws), 'a.md');
+  assert.equal(two(W.activate(ws, ws.activeGroup, W.activeGroup(ws).tabs[1].id)), 'b.md', 'and from the other one too');
+});
+test('one on the desk already is moved beside the one in front when it is asked for there', () => {
+  const ws = go(start(), note('a'), note('b'), note('c'), [note('a'), 'beside']);
+  assert.deepEqual(names(ws), ['today', 'b.md', 'c.md', 'a.md']);
+  assert.equal(front(ws), 'a.md');
+  assert.equal(two(ws), 'c.md');
+});
+test('what is opened from one of two takes the other’s place, and a new trail or a press ends the two of them', () => {
+  const ws = go(start(), note('a'), [note('b'), 'beside'], note('c'));
+  assert.equal(two(ws), 'b.md');
+  assert.equal(two(W.open(ws, { type: 'tasks' }, 'fresh')), null);
+  assert.equal(two(W.open(ws, note('b'), 'fresh')), null);
+  const on = W.alone(ws, W.activeTab(ws).id);
+  assert.equal(two(on), null);
+  assert.deepEqual(names(on), names(ws), 'nothing is closed by it');
+});
 test('nothing is laid down twice', () => {
   const ws = go(start(), note('a'), note('b'), note('a'));
   assert.deepEqual(names(ws), ['today', 'a.md', 'b.md']);

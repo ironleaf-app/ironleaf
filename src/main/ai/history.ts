@@ -15,7 +15,7 @@ export function cleanTurns(history: unknown): ChatTurn[] {
   const turns = history.slice(-TURNS).flatMap((t): ChatTurn[] => {
     if ((t?.role !== 'user' && t?.role !== 'assistant') || typeof t?.content !== 'string') return [];
     if (t.role === 'user') return [{ role: 'user', content: t.content, ...(t.attachments ? { attachments: cleanAttachments(t.attachments) } : {}) }];
-    return [{ role: 'assistant', content: t.content, ...(t.did ? { did: { read: paths(t.did.read), changed: paths(t.did.changed) } } : {}) }];
+    return [{ role: 'assistant', content: t.content, ...(t.did ? { did: { read: paths(t.did.read), changed: paths(t.did.changed), ...(t.did.came?.length ? { came: paths(t.did.came) } : {}) } } : {}) }];
   });
   const first = turns.findIndex((t) => t.role === 'user');
   return first < 0 ? [] : turns.slice(first);
@@ -65,7 +65,7 @@ export function pastFor(turns: readonly ChatTurn[], room: number): Past {
   // Two questions in a row (the first was stopped, or failed): one turn, so what is sent takes turns as it should.
   kept = kept.reduce<ChatTurn[]>((out, t) => {
     const last = out[out.length - 1];
-    if (last && last.role === t.role) out[out.length - 1] = { ...last, content: `${last.content}\n\n${t.content}`.trim(), attachments: [...(last.attachments ?? []), ...(t.attachments ?? [])], did: { read: [...(last.did?.read ?? []), ...(t.did?.read ?? [])], changed: [...(last.did?.changed ?? []), ...(t.did?.changed ?? [])] } };
+    if (last && last.role === t.role) out[out.length - 1] = { ...last, content: `${last.content}\n\n${t.content}`.trim(), attachments: [...(last.attachments ?? []), ...(t.attachments ?? [])], did: { read: [...(last.did?.read ?? []), ...(t.did?.read ?? [])], changed: [...(last.did?.changed ?? []), ...(t.did?.changed ?? [])], came: [...(last.did?.came ?? []), ...(t.did?.came ?? [])] } };
     else out.push(t);
     return out;
   }, []);
@@ -78,9 +78,10 @@ export function pastFor(turns: readonly ChatTurn[], room: number): Past {
   const names = (list: string[]) => [...new Set(list)].slice(-16).join('; ');
   const read = names(past.flatMap((t) => t.did?.read ?? []));
   const changed = names(past.flatMap((t) => t.did?.changed ?? []));
+  const came = names(past.flatMap((t) => t.did?.came ?? []));
   return {
     turns: kept,
     earlier: older.length ? `Earlier in this chat they also asked: ${older.map((t) => `“${firstLine(t.content)}”`).join('; ')}.` : '',
-    did: [read ? `Your answers so far in this chat read: ${read}.` : '', changed ? `They made or changed: ${changed}.` : ''].filter(Boolean).join(' '),
+    did: [read ? `Your answers so far in this chat read: ${read}.` : '', changed ? `They made or changed: ${changed}.` : '', came ? `What came of what you put to them, whatever your words above say: ${came}.` : ''].filter(Boolean).join(' '),
   };
 }

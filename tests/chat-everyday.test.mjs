@@ -145,3 +145,29 @@ test('a card said yes to somewhere else reads as done here', async () => {
   await settle();
   assert.equal(now().messages.at(-1).waiting[0].state, 'done');
 });
+
+test('“do it” under something that waits does it, there and then, and no AI is asked; “no” leaves it', async () => {
+  const w = { id: 'w9', state: 'waiting', words: 'Move Suppliers to Recently deleted' };
+  answer = async () => ({ text: 'Suppliers is out of date.', sources: [], waiting: [w] });
+  await C.sendChat('Is anything out of date?');
+  cards = [w];
+  await C.sendChat('do it..');
+  assert.equal(asked.length, 1, 'the AI was not asked again');
+  assert.equal(now().requestId, null);
+  assert.equal(now().messages.at(-3).waiting, undefined, 'the card went with the yes');
+  assert.equal(now().messages.at(-1).waiting?.[0].id, 'w9');
+  await C.sendChat('what did you do?');
+  assert.equal(asked.length, 2);
+});
+
+test('an old conversation only read again keeps the day it is from', async () => {
+  await C.sendChat('What is on the porch list?');
+  const { id } = now();
+  C.newChat();
+  const at = C.pastChats().find((c) => c.id === id).at;
+  await new Promise((r) => setTimeout(r, 15));
+  C.openPastChat(id);
+  await settle();
+  C.newChat();
+  assert.equal(C.pastChats().find((c) => c.id === id).at, at);
+});

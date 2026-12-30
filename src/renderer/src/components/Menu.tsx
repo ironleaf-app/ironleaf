@@ -78,7 +78,7 @@ function List({ at, items, flyout, keyed, leaving, deep = 0, onBack }: { at: Box
     if (!el.matches(':popover-open')) el.showPopover();
     const size = { width: el.offsetWidth, height: el.scrollHeight + 2 };
     const view = { width: window.innerWidth, height: window.innerHeight };
-    setPlace(flyout ? menuFlyout({ top: at.top - 5, right: at.right }, size, view, minPopupTop()) : menuPlace({ left: at.left, top: at.top, bottom: at.bottom }, size, view, minPopupTop(), 8));
+    setPlace(flyout ? menuFlyout({ top: at.top - 5, right: at.right, left: at.left }, size, view, minPopupTop()) : menuPlace({ left: at.left, top: at.top, bottom: at.bottom }, size, view, minPopupTop(), 8));
   }, [at, items, flyout]);
 
   const openSub = (i: number, viaKeys = false) => {

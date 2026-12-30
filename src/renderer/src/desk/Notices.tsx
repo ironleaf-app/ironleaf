@@ -152,7 +152,7 @@ export function Notices({ onClose }: { onClose(): void }) {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // The line answers from here as it does from any page.
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') return e.preventDefault(), onClose(), void setTimeout(() => focusLine());
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') return e.preventDefault(), onClose(), void setTimeout(() => focusLine(undefined, true));
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const rows = [...box.current!.querySelectorAll<HTMLElement>('.d-row')];
     const at = rows.findIndex((r) => r.contains(document.activeElement));

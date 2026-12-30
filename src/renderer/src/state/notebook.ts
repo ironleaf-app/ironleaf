@@ -758,4 +758,4 @@ export async function readAloud(path: string): Promise<void> {
 }
 
 /** Opens a note or file from a notebook's lists: beside the notebook (Ctrl+click: a new tab). */
-export const openFrom = (path: string, e: { ctrlKey: boolean; metaKey: boolean }) => (e.ctrlKey || e.metaKey ? A.openPath(path, { where: 'tab' }) : openBeside(path));
+export const openFrom = (path: string, e: { ctrlKey: boolean; metaKey: boolean }) => (e.ctrlKey || e.metaKey ? A.openPath(path, { where: 'beside' }) : openBeside(path));

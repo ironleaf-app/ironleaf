@@ -10,7 +10,7 @@ export const pageOf = (tab: Pick<TabState, 'type' | 'path'>): string | undefined
 export const SIDE = 'nv-arrange-side';
 
 /** Takes a note apart on a page of its own, where its parts can be moved about. `side`: what the column opens on. */
-export function openArrange(path?: string, where: Where = path ? 'beside' : 'fresh', side?: 'add' | 'into' | 'look'): void {
+export function openArrange(path?: string, where: Where = path ? 'tab' : 'fresh', side?: 'add' | 'into' | 'look'): void {
   if (side) localStorage.setItem(SIDE, side);
   const note = path && /\.md$/i.test(path) && !isPrivatePath(path) ? path : undefined;
   setWorkspace((ws) => open(ws, { type: 'arrange', ...(note ? { path: `arrange:${note}` } : {}) }, where));

@@ -154,8 +154,8 @@ test('W.open and W.setTabNavParams preserve pane-scoped navParams across current
 test('resolveEntityPlacement maps plain, Ctrl/Cmd, Alt and Shift modifiers uniformly', () => {
   assert.equal(EntityNav.resolveEntityPlacement(), 'current');
   assert.equal(EntityNav.resolveEntityPlacement({ event: {} }), 'current');
-  assert.equal(EntityNav.resolveEntityPlacement({ event: { ctrlKey: true } }), 'tab');
-  assert.equal(EntityNav.resolveEntityPlacement({ event: { metaKey: true } }), 'tab');
+  assert.equal(EntityNav.resolveEntityPlacement({ event: { ctrlKey: true } }), 'beside');
+  assert.equal(EntityNav.resolveEntityPlacement({ event: { metaKey: true } }), 'beside');
   assert.equal(EntityNav.resolveEntityPlacement({ event: { altKey: true } }), 'beside');
   assert.equal(EntityNav.resolveEntityPlacement({ event: { shiftKey: true } }), 'popout');
   assert.equal(EntityNav.resolveEntityPlacement({ where: 'right', event: { shiftKey: true } }), 'right');
@@ -189,7 +189,7 @@ test('routeEntity routes all 15 EntityKind values accurately and handles Shift p
   assert.deepEqual(calls.pop(), ['openPath', 'Projects/Harbour.md', { where: 'current', heading: '^b1', navParams: { heading: '^b1', nonce: 12345 }, reuse: true }]);
 
   EntityNav.routeEntity({ kind: 'meeting', path: 'Meetings/Sync.md', line: 10 }, { event: { ctrlKey: true } }, deps);
-  assert.deepEqual(calls.pop(), ['openAtLine', 'Meetings/Sync.md', 10, 'tab']);
+  assert.deepEqual(calls.pop(), ['openAtLine', 'Meetings/Sync.md', 10, 'beside']);
 
   EntityNav.routeEntity({ kind: 'task', path: 'Projects/Harbour.md', line: 14 }, { event: { altKey: true } }, deps);
   assert.deepEqual(calls.pop(), ['openAtLine', 'Projects/Harbour.md', 14, 'beside']);
@@ -202,7 +202,7 @@ test('routeEntity routes all 15 EntityKind values accurately and handles Shift p
   assert.deepEqual(calls.pop(), ['openPersonPage', 'person:sam patel', 'current']);
 
   EntityNav.routeEntity({ kind: 'person', name: 'Alex Chen' }, { event: { ctrlKey: true } }, deps);
-  assert.deepEqual(calls.pop(), ['openPersonByName', 'Alex Chen', 'tab']);
+  assert.deepEqual(calls.pop(), ['openPersonByName', 'Alex Chen', 'beside']);
 
   // Canvas card jump attaches nodeId in navParams + card option.
   EntityNav.routeEntity({ kind: 'canvas', path: 'Boards/Arch.canvas', nodeId: 'n7' }, undefined, deps);
@@ -227,7 +227,7 @@ test('routeEntity routes all 15 EntityKind values accurately and handles Shift p
   assert.deepEqual(calls.pop(), ['openNotebook', 'Projects/Harbour', 'current']);
 
   EntityNav.routeEntity({ kind: 'tag', tag: '#finance' }, { event: { ctrlKey: true } }, deps);
-  assert.deepEqual(calls.pop(), ['openTag', 'finance', 'tab']);
+  assert.deepEqual(calls.pop(), ['openTag', 'finance', 'beside']);
 
   EntityNav.routeEntity({ kind: 'folder-file', path: 'Projects/Harbour.md', folderFile: 'Invoices/inv-1.pdf' }, undefined, deps);
   assert.deepEqual(calls.pop(), ['openFolderFile', 'Projects/Harbour.md', 'Invoices/inv-1.pdf', 'current']);

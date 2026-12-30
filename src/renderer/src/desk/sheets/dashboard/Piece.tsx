@@ -122,7 +122,7 @@ function useRows({ set, onChanged }: Own): Book<ViewRow> {
     };
     return {
       ...book,
-      open: (r, e) => A.openPath(task(r).path, { line: task(r).line, where: e?.button === 1 ? 'tab' : A.whereOf(e as MouseEvent), reuse: true }),
+      open: (r, e) => A.openPath(task(r).path, { line: task(r).line, where: e?.button === 1 ? 'beside' : A.whereOf(e as MouseEvent), reuse: true }),
       words: (r, col) => (col === book.nameKey ? r.title : valueText(valueOf(r, col))),
       lead: (r) => <Tick on={task(r).done} name={r.title} disabled={!canEdit} onChange={(on) => tick(r, on)} />,
       done: (r) => task(r).done,
