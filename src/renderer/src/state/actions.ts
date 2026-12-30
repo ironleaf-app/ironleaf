@@ -463,7 +463,7 @@ export function openBookmarks(where: W.Where = 'current'): void {
 }
 /* wave D */
 /** The Highlights library, the Reading list and the Scanner (3.1 wave D): each one tab, focused when already open. */
-function openWaveDPage(type: 'highlights' | 'reading' | 'scan' | 'binder' | 'stickies' | 'rules', where: W.Where): void {
+function openWaveDPage(type: 'highlights' | 'reading' | 'scan' | 'stickies' | 'rules', where: W.Where): void {
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === type);
   if (existing && where === 'current') {
     setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id));
@@ -474,7 +474,8 @@ function openWaveDPage(type: 'highlights' | 'reading' | 'scan' | 'binder' | 'sti
 export const openHighlights = (where: W.Where = 'current'): void => openWaveDPage('highlights', where);
 export const openReading = (where: W.Where = 'current'): void => openWaveDPage('reading', where);
 export const openScanner = (where: W.Where = 'current'): void => openWaveDPage('scan', where);
-export const openBinder = (where: W.Where = 'current'): void => openWaveDPage('binder', where);
+/** The notebooks, where they were left. */
+export const openBinder = (where: W.Where = 'current'): void => void import('../desk/notebook/acts').then((m) => m.openNotebooks(where));
 export const openStickies = (where: W.Where = 'current'): void => openWaveDPage('stickies', where);
 export const openRules = (where: W.Where = 'current'): void => openWaveDPage('rules', where);
 /* end wave D */

@@ -22,7 +22,7 @@ export interface Branch {
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 
-export function readTree(files: readonly { rel: string; kind: string; mtime: number }[], folders: readonly string[], o: { all: boolean; hide?: MachineryCtx }): Branch {
+export function readTree(files: readonly { rel: string; kind: string; mtime: number }[], folders: readonly string[], o: { all: boolean; hide?: MachineryCtx; books?: readonly string[] }): Branch {
   const root: Branch = { path: '', name: '', folders: [], files: [], notes: 0 };
   const at = new Map<string, Branch>([['', root]]);
   const ensure = (path: string): Branch => {
@@ -36,10 +36,12 @@ export function readTree(files: readonly { rel: string; kind: string; mtime: num
   // A folder says how many notes it opens on: what is kept out of the list, a pack's own folder, is still in it.
   const within = new Map<string, number>();
   for (const f of files) if (f.kind === 'note') for (let up = parentOf(f.rel); up; up = parentOf(up)) within.set(up, (within.get(up) ?? 0) + 1);
-  for (const f of folders) if (!o.hide || !isMachineryPath(f, o.hide)) ensure(f);
+  // A notebook is opened from Notebooks, and stands in one place only.
+  const inBook = (p: string): boolean => !!o.books?.some((b) => p === b || p.startsWith(`${b}/`));
+  for (const f of folders) if (!inBook(f) && (!o.hide || !isMachineryPath(f, o.hide))) ensure(f);
   for (const f of files) {
     if (!o.all && f.kind !== 'note' && f.kind !== 'canvas' && f.kind !== 'view') continue;
-    if (o.hide && isMachineryPath(f.rel, o.hide)) continue;
+    if (inBook(f.rel) || (o.hide && isMachineryPath(f.rel, o.hide))) continue;
     const file = f.rel.split('/').pop()!;
     const dot = file.lastIndexOf('.');
     const name = f.kind === 'view' ? file.replace(/\.(?:view\.json|base)$/i, '') : dot > 0 ? file.slice(0, dot) : file;
@@ -53,7 +55,7 @@ export function readTree(files: readonly { rel: string; kind: string; mtime: num
       if (!f.folders.length && f.files.length === 1 && !f.files[0].ext && f.files[0].name.toLowerCase() === f.name.toLowerCase()) {
         b.folders.splice(i, 1);
         b.files.push(f.files[0]);
-      }
+      } else if (!f.folders.length && !f.files.length && o.books?.some((k) => k.startsWith(`${f.path}/`))) b.folders.splice(i, 1);
     }
     b.folders.sort(byName);
     b.files.sort(byName);

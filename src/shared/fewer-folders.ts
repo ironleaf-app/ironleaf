@@ -44,6 +44,8 @@ export interface MachineryCtx {
   moduleFolders?: readonly string[];
   /** Folders the person kept out of view (the folder menu; the vault's own settings): hidden like machinery. */
   quietFolders?: readonly string[];
+  /** The notebooks: the person's own, wherever they are and whatever they are called. */
+  notebookFolders?: readonly string[];
 }
 
 /** Cleaned paths, kept (t102, 9 Nov 2026): the same paths clean thousands of times per list build. Pure. */
@@ -71,6 +73,7 @@ interface PreparedCtx {
   moduleTops: Set<string>;
   moduleSubs: string[];
   quiet: string[];
+  notebooks: string[];
   quietTops: Set<string>;
   areasByFolder: Map<string, { quiet: boolean; hidden: boolean }>;
   hasAreas: boolean;
@@ -86,7 +89,7 @@ function prepare(ctx: MachineryCtx): PreparedCtx {
   const same = preparedByCtx.get(ctx);
   if (same) return same;
   const areas = ctx.areas ?? [];
-  const key = [ctx.templatesFolder ?? 'Templates', ctx.assetsFolder ?? 'Assets', ctx.attachmentsFolder ?? 'Attachments', ctx.dailyFolder ?? 'Daily', ctx.docsFolder ?? DOCS_FOLDER, areas.map((a) => `${a.folder}	${a.quiet ? 1 : 0}${a.hidden ? 1 : 0}`).join(','), (ctx.moduleFolders ?? []).join(','), (ctx.quietFolders ?? []).join(',')].join('	');
+  const key = [ctx.templatesFolder ?? 'Templates', ctx.assetsFolder ?? 'Assets', ctx.attachmentsFolder ?? 'Attachments', ctx.dailyFolder ?? 'Daily', ctx.docsFolder ?? DOCS_FOLDER, areas.map((a) => `${a.folder}	${a.quiet ? 1 : 0}${a.hidden ? 1 : 0}`).join(','), (ctx.moduleFolders ?? []).join(','), (ctx.quietFolders ?? []).join(','), (ctx.notebookFolders ?? []).join('\n')].join('	');
   const had = prepared.get(key);
   if (had) {
     preparedByCtx.set(ctx, had);
@@ -109,13 +112,14 @@ function prepare(ctx: MachineryCtx): PreparedCtx {
   }
   const inbox = lower(INBOX_FOLDER);
   const quiet = (ctx.quietFolders ?? []).map((q) => lower(clean(q))).filter((q) => q && q !== inbox);
+  const notebooks = (ctx.notebookFolders ?? []).map((b) => lower(clean(b))).filter(Boolean);
   const quietTops = new Set((ctx.quietFolders ?? []).map((q) => lower(clean(q))).filter(Boolean));
   const areasByFolder = new Map<string, { quiet: boolean; hidden: boolean }>();
   for (const a of areas) {
     const f = lower(a.folder);
     if (!areasByFolder.has(f)) areasByFolder.set(f, { quiet: !!a.quiet, hidden: !!a.hidden });
   }
-  const out: PreparedCtx = { storeTops, moduleTops, moduleSubs, quiet, quietTops, areasByFolder, hasAreas: areas.length > 0 };
+  const out: PreparedCtx = { storeTops, moduleTops, moduleSubs, quiet, notebooks, quietTops, areasByFolder, hasAreas: areas.length > 0 };
   if (prepared.size > 4) prepared.clear();
   prepared.set(key, out);
   preparedByCtx.set(ctx, out);
@@ -141,15 +145,14 @@ function isModuleTop(top: string, p: PreparedCtx): boolean {
   return p.moduleTops.has(lower(top));
 }
 
-/** Whether a cleaned top folder sits under Show everything (isMachineryTop's answer past the cleaning). */
-function machineryTopWith(p: PreparedCtx, t: string): boolean {
+/** Whether a cleaned top folder sits under Show everything (isMachineryTop's answer past the cleaning). `mine`: it is a
+ *  notebook, or what is asked about is in one. */
+function machineryTopWith(p: PreparedCtx, t: string, mine: boolean): boolean {
   if (p.quietTops.has(lower(t))) return true;
-  if (p.hasAreas) {
-    const area = p.areasByFolder.get(lower(t));
-    if (area) return area.quiet || area.hidden;
-    if (isInboxTop(t)) return false;
-    return true;
-  }
+  const area = p.areasByFolder.get(lower(t));
+  if (area) return area.quiet || area.hidden;
+  if (mine) return false;
+  if (p.hasAreas) return !isInboxTop(t);
   if (isInboxTop(t)) return false;
   return isStoreTop(t, p) || isFixedTop(t) || isModuleTop(t, p);
 }
@@ -249,7 +252,8 @@ export function isMachineryTop(top: string, ctx: MachineryCtx): boolean {
   const t = clean(top);
   if (!t || t.includes('/')) return false;
   if (isInboxTop(t)) return false;
-  return machineryTopWith(prepare(ctx), t);
+  const p = prepare(ctx);
+  return machineryTopWith(p, t, p.notebooks.includes(lower(t)));
 }
 
 /**
@@ -269,8 +273,10 @@ export function isMachineryPath(path: string, ctx: MachineryCtx): boolean {
     if (low === ql || low.startsWith(`${ql}/`)) return true;
   }
   const top = topOf(c);
+  const mine = p.notebooks.some((b) => low === b || low.startsWith(`${b}/`));
   // The top is already cleaned and slash-free; the Inbox still never hides, however it is listed.
-  if (!isInboxTop(top) && machineryTopWith(p, top)) return true;
+  if (!isInboxTop(top) && machineryTopWith(p, top, mine)) return true;
+  if (mine) return false;
   for (const mc of p.moduleSubs) {
     if (low === mc || low.startsWith(`${mc}/`)) return true;
   }

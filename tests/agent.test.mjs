@@ -74,6 +74,13 @@ test('folders the person named are found in their words', () => {
   assert.deepEqual(M.namedPaths(['(see C:\\Work\\plans)']), ['C:\\Work\\plans'], 'a closing bracket around the path goes');
 });
 
+test('a free page is read with word of how its boxes are written, an ordinary one without', async () => {
+  const { host } = fakeHost({ 'Shop front.md': '---\npage: free\n---\n<!-- box 72 150 300 -->\nGreen paint, cream letters.\n', 'Home.md': 'Bread.' });
+  const tools = new M.AgentTools(host, [], () => {});
+  assert.match((await run(tools, 'read_note', { path: 'Shop front.md' })).text, /\(A free page: its words are in boxes[^\n]*<!-- box 72 150 420 --> \(how far from the left[\s\S]*Green paint/);
+  assert.doesNotMatch((await run(tools, 'read_note', { path: 'Home.md' })).text, /free page/);
+});
+
 test('looking through the notes: overview, search, lists, recent, read, links', async () => {
   const { host } = fakeHost({ '05 Decisions/Decision Log.md': '---\ntype: log\n---\n# Decision Log\n- 2026-10-10 We chose the harbour site. #decision', 'Home.md': 'See [[Decision Log]].', '02 Projects/Harbour Cafe.md': 'Status: planning' });
   const steps = [];

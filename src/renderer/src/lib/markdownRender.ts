@@ -9,6 +9,7 @@ import { columnBlockAt, openColumns } from '../../../shared/page-columns';
 import createMarkdownIt, { type MarkdownIt, type StateBlock, type StateCore, type StateInline, type Token } from 'markdown-it';
 import footnote from 'markdown-it-footnote';
 import { isBoxDone } from '../../../shared/finished';
+import { openFree, type Read } from '../../../shared/free-page';
 import { frontMatterRange } from '../../../shared/frontmatter';
 import { isNotATag, maskCode, parseWikilink, partWords, TASK_ITEM } from '../../../shared/markdown';
 import { codeClass } from '../../../shared/code-said';
@@ -45,6 +46,8 @@ export type RenderEnv = {
   /** False for words the AI wrote: a web picture becomes a link to open, never fetched as the answer shows (an address
    *  in it could carry what the answer read to someone else's server). Notes keep drawing them. */
   remoteImages?: boolean;
+  /** A page laid out freely (free-page.ts), shown as it is laid out. Without it, its boxes are read one under the other. */
+  free?: boolean;
 };
 
 /**
@@ -787,7 +790,18 @@ let renderer: MarkdownIt | null = null;
 
 export function renderMarkdown(source: string, env: RenderEnv = {}): string {
   renderer ??= makeRenderer();
+  if (env.free) return drawFree(source, env);
   return renderer.render(prepare(source, env.propertiesAsText), { ...env });
+}
+
+/** A page laid out freely, every box where it stands. Each is read as a page of its own, with the lines before it empty, so
+ *  a tick, a link or a drawing still finds its line of the note. */
+function drawFree(source: string, env: RenderEnv): string {
+  const { free: _, ...own } = env;
+  const before = (at: number): string => '\n'.repeat(source.slice(0, at).split('\n').length - 1);
+  const box = ({ left, top, width, text, from }: Read): string =>
+    `<div class="fp-box" style="--left:${left}px;--top:${top}px;--wide:${width}px">${renderMarkdown(before(from) + text, own)}</div>`;
+  return `<div class="fp-paper">${openFree(source).boxes.map(box).join('')}</div>`;
 }
 
 export function renderInline(source: string, env: RenderEnv = {}): string {

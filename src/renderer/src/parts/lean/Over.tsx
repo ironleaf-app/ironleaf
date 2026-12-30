@@ -12,7 +12,7 @@ const LeanPage = lazy(() => import('./Page'));
 const NOTCH = 0.34;
 
 export function LeanOver(at: NotePlace) {
-  const { tabId: tab, path, mode, within } = at;
+  const { tabId: tab, path, mode, free, within } = at;
   const lean = useLeaning(tab);
   const latest = useRef(at);
   latest.current = at;
@@ -25,7 +25,7 @@ export function LeanOver(at: NotePlace) {
   // The wheel is only listened for while Alt is down: a page that waits to hear whether its wheel is wanted scrolls worse.
   useEffect(() => {
     const page = within.current;
-    if (!page || mode === 'source') return;
+    if (!page || mode === 'source' || free) return;
     let on = false;
     let used = false;
     const wheel = (e: WheelEvent) => {
@@ -61,8 +61,9 @@ export function LeanOver(at: NotePlace) {
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', off);
     };
-  }, [within, tab, path, mode]);
+  }, [within, tab, path, mode, free]);
 
-  if (mode === 'source') return null;
+  // A page laid out freely has no lines down it to fold, nor headings that stand over what is under them.
+  if (mode === 'source' || free) return null;
   return lean?.path === path ? <LeanPage key={path} {...at} lean={lean} /> : <Trail {...at} />;
 }

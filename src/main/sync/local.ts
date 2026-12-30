@@ -8,6 +8,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { SECTION_META_FILE } from '../../shared/binder';
 import { renameWithRetry } from '../save-guard';
 import { conflictName as conflictNameOf } from '../sync-folder';
 import { MAX_FILE_BYTES } from './protocol';
@@ -52,6 +53,8 @@ export function carried(rel: string): boolean {
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i]!;
     if (s === 'node_modules') return false;
+    // A notebook's colours, tabs and order of pages lie beside them, and go where they go.
+    if (s === SECTION_META_FILE && i === segs.length - 1) continue;
     if (s.startsWith('.') && !(i === 0 && TRAVELLING_DOT_DIRS.has(s) && segs.length > 1)) return false;
   }
   return !SKIP_FILE.test(segs[segs.length - 1]!);

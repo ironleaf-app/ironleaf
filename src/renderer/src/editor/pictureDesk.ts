@@ -12,6 +12,7 @@ import { iconMarkup, type IconName } from '../components/Icon';
 import { openMenu, type MenuItem } from '../components/Menu';
 import { fileUrl, isImage, resolveFile } from '../lib/resolve';
 import { settled } from './quiet';
+import { within } from './within';
 
 export interface PictureHost {
   open(target: string): void;
@@ -500,7 +501,8 @@ export function picturesByHand(path: string, host: PictureHost): Extension {
       { key: 'ArrowUp', run: both(step(-1, true), into(-1, true)) },
       { key: 'ArrowRight', run: both(step(1), into(1, false)) },
       { key: 'ArrowDown', run: both(step(1, true), into(1, true)) },
-      { key: 'Escape', run: step(1, true) },
+      // In a box of a free page Escape is the box's: a line made under the picture would only push its neighbours down.
+      { key: 'Escape', run: (v) => !v.state.facet(within) && step(1, true)(v) },
     ])),
     Prec.highest(EditorView.inputHandler.of((view, _from, _to, text) => {
       const at = text && !view.state.readOnly ? chosenNow(view, path) : null;

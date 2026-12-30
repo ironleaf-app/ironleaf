@@ -79,7 +79,7 @@ export function writeSources(folderName: string, choice: SourcesChoice): string 
     '---',
     '# Sources',
     '',
-    `This notebook reads every note, PDF and document in ${folderName || 'your notes'} (but not this Notebook folder), with the ones under Added besides and the ones under Left out unticked. The notebook page changes these lists; you can too.`,
+    `This reads every note, PDF and document in ${folderName || 'your notes'} (but not this Notebook folder), with the ones under Added besides and the ones under Left out unticked. The Study page changes these lists; you can too.`,
     '',
     '## Added',
     '',
@@ -805,7 +805,7 @@ export function audioNote(reply: unknown, given: readonly Chunk[], o: { folder: 
       return `**${voice}:** ${str(x.text, 1200)}${book.links(x.cites)}`;
     });
   if (lines.length < 2) throw new Error('The model’s script was too short. Try again.');
-  return [studioFront('audio', o.folder, o.iso, [`voices: [${VOICES.join(', ')}]`]), `# ${str(r.title, 120) || `Audio overview: ${o.name}`}`, '', '> [!tip] Read aloud plays this script in two voices, on this PC (from the notebook, or this note’s ⋯ menu).', '', lines.join('\n\n'), '', sourcesList(book.all())].join('\n');
+  return [studioFront('audio', o.folder, o.iso, [`voices: [${VOICES.join(', ')}]`]), `# ${str(r.title, 120) || `Audio overview: ${o.name}`}`, '', '> [!tip] Read aloud plays this script in two voices, on this PC (from the page it was made on, or this note’s ⋯ menu).', '', lines.join('\n\n'), '', sourcesList(book.all())].join('\n');
 }
 
 /** An audio script's lines to read aloud: each "**Name:** words" line, its links and Markdown taken out. */

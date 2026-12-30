@@ -51,3 +51,19 @@ test('a table that goes over leaves room for its headings, said again at the top
   const rows = Array.from({ length: 10 }, (_, i) => row(i, i ? { again: 40, held: i === 1 } : {}));
   assert.deepEqual(P.pageStarts(rows, 200), [0, 5, 9]);
 });
+
+test('a free page is cut into sheets between its boxes, not through them', () => {
+  const box = (top, bottom) => ({ top, bottom });
+  assert.deepEqual(P.cutsOf([box(150, 300), box(400, 700)], [], 700, 900), [0], 'what fits is one sheet');
+  // The box that would be cut in two goes to the next sheet whole, with a little air over it.
+  assert.deepEqual(P.cutsOf([box(150, 600), box(700, 1100)], [], 1100, 900), [0, 700]);
+  // Beside each other: the cut is clear of both.
+  assert.deepEqual(P.cutsOf([box(150, 600), box(700, 1100), box(650, 1000)], [], 1100, 900), [0, 650]);
+  // A box taller than a sheet is cut between two of its lines.
+  const lines = Array.from({ length: 60 }, (_, i) => box(150 + i * 30, 176 + i * 30));
+  const cuts = P.cutsOf([box(150, 1950)], lines, 1950, 900);
+  assert.ok(cuts.length >= 3);
+  for (const c of cuts) assert.ok(!lines.some((l) => l.top < c - 0.5 && l.bottom > c + 0.5), `${c} goes through a line`);
+  // A great empty stretch leaves no empty sheet.
+  assert.deepEqual(P.cutsOf([box(150, 300), box(5000, 5200)], [], 5200, 900), [0, 4976]);
+});

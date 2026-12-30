@@ -149,7 +149,7 @@ export function writeCards(o: { title: string; folder: string; iso: string; card
     '---',
     `# ${o.title}`,
     '',
-    '> [!tip] Review these from the notebook, from Today when cards are due, or from this note’s ⋯ menu. Each card is a “Q:” line and an “A:” line, with a blank line between cards.',
+    '> [!tip] Review these from the page they were made on, from Today when cards are due, or from this note’s ⋯ menu. Each card is a “Q:” line and an “A:” line, with a blank line between cards.',
     '',
     ...o.cards.flatMap((c) => [`Q: ${one(c.q)}`, `A: ${one(c.a)}`, '']),
     ...(o.sources ? [o.sources] : []),

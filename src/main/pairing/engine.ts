@@ -593,7 +593,8 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
     return m ? byRel.get(m[1].trim().toLowerCase()) ?? null : null;
   };
   const resolveProp = (v: PropValue): PropValue => (typeof v === 'string' ? resolve(v) : Array.isArray(v) ? v.map(resolveProp) : v);
-  const noteText = (item: SourceItem, stamp: { imported: string; synced?: string; conflictOf?: string } | null) =>
+  /** With no `stamp`, as the source has it, to tell whether that changed; otherwise as it is put in the notes. */
+  const noteText = (item: SourceItem, stamp: { imported: string; synced?: string; conflictOf?: string } | null, laid = stamp ? item.laid : undefined) =>
     changeProps('', (doc) => {
       for (const [k, v] of Object.entries(item.props)) doc.set(k, doc.createNode(resolveProp(v)));
       doc.set('source', plan.app);
@@ -604,7 +605,10 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
         if (stamp.synced) doc.set('synced', stamp.synced);
         if (stamp.conflictOf) doc.set('conflict-of', `[[${linkPath(stamp.conflictOf)}]]`);
       }
-    }) + resolve(item.body);
+      if (laid) doc.set('page', 'free');
+    }) + resolve(laid ?? item.body);
+  /** The note has the source's words, as it wrote them. */
+  const isTheirs = (mine: string, item: SourceItem) => [undefined, ...(item.laid ? [item.laid] : [])].some((laid) => wordsHash(mine) === wordsHash(noteText(item, null, laid)));
 
   // 1.5. The check: how many notes this run would add, read before anything is written (counting only; phase 2
   // reads again, so a run's own earlier writes are seen). More than a handful without the plan just shown confirmed
@@ -633,7 +637,7 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
     };
     if (!had) {
       if (item.day) continue;
-      if (wordsHash(mine) === wordsHash(noteText(item, null))) continue;
+      if (isTheirs(mine, item)) continue;
       if (await copyFresh()) fresh++;
       continue;
     }
@@ -643,7 +647,7 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
     if (had.merged) continue;
     if (localChanged && !remoteChanged && o.push) continue;
     if (remoteChanged && o.pushed?.has(item.id)) continue;
-    if (remoteChanged && localChanged && wordsHash(mine) === wordsHash(noteText(item, null))) continue;
+    if (remoteChanged && localChanged && isTheirs(mine, item)) continue;
     if (!remoteChanged || !localChanged) continue;
     if (await copyFresh()) fresh++;
   }
@@ -711,8 +715,7 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
         state.items[item.id] = { rel, remote, local: textHash(m.changed ? m.text : mine), merged: true };
         continue;
       }
-      const sameWords = wordsHash(mine) === wordsHash(noteText(item, null));
-      if (sameWords) {
+      if (isTheirs(mine, item)) {
         state.items[item.id] = { rel, remote, local: textHash(mine) };
         summary.same++;
         continue;
@@ -745,7 +748,7 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
         (o.pushed ??= new Set()).add(item.id);
       }
     }
-    const sameWordsNow = () => wordsHash(mine) === wordsHash(noteText(item, null));
+    const sameWordsNow = () => isTheirs(mine, item);
     if (remoteChanged && o.pushed?.has(item.id)) {
       // The source took the person's change just now: its words are agreed. The person's note is agreed too when its
       // words are the source's (a body edited here, which a source may not take back, keeps it the person's).
@@ -880,20 +883,22 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
     state.views[v.name] = { rel, hash };
   }
 
-  // 5. A section's pages keep the order they had, which the Binder reads. An order the person made stays theirs.
-  for (const order of read.orders ?? []) {
-    const folder = [plan.into, order.folder].filter(Boolean).join('/');
-    const names = order.ids.map((i) => relOf.get(i)).filter((r): r is string => !!r && r.slice(0, r.lastIndexOf('/')) === folder).map((r) => r.slice(folder.length + 1));
-    if (names.length < 2) continue;
+  // 5. A notebook opens as one, and a section's pages keep the order they had. What the person changed since stays theirs.
+  const came = [...relOf.values()];
+  for (const at of new Set([...(read.notebooks ?? []).map((n) => n.folder), ...(read.orders ?? []).map((s) => s.folder)])) {
+    const folder = [plan.into, at].filter(Boolean).join('/');
+    const names = (read.orders ?? []).filter((s) => s.folder === at).flatMap((s) => s.ids).map((i) => relOf.get(i)).filter((r): r is string => !!r && r.slice(0, r.lastIndexOf('/')) === folder).map((r) => r.slice(folder.length + 1));
+    const notebook = came.some((r) => r.startsWith(`${folder}/`)) ? read.notebooks?.find((n) => n.folder === at)?.is : undefined;
+    if (names.length < 2 && notebook === undefined) continue;
     const rel = `${folder}/${SECTION_META_FILE}`;
-    const text = serializeSectionMeta({ version: 1, order: names });
+    const text = serializeSectionMeta({ version: 1, ...(names.length > 1 ? { order: names } : {}), ...(notebook === undefined ? {} : { notebook }) });
     const there = await fsp.readFile(absOf(root, rel), 'utf8').catch(() => null);
-    const had = state.views[`order:${order.folder}`];
+    const had = state.views[`order:${at}`];
     if (there === null ? !!had : there === text || !had || textHash(there) !== had.hash) continue;
     await put(absOf(root, rel), text);
     if (there === null) run.views.push(rel);
     else run.viewsBack.push({ rel, before: there, after: textHash(text) });
-    state.views[`order:${order.folder}`] = { rel, hash: textHash(text) };
+    state.views[`order:${at}`] = { rel, hash: textHash(text) };
   }
 
   finishRun();

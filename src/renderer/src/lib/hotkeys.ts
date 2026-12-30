@@ -33,6 +33,7 @@ export function formatHotkey(combo: string): string {
     : { Mod: 'Ctrl', Meta: 'Win', Left: '←', Right: '→', Up: '↑', Down: '↓' };
   return combo
     .split('+')
+    .map((p) => p.replace(/^Arrow/, '').replace(/^Page(?=\w)/, 'Page '))
     .map((p) => names[p] ?? (p.length === 1 ? p.toUpperCase() : p))
     .join(isMac ? '' : '+');
 }

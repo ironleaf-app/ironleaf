@@ -1,11 +1,12 @@
 // A drawn page as the pen sees it: a note being read, its pages on paper, the pages on their way to the printer, a
 // preview. Every block on it says which line of the note it came from.
 
+import { TOP } from '../../../../shared/free-page';
 import type { Box, Stand } from '../../../../shared/ink-layout';
 import { lettersOf, writtenAt } from '../../../../shared/ink-letters';
 import { tieTo } from '../../../../shared/ink-tie';
-import type { InkOn, Tie } from '../../../../shared/note-ink';
-import { DAY, rowsOf, wordsIn, type Page, type PageWord, type Place } from './page';
+import { ON_PAGE, type InkOn, type Tie } from '../../../../shared/note-ink';
+import { cornerStand, DAY, mostlyOn, oldCorner, rowsOf, wordsIn, type Page, type PageWord, type Place } from './page';
 
 const PICTURES = 'img, .x-pen-pdf, canvas';
 const NOT_WORDS = '.katex-html, .x-pen-layer, script, style, button, .sr-only';
@@ -35,6 +36,9 @@ export class DrawnPage implements Page {
   ) {
     this.again();
   }
+  get wide(): boolean {
+    return !!this.paper();
+  }
   /** The page has been drawn anew. */
   again(): void {
     this.said.clear();
@@ -49,12 +53,14 @@ export class DrawnPage implements Page {
   }
   /** The sheet of paper something is on, or the page itself. */
   private over(el: Element): HTMLElement {
-    return el.closest<HTMLElement>('.paper-sheet, .reading-page') ?? this.body;
+    return el.closest<HTMLElement>('.fp-cut, .paper-sheet, .reading-page') ?? this.body;
   }
   private frame(el: Element): Pick<Stand, 'column' | 'edge'> & { el: HTMLElement } {
     const sheet = this.over(el);
-    const words = (el.closest('.reading-body, .paper-body') ?? this.body).getBoundingClientRect();
+    const words = (el.closest('.fp-box, .reading-body, .paper-body') ?? this.body).getBoundingClientRect();
     const page = sheet.classList.contains('paper-sheet') ? sheet.getBoundingClientRect() : this.scroller.getBoundingClientRect();
+    // There is paper all round a box.
+    if (el.closest('.fp-box')) return { column: { left: words.left, right: words.right }, edge: { left: -1e6, right: 1e6 }, el: sheet };
     return { column: { left: words.left, right: words.right }, edge: { left: page.left + 6, right: page.left + (sheet.classList.contains('paper-sheet') ? page.width : this.scroller.clientWidth) - 6 }, el: sheet };
   }
   private em(el: Element): number {
@@ -120,7 +126,24 @@ export class DrawnPage implements Page {
     return boxes.length ? { boxes, el: a.node.parentElement! } : null;
   }
 
+  /** The paper of a page laid out freely, when that is what is drawn. */
+  private paper(): HTMLElement | null {
+    return this.body.querySelector<HTMLElement>('.fp-paper');
+  }
+  private corner(): Stand & { el: HTMLElement } {
+    const paper = this.paper();
+    const zoom = (paper ?? this.body).currentCSSZoom || 1;
+    if (paper) {
+      const at = paper.getBoundingClientRect();
+      return { ...cornerStand(at.left, at.top - TOP * zoom, zoom), el: this.over(paper) };
+    }
+    const first = this.blocks[0]?.el ?? this.body;
+    const { column, el } = this.frame(first);
+    return { ...oldCorner(column, first.getBoundingClientRect().top, zoom), el };
+  }
+
   stand(tie: Tie): (Stand & { el: HTMLElement }) | null {
+    if (tie.on === 'page') return this.corner();
     const b = this.block(tie.line);
     if (!b) return null;
     if (tie.on === 'picture') {
@@ -192,6 +215,8 @@ export class DrawnPage implements Page {
   }
 
   tie(over: Box, on?: InkOn): Place | null {
+    const paper = this.paper();
+    if (paper && ![...paper.querySelectorAll('.fp-box')].some((b) => mostlyOn(over, b.getBoundingClientRect()))) return { tie: ON_PAGE, stand: this.corner() };
     const [x, y] = [(over.left + over.right) / 2, (over.top + over.bottom) / 2];
     for (const el of this.body.querySelectorAll<HTMLElement>(PICTURES)) {
       const r = el.getBoundingClientRect();

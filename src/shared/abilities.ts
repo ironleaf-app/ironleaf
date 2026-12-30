@@ -25,7 +25,7 @@ export const ABILITY_GROUPS: AbilityGroup[] = [
   { id: 'projects', title: 'Projects and tasks', words: 'Projects, their dates, and every tick box.' },
   { id: 'meetings', title: 'Meetings', words: 'Notes, recordings, series and prep packs.' },
   { id: 'packs', title: 'Packs', words: 'Optional life areas, each switched on when you need it.' },
-  { id: 'find', title: 'Find and ask', words: 'Search, the map, research notebooks and the assistant.' },
+  { id: 'find', title: 'Find and ask', words: 'Search, the map, studying a folder and the assistant.' },
   { id: 'capture', title: 'Capture and import', words: 'Quick notes in, and other apps out of your way.' },
   { id: 'private', title: 'Private and safe', words: 'Locked notes, secrets, versions and backups.' },
   { id: 'spark', title: 'AI and other apps', words: 'Your AI connections, agents, plugins and exports.' },
@@ -182,8 +182,8 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'graph-page', group: 'find', title: 'Map', words: 'Every note and how they link, drawn as one map: coloured by area or kind, with the way from one note to another.', target: cmd('graph') },
   { id: 'ask-help', group: 'find', title: 'Ask the assistant', words: 'Ask in plain words, with sources for every claim.', target: cmd('ask') },
   { id: 'chat-notes', group: 'find', title: 'Chat with notes', words: 'A longer talk with the vault beside you.', target: cmd('chat') },
-  { id: 'notebooks', group: 'find', title: 'Research Notebook', words: 'Ask a whole folder with AI, with cited answers, study guides and audio briefings.', target: cmd('notebook') },
-  { id: 'flashcards', group: 'find', title: 'Flashcards', words: 'Cards from a Research Notebook, back for review when due.', target: cmd('notebook') },
+  { id: 'notebooks', group: 'find', title: 'Study a folder', words: 'Ask a whole folder with AI, with cited answers, study guides and audio briefings.', target: cmd('notebook') },
+  { id: 'flashcards', group: 'find', title: 'Flashcards', words: 'Cards from a folder you study, back for review when due.', target: cmd('notebook') },
   { id: 'related', group: 'find', title: 'Related notes', words: 'Notes like this one, suggested beside it.', target: cmd('related-notes') },
   { id: 'autolink', group: 'find', title: 'Suggested links', words: 'Links this note should probably make.', target: cmd('autolink') },
   { id: 'outline', group: 'find', title: 'Headings', words: 'A long note’s headings, down its edge, to jump between.', target: cmd('outline') },
@@ -211,7 +211,8 @@ const ABILITIES_HEAD: Ability[] = [
   /* wave D */
   { id: 'book-highlights', group: 'capture', title: 'Book highlights', words: 'A Kindle’s or Kobo reader’s highlights and notes, one note per book; again adds only new ones.', target: cmd('book-highlights') },
   { id: 'highlights-library', group: 'find', title: 'Highlights library', words: 'Every highlight from notes, PDFs, books and web pages, by colour, place and tag.', target: cmd('highlights') },
-  { id: 'notebook-binder', group: 'write', title: 'Write as a book', words: 'A folder of notes as a book: chapters and pages in the order you put them.', target: cmd('binder') },
+  { id: 'notebook-binder', group: 'write', title: 'Notebooks', words: 'Coloured sections along the top and their pages down the side, in the order you put them.', target: cmd('binder') },
+  { id: 'free-page', group: 'write', title: 'Free page', words: 'Click anywhere on it and type, put pictures and tables where you like, and write over it all by hand.', target: cmd('new-free-page') },
   { id: 'sticky-notes', group: 'write', title: 'Sticky notes', words: 'Quick coloured sticky notes you can pop out into a floating window or turn into tasks and full notes.', target: cmd('stickies') },
   { id: 'rules-automations', group: 'projects', title: 'Rules and automations', words: 'When-then automations across tasks, new notes, property changes, meetings, filed emails and scans, with one-click Undo.', target: cmd('rules-page') },
   { id: 'reading-list', group: 'capture', title: 'Reading list', words: 'Pages to read later and new ones from sites you follow, in a clean reader, with how much you have read.', target: cmd('reading-list') },
@@ -420,6 +421,7 @@ export const NON_FEATURE_COMMANDS: string[] = [
   'lean-in', 'lean-all', 'lean-key', 'lean-short', 'lean-jobs', 'lean-line', 'lean-1', 'lean-2', 'lean-5', 'lean-copy', 'lean-top',
   'sums:solve', 'pen-highlighter', 'pen-ring', 'pen-play', 'send-back', 'send-gap', 'write-day-in', 'day-words', 'put-down-page', 'how-you-write',
   'insert-own-block', 'block-new', 'tabs-next', 'tabs-before',
+  'new-notebook', 'new-section', 'page-next', 'page-before', 'free-page', // the Notebooks and Free page abilities cover them
   // What done looks like, for the project that is open: its entry above opens the projects.
   'done-when',
   // The registry's own opener (More, the palette, Settings, Home): the page lists abilities, not itself.

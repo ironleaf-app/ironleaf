@@ -6,6 +6,24 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 10.6.0 — 2026-12-30
+
+- Notebooks: a folder of yours opens as a notebook, with a coloured tab along the top for each section and its pages down the side. They are on the side menu where Notes was, and all your notes are one press away inside.
+- Drag a tab or a page to put it where you want it, or drop a page on another tab to move it there. Links to it follow, and Undo puts it back.
+- Make a page under another page, fold the ones you don't need, and go from page to page with Ctrl+Page Down and Ctrl+Page Up.
+- Free pages: click anywhere on the page and type. Words, pictures, tables and ticks each stand where you put them, and you can write over the top with a pen.
+- Drag a box by the bar along its top and widen it from its right edge. A box that grows moves what is under it, so nothing is covered.
+- Turn any page into a free page, or a free page back into an ordinary one, from its menu. Not a word is lost either way.
+- A free page is still a plain note. Its ticks are in Tasks, search finds its words, it prints as it looks, and other apps show its boxes one under another.
+- Pages from OneNote open as notebooks. A page with things side by side comes in as a free page with each part where it stood.
+- A notebook’s tabs, colours and page order go with it when you sync between computers.
+- “Write as a book” has become Notebooks. The page where the AI answers from the notes in one folder is now called Study.
+- Find keeps the keys while you are typing in it.
+- A page’s whole name, typed and Enter pressed, opens that page. A line in a note about a thing of that name could come first.
+- “New in 10” starts with Notebooks and Free page, each with a press that opens it.
+- Shortcuts in menus name the arrow and page keys as they are on your keyboard.
+- Ironleaf is not affiliated with or endorsed by the makers of other notes apps.
+
 ## 10.5.2 — 2026-12-30
 
 - Sub-tasks stay under their task. The second one and those after it were drawn as if they stood on their own.
@@ -15,7 +33,7 @@ Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` lin
 - The Import page now offers to undo the last import from Evernote, Logseq, OneNote, Google Keep, Roam, Readwise or a folder after you have closed its box and had a look. The empty folders it made go too.
 - Undoing a Notion or Markdown folder takes its pictures out with its notes.
 - Notes from a OneNote meeting have the day the page was made as the day of the meeting.
-- The Binder no longer lists a folder of pictures as a chapter with no pages.
+- “Write as a book” no longer lists a folder of pictures as a chapter with no pages.
 - Ironleaf is not affiliated with or endorsed by the makers of other notes apps.
 
 ## 10.5.1 — 2026-12-30

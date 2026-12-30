@@ -290,8 +290,11 @@ export function Line() {
   const inIt = useMemo(() => (showing && isHeap(typed) ? holds(readHeap(typed)) : ''), [showing, typed]);
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = intents.map((intent) => ({ intent }));
-    // Where a thing was last seen answers the words themselves: only a note of that very name comes before it.
-    if (told?.is === 'seen') out.splice(intents[0]?.kind === 'open' && intents[0].title.toLowerCase() === q.toLowerCase() ? 1 : 0, 0, ...told.of.slice(0, 2).map((s) => ({ seen: s })));
+    // Where a thing was last seen answers the words themselves: only a note, a page or a command of that very name comes
+    // before it ("Gone by", though a note says somebody has gone).
+    const [first] = intents;
+    const byName = (first?.kind === 'open' ? first.title : first && 'name' in first ? first.name : '').toLowerCase() === q.toLowerCase();
+    if (told?.is === 'seen') out.splice(byName ? 1 : 0, 0, ...told.of.slice(0, 2).map((s) => ({ seen: s })));
     // The other answers come second: what Enter does with the words stays as it is.
     else if (told) out.splice(1, 0, { told });
     if (inIt) out.splice(1, 0, { holds: inIt });
@@ -304,8 +307,8 @@ export function Line() {
       names.forEach((n) => shown.add(n));
       return true;
     });
-    // A file's whole name typed opens it, as a note's does.
-    const whole = intents[0]?.kind === 'open' ? undefined : more.find((h) => (h.ref.kind === 'file' || h.ref.kind === 'pdf') && [h.title, h.ref.path?.split('/').pop() ?? ''].some((n) => n.toLowerCase() === q.toLowerCase()));
+    // A file's whole name typed opens it, as a note's does; a page or a command of that name is still what is meant.
+    const whole = first?.kind === 'open' || byName ? undefined : more.find((h) => (h.ref.kind === 'file' || h.ref.kind === 'pdf') && [h.title, h.ref.path?.split('/').pop() ?? ''].some((n) => n.toLowerCase() === q.toLowerCase()));
     const rest = more.filter((h) => h !== whole).slice(0, Math.max(3, 9 - out.length));
     return [...(whole ? [{ hit: whole }] : []), ...out, ...rest.map((hit) => ({ hit }))];
   }, [intents, hits, told, inIt, q]);

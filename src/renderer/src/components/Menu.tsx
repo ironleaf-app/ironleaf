@@ -12,7 +12,7 @@ import { aiHere } from '../state/ai';
 import { Icon, type IconName } from './Icon';
 
 export type MenuItem =
-  | { label: string; icon?: IconName; hotkey?: string; run?(): void; disabled?: boolean; danger?: boolean; checked?: boolean; submenu?: MenuItem[]; hint?: string; dot?: CoverColour; /** A colour to press, as CSS says it. */ swatch?: string; /** The AI does it: gone while the AI is switched off. */ ai?: boolean }
+  | { label: string; icon?: IconName; hotkey?: string; run?(): void; disabled?: boolean; danger?: boolean; checked?: boolean; submenu?: MenuItem[]; hint?: string; dot?: CoverColour; /** A colour to press, as CSS says it. */ swatch?: string; /** Several, side by side: the sections of a notebook. */ bars?: string[]; /** The AI does it: gone while the AI is switched off. */ ai?: boolean }
   | { separator: true }
   | { heading: string };
 type Action = Extract<MenuItem, { label: string }>;
@@ -69,7 +69,7 @@ function List({ at, items, flyout, keyed, leaving, deep = 0, onBack }: { at: Box
   const [on, setOn] = useState(keyed ? (can[0] ?? -1) : -1);
   const [sub, setSub] = useState<{ index: number; box: Box; keyed?: boolean } | null>(null);
   // Where one line has a mark in front, every line starts after it.
-  const marked = items.some((item) => isAction(item) && (item.icon || item.checked || item.dot || item.swatch));
+  const marked = items.some((item) => isAction(item) && (item.icon || item.checked || item.dot || item.swatch || item.bars));
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -150,7 +150,7 @@ function List({ at, items, flyout, keyed, leaving, deep = 0, onBack }: { at: Box
               }}
               onClick={() => choose(i)}
             >
-              {item.checked ? <Icon name="check" size={15} /> : item.dot || item.swatch ? <i className="d-menu-dot" data-cover={item.dot} style={item.swatch ? { background: item.swatch } : undefined} /> : item.icon ? <Icon name={item.icon} size={15} /> : marked ? <i /> : null}
+              {item.bars ? <i className="d-menu-bars">{item.bars.map((c, n) => <i key={n} style={{ background: c }} />)}</i> : item.checked ? <Icon name="check" size={15} /> : item.dot || item.swatch ? <i className="d-menu-dot" data-cover={item.dot} style={item.swatch ? { background: item.swatch } : undefined} /> : item.icon ? <Icon name={item.icon} size={15} /> : marked ? <i /> : null}
               <span>{item.label}</span>
               {item.hint && <small>{item.hint}</small>}
               {item.hotkey && <small>{formatHotkey(item.hotkey)}</small>}

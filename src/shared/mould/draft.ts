@@ -8,6 +8,7 @@ import { readyPart } from './catalog';
 import { lostLines } from './lost';
 import { bitsOf, sorted, without, wordsOfPile, type Pile } from './bits';
 import { boldLine } from './bold';
+import { asLines } from '../free-page';
 import { mergeEdits } from '../merge-text';
 import { insideOf, newId, partLines, piecesOf, readPage, wordsIn, writePage, type Page, type Part } from './page';
 import { isLong, paragraphsOf, sentences, turn, type Shape } from './turn';
@@ -53,11 +54,11 @@ export type Step =
   | { op: 'sort'; into: Pile[] }
   | { op: 'tidy'; id: string; what: 'blank' | 'long' };
 
-export const startDraft = (path: string, text: string): Draft => ({ path, title: path.split('/').pop()!.replace(/\.md$/i, ''), was: text, page: readPage(text), others: {}, binned: [] });
+export const startDraft = (path: string, text: string): Draft => ({ path, title: path.split('/').pop()!.replace(/\.md$/i, ''), was: text, page: readPage(asLines(text)), others: {}, binned: [] });
 export const draftText = (d: Draft): string => writePage(d.page);
 /** What was written and is now on no page, in no other note and not in the bin. */
 export const lostFrom = (d: Draft): string[] =>
-  lostLines([d.was, ...Object.values(d.others).map((o) => o.was ?? '')].join('\n'), [draftText(d), ...Object.values(d.others).map((o) => o.text), ...d.binned.map((p) => partLines(p).join('\n'))]);
+  lostLines([asLines(d.was), ...Object.values(d.others).map((o) => o.was ?? '')].join('\n'), [draftText(d), ...Object.values(d.others).map((o) => o.text), ...d.binned.map((p) => partLines(p).join('\n'))]);
 
 const spaced = (lines: readonly string[]): string[] => {
   const own = lines.join('\n').trim();
@@ -307,6 +308,8 @@ export function wouldBe(d: Draft, s: Extract<Step, { op: 'whole' | 'like' }>, to
 /** Every file this comes to when it is kept: the page, the notes made and added to, and what goes to the bin. */
 export interface Job {
   path: string;
+  /** A free page that becomes an ordinary one by this. */
+  unfree: boolean;
   files: { path: string; was: string | null; text: string }[];
   /** Notes for the bin, each a part that was taken off. */
   bin: { title: string; text: string }[];
@@ -315,9 +318,13 @@ export function jobOf(d: Draft): Job {
   const own = draftText(d);
   const homes = homesOf(d, own);
   const text = follow(own, homes, d.path);
+  // A free page is one still until something on it has moved.
+  const flat = asLines(d.was);
+  const was = flat === d.was ? d.was : writePage(readPage(flat));
   return {
     path: d.path,
-    files: [...(text !== d.was ? [{ path: d.path, was: d.was, text }] : []), ...Object.entries(d.others).filter(([, o]) => o.text !== o.was).map(([path, o]) => ({ path, ...o, text: follow(o.text, homes, path) }))],
+    unfree: flat !== d.was && text !== was,
+    files: [...(text !== was ? [{ path: d.path, was: d.was, text }] : []), ...Object.entries(d.others).filter(([, o]) => o.text !== o.was).map(([path, o]) => ({ path, ...o, text: follow(o.text, homes, path) }))],
     bin: d.binned.filter((p) => piecesOf(p.body).length).map((p) => ({ title: `${p.title}, from ${d.title}`, text: `# ${p.title}\n\n${ranked(p.body, 1 - p.level).join('\n').trim()}\n\nTaken off [[${d.title}]].\n` })),
   };
 }

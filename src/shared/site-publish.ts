@@ -10,7 +10,7 @@
 // Secrets (links become the stand-in), anything not Open (health, a pack's marked records, a set level), publish:
 // false, and hidden properties.
 
-import { isImportKeeping } from './frontmatter';
+import { isOwnKeeping } from './frontmatter';
 import { withoutNotes } from './sums';
 import { figurePage } from './figure/page';
 import { graphHtml } from './graph-html';
@@ -647,7 +647,7 @@ const capKey = (k: string): string => k.replace(/_/g, ' ').replace(/\b\w/g, (c) 
 /** A page's visible properties as a quiet list (hidden ones and the never-published four stay out). */
 export function propsHtml(props: Record<string, unknown>): string {
   const rows = Object.entries(props ?? {})
-    .filter(([k]) => !HIDDEN_PROPS.has(k.trim().toLowerCase()) && !isImportKeeping(k, props))
+    .filter(([k]) => !HIDDEN_PROPS.has(k.trim().toLowerCase()) && !isOwnKeeping(k, props))
     .map(([k, v]) => ({ k: capKey(k.trim()), v: propWords(v).trim().slice(0, 300) }))
     .filter((r) => r.k && r.v);
   if (!rows.length) return '';

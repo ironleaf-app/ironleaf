@@ -106,7 +106,8 @@ before(async () => {
         },
       },
     ],
-    output: { file: path.join(work, 'ui-helpers.mjs'), format: 'esm', codeSplitting: false },
+    // What the app loads on demand comes as pieces of its own here too.
+    output: { dir: path.join(work, 'ui'), entryFileNames: 'ui-helpers.mjs', format: 'esm' },
     logLevel: 'silent',
   });
 
@@ -138,7 +139,7 @@ before(async () => {
 
   Core = await import(pathToFileURL(path.join(work, 'core.mjs')).href);
   Blocks = await import(pathToFileURL(path.join(work, 'blocks.mjs')).href);
-  UiHelpers = await import(pathToFileURL(path.join(work, 'ui-helpers.mjs')).href);
+  UiHelpers = await import(pathToFileURL(path.join(work, 'ui', 'ui-helpers.mjs')).href);
 }, { timeout: 120000 });
 
 after(() => rmSync(work, { recursive: true, force: true }));

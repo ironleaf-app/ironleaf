@@ -4,6 +4,7 @@
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { filterNoteRows, isPinned, type NoteListRow } from '../../../../shared/notes-list';
 import { changedThisWeek, fitsPicks, groupNotes, kindIdOf, mostlyOf, NO_PICKS, NOTE_SHELVES, type NotePicks, type NotesBy, type NoteSet, rowTime, weekStart } from '../../../../shared/note-shelf';
+import { notebookOf } from '../../../../shared/notebooks';
 import { byWeek } from '../../../../shared/pace';
 import { isoOf } from '../../../../shared/hub';
 import type { ViewRow } from '../../../../shared/views';
@@ -16,6 +17,7 @@ import { openStarterPicker } from '../../state/abilities';
 import { searchWords } from '../../state/fileSearch';
 import { setWorkspace } from '../../state/layout';
 import { fileMenu } from '../../state/menus';
+import { useNotebooks } from '../../state/notebooks';
 import { folderOfTab, newNoteOfType, typeOfTab } from '../../state/noteTypes';
 import { useApp } from '../../state/store';
 import * as W from '../../state/workspace';
@@ -24,7 +26,8 @@ import { Crumbs } from '../../views/ViewHeader';
 import { setBare, setGlance, setWhole } from '../glance';
 import { type Sum, Tally, Ways, Weeks } from '../kit/figures';
 import { Btn, Find, Keys, None, type Order, Pick, SheetPage, useMore, Word } from '../kit/parts';
-import { PATHS } from '../Sheets';
+import { APART } from '../notebook/frame';
+import { PATHS } from '../paths';
 import { saidName, useNoteRows } from '../work/notes';
 import { usePast } from '../work/past';
 import { useKeptApart } from './library/apart';
@@ -46,8 +49,8 @@ import { useCommon } from './view/Common';
 type Way = 'list' | 'cards' | 'table';
 const WAYS: { id: Way; label: string; icon: IconName }[] = [{ id: 'list', label: 'List', icon: 'list' }, { id: 'cards', label: 'Cards', icon: 'grid' }, { id: 'table', label: 'Table', icon: 'table' }];
 /** What a number at the top narrows the page to. */
-type Which = 'all' | 'week' | 'loose' | 'alone' | 'unread';
-const WHICH: Record<Which, string> = { all: '', week: 'changed this week', loose: 'not in a folder', alone: 'joined to nothing', unread: 'changed since you looked' };
+type Which = 'all' | 'week' | 'loose' | 'apart' | 'alone' | 'unread';
+const WHICH: Record<Which, string> = { all: '', week: 'changed this week', loose: 'not in a folder', apart: 'not in a notebook', alone: 'joined to nothing', unread: 'changed since you looked' };
 const BYS: Record<Exclude<NotesBy, 'name'>, string> = { when: 'By when they changed', folder: 'By folder', kind: 'By kind', project: 'By project' };
 /** A folder with only a few in it shows them large. */
 const FEW = 6;
@@ -72,8 +75,9 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
   const joined = useJoined();
   const past = usePast();
   const kind = useKinds();
+  const books = useNotebooks();
   const [query, setQuery] = useState('');
-  const [which, setWhich] = useState<Which>('all');
+  const [which, setWhich] = useState<Which>(tab.section === APART ? 'apart' : 'all');
   const [picks, setPicks] = useState<NotePicks>(() => (type === 'doc' || type === 'daily' ? { ...NO_PICKS, kind: [type] } : NO_PICKS));
   const [asked, setWay] = useState<Way | null>(() => kept<Way | null>('nv-notes-way', null));
   const [by, setBy] = useState<Exclude<NotesBy, 'name'>>(() => kept('nv-notes-by', 'when'));
@@ -89,10 +93,11 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
     all: () => true,
     week: (r) => changedThisWeek(r, now),
     loose: (r) => !r.path.includes('/'),
+    apart: (r) => !notebookOf(r.path, books),
     // A day stands on its own: that is no fault in it.
     alone: (r) => r.kind !== 'daily' && !r.record && !joined.has(r.path),
     unread: (r) => unread.includes(r.path),
-  }), [now, joined, unread]);
+  }), [now, joined, unread, books]);
 
   // A folder of one kind of thing, goals or bills, is headed by what they have in common, as the kind's own page is.
   const alike = useMemo(() => (folder ? mostlyOf(here) : null), [here, folder]);
@@ -153,6 +158,7 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
 
   // ── Picking a few, opening one, the look beside ──
   useEffect(() => setChosen(new Set()), [folder, which]);
+  useEffect(() => setWhich(tab.section === APART ? 'apart' : 'all'), [tab.section]);
   useEffect(() => {
     setBare(tab.id, !flat.length, !!query.trim());
     if (focused && flat[0]) setGlance(tab.id, { path: flat[0].path });
@@ -222,12 +228,12 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
     ...ofThings('late', 'soon'),
     { id: 'week', n: n('week'), label: 'changed this week', draw: weeks.length > 1 && <Weeks of={weeks} height={38} name="Notes written in" />, title: `Since ${new Date(weekStart(now)).toLocaleDateString('en-AU', { weekday: 'long' })}` },
     ...ofThings('quiet', 'over'),
-    ...(folder ? [] : [{ id: 'loose' as const, n: n('loose'), label: 'not in a folder' }]),
+    ...(folder ? [] : books.length ? [{ id: 'apart' as const, n: n('apart'), label: 'not in a notebook' }] : [{ id: 'loose' as const, n: n('loose'), label: 'not in a folder' }]),
     { id: 'alone', n: n('alone'), label: 'joined to nothing', title: 'No links in them or to them. The days are left out.' },
     { id: 'unread', n: n('unread'), label: 'changed by others', title: 'Since you last looked' },
   ].filter((s) => s.id === 'all' || (s.id === 'week' && weeks.length > 1) || s.n) as Sum<Counted>[];
   const parts = folder ? folder.split('/') : [];
-  const name = folder ? parts[parts.length - 1] : 'Notes';
+  const name = folder ? parts[parts.length - 1] : 'All notes';
   const make = (type = alike ?? 'note') => void newNoteOfType(type, folder ? { folder } : {});
   const menu = (): MenuItem[] => [
     ...(alike ? [{ label: 'New note', icon: 'plus' as const, disabled: !canEdit, run: () => make('note') }] : []),
@@ -235,7 +241,6 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
     { label: 'New folder', icon: 'folderPlus', disabled: !canEdit, run: () => void A.newFolder(folder) },
     { separator: true },
     { label: everything ? 'Leave out packs’ records and hidden folders' : 'Show packs’ records and hidden folders', icon: 'eye', run: () => (keep('d-notes-all', !everything), setEverything(!everything)) },
-    { label: 'Write as a book', icon: 'book', run: () => A.openBinder() },
     { label: 'Tidy up', icon: 'check', run: () => A.openTidy() },
     ...(folder ? [{ separator: true } as const, ...fileMenu(folder, { isFolder: true, onNewNote: () => make('note'), onNewFolder: () => void A.newFolder(folder), onNewCanvas: () => void A.newCanvas(folder) })] : []),
   ];
@@ -249,7 +254,7 @@ export function LibrarySheet({ tab, focused }: { tab: TabState; focused: boolean
       className="lb-page"
       title={name}
       lede={saysNotes(here, folder, now, [one, more], same.says) || undefined}
-      crumb={folder ? <Crumbs trail={[{ key: '', label: 'Notes', onClick: () => into('') }, ...parts.slice(0, -1).map((label, i) => ({ key: parts.slice(0, i + 1).join('/'), label, onClick: () => into(parts.slice(0, i + 1).join('/')) }))]} /> : undefined}
+      crumb={folder ? <Crumbs trail={[{ key: '', label: 'All notes', onClick: () => into('') }, ...parts.slice(0, -1).map((label, i) => ({ key: parts.slice(0, i + 1).join('/'), label, onClick: () => into(parts.slice(0, i + 1).join('/')) }))]} /> : undefined}
       acts={here.length > 0 && <Btn kind="main" disabled={!canEdit} onClick={() => make()}>New {one}</Btn>}
       menu={menu}
     >

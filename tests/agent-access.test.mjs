@@ -48,6 +48,7 @@ const NOTES = {
   [WINTER]: `---\ntype: project\nstatus: active\nhealth: on track\nprogress: 60\nowner: Alex Lee\n---\n# Winter Menu Launch\n\n## Summary\n\nThe bakery’s winter menu: new soups and the website page.\n\n## What’s next\n\n- [ ] Photograph the soups — Alex Lee\n`,
   'Meetings/Harbour site meeting.md': `---\ntype: meeting\ndate: 2026-10-16\nattendees: [Priya Shah, Sam Taylor]\n---\n## Actions\n- [ ] Approve the lighting quote — Priya — by Friday\n- Sam to confirm the cabling contractor\n`,
   'Notes/Oven service.md': '# Oven service\n\nThe deck oven is serviced every March.\n',
+  'Notes/Shop front.md': '---\npage: free\n---\n<!-- box 72 150 300 -->\nGreen paint, cream letters.\n',
   'Private notes/Diary.md': '# Diary\n\nSecret sourdough ratios.\n',
 };
 
@@ -194,6 +195,8 @@ test('reads: compact answers from the projects, Today, the timeline, meetings an
   assert.match(words(await callAs(access, a, 'vault_search', { query: 'deck oven' })), /Notes\/Oven service\.md/);
   assert.match(words(await callAs(access, a, 'vault_search', { query: 'nothing-like-this' })), /Nothing in Ironleaf matches “nothing-like-this”\. Try other words\./, 'the catalogue misses in the same words as the side chat (seams O3)');
   assert.match(words(await callAs(access, a, 'note_read', { path: 'Oven service' })), /serviced every March/);
+  assert.match(words(await callAs(access, a, 'note_read', { path: 'Shop front' })), /\(A free page: its words are in boxes[^\n]*<!-- box 72 150 420 --> \(how far from the left[\s\S]*Green paint/, 'told how such a page is written before its words');
+  assert.doesNotMatch(words(await callAs(access, a, 'note_read', { path: 'Oven service' })), /free page/);
   const overview = words(await callAs(access, a, 'vault_overview', {}));
   assert.match(overview, /Projects \(2\): Studio Upgrade/);
   assert.ok(!overview.includes('Private notes'), 'the overview never shows Private notes');

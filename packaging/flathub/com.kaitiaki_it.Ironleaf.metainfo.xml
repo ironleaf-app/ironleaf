@@ -16,10 +16,11 @@
       choose. Write something once and it shows up everywhere it matters.
     </p>
     <ul>
+      <li>Notebooks with coloured tabs and pages down the side, and free pages you can type on anywhere</li>
       <li>Notes open as sheets of paper, side by side on a desk</li>
       <li>One line writes, finds and asks, and always says what Enter will do</li>
       <li>A map of how your notes link</li>
-      <li>Twelve looks to start from, each yours to change, light and dark</li>
+      <li>Twenty-eight looks to start from, each yours to change, light and dark</li>
       <li>Meetings recorded and written up, with their tasks and decisions gathered</li>
       <li>An assistant that answers from your notes, shows where each fact came from, and writes in pencil until you keep it</li>
       <li>Your own AI key, a model on your computer, or no AI at all, and no account needed</li>
@@ -39,6 +40,10 @@
       <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/today.png</image>
     </screenshot>
     <screenshot>
+      <caption>A notebook: its sections as tabs along the top and its pages down the left</caption>
+      <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/notebook.png</image>
+    </screenshot>
+    <screenshot>
       <caption>A note with its bar of tools, colours and a table</caption>
       <image type="source" width="3200" height="2000">https://ironleaf.kaitiaki-it.com/screenshots/writing.png</image>
     </screenshot>
@@ -51,7 +56,7 @@
       <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/map.png</image>
     </screenshot>
     <screenshot>
-      <caption>Twelve looks to start from, each yours to change</caption>
+      <caption>Twenty-eight looks to start from, each yours to change</caption>
       <image type="source" width="2560" height="1600">https://ironleaf.kaitiaki-it.com/screenshots/look.png</image>
     </screenshot>
   </screenshots>
@@ -77,6 +82,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="10.6.0" date="2026-12-30">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.6.0</url>
+      <description>
+        <p>Notebooks with coloured tabs, and pages you can write on anywhere:</p>
+        <ul>
+          <li>A notebook shows its sections as tabs along the top and its pages down the left, with pages under pages</li>
+          <li>On a free page, click anywhere and type, draw over it, and drag each box where you want it</li>
+          <li>Notebooks brought in from OneNote open as notebooks, with things that stood side by side still side by side</li>
+          <li>It is all still folders of ordinary Markdown notes</li>
+        </ul>
+      </description>
+    </release>
     <release version="10.5.2" date="2026-12-30">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.5.2</url>
       <description>

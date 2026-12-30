@@ -111,7 +111,7 @@ function cleanCitation(raw: unknown): Citation | null {
 /** Serialises a Notebook Q&A thread into plain portable Markdown with lossless citation metadata. */
 export function serializeNotebookChat(thread: NotebookChatThread): string {
   const id = safeChatId(thread.id);
-  const title = (thread.title || thread.turns[0]?.question || 'Notebook chat').replace(/\s+/g, ' ').trim().slice(0, 140) || 'Notebook chat';
+  const title = (thread.title || thread.turns[0]?.question || 'Questions asked').replace(/\s+/g, ' ').trim().slice(0, 140) || 'Questions asked';
   const updated = thread.updated || new Date().toISOString();
   const notebookVal = thread.folder || '/';
 
@@ -170,7 +170,7 @@ export function parseNotebookChat(
   const id = safeChatId(rawId || fallback?.id || idFromPath || 'chat');
   const titleFromProp = typeof props.title === 'string' ? props.title.trim() : '';
   const h1Match = /^#\s+(.+?)\s*$/m.exec(text);
-  const title = titleFromProp || h1Match?.[1]?.trim() || 'Notebook chat';
+  const title = titleFromProp || h1Match?.[1]?.trim() || 'Questions asked';
   const updated = typeof props.updated === 'string' && props.updated.trim() ? props.updated.trim() : '';
 
   const turns: NotebookChatTurn[] = [];

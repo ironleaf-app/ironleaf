@@ -3,6 +3,8 @@
 
 import { displayTitle } from '../../../shared/markdown';
 import { readProps, changeProps } from '../../../shared/frontmatter';
+import { openFree } from '../../../shared/free-page';
+import { isFreePage } from '../../../shared/notebooks';
 import { paperProps, PAPERS, plainPaper, readPaper, type Paper, type PaperSize } from '../../../shared/paper';
 import { paperLook } from '../../../shared/paper-lines';
 import { noteFontCss } from '../lib/noteFont';
@@ -50,12 +52,15 @@ export function pageOf(path: string, whole: string, paper?: Paper): PageOf {
   const props = readProps(text) as Record<string, unknown>;
   const title = displayTitle(path, props);
   const size = props['text size'];
+  const free = isFreePage(props);
+  // One laid out wide is easier to read on a sheet turned on its side.
+  const usual = (): Paper => ({ ...plainPaper(usualPaper()), ...(free && openFree(text).boxes.some((b) => b.left + b.width > 900) ? { sideways: true } : {}) });
   const { lines } = paperLook(text);
   return {
     path,
-    text: stripTitleHeading(stripRepeatHeading(text, title, true), title, true),
+    text: stripTitleHeading(free ? text : stripRepeatHeading(text, title, true), title, true),
     title,
-    paper: paper ?? paperOf(props) ?? plainPaper(usualPaper()),
+    paper: paper ?? paperOf(props) ?? usual(),
     size: typeof size === 'number' && size >= 10 && size <= 40 ? size : prefs().fontSize,
     face: noteFontCss(props.font),
     ...(lines === 'plain' ? {} : { lines }),

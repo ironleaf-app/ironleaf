@@ -4,7 +4,9 @@
 import { readNumber, sayChange } from '../../../../shared/number-look';
 import { sameRef, type Book, type Ref } from '../../../../shared/sums';
 import { cellPlace } from '../../../../shared/table-edit';
+import type { EditorView } from '@codemirror/view';
 import { deskOf } from '../../editor/tableDesk';
+import { inWhole, wholeOf } from '../../editor/within';
 import { placeChanges } from './beside';
 import { book, justNow, keyOf, onNumbers, sheetIn, sheetOf, show, tried, viewHolding } from './book';
 
@@ -27,13 +29,14 @@ export function numbersOn(root: ParentNode = document): [HTMLElement, Ref][] {
     if (own) out.push([el, own]);
     else if (el.dataset.i !== undefined) out.push([el, { path: el.dataset.from!, i: Number(el.dataset.i) }]);
     else {
-      const page = el.closest('.nv-embed-note, .cm-nv-table, .reading-body');
+      const page = el.closest('.nv-embed-note, .cm-nv-table, .fp-box .cm-editor, .reading-body');
       const path = el.dataset.from;
       if (!page || !path || !el.closest(PLACES)) continue;
       show(path);
-      const at = page.matches('.cm-nv-table') ? inCell(el, path) : null;
+      const table = page.matches('.cm-nv-table');
+      const at = table ? inCell(el, path) : page.matches('.cm-editor') ? inBox(el, path) : null;
       if (at) out.push([el, at]);
-      if (page.matches('.cm-nv-table')) continue;
+      if (table || page.matches('.cm-editor')) continue;
       const by = pages.get(page) ?? new Map<string, HTMLElement[]>();
       by.set(path, [...(by.get(path) ?? []), el]);
       pages.set(page, by);
@@ -57,7 +60,7 @@ const known = (el: HTMLElement, words: object, look: () => Ref | null): Ref | nu
 function inCell(el: HTMLElement, path: string): Ref | null {
   const view = viewHolding(el);
   if (!view) return null;
-  return known(el, view.state.doc, () => {
+  return known(el, wholeOf(view).state.doc, () => {
     const td = el.closest<HTMLElement>('[data-row][data-col]');
     const place = deskOf(el)?.place();
     const cell = td && place && cellPlace(view.state.sliceDoc(place.from, place.to), Number(td.dataset.row), Number(td.dataset.col));
@@ -65,7 +68,22 @@ function inCell(el: HTMLElement, path: string): Ref | null {
     const nth = [...td.querySelectorAll<HTMLElement>('.x-sums-n')].filter((x) => x.dataset.note === el.dataset.note).indexOf(el);
     const [from, to] = [place.from + cell.from, place.from + cell.to];
     const i = sheetIn(view.state.doc).marks.flatMap((m, n) => (m.from >= from && m.end <= to && m.note === el.dataset.note ? [n] : []))[nth];
-    return i === undefined ? null : { path, i };
+    return i === undefined ? null : { path, i: before(view) + i };
+  });
+}
+/** How many of the note's numbers stand before the first of these words. */
+const before = (view: EditorView): number => {
+  const from = inWhole(view, 0);
+  return from ? sheetIn(wholeOf(view).state.doc).marks.filter((m) => m.from < from).length : 0;
+};
+/** On a free page: by where it stands in its box. */
+function inBox(el: HTMLElement, path: string): Ref | null {
+  const view = viewHolding(el);
+  if (!view) return null;
+  return known(el, wholeOf(view).state.doc, () => {
+    const at = view.posAtDOM(el);
+    const i = sheetIn(view.state.doc).marks.findIndex((m) => m.from === at);
+    return i < 0 ? null : { path, i: before(view) + i };
   });
 }
 

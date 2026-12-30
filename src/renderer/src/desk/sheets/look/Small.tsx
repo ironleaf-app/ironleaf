@@ -11,8 +11,8 @@ export const Small = memo(function Small({ parts, page, dark }: { parts: LookPar
     <span className="lk-small" style={worn} data-room={parts.room} aria-hidden="true">
       <span className="lk-small-toc">
         <b>Today</b>
+        <i>Inbox</i>
         <i>Tasks</i>
-        <i>Notes</i>
         <i>People</i>
       </span>
       <span className="lk-small-sheet" style={sheet}>

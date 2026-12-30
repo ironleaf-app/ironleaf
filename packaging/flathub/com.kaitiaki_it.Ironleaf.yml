@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Flathub Flatpak manifest for Ironleaf 10.5.2
+# Flathub Flatpak manifest for Ironleaf 10.6.0
 id: com.kaitiaki_it.Ironleaf
 runtime: org.freedesktop.Platform
 runtime-version: '24.08'
@@ -28,8 +28,8 @@ modules:
     buildsystem: simple
     build-commands:
       - mkdir -p /app/main /app/bin /app/share/applications /app/share/metainfo /app/share/icons/hicolor/512x512/apps
-      - chmod +x Ironleaf-10.5.2.AppImage
-      - ./Ironleaf-10.5.2.AppImage --appimage-extract
+      - chmod +x Ironleaf-10.6.0.AppImage
+      - ./Ironleaf-10.6.0.AppImage --appimage-extract
       - cp -r squashfs-root/* /app/main/
       - rm -rf squashfs-root
       - install -Dm644 com.kaitiaki_it.Ironleaf.metainfo.xml /app/share/metainfo/com.kaitiaki_it.Ironleaf.metainfo.xml
@@ -57,8 +57,8 @@ modules:
       - chmod +x /app/bin/ironleaf
     sources:
       - type: file
-        url: https://github.com/ironleaf-app/ironleaf/releases/download/v10.5.2/Ironleaf-10.5.2.AppImage
-        sha256: ff61c07bf2115b0e436475e3834772007b6cefcf65ed9415b1f8345de598cfd7
+        url: https://github.com/ironleaf-app/ironleaf/releases/download/v10.6.0/Ironleaf-10.6.0.AppImage
+        sha256: 60f85e8d10d17ca5dd4057f282ba48ec5462148bba49a74fd61c5c74605902cc
         only-arches:
           - x86_64
       - type: file

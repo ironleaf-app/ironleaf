@@ -261,6 +261,7 @@ export function loadCore(work) {
           `export { registerPhoto } from ${JSON.stringify(path.join(root, 'src/main/parts/photo.ts'))};`,
           `export { registerSpoken } from ${JSON.stringify(path.join(root, 'src/main/parts/spoken.ts'))};`,
           `export { registerForms } from ${JSON.stringify(path.join(root, 'src/main/parts/forms.ts'))};`,
+          `export { registerBinderIpc } from ${JSON.stringify(path.join(root, 'src/main/ipc/binder.ts'))};`,
           `export { frontOf } from ${JSON.stringify(path.join(root, 'src/shared/page-back.ts'))};`,
           `export { WeeklyTidy } from ${JSON.stringify(path.join(root, 'src/main/weekly-tidy.ts'))};`,
           `export { buildRecordModel, findRecords, personOpenItems, meetingItems, projectAttention } from ${JSON.stringify(path.join(root, 'src/shared/records.ts'))};`,
@@ -1833,6 +1834,7 @@ export async function openServices(vaultDir, dataDir, core, opts = {}) {
   hears = core.registerCarry(on, host);
   core.registerPhoto(on, host);
   core.registerForms(on, host);
+  core.registerBinderIpc(on, { vaultRoot: () => vaultDir });
   core.registerSpoken(on, host);
 
   return {
@@ -1921,6 +1923,8 @@ export function stubScript(map) {
   window.__nvCalls = calls;
   const vaultChanges = new Set();
   const told = new Map();
+  /** Something the main side would tell the window. */
+  window.__nvTell = (what, payload) => (told.get(what) || []).forEach((listener) => listener(payload));
   window.__nvVaultChanged = (paths) => vaultChanges.forEach((listener) => listener({ paths }));
   window.__nvErrors = [];
   const fetched = window.fetch.bind(window);
@@ -1973,6 +1977,7 @@ export function stubScript(map) {
         told.set(channels[key], [...(told.get(channels[key]) || []), args[0]]);
         return () => {};
       }
+      if (key === 'on.suggestions') return void told.set(key, [...(told.get(key) || []), args[0]]);
       if (key.startsWith('on.') || /^on[A-Z]/.test(last) || last === 'subscribe') return () => {};
       const channel = channels[key];
       if (!channel) return Promise.resolve(undefined);

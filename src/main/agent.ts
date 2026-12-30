@@ -1,4 +1,6 @@
 import type { LastTime } from '../shared/noticed/find/last-time';
+import { FREE_PAGE_WORDS } from '../shared/free-page';
+import { isFreePage } from '../shared/notebooks';
 import { frontOf } from '../shared/page-back';
 import { plainText } from '../shared/plain-text';
 import { cardLines } from '../shared/canvas-text';
@@ -1388,7 +1390,7 @@ export class AgentTools {
         const now = new Date();
         const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const facts = isClient ? `\n\n(Worked out by Ironleaf from this client page, today ${today}.)\n${clientFactsWords(readClient({ path: rel, title: meta?.title, props: meta?.props, content: current }), today)}` : '';
-        const body = `${rel}\n\n${piece}${facts}`;
+        const body = `${rel}\n\n${isFreePage(meta?.props) ? `(${FREE_PAGE_WORDS})\n\n` : ''}${piece}${facts}`;
         if (waiting !== undefined) return `(Shown with the changes you suggested, which are still waiting for the person to keep or discard them.)\n${body}`;
         return body;
       }

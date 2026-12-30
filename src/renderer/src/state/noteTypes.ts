@@ -42,6 +42,7 @@ import { modulesOn } from '../../../shared/life-modules';
 import { moduleTypeInputs } from '../../../shared/module-records';
 import { getWorkspace, setWorkspace } from './layout';
 import { getState, loadNotes, prefs, showError, toast, useApp, usePrefs } from './store';
+import { notebookAt } from './notebooks';
 import * as W from './workspace';
 
 export type NoteTypeCount = NoteType & { count: number };
@@ -181,6 +182,8 @@ export const notesTabPath = (folder = ''): string => {
 /** Notes in a folder, from a deep link or the file list (one product step 2): the same Notes page, already
  *  filtered. On Notes already the folder changes in place, so Back returns; otherwise beside, like any place. */
 export function openNotesFolder(folder = '', where: W.Where = 'current'): void {
+  // A notebook's folder is opened as the notebook it is.
+  if (folder && notebookAt(folder)) return void import('../desk/notebook/acts').then((m) => m.openFolderIn(folder, where));
   const tabPath = notesTabPath(folder);
   const existing = W.groups(getWorkspace().root).flatMap((g) => g.tabs.map((t) => ({ g, t }))).find(({ t }) => t.type === 'type' && t.path === tabPath);
   if (existing && where === 'current') { setWorkspace((ws) => W.activate(ws, existing.g.id, existing.t.id)); return; }

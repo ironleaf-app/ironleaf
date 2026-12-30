@@ -1,8 +1,8 @@
 /* How notes look, and what can be trusted: the page that gets quieter, margins, the AI's own list, a will. */
 
 /* Everything around the words eases back while somebody writes (editor/quietWriting.ts), and is back at once. */
-:is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush], [data-front][data-hush] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside) { transition: opacity 900ms ease; }
-:is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush='on'], [data-front][data-hush='on'] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside) { opacity: .28; }
+:is(.d-band, .d-contents, .nb-strip, .d-near, .d-line, .d-spine, .d-pile)[data-hush], [data-front][data-hush] :is(.d-sheet-tools, .d-head, .nb-list, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside) { transition: opacity 900ms ease; }
+:is(.d-band, .d-contents, .nb-strip, .d-near, .d-line, .d-spine, .d-pile)[data-hush='on'], [data-front][data-hush='on'] :is(.d-sheet-tools, .d-head, .nb-list, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside) { opacity: .28; }
 /* The other lines soften by their ink, not by being seen through: one number is eased, on the whole note, and every ink is
    worked out from it. */
 @property --hush { syntax: '<percentage>'; inherits: true; initial-value: 100%; }
@@ -14,8 +14,8 @@
 [data-front][data-hush='on'] .cm-focused .cm-content { --hush: 46%; }
 [data-front][data-hush] .cm-content > :not(.cm-quiet-on, :focus-within, .cm-gap) { --ink: var(--h-ink); --ink-2: var(--h-ink-2); --ink-3: var(--h-ink-3); --ink-4: var(--h-ink-4); --leaf: var(--h-leaf); --red: var(--h-red); --amber: var(--h-amber); --rule: var(--h-rule); color: var(--h-ink); }
 [data-front][data-hush] .cm-content > :not(.cm-quiet-on, :focus-within, .cm-gap) :is(mark, .cm-nv-highlight, .cm-nv-hl-highlight) { background: color-mix(in srgb, var(--hi) var(--hush), var(--sheet)); }
-:is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush='back'], [data-front][data-hush='back'] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside, .cm-content) { transition-duration: 220ms; }
-@media (prefers-reduced-motion: reduce) { :is(.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile)[data-hush], [data-front][data-hush] :is(.d-sheet-tools, .d-head, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside, .cm-content) { transition: none; } }
+:is(.d-band, .d-contents, .nb-strip, .d-near, .d-line, .d-spine, .d-pile)[data-hush='back'], [data-front][data-hush='back'] :is(.d-sheet-tools, .d-head, .nb-list, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside, .cm-content) { transition-duration: 220ms; }
+@media (prefers-reduced-motion: reduce) { :is(.d-band, .d-contents, .nb-strip, .d-near, .d-line, .d-spine, .d-pile)[data-hush], [data-front][data-hush] :is(.d-sheet-tools, .d-head, .nb-list, .n-tools, .n-bar, .n-strips-next, .n-top, .n-foot, .n-thread, .n-edge, .x-lean-trail, .h-beside, .cm-content) { transition: none; } }
 
 /* What the AI has seen. */
 .h-seen { table-layout: fixed; }

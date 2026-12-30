@@ -13,7 +13,7 @@ import { showError, toast, useApp } from '../../state/store';
 import type { TabState } from '../../state/workspace';
 import { Find, None, SheetPage, Tool, Wait } from '../kit/parts';
 import type { SheetProps } from '../sheet';
-import { PATHS } from '../Sheets';
+import { PATHS } from '../paths';
 import { Alone, PAPER, Papers, useStickies, Words } from './stickies/Sticky';
 import { keepOrder, moved } from './stickies/words';
 

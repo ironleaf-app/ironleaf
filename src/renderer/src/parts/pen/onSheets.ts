@@ -1,5 +1,6 @@
 // Pages on their way to the printer or into a PDF: given the note's paper and its ink before they go.
 
+import { frameOf } from '../../../../shared/ink-outline';
 import { inkFileOf } from '../../../../shared/note-ink';
 import { paperLook } from '../../../../shared/paper-lines';
 import { Board } from './board';
@@ -15,8 +16,26 @@ export async function dressSheets(root: HTMLElement, path: string, text: string)
   if (!held) return;
   const ink = await held;
   ink.follow(text);
-  if (ink.groups.length) new Board(new DrawnPage(root, root, () => text), ink).now();
+  // Every sheet of a page laid out freely is a window on the whole of it, with the ink that is seen through it.
+  const cuts = [...root.querySelectorAll<HTMLElement>('.fp-cut')];
+  if (ink.groups.length) for (const on of cuts.length ? cuts : [root]) new Board(new DrawnPage(on, on, () => text), ink).now();
   letInkGo(ink.path);
+}
+
+/** Where a drawn page has ink on it, for making room on paper for all of it. */
+export async function inkOver(page: HTMLElement, path: string, text: string): Promise<DOMRect[]> {
+  const held = inkFileOf(path) ? holdInk(path, text) : null;
+  if (!held) return [];
+  const ink = await held;
+  ink.follow(text);
+  const drawn = [...new Board(new DrawnPage(page, page, () => text), ink).measure().values()];
+  letInkGo(ink.path);
+  return drawn.flatMap(({ pieces }) =>
+    pieces.map((p) => {
+      const { left, top, right, bottom } = frameOf(p.strokes);
+      return new DOMRect(p.left + left * p.across, p.top + top * p.down, (right - left) * p.across, (bottom - top) * p.down);
+    }),
+  );
 }
 
 /** Whether a note has been drawn on: for saying so where the drawing can't go. */

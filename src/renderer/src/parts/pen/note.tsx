@@ -4,6 +4,7 @@ import { lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { inkFileOf } from '../../../../shared/note-ink';
 import { paperLook } from '../../../../shared/paper-lines';
 import { Tool } from '../../desk/kit/parts';
+import { isFree } from '../../state/notebooks';
 import type { NotePart, NotePlace } from '../types';
 import { drawingOf, putPenAway, setPen, usePen } from './pen';
 import { drawOn, paperMenu } from './out';
@@ -62,6 +63,6 @@ export const penNote: NotePart = {
   Head,
   menu: ({ tabId, path, canEdit }) => {
     if (!canEdit) return {};
-    return { view: [paperMenu(tabId)], ...(inkFileOf(path) ? { put: [{ label: 'Draw on the page', icon: 'pencil', run: () => drawOn(tabId) }] } : {}) };
+    return { view: isFree(path) ? [] : [paperMenu(tabId)], ...(inkFileOf(path) ? { put: [{ label: 'Draw on the page', icon: 'pencil', run: () => drawOn(tabId) }] } : {}) };
   },
 };

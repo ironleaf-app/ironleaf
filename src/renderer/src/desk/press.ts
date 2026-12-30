@@ -32,7 +32,11 @@ export function onePress(): () => void {
   let stray = false;
   const heard = new AbortController();
   const hear = (e: MouseEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0) {
+      // A press of another button in between: what comes next is a press of its own.
+      if (e.type === 'pointerdown') was = null;
+      return;
+    }
     if (e.type === 'pointerdown') {
       const on = e.target instanceof Element ? e.target.closest(PRESSED) : null;
       const now = { on, said: on ? saidOf(on) : '', x: e.clientX, y: e.clientY, when: e.timeStamp };

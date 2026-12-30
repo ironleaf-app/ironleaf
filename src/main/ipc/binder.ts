@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Modular Main IPC registrar for Binder `<sectionFolder>/.section.json` metadata.
-// Keeps section tab colours and custom page ordering cleanly beside plain Markdown
-// folders without polluting note frontmatter, while strictly enforcing vault containment.
+// Reads and writes `<folder>/.section.json`: a section's colour, place and order of pages, and whether a folder is a
+// notebook. Never outside the notes' own folder.
 
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
@@ -64,8 +63,9 @@ export async function readSectionMetaFile(
 ): Promise<BinderSectionMeta | null> {
   const abs = resolveSectionMetaAbs(vaultRoot, sectionFolder);
   try {
-    await assertRealParentInside(vaultRoot, abs);
+    // Every folder is asked when Ironleaf opens and few have one: whether it is really inside is only looked up for those.
     const raw = await fsp.readFile(abs, 'utf8');
+    await assertRealParentInside(vaultRoot, abs);
     return parseSectionMeta(raw);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | null)?.code;
@@ -91,6 +91,7 @@ export async function writeSectionMetaFile(
     ...(existing.color ? { color: existing.color } : {}),
     ...(existing.order ? { order: existing.order } : {}),
     ...(existing.sectionOrder !== undefined ? { sectionOrder: existing.sectionOrder } : {}),
+    ...(existing.notebook !== undefined ? { notebook: existing.notebook } : {}),
     ...patch,
   };
   const serialized = serializeSectionMeta(merged);

@@ -2,6 +2,7 @@
 
 import { redo, undo } from '@codemirror/commands';
 import { EditorView, WidgetType } from '@codemirror/view';
+import { stepBack } from '../../editor/within';
 import type { BlockMaker } from '../types';
 import { graphHtml } from '../../../../shared/graph-html';
 
@@ -46,7 +47,7 @@ class GraphWidget extends WidgetType {
             if (at) view.dispatch({ changes: { ...at, insert: next }, userEvent: 'input.graph' });
           },
         }),
-        undo: (again) => void (again ? redo : undo)(view),
+        undo: (again) => void stepBack(view, again ? redo : undo),
         open: () => {
           const at = lines();
           if (at) view.dispatch({ selection: { anchor: at.to } });

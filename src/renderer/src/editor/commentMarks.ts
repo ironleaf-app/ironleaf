@@ -6,6 +6,7 @@ import { StateEffect, StateField, type Extension, type Range } from '@codemirror
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { isMargin } from '../../../shared/margins';
 import { loadComments, onComments, openCommentsPanel, placed, threadsMoved } from '../state/comments';
+import { alsoInBoxes } from './within';
 
 interface Mark {
   id: string;
@@ -80,7 +81,8 @@ function placesOf(view: EditorView): { id: string; from: number; to: number }[] 
   return [...out.values()];
 }
 
-export function commentMarks(path: string): Extension {
+/** @param inBox one box of a free page: its marks are the note's own, and only pressing them is here. */
+export function commentMarks(path: string, inBox = false): Extension {
   const sync = ViewPlugin.fromClass(
     class {
       private off: () => void;
@@ -131,8 +133,7 @@ export function commentMarks(path: string): Extension {
     },
   );
   return [
-    marksField,
-    sync,
+    inBox ? [] : [marksField, alsoInBoxes.of((s) => s.field(marksField)), sync],
     EditorView.domEventHandlers({
       mousedown(event) {
         const badge = (event.target as HTMLElement).closest('.cm-nv-cmt-badge') as HTMLElement | null;

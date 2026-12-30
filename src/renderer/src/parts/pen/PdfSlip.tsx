@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { choosePages, pagesSaid } from '../../../../shared/pdf-pages';
 import { Btn, None, Slip } from '../../desk/kit/parts';
 import { linkTarget } from '../../lib/links';
+import { toType } from '../../editor/onPage';
 import { editorFor } from '../../state/layout';
 import { toast } from '../../state/store';
 import type { NotePlace } from '../types';
@@ -40,7 +41,8 @@ export function PdfSlip({ at, file, onClose }: { at: NotePlace; file: string; on
     setWords(pagesSaid([...next]));
   };
   const put = () => {
-    const view = editorFor(at.tabId)?.view();
+    const whole = editorFor(at.tabId)?.view();
+    const view = whole && toType(whole);
     const links = chosen.map((n) => `![[${linkTarget(file, at.path)}#page=${n}]]`);
     if (view) {
       const line = view.state.doc.lineAt(view.state.selection.main.head);

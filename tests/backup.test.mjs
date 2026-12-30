@@ -239,6 +239,19 @@ test('encrypted sync: two PCs, nothing readable in the folder, a wrong passphras
   assert.equal(readFileSync(path.join(a, copy), 'utf8'), 'Laptop words\n', 'and the conflict copy');
   assert.equal(B.conflicts, 1);
 
+  // A notebook's tabs put in another order on both: the last PC's stands, with no second one beside it.
+  const tabs = (dir) => path.join(dir, 'Health', '.section.json');
+  write(tabs(a), '{"version":1,"color":"teal"}');
+  await A.sync();
+  await B.sync();
+  assert.equal(readFileSync(tabs(b), 'utf8'), '{"version":1,"color":"teal"}');
+  write(tabs(a), '{"version":1,"color":"red"}');
+  write(tabs(b), '{"version":1,"color":"blue"}');
+  await A.sync();
+  assert.deepEqual((await B.sync()).conflicts, []);
+  await A.sync();
+  assert.equal(readFileSync(tabs(a), 'utf8'), '{"version":1,"color":"blue"}');
+
   // Deleted on one side: to the other's Recycle Bin, never straight off the disk.
   rmSync(path.join(a, copy));
   await A.sync();

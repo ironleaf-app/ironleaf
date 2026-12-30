@@ -4,7 +4,7 @@
 
 import { isolateHistory, undo } from '@codemirror/commands';
 import { Annotation, StateEffect, Transaction, type Text } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import { namesIn, Trouble } from '../../../../shared/expression';
 import { isPrivatePath } from '../../../../shared/private';
 import { changesFor } from '../../../../shared/sum-tables';
@@ -119,8 +119,11 @@ export const viewOf = (path: string): EditorView | undefined => {
   const all = [...(views.get(path) ?? [])].filter((v) => v.dom.isConnected);
   return all.find((v) => v.hasFocus) ?? all[0];
 };
-/** The note's editor something is drawn in; a table's cell is in the note's. */
-export const viewHolding = (el: Element): EditorView | undefined => [...views.values()].flatMap((all) => [...all]).find((v) => v.dom.contains(el));
+/** The editor something is drawn in: the note's own, a table's cell being in that one, or its box's on a free page. */
+export const viewHolding = (el: Element): EditorView | undefined => {
+  const box = el.closest<HTMLElement>('.fp-box');
+  return (box && EditorView.findFromDOM(box)) || [...views.values()].flatMap((all) => [...all]).find((v) => v.dom.contains(el));
+};
 
 const inDoc = new WeakMap<Text, Sheet>();
 const NONE: Sheet = { path: '', marks: [] };

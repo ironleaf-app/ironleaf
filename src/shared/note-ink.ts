@@ -3,7 +3,8 @@
 // strokes is tied to the line it was drawn on by the line's place, its words and the letters under the ink, so it finds
 // them again after the words have moved (ink-tie.ts). docs/FORMAT.md says it for people.
 //
-// Lengths are in hundredths of the height of the line's own letters (its font size), so ink grows with the words.
+// Lengths are in hundredths of the height of the line's own letters (its font size), so ink grows with the words. On a page
+// laid out freely (free-page.ts), ink drawn on the bare paper is tied to the page itself, in tenths of the page's lengths.
 
 import { isPrivatePath } from './private';
 
@@ -29,8 +30,8 @@ export interface Stroke {
   dots: readonly Dot[];
 }
 
-/** What ink is measured from: letters of a line, the edge of the words (beside them), the line itself (ink over many), a picture. */
-export type InkOn = 'words' | 'left' | 'right' | 'lines' | 'picture';
+/** What ink is measured from: letters of a line, the edge of the words (beside them), the line itself (ink over many), a picture, or a place on a free page. */
+export type InkOn = 'words' | 'left' | 'right' | 'lines' | 'picture' | 'page';
 
 export interface Tie {
   on: InkOn;
@@ -72,7 +73,9 @@ export interface NoteInk {
   later: boolean;
 }
 
-export const INK_VERSION = 1;
+export const INK_VERSION = 2;
+/** The tie of ink on the bare paper of a free page: to no words, so nothing done to the words moves it. */
+export const ON_PAGE: Tie = { on: 'page', line: 0, words: '', before: '', after: '', from: 0, to: 0, said: '', lines: 1 };
 const MOST_GROUPS = 6000;
 const MOST_STROKES = 30_000;
 const MOST_DOTS = 4000;
@@ -128,7 +131,7 @@ function readGroup(v: unknown): InkGroup | null {
   const began = Date.parse(word(h.began, 40));
   return {
     id: newGroupId(),
-    tie: {
+    tie: o.on === 'page' ? ON_PAGE : {
       on: (['words', 'left', 'right', 'lines', 'picture'] as const).find((k) => k === o.on) ?? 'words',
       line: Math.round(num(o.line, 1, 1e7, 1)) - 1,
       words: word(o.words, LINE_KEPT),
@@ -183,11 +186,13 @@ export function writeInk(groups: readonly InkGroup[]): string {
   const said = groups.map((g) => {
     const t = g.tie;
     const head = JSON.stringify({
-      line: t.line + 1, words: t.words, on: t.on, from: t.from, to: t.to, said: t.said, before: t.before, after: t.after,
-      ...(t.lines > 1 ? { lines: t.lines } : {}), wide: whole(g.wide), at: new Date(g.at).toISOString(),
+      ...(t.on === 'page' ? { on: t.on } : { line: t.line + 1, words: t.words, on: t.on, from: t.from, to: t.to, said: t.said, before: t.before, after: t.after, ...(t.lines > 1 ? { lines: t.lines } : {}), wide: whole(g.wide) }),
+      at: new Date(g.at).toISOString(),
       ...(g.heard ? { heard: { began: new Date(g.heard.began).toISOString(), second: Math.round(g.heard.second * 10) / 10 } } : {}),
     });
     return `${head.slice(0, -1)},"strokes":[\n${g.strokes.map(writeStroke).join(',\n')}\n]}`;
   });
-  return `{"ironleaf":"ink","version":${INK_VERSION},"groups":[\n${said.join(',\n')}\n]}\n`;
+  // An Ironleaf from before there were free pages goes on writing the ink of every other note.
+  const version = groups.some((g) => g.tie.on === 'page') ? INK_VERSION : 1;
+  return `{"ironleaf":"ink","version":${version},"groups":[\n${said.join(',\n')}\n]}\n`;
 }

@@ -116,9 +116,11 @@ try {
   check('The desk opens on Today', await until(`!!${front('h1')}`, 40_000), await ask(`${front('h1')}?.innerText ?? ''`));
   await shot('today');
 
-  for (const name of ['Inbox', 'Tasks', 'Notes', 'Projects', 'People', 'Meetings', 'Map']) {
+  // With no notebook made yet, Notebooks opens on every note there is.
+  const headed = { Notebooks: 'All notes' };
+  for (const name of ['Inbox', 'Tasks', 'Notebooks', 'Projects', 'People', 'Meetings', 'Map']) {
     await ask(`[...document.querySelectorAll('.d-contents .d-toc-row')].find((r) => r.innerText.trim().startsWith(${JSON.stringify(name)}))?.click()`);
-    check(`${name} opens from the contents`, await until(`${front('h1')}?.innerText.trim() === ${JSON.stringify(name)}`), await ask(`${front('h1')}?.innerText ?? 'nothing in front'`));
+    check(`${name} opens from the contents`, await until(`${front('h1')}?.innerText.trim() === ${JSON.stringify(headed[name] ?? name)}`), await ask(`${front('h1')}?.innerText ?? 'nothing in front'`));
   }
   await sleep(1500);
   await shot('map');

@@ -104,6 +104,17 @@ test('where the ladder is comes first in the line and in Find, and a line saying
   await w.until(`/Tom brought the ladder back/.test(document.querySelector('${FRONT}').innerText)`, 'the line opened');
 });
 
+test('a page typed by its whole name opens, though a thing of that name was lent', async () => {
+  writeFileSync(path.join(w.h.vaultDir, `Journal/${iso(-2)}.md`), '# A day\n\nLent the map to Dana Pike.\n');
+  await w.h.services.rescan(`Journal/${iso(-2)}.md`);
+  await w.ev(`window.__nvVaultChanged(['Journal/${iso(-2)}.md'])`);
+  await w.key('Control+k');
+  await w.type('map');
+  await w.until(`/Last seen\\s*Map, with Dana Pike/.test([...document.querySelectorAll('.d-found-row')][1]?.innerText)`, 'where it was last seen, second');
+  await w.key('Enter');
+  await w.until(`document.querySelector('${FRONT} h1')?.innerText.trim().startsWith('Map')`, 'the Map');
+});
+
 test('a rate changed in a note brings the sums worked out from it and what still says the old one, with one press and one Undo', async () => {
   const [plan, letter] = ['Projects/New kitchen fit-out/Paint.md', 'Projects/New kitchen fit-out/Order.md'];
   const was = [text(plan), text(letter)];

@@ -6,6 +6,7 @@
 import { checkTeamVault, SpaceSync } from '../teams/space-sync';
 import { inSpace, physicalPath, saveMount, spaceExclusions, spaceFolder, spaceMounts } from '../teams/space-paths';
 import { NoteSyncScope } from './biz-live-scope';
+import { SECTION_META_FILE } from '../../shared/binder';
 import { isPrivatePath } from '../../shared/private';
 import type { LiveActivityView, LiveChange } from '../../shared/biz-live-wire';
 import type { NoteComments } from '../../shared/comments';
@@ -140,9 +141,10 @@ const TEXT = (rel: string) => {
 const dotPath = (rel: string) => rel.split('/').some((s) => s.startsWith('.'));
 
 /** The vault's own config changed on two PCs: its keyed documents (settings, state) merge key by key as the app merges
- *  OneDrive's copies (src/shared/vault-settings.ts); anything else there (the vault's identity) takes the server's
- *  version, this PC's going to the Bin. Notes and files keep the usual conflict copy. */
+ *  OneDrive's copies (src/shared/vault-settings.ts); anything else there (the vault's identity), and how a notebook's
+ *  pages are kept in order, takes the server's version, this PC's going to the Bin. Notes and files keep the usual conflict copy. */
 export async function resolveConfig(rel: string, mine: Buffer, theirs: Buffer): Promise<{ bytes: Buffer } | 'theirs' | null> {
+  if (rel.split('/').pop() === SECTION_META_FILE) return 'theirs';
   if (!/^\.(neuralvault|ironleaf)\//.test(rel)) return null;
   if (/\.json$/i.test(rel)) {
     const a = readDoc(mine.toString('utf8'), 'settings');

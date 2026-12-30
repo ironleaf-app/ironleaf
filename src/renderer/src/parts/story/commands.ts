@@ -29,6 +29,7 @@ export const STORY_COMMANDS: Command[] = [
   },
   {
     id: 'who-wrote-what',
+    lined: true,
     name: 'Show who wrote what',
     keywords: 'authors who wrote this mine assistant ai words pasted provenance attribution blame',
     hotkey: 'Mod+Alt+W',
@@ -68,7 +69,7 @@ export const rewindItem = (path: string, label = 'Rewind this note'): MenuItem =
 /** For a note's own menu. */
 export function noteItems(path: string, tab: string): { view: MenuItem[]; page: MenuItem[] } {
   return {
-    view: placeIn(tab) ? [{ label: 'Who wrote what', icon: 'people', checked: isShown(path), hotkey: hotkeyOf(STORY_COMMANDS[1]), run: () => show(path) }] : [],
+    view: placeIn(tab) && !placeIn(tab)!.free ? [{ label: 'Who wrote what', icon: 'people', checked: isShown(path), hotkey: hotkeyOf(STORY_COMMANDS[1]), run: () => show(path) }] : [],
     page: isPrivatePath(path) ? [] : [rewindItem(path)],
   };
 }

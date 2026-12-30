@@ -1,6 +1,7 @@
 // What a copy given to somebody (a branded document, words pasted into Word or an email, a shared page) does with the
 // parts of a page Markdown has no mark for: a table's widths, colours, ticks and totals, how a picture stands, a page
 // break and a contents list. One place, so every copy says the same thing. Pure: HTML with its styles on the element.
+import { isBoxLine } from './free-page';
 import { isContents, isPageBreak } from './page-parts';
 import { isTabLine } from './page-tabs';
 import { readPicture, type PictureLook } from './picture';
@@ -18,7 +19,7 @@ export function keepParts(text: string): string {
 }
 
 /** A line that lays out the page and says nothing: never words in a copy. */
-export const saysNothing = (line: string): boolean => isPageBreak(line) || isContents(line) || isTableNote(line) || COLUMN.test(line.trim()) || isTabLine(line);
+export const saysNothing = (line: string): boolean => isPageBreak(line) || isContents(line) || isTableNote(line) || COLUMN.test(line.trim()) || isTabLine(line) || isBoxLine(line);
 
 const PLAIN_TAG = /<\/?(?:mark|kbd|sub|sup|small)(?: class="[^"<>]*")?>/gi;
 /** What a note says, a line for each of its lines: the tags that only say how words look are gone, and so are the lines

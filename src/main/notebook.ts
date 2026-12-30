@@ -319,7 +319,7 @@ function cleanChatThreadInput(folder: string, raw: unknown): NotebookChatThread 
     });
   }
   const rawTitle = typeof o.title === 'string' ? o.title.trim() : '';
-  const title = rawTitle || turns[0]?.question.replace(/\s+/g, ' ').trim().slice(0, 80) || 'Notebook chat';
+  const title = rawTitle || turns[0]?.question.replace(/\s+/g, ' ').trim().slice(0, 80) || 'Questions asked';
   const rawId = typeof o.id === 'string' && o.id.trim() ? o.id.trim() : title;
   const id = safeChatId(rawId || randomUUID().slice(0, 12));
   const updated = typeof o.updated === 'string' && o.updated.trim() ? o.updated.trim() : new Date().toISOString();
@@ -872,7 +872,7 @@ export class NotebookService {
     const f = cleanFolder(folder);
     const normalized = cleanChatThreadInput(f, thread);
     const rel = notebookChatPath(f, normalized.id);
-    if (isPrivatePath(rel)) throw new Error('Private folders cannot keep Notebook chats.');
+    if (isPrivatePath(rel)) throw new Error('A private folder can’t keep these chats.');
     const markdown = serializeNotebookChat(normalized);
     await this.d.writeNote(rel, markdown);
     return summarizeNotebookChat(normalized, rel);

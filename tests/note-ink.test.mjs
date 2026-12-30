@@ -184,3 +184,17 @@ test('one line of 48,000 letters, and 5,000 lines with 500 drawings, take no tim
   assert.equal([...found.values()].filter((f) => f.lost).length, 0);
   assert.ok(performance.now() - from < 2500 * ROOM, `${performance.now() - from} ms`);
 });
+
+test('ink on a free page is tied to the paper, and stays there whatever is done to the words', () => {
+  const group = { id: 'x', tie: I.ON_PAGE, wide: 0, at: Date.parse('2026-12-10T09:41:12.000Z'), strokes: [stroke()] };
+  const file = I.writeInk([group]);
+  assert.equal(JSON.parse(file).version, 2, 'an Ironleaf from before it knows not to write over it');
+  const back = I.readInk(file);
+  assert.equal(back.later, false);
+  assert.deepEqual(back.groups[0].tie, I.ON_PAGE);
+  assert.equal(I.writeInk(back.groups), file);
+  assert.equal(JSON.parse(I.writeInk([{ ...group, tie: tied(2, 9, 14) }])).version, 1, 'any other note’s ink is written as ever');
+  const ties = one(I.ON_PAGE);
+  assert.deepEqual(T.followTies(ties, text, 'Nothing like it').get('a'), { tie: I.ON_PAGE, lost: false });
+  assert.deepEqual(T.findTies(new Map([['a', I.ON_PAGE]]), '').get('a'), { tie: I.ON_PAGE, lost: false });
+});

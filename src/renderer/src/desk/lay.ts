@@ -39,9 +39,11 @@ const TALK: Room = { min: 480, ideal: 640 };
 const PAGE: Room = { min: 780, ideal: 1080 };
 /** Two things side by side: a list and what is read or added up beside it. */
 const PAIR: Room = { min: 780, ideal: 1200 };
+/** A page of a notebook, with the other pages down its side. */
+export const IN_BOOK: Room = { min: 780, ideal: 1240 };
 export const WHOLE: Room = { min: 780, ideal: 1200, whole: true };
 
-const WHOLE_DESK = new Set<TabState['type']>(['graph', 'canvas', 'drawing', 'view', 'records', 'dashboards', 'timeline', 'assets', 'stickies', 'binder', 'project-file', 'team', 'shared-space', 'shared-spaces']);
+const WHOLE_DESK = new Set<TabState['type']>(['graph', 'canvas', 'drawing', 'view', 'records', 'dashboards', 'timeline', 'assets', 'stickies', 'project-file', 'team', 'shared-space', 'shared-spaces']);
 
 const PAIRS = new Set<TabState['type']>(['area', 'bin', 'reading', 'review', 'rules', 'templates']);
 

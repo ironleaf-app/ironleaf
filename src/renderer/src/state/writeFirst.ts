@@ -34,6 +34,8 @@ export const takePropose = (path: string): boolean => {
 export async function dropEmptyWriteFirst(path: string, text: string): Promise<boolean> {
   const { isEmptyNote } = await import('../../../shared/note-types');
   if (!isWriteFirst(path) || !isEmptyNote(text)) return false;
+  // Drawn on and not written on is not empty.
+  if (await window.nv?.pen?.read(path).catch(() => 'not known')) return false;
   clearWriteFirst(path);
   try {
     const { trashPath } = await import('./actions');

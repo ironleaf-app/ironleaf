@@ -51,6 +51,15 @@ export function tellsTools(tab: string, note?: () => EditorView) {
   ];
 }
 
+/** On a free page the tools work on its boxes, one at a time: on `view`, or on the note's own editor when there is none. */
+export function toolsOn(tab: string, note: EditorView, view: EditorView | null): void {
+  const now = desks.get(tab);
+  const next = view ?? note;
+  // A table's cell in that box keeps them.
+  if (now?.note === next) return;
+  desks.set(tab, { view: next, note: next });
+  tell();
+}
 /** A cell's editor has gone: the note's own has the tools again. */
 export function cellGone(tab: string, view: EditorView): void {
   const now = desks.get(tab);

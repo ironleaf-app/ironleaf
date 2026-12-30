@@ -31,14 +31,14 @@ after(() => w?.close());
 const middle = (list) => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)];
 
 /** How long after a press the page named is in front with its rows on it, measured in the window itself. */
-const pressed = (name) => w.ev(`(async () => {
+const pressed = (name, title = name === 'Notebooks' ? 'All notes' : name) => w.ev(`(async () => {
   const row = [...document.querySelectorAll('.d-contents .d-toc-row')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(name)}));
   const t = performance.now();
   row.click();
   for (;;) {
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
     const s = document.querySelector('.d-sheet[data-front]');
-    if (s?.getAttribute('aria-label')?.startsWith(${JSON.stringify(name)}) && s.querySelector('h1') && !s.querySelector('.d-wait') && s.querySelector('.d-row, .pj-row, li')) break;
+    if (s?.getAttribute('aria-label')?.startsWith(${JSON.stringify(title)}) && s.querySelector('h1') && !s.querySelector('.d-wait') && s.querySelector('.d-row, .pj-row, li')) break;
     if (performance.now() - t > 9000) break;
   }
   return Math.round(performance.now() - t);
@@ -46,11 +46,11 @@ const pressed = (name) => w.ev(`(async () => {
 
 test('a page is there soon after it is asked for', { timeout: 120000 }, async () => {
   const first = {}, again = {};
-  for (const name of ['Notes', 'Tasks', 'Projects', 'People']) {
+  for (const name of ['Notebooks', 'Tasks', 'Projects', 'People']) {
     first[name] = await pressed(name);
     await wait(700);
   }
-  for (const name of ['Notes', 'Tasks', 'Projects', 'People']) {
+  for (const name of ['Notebooks', 'Tasks', 'Projects', 'People']) {
     again[name] = await pressed(name);
     await wait(250);
   }

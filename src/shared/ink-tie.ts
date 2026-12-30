@@ -68,6 +68,10 @@ export function followTies(ties: ReadonlyMap<string, Found>, was: string, now: s
   const out = new Map<string, Found>();
   for (const [id, one] of ties) {
     const { tie } = one;
+    if (tie.on === 'page') {
+      out.set(id, one);
+      continue;
+    }
     const mine = Math.min(tie.line, old.length - 1);
     const [base, words] = [oldAt[mine], old[mine]];
     const over = base + words.length;
@@ -188,6 +192,10 @@ export function findTies(ties: ReadonlyMap<string, Tie>, text: string): Map<stri
   const search = finder(lines);
   const out = new Map<string, Found>();
   for (const [id, tie] of ties) {
+    if (tie.on === 'page') {
+      out.set(id, { tie, lost: false });
+      continue;
+    }
     const here = lines[tie.line];
     if (here !== undefined && here.slice(0, LINE_KEPT) === tie.words && (tie.words.trim() ? near(lines, tie.line, -1) === tie.before || (search.same(tie) ?? tie.line) === tie.line : !lines.some((l) => l.trim()))) {
       out.set(id, { tie: retie(lines, tie, tie.line), lost: false });

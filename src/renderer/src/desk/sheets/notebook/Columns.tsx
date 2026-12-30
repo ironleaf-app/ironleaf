@@ -42,8 +42,8 @@ export function NotebookColumns({ folder, top }: { folder: string; top?(nb: Note
   const note = useApp((s) => s.settings?.ai.note);
   const turn = useAudioPlayer().currentTurn;
   const [talk, setTalk] = useState<{ turn: ScriptLine | null } | null>(null);
-  if (failed) return <div className="d-page"><None title="The notebook couldn’t be read" act={<Btn kind="main" onClick={retry}>Try again</Btn>}>{failed}</None></div>;
-  if (!nb) return <div className="d-page"><Wait lines={5} name="Opening the notebook" /></div>;
+  if (failed) return <div className="d-page"><None title="These sources couldn’t be read" act={<Btn kind="main" onClick={retry}>Try again</Btn>}>{failed}</None></div>;
+  if (!nb) return <div className="d-page"><Wait lines={5} name="Opening the sources" /></div>;
   const read = nb.sources.filter((s) => s.ticked && !s.missing);
   const why = !canEdit ? 'These notes are open for reading only.' : !ready ? (note ?? NOT_READY_WORDS) : !read.length ? 'Tick at least one source first.' : '';
   return (

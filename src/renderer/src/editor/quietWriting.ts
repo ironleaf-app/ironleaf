@@ -33,7 +33,7 @@ function litLines(view: EditorView): DecorationSet {
 
 /** What lies around the page. The mark goes on these and on the page being written, never on the whole window: the folded
  *  pages behind are not being drawn, and would all be worked out again for nothing. */
-const AROUND = '.d-band, .d-contents, .d-near, .d-line, .d-spine, .d-pile';
+const AROUND = '.d-band, .d-contents, .nb-strip, .d-near, .d-line, .d-spine, .d-pile';
 let owner: object | null = null;
 let gone: ReturnType<typeof setTimeout> | undefined;
 let marked: HTMLElement[] = [];

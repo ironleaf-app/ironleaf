@@ -47,7 +47,7 @@ const Tag = late(() => import('./sheets/Tag'), (m) => m.TagSheet);
 const Bookmarks = late(() => import('./sheets/Bookmarks'), (m) => m.BookmarksSheet);
 const Highlights = late(() => import('./sheets/Highlights'), (m) => m.HighlightsSheet);
 const Reading = late(() => import('./sheets/Reading'), (m) => m.ReadingSheet);
-const Binder = late(() => import('./sheets/Binder'), (m) => m.BinderSheet);
+const Section = late(() => import('./sheets/Section'), (m) => m.SectionSheet);
 const Templates = late(() => import('./sheets/Templates'), (m) => m.TemplatesSheet);
 const Rules = late(() => import('./sheets/Rules'), (m) => m.RulesSheet);
 const Timeline = late(() => import('./sheets/Timeline'), (m) => m.TimelineSheet);
@@ -112,7 +112,7 @@ const SHEETS: Record<ViewType, Sheet> = {
   bookmarks: Bookmarks,
   highlights: Highlights,
   reading: Reading,
-  binder: Binder,
+  binder: Section,
   templates: Templates,
   rules: Rules,
   timeline: Timeline,

@@ -40,6 +40,8 @@ export function paperLook(text: string): PaperLook {
   const end = text.slice(0, 20_000).search(/\n(?:---|\.\.\.)[ \t]*\r?(?:\n|$)/);
   if (end < 0) return PLAIN;
   const head = text.slice(0, end + 1).replace(/\r/g, '');
+  // A page laid out freely has paper of its own.
+  if (said(head, 'page') === 'free') return PLAIN;
   const [lines, colour] = [said(head, LINES_KEY).replace(/ ruled$/, ''), said(head, COLOUR_KEY) || said(head, 'paper color')];
   return { lines: PAPER_LINES.find((l) => l.id === lines)?.id ?? 'plain', colour: PAPER_COLOURS.find((c) => c.id === (colour === 'gray' ? 'grey' : colour))?.id ?? 'white' };
 }

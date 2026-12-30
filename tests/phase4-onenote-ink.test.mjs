@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node --test tests/phase4-onenote-ink.test.mjs
 // Comprehensive verification of Phase 4B:
-//   1. Tactile Notebook Binder model, frontmatter helpers, cycle safety, and the book page's wiring
+//   1. What a notebook keeps beside its pages (tests/notebooks.test.mjs has how one is laid out)
 //   2. Direct PDF Vector Ink annotations (normalized coords, RDP simplification, hit-test eraser, SVG path, sidecar safety)
 //   3. Unified Synced Audio-to-Notes parser, karaoke lookup, timestamp formatting, and NoteView mount
 //   4. Floating Sticky Notes portable Markdown serialization/parsing & StickiesBoard wiring
@@ -29,6 +29,7 @@ before(async () => {
     entry,
     [
       `export * from ${shared('binder.ts')};`,
+      `export { openNotebook } from ${shared('notebooks.ts')};`,
       `export * from ${shared('ink-annotations.ts')};`,
       `export * from ${shared('synced-audio.ts')};`,
       `export * from ${shared('stickies.ts')};`,
@@ -48,91 +49,13 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 // ── 1. Tactile Notebook Binder ──────────────────────────────────────────────────────────────────────────────────────
 
-test('Binder: builds 4-level hierarchy with coloured section tabs, ordering, and nested subpages', () => {
-  const notes = [
-    { path: 'Work/Projects/Roadmap.md', title: 'Roadmap', props: { section_color: 'indigo', binder_order: 1 } },
-    { path: 'Work/Projects/Q3 Plan.md', title: 'Q3 Plan', props: { parent: 'Roadmap', binder_order: 2 } },
-    { path: 'Work/Projects/Q3 Milestones.md', title: 'Q3 Milestones', props: { parent: '[[Q3 Plan]]', binder_order: 1 } },
-    { path: 'Work/Projects/Backlog.md', title: 'Backlog', props: { binder_order: 5 } },
-    { path: 'Work/Overview.md', title: 'Overview', props: { section_color: 'amber' } },
-    { path: 'Personal/Travel/Japan.md', title: 'Japan', props: { section_color: 'rose' } },
-    { path: 'Scratchpad.md', title: 'Scratchpad', props: {} },
-    { path: 'Private notes/Secret.md', title: 'Secret', props: {} },
-    { path: '.hidden/Internal.md', title: 'Internal', props: {} },
-  ];
-  const folders = ['Work', 'Work/Projects', 'Work/Empty Section', 'Personal', 'Personal/Travel', 'Private notes', '.hidden'];
-
-  const tree = M.buildBinderTree(notes, folders);
-
-  // Private & dotfolders excluded; 7 visible notes across Personal, Work, and root Vault.
-  assert.equal(tree.totalPages, 7);
-  assert.deepEqual(
-    tree.notebooks.map((n) => n.name),
-    ['Personal', 'Work', 'Vault'],
-  );
-
-  const workNb = tree.notebooks.find((n) => n.name === 'Work');
-  assert.ok(workNb);
-  assert.equal(workNb.pageCount, 5);
-  assert.deepEqual(
-    workNb.sections.map((s) => s.name),
-    ['General', 'Empty Section', 'Projects'],
-  );
-
-  const generalSec = workNb.sections.find((s) => s.name === 'General');
-  assert.equal(generalSec.color, 'amber');
-  assert.equal(generalSec.pages.length, 1);
-
-  const projSec = workNb.sections.find((s) => s.name === 'Projects');
-  assert.equal(projSec.color, 'indigo');
-  assert.equal(projSec.pages.length, 2); // Roadmap + Backlog at top level
-  assert.equal(projSec.pages[0].title, 'Roadmap');
-  assert.equal(projSec.pages[0].depth, 0);
-  assert.equal(projSec.pages[0].children.length, 1);
-  assert.equal(projSec.pages[0].children[0].title, 'Q3 Plan');
-  assert.equal(projSec.pages[0].children[0].depth, 1);
-  assert.equal(projSec.pages[0].children[0].children.length, 1);
-  assert.equal(projSec.pages[0].children[0].children[0].title, 'Q3 Milestones');
-  assert.equal(projSec.pages[0].children[0].children[0].depth, 2);
-  assert.equal(projSec.pages[1].title, 'Backlog');
-
-  const flat = M.flattenBinderPages(projSec.pages);
-  assert.deepEqual(
-    flat.map((p) => `${p.depth}:${p.title}`),
-    ['0:Roadmap', '1:Q3 Plan', '2:Q3 Milestones', '0:Backlog'],
-  );
-});
-
-test('Binder: cycle safety handles self-parent, 2-cycle, 3-cycle, and missing parents without dropping notes', () => {
-  const notes = [
-    { path: 'Lab/Notes/Self.md', title: 'Self', props: { parent: 'Self' } },
-    { path: 'Lab/Notes/Alpha.md', title: 'Alpha', props: { parent: 'Beta' } },
-    { path: 'Lab/Notes/Beta.md', title: 'Beta', props: { parent: 'Alpha' } },
-    { path: 'Lab/Notes/One.md', title: 'One', props: { parent: 'Three' } },
-    { path: 'Lab/Notes/Two.md', title: 'Two', props: { parent: 'One' } },
-    { path: 'Lab/Notes/Three.md', title: 'Three', props: { parent: 'Two' } },
-    { path: 'Lab/Notes/Orphan.md', title: 'Orphan', props: { parent: 'Does Not Exist' } },
-  ];
-
-  const tree = M.buildBinderTree(notes, ['Lab', 'Lab/Notes']);
-  const sec = tree.notebooks[0].sections[0];
-  const flat = M.flattenBinderPages(sec.pages);
-
-  // Every note appears exactly once; no infinite recursion, no dropped pages.
-  assert.equal(flat.length, 7);
-  assert.equal(new Set(flat.map((p) => p.title)).size, 7);
-  // Self and Orphan remain roots (depth 0).
-  assert.equal(flat.find((p) => p.title === 'Self').depth, 0);
-  assert.equal(flat.find((p) => p.title === 'Orphan').depth, 0);
-});
-
 test('Binder: a folder of pictures, or one with only chapters in it, is not an empty chapter; a new one is', () => {
   const folders = ['Move', 'Move/Shop', 'Move/Shop/Files', 'Move/Shop/Files/Plan', 'Move/Ideas', 'Move/Old', 'Photos', 'New book'];
   const files = ['Move/Shop/Plan.md', 'Move/Shop/Files/Plan/Plan 1.png', 'Move/Old/scan.pdf', 'Photos/a.png'];
   assert.deepEqual(M.emptyChapters(folders, files), ['Move/Ideas', 'New book']);
   assert.deepEqual(M.emptyChapters(folders, files, { 'Move/Old': { color: 'teal' } }), ['Move/Ideas', 'Move/Old', 'New book'], 'one given a colour stays');
-  const book = M.buildBinderTree([{ path: 'Move/Shop/Plan.md', title: 'Plan' }], M.emptyChapters(folders, files)).notebooks.find((b) => b.id === 'Move');
-  assert.deepEqual(book.sections.map((s) => [s.name, s.pageCount]).sort(), [['Ideas', 0], ['Shop', 1]]);
+  const book = M.openNotebook('Move', { notes: [{ path: 'Move/Shop/Plan.md', title: 'Plan' }], files: files.map((rel) => ({ rel, kind: rel.endsWith('.md') ? 'note' : 'other' })), folders });
+  assert.deepEqual(book.sections.map((s) => [s.name, s.count]).sort(), [['Ideas', 0], ['Shop', 1]]);
 });
 
 test('Binder: setPageParentFrontmatter, setSectionColorMeta, and setBinderOrderMeta round-trip cleanly', () => {
@@ -477,9 +400,6 @@ test('IPC: registerInkStickiesIpc handles ink read/save, traversal rejection, st
 // ── 6. Renderer & CSS Wiring Checks ─────────────────────────────────────────────────────────────────────────────────
 
 test('Wiring: renderer components and CSS sheet are cleanly mounted', () => {
-  const book = read('src/renderer/src/desk/sheets/binder/book.ts');
-  assert.ok(book.includes('buildBinderTree') && book.includes('writeSectionMeta') && book.includes('setPageParentFrontmatter'));
-
   const pdfView = read('src/renderer/src/views/pdf/PdfView.tsx');
   assert.ok(pdfView.includes('PdfInkOverlay') && pdfView.includes('PdfInkToolbar') && pdfView.includes('usePdfInk'));
 

@@ -16,7 +16,7 @@ import { setBare, setGlance } from '../glance';
 import { type Sum, Tally } from '../kit/figures';
 import { Begin, Lately } from '../kit/Begin';
 import { Btn, Cell, type Col, Find, Keys, Ledger, None, Row, SheetPage, Tool } from '../kit/parts';
-import { PATHS } from '../Sheets';
+import { PATHS } from '../paths';
 import { fileName, type Kept, nameOf, pathOf, useStands } from './bookmarks/stands';
 import { some } from './today/say';
 import { rowsOf, standOn } from './view/walk';

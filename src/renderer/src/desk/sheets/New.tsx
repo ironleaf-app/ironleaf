@@ -44,7 +44,7 @@ function Newest() {
   const all = useMemo(() => new Map(abilitiesHere(ai).map((a) => [a.id, a])), [ai]);
   const here = NEW_NOW.find((g) => g.id === at)!.of.flatMap((id) => all.get(id) ?? []);
   return (
-    <Part name="New in 10.5">
+    <Part name="New in 10.6 and 10.5">
       <div className="x-newest">
         <PickOne name="What it is for" of={NEW_NOW} value={at} onChange={setAt} />
         <Rows className="x-new-small">{here.map((a) => <Row key={a.id} name={a.title} say={a.words} onOpen={() => runAbility(a.target)} />)}</Rows>

@@ -12,6 +12,7 @@ import { bare } from '../../desk/sheets/meeting/say';
 import { Btn, Word } from '../../desk/kit/parts';
 import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
+import { hasKeys } from '../../editor/onPage';
 import { editorFor } from '../../state/layout';
 import { showError, toast, useApp } from '../../state/store';
 import type { NotePlace } from '../types';
@@ -56,7 +57,7 @@ export function AgainstBelow(at: NotePlace) {
     if (!view) return;
     markAgainst(view, mine);
     // The strip takes its room from the page: what is being written stays in sight above it.
-    if (mine.length && view.hasFocus) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'nearest', yMargin: 24 }) });
+    if (mine.length && hasKeys(view)) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'nearest', yMargin: 24 }) });
   }, [at.tabId, all, met]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!mine.length) return null;
   const again = () => void readAgainst(at.path, at.text);

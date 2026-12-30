@@ -5,6 +5,7 @@
 // (state/recorder.ts) is separate: this one only keeps the sound, it writes nothing down from it.
 
 import { changesBetween } from '../editor/propsGuard';
+import { toType } from '../editor/onPage';
 import { useSyncExternalStore } from 'react';
 import { pickRecordingType } from '../../../shared/recorder';
 import { setNoteProp } from '../../../shared/views';
@@ -74,7 +75,8 @@ export function markNow(): void {
   if (!live) return;
   const ed = editorsOf(live.path)[0];
   if (!ed) return;
-  const view = ed.view();
+  const whole = ed.view();
+  const view = whole && toType(whole);
   const line = view ? view.state.doc.lineAt(view.state.selection.main.head) : null;
   const before = line && view ? line.text.slice(0, view.state.selection.main.head - line.from) : '';
   ed.insertAtCursor(`${before && !/\s$/.test(before) ? ' ' : ''}${markWords(voiceSeconds())} `);

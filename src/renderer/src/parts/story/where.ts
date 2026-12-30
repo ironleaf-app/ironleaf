@@ -1,5 +1,6 @@
 // Which line of a note something on the page is, and where a line is on the page, writing or reading.
 
+import { lineOn, placeOn } from '../../editor/onPage';
 import { docs } from '../../state/docs';
 import { editorFor } from '../../state/layout';
 import type { NotePlace } from '../types';
@@ -19,7 +20,7 @@ export function lineUnder(target: HTMLElement | null, x: number, y: number): { t
   const tab = placeOver(target)?.tabId;
   if (!tab) return null;
   const view = target!.closest('.note-editor .cm-content') ? viewOf(tab) : null;
-  const pos = view?.posAtCoords({ x, y });
+  const pos = view && placeOn(view, x, y);
   const line = view ? (pos == null ? null : view.state.doc.lineAt(pos).number - 1) : lineOf(target);
   return line === null ? null : { tab, line };
 }
@@ -49,10 +50,7 @@ export function rectOf(at: NotePlace, line: number): DOMRect | null {
   } else {
     const view = viewOf(at.tabId);
     if (!view || line >= view.state.doc.lines) return null;
-    const l = view.state.doc.line(line + 1);
-    const block = view.lineBlockAt(l.from);
-    const words = view.contentDOM.getBoundingClientRect();
-    rect = new DOMRect(words.left, view.documentTop + block.top, words.width, block.height);
+    rect = lineOn(view, view.state.doc.line(line + 1).from);
   }
   return rect && rect.bottom > box.top + 4 && rect.top < box.bottom - 4 ? rect : null;
 }

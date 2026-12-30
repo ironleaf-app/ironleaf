@@ -10,6 +10,7 @@ import type { MarkKind } from '../../../shared/line-marks';
 import type { HighlightColour } from '../lib/highlights';
 import { highlightWith, toggleKind } from './looks';
 import { barsOf, splitRow } from '../../../shared/table-row';
+import { wholeOf } from './within';
 
 const KIND_OF: Record<string, MarkKind | undefined> = { '**': 'bold', '*': 'italic', '~~': 'strike', '==': 'highlight' };
 
@@ -273,7 +274,7 @@ export function insertRule(view: EditorView): boolean {
 /** A new footnote: the reference at the cursor and its definition at the end of the note. */
 export function insertFootnote(view: EditorView): boolean {
   const { state } = view;
-  const used = new Set([...state.doc.toString().matchAll(/\[\^(\d+)\]/g)].map((m) => Number(m[1])));
+  const used = new Set([...wholeOf(view).state.doc.toString().matchAll(/\[\^(\d+)\]/g)].map((m) => Number(m[1])));
   let n = 1;
   while (used.has(n)) n++;
   const at = state.selection.main.to;

@@ -5,14 +5,16 @@ import { closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPan
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, runScopeHandlers, type Panel, type ViewUpdate } from '@codemirror/view';
 import { iconMarkup, type IconName } from '../components/Icon';
+import { isBoxLine } from '../../../shared/free-page';
 import { wordsFrom } from './propsGuard';
 
 /** Counted no further than this: past it, how many there are is no help. */
 const MANY = 999;
 const swaps = new WeakMap<Element, () => void>();
 
-/** Only what a person can see is found: not a word of the properties while they are put away over the note. */
-const inSight = (_words: string, state: EditorState, from: number) => from >= wordsFrom(state);
+/** Only what a person can see is found: not a word of the properties while they are put away over the note, nor of the line
+ *  that says where a box stands on a free page. */
+const inSight = (_words: string, state: EditorState, from: number) => from >= wordsFrom(state) && !isBoxLine(state.doc.lineAt(from).text);
 
 function tally(view: EditorView, query: SearchQuery): { at: number; of: number } {
   let of = 0;

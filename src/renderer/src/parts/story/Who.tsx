@@ -35,7 +35,12 @@ function marksOf(told: Told, now: number): { marks: (Mark | null)[]; said: strin
   };
 }
 
+/** The band stands beside lines one under another, which a free page hasn't got. */
 export default function Who(at: NotePlace) {
+  return at.free ? null : <Band {...at} />;
+}
+
+function Band(at: NotePlace) {
   const told = useTold(at, () => show(at.path, false));
   const editors = useEditorsVersion();
   const shown = useMemo(() => told && marksOf(told, Date.now()), [told]);

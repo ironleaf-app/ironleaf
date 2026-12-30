@@ -122,6 +122,20 @@ test('the zip holds notes exactly as on disk, attachments beside them, CSVs from
   assert.ok(seen.some((p) => p.phase === 'packing' && p.total > 0), 'progress as it packed');
 });
 
+test('a notebook is still one wherever the zip is opened: what makes it one goes with its pages', async () => {
+  const vault = path.join(work, 'vault-books');
+  const mark = '{\n  "version": 1,\n  "notebook": true\n}\n';
+  mkdirSync(path.join(vault, 'Allotment/Beds'), { recursive: true });
+  writeFileSync(path.join(vault, 'Allotment/.section.json'), mark);
+  writeFileSync(path.join(vault, 'Allotment/Beds/.section.json'), '{"version":1,"color":"leaf","order":["North.md"]}\n');
+  writeFileSync(path.join(vault, 'Allotment/Beds/North.md'), 'Beans.\n');
+  const { files } = await H.vaultFiles(vault);
+  const dest = path.join(work, 'books.zip');
+  await P.exportPortable({ root: vault, dest, vaultName: 'Vault', day: '2026-12-30', includePrivate: false, files, notes: [], projects: [], tasks: [], moduleTypes: [] });
+  assert.equal(await textOf(dest, 'Allotment/.section.json'), mark);
+  assert.match(await textOf(dest, 'Allotment/Beds/.section.json'), /"order":\["North\.md"\]/);
+});
+
 test('private notes, secrets and health stay out by default; ticked, they go in decrypted with a warning', async () => {
   const vault = path.join(work, 'vault');
   const { files } = await H.vaultFiles(vault);

@@ -31,6 +31,9 @@ import { insertContents, insertFold, insertPageBreak, pickPictures } from '../ed
 import { addCursor, cycleTask, insertBlock, insertCallout, insertCodeBlock, insertDate, insertFootnote, insertLink, insertMathBlock, insertMermaid, insertRule, setHeading, tableAt, tableCommand, type TableAction, toggleBullet, toggleMark, toggleNumbered, toggleQuote } from '../editor/commands';
 import { deskIn, newTable, putTable } from '../editor/tableDesk';
 import { openFind } from '../editor/findBar';
+import { wordsIn } from '../editor/freeDesk';
+import { typingIn } from '../editor/onPage';
+import { wholeOf } from '../editor/within';
 import { focusFormatBar } from '../editor/formatBar';
 import { propWords } from '../../../shared/views';
 import { joinNames } from '../../../shared/words';
@@ -66,6 +69,7 @@ import { discardSuggestion, keepSuggestion, moveSuggestion, suggestionsOf } from
 import { openTour } from './moduleFills';
 import { moduleOfTab } from './module-tabs';
 import { aiHere } from './ai';
+import { bookBeside, isFree, notebookAt, showBookBeside } from './notebooks';
 /* wave A */ import { WAVE_A_COMMANDS } from './waveACommands';
 import { PART_COMMANDS } from '../parts/commands';
 /* wave A */ import { outlineMove } from '../editor/outliner';
@@ -97,6 +101,8 @@ export interface Command {
   editor?: boolean;
   /** Needs a note in the active tab. */
   note?: boolean;
+  /** Only for a page of lines: not one laid out freely, which has no sheets, rules or order to its lines. */
+  lined?: boolean;
   /** Needs a file (note, canvas, picture…) in the active tab. */
   file?: boolean;
   /** Copies or sends the note out of where it is kept (a copy, an export, a link, the AI, the former host app): never for
@@ -116,7 +122,8 @@ export function commandContext(): CommandContext {
   const mode = tab.mode ?? prefs().defaultMode;
   const back = backEditors.get(tab.id);
   if (back) return { tab, path: tab.path, view: back, back: true };
-  return { tab, path: tab.path, view: tab.type === 'note' && mode !== 'reading' ? editor?.view() ?? null : null };
+  const whole = editor?.view();
+  return { tab, path: tab.path, view: tab.type === 'note' && mode !== 'reading' && whole ? wordsIn(whole) : null };
 }
 
 const vaultFileTabs = new Set<W.ViewType>(['note', 'canvas', 'drawing', 'view', 'media']);
@@ -127,6 +134,7 @@ export function available(cmd: Command, ctx: CommandContext = commandContext()):
   if (ctx.back && cmd.ai && cmd.editor) return false;
   if (cmd.editor && !ctx.view) return false;
   if (cmd.note && ctx.tab.type !== 'note') return false;
+  if (cmd.lined && isFree(ctx.path)) return false;
   if (cmd.file && (!ctx.path || !vaultFileTabs.has(ctx.tab.type))) return false;
   if (cmd.outward && isPrivatePath(ctx.path)) return false;
   if (cmd.when && !cmd.when(ctx)) return false;
@@ -162,7 +170,7 @@ const ed = (fn: (view: EditorView) => unknown) => (ctx: CommandContext) => {
   // A command that puts the focus somewhere of its own (Find opens its box) keeps it there (t136, 9 Nov 2026:
   // focusing back here left the Find box open but typing in the note). Everything else takes the keys back.
   const at = document.activeElement;
-  if (at && at !== ctx.view.contentDOM && !ctx.view.contentDOM.contains(at) && ctx.view.dom.contains(at)) return;
+  if (at && at !== ctx.view.contentDOM && !ctx.view.contentDOM.contains(at) && (ctx.view.dom.contains(at) || wholeOf(ctx.view).dom.contains(at.closest('.cm-panels')))) return;
   ctx.view.focus();
 };
 
@@ -461,8 +469,8 @@ export const COMMANDS: Command[] = [
   { id: 'export-everything', name: 'Export everything as a zip', keywords: 'notes files tables backup backups bakup sync syncing exporting', icon: 'download', run: () => A.openSettings('backups') },
   // Publish as a website (9.0 w122publish): the open page when one is open, else a site of the person's choosing.
   { id: 'publish', outward: true, name: 'Publish as a website…', keywords: 'share sharing', icon: 'globe', run: (c) => openModal({ kind: 'publish', ...(c.tab.type === 'note' && c.path ? { source: { kind: 'page', path: c.path } } : {}) }) },
-  // Research Notebook mode (desk/sheets/Notebook.tsx): the folder of the page on show, asked with cited answers.
-  { id: 'notebook', ai: true, name: 'Open this folder as a notebook', keywords: 'notebook research ai studio sources citations flashcards research', icon: 'book', when: () => !!W.activeTab(getWorkspace()).path && !W.activeTab(getWorkspace()).path!.includes(':'), run: () => void import('./notebook').then((n) => n.openNotebook(A.folderOf(W.activeTab(getWorkspace()).path!), 'tab')) },
+  // Studying a folder (desk/sheets/Notebook.tsx): the folder of the page on show, asked with cited answers.
+  { id: 'notebook', ai: true, name: 'Study this folder with AI', keywords: 'research notebook ai studio sources citations flashcards ask questions', icon: 'book', when: () => !!W.activeTab(getWorkspace()).path && !W.activeTab(getWorkspace()).path!.includes(':'), run: () => void import('./notebook').then((n) => n.openNotebook(A.folderOf(W.activeTab(getWorkspace()).path!), 'tab')) },
   { id: 'project-workspace', name: 'Open the project this belongs to', keywords: 'project workspace page', icon: 'layers', when: () => !!activeProjectPath() && activeProjectPath() !== W.activeTab(getWorkspace()).path, run: () => A.openPath(activeProjectPath()!, { where: 'tab', mode: 'page' }) },
   { id: 'records-actions', name: 'All actions across projects', icon: 'views', run: () => void import('./recordsTab').then((m) => m.openRecordsView('all-actions.json')) },
   { id: 'records-meetings', name: 'All meetings', icon: 'views', run: () => void import('./recordsTab').then((m) => m.openRecordsView('all-meetings.json')) },
@@ -495,7 +503,7 @@ export const COMMANDS: Command[] = [
       const editor = editorFor(c.tab.id);
       const activeEl = document.activeElement as HTMLElement | null;
       const inField = activeEl && (activeEl instanceof HTMLTextAreaElement || (activeEl instanceof HTMLInputElement && /^(text|search|email|url|tel|)$/i.test(activeEl.type)));
-      const found = inField ? d.activeDictationTarget() : editor ? { target: d.editorTarget(() => editor.view(), () => editor.focus(), c.tab.path ?? null), notePath: c.tab.path ?? null } : d.activeDictationTarget();
+      const found = inField ? d.activeDictationTarget() : editor ? { target: d.editorTarget(typingIn(() => editor.view()), () => editor.focus(), c.tab.path ?? null), notePath: c.tab.path ?? null } : d.activeDictationTarget();
       if (!found) {
         toast('Click inside a note, task or text box to dictate there.');
         return;
@@ -533,7 +541,6 @@ export const COMMANDS: Command[] = [
   { id: 'reading-list', name: 'Open the Reading list', keywords: 'reading list articles rss feeds web', icon: 'newspaper', run: () => A.openReading() },
   { id: 'follow-feed', name: 'Follow a site’s feed…', icon: 'newspaper', run: () => A.openReading() },
   { id: 'scan-page', name: 'Scan a page', keywords: 'scanner photo', icon: 'receipt', run: () => A.openScanner() },
-  { id: 'binder', name: 'Write as a book', keywords: 'open binder sections tabs pages subpages split', icon: 'book', run: () => A.openBinder() },
   { id: 'stickies', name: 'Open sticky notes', icon: 'notes', run: () => A.openStickies() },
   { id: 'rules-page', name: 'Open Rules', keywords: 'automations', icon: 'sparkle', run: () => A.openRules() },
   { id: 'insert-sketch', name: 'Insert a sketch', keywords: 'drawing in this note', icon: 'pencil', editor: true, run: ed((v) => void import('../editor/sketchBlock').then((m) => m.insertSketch(v))) },
@@ -555,7 +562,7 @@ export const COMMANDS: Command[] = [
   // This note
   { id: 'toggle-mode', name: 'Switch between reading and editing', hotkey: 'Mod+E', icon: 'book', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'reading' ? (prefs().defaultMode === 'reading' ? 'live' : prefs().defaultMode) : 'reading') },
   { id: 'read-aloud', name: 'Read aloud', keywords: 'selection whole note voice', icon: 'audio', note: true, run: (c) => void import('../lib/ironleafAi').then((r) => r.readAloudHere(c.path, c.view ?? null, c.path ? docs.text(c.path) : undefined)) },
-  { id: 'beside', name: 'Show or hide what is beside a page', keywords: 'nearby side column right panel wide full width', icon: 'sidebarRight', run: () => void savePrefs({ beside: !prefs().beside }) },
+  { id: 'beside', name: 'Show or hide what is beside a page', keywords: 'nearby side column right panel wide full width', icon: 'sidebarRight', run: (c) => (notebookAt(c.path) ? showBookBeside(!bookBeside()) : void savePrefs({ beside: !prefs().beside })) },
   { id: 'focus-writing', name: 'Focus writing on or off', hotkey: 'Mod+Shift+Enter', icon: 'pencil', run: () => { const on = !prefs().focusWriting; void savePrefs({ focusWriting: on }); toast(on ? 'Focus writing on: the paragraph you write stays bright.' : 'Focus writing off.'); } },
   { id: 'toggle-source', name: 'Show or hide the Markdown', keywords: 'source live preview', icon: 'code', note: true, run: (c) => setMode(c.tab.id, (c.tab.mode ?? prefs().defaultMode) === 'source' ? 'live' : 'source') },
   // Notes save themselves as you type; Ctrl+S saves straight away and says so (the status line is off by default).
@@ -573,7 +580,7 @@ export const COMMANDS: Command[] = [
   { id: 'copy-path', outward: true, name: 'Copy its path', icon: 'copy', file: true, run: (c) => c.path && void A.copyPath(c.path) },
   { id: 'export-pdf', outward: true, name: 'Export to PDF', keywords: 'exporting', icon: 'download', note: true, run: (c) => c.path && void exportPdf(c.path) },
   // The note on paper (9.0, state/paper.ts): its pages as they will print.
-  { id: 'page-view', name: 'Pages: show or put away', keywords: 'page view print layout paper a4 letter sheets', icon: 'file', note: true, when: () => getState().canEdit, run: (c) => c.path && void import('./paper').then((m) => m.turnPages(c.path!)) },
+  { id: 'page-view', lined: true, name: 'Pages: show or put away', keywords: 'page view print layout paper a4 letter sheets', icon: 'file', note: true, when: () => getState().canEdit, run: (c) => c.path && void import('./paper').then((m) => m.turnPages(c.path!)) },
   { id: 'page-setup', name: 'Page set-up…', keywords: 'paper size a4 letter margins landscape portrait sideways upright header footer page numbers', icon: 'settings', note: true, when: () => getState().canEdit, run: (c) => c.path && void import('./paper').then((m) => m.setUpPages(c.path!)) },
   { id: 'print', outward: true, name: 'Print…', keywords: 'printer paper pages hard copy', icon: 'present', note: true, run: (c) => c.path && void import('./paper').then((m) => m.printNote(c.path!)) },
   { id: 'pages-pdf', outward: true, name: 'Save the pages as a PDF…', keywords: 'export pdf print pages', icon: 'pdf', note: true, run: (c) => c.path && void import('./paper').then((m) => m.savePages(c.path!)) },
@@ -646,7 +653,7 @@ export const COMMANDS: Command[] = [
   { id: 'insert-mermaid', name: 'Mermaid diagram', icon: 'flow', editor: true, run: ed((v) => insertMermaid(v)) },
   { id: 'picture-pc', name: 'Picture from this PC', keywords: 'image photo insert file upload', icon: 'image', editor: true, run: (c) => c.view && pickPictures(c.view) },
   { id: 'link-note', name: 'Link to a note', keywords: 'wikilink connect', icon: 'link', editor: true, run: (c) => c.view && insertLink(c.view, true) },
-  { id: 'page-break', name: 'Page break', keywords: 'new page print sheet split', icon: 'pageBreak', editor: true, run: ed(insertPageBreak) },
+  { id: 'page-break', lined: true, name: 'Page break', keywords: 'new page print sheet split', icon: 'pageBreak', editor: true, run: ed(insertPageBreak) },
   { id: 'contents-list', name: 'Contents list', keywords: 'table of contents toc headings index outline', icon: 'outline', editor: true, run: ed(insertContents) },
   { id: 'fold-section', name: 'Fold-away section', keywords: 'toggle collapse hide accordion details spoiler', icon: 'collapse', editor: true, run: ed(insertFold) },
   { id: 'divider', name: 'Divider', keywords: 'horizontal line rule', icon: 'divider', editor: true, run: ed(insertRule) },
@@ -665,9 +672,9 @@ export const COMMANDS: Command[] = [
   { id: 'copy-line-down', name: 'Copy line down', hotkey: 'Alt+Shift+Down', icon: 'copy', editor: true, run: ed(copyLineDown) },
   { id: 'delete-line', name: 'Delete line', icon: 'trash', editor: true, run: ed(deleteLine) },
   { id: 'select-line', name: 'Select line', icon: 'text', editor: true, run: ed(selectLine) },
-  { id: 'find', name: 'Find in this note', hotkey: 'Mod+F', icon: 'search', editor: true, run: ed((v) => openFind(v)) },
-  { id: 'replace', name: 'Find and replace', hotkey: 'Mod+H', icon: 'search', editor: true, run: ed((v) => openFind(v, true)) },
-  { id: 'close-find', name: 'Close find', editor: true, when: (c) => !!c.view && searchPanelOpen(c.view.state), run: ed(closeSearchPanel) },
+  { id: 'find', name: 'Find in this note', hotkey: 'Mod+F', icon: 'search', editor: true, run: ed((v) => openFind(wholeOf(v))) },
+  { id: 'replace', name: 'Find and replace', hotkey: 'Mod+H', icon: 'search', editor: true, run: ed((v) => openFind(wholeOf(v), true)) },
+  { id: 'close-find', name: 'Close find', editor: true, when: (c) => !!c.view && searchPanelOpen(wholeOf(c.view).state), run: ed((v) => closeSearchPanel(wholeOf(v))) },
   { id: 'table-row-below', name: 'Table: add a row below', icon: 'table', editor: true, when: inTable, run: onTable('row-below') },
   { id: 'table-row-above', name: 'Table: add a row above', icon: 'table', editor: true, when: inTable, run: onTable('row-above') },
   { id: 'table-col-right', name: 'Table: add a column to the right', icon: 'table', editor: true, when: inTable, run: onTable('col-right') },

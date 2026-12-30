@@ -562,6 +562,8 @@ textarea.nv-pic-say { width: 100%; padding: var(--s-2) 0 0; border: 0; backgroun
 /* ── Suggestions, the bar over a selection, find ── */
 /* The editor brings a look of its own for these, a class deep: each rule here starts at the page to have the last word. */
 :is(.cm-editor, body) .cm-tooltip { background: var(--sheet); color: var(--ink); border: 0; border-radius: var(--r-l); box-shadow: var(--lift-2); overflow: hidden; }
+/* As wide as their words need, beside the right edge too: they stand further left rather than squeeze. */
+:is(.cm-editor, body) .cm-tooltip:is(.cm-tooltip-autocomplete, .nv-format-bar) { width: max-content; }
 :is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete { overflow: visible; }
 :is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul { min-width: 290px; max-width: min(560px, 92vw); max-height: 336px; padding: 5px; font: 400 var(--f-3)/1.4 var(--prose); }
 :is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul > li { display: flex; align-items: baseline; gap: var(--s-4); min-height: 34px; padding: 6px 10px; border-radius: var(--r); line-height: 1.4; }

@@ -20,6 +20,7 @@ import { Icon } from '../components/Icon';
 import * as A from '../state/actions';
 import { moduleOfTab } from '../state/module-tabs';
 import { openAsk } from '../state/fit';
+import { notebookAt, showBookBeside } from '../state/notebooks';
 import { savePrefs, useApp, usePrefs } from '../state/store';
 import type { TabState } from '../state/workspace';
 import { begin, useDayFacts } from './asks';
@@ -257,7 +258,7 @@ export function Nearby({ tab, x, width }: { tab: TabState; x: number; width: num
   return (
     <aside className="d-near d-scroll" aria-label="Nearby" style={{ '--x': `${x}px`, '--w': `${width}px` } as React.CSSProperties}>
       {kind === 'note' ? <div className="n-beside"><Asks note={tab.path!} /><Side key={tab.path} path={tab.path!} whole={project} /><Neighbours path={tab.path!} held whole={project} /></div> : kind === 'list' ? <Look tab={tab} /> : kind === 'pack' ? (at ? <><Look tab={tab} /><div className="d-cards"><Neighbours key={at.path} path={at.path} /></div></> : <LatelyIn id={moduleOfTab(tab) ?? ''} />) : <Lately />}
-      <button type="button" className="d-tool d-near-hide" title="Hide this column" aria-label="Hide what is beside the page" onClick={() => void savePrefs({ beside: false })}><Icon name="sidebarRight" size={15} /></button>
+      <button type="button" className="d-tool d-near-hide" title="Hide this column" aria-label="Hide what is beside the page" onClick={() => (notebookAt(tab.path) ? showBookBeside(false) : void savePrefs({ beside: false }))}><Icon name="sidebarRight" size={15} /></button>
     </aside>
   );
 }
