@@ -37,7 +37,7 @@ is free today becomes paid later.
 
 - Default: **Community**. No licence file means Community, quietly, with every local feature unlocked.
 - A licence is a JWT signed with Kaitiaki IT's Ed25519 key (alg `EdDSA`), verified **offline** with the public key
-  embedded in the app (`LICENCE_PUBLIC_KEY_PEM`; a placeholder in source, replaced at release). Issuer
+  embedded in the app (`LICENCE_PUBLIC_KEY_PEM`). Issuer
   `https://kaitiaki-it.com/ironleaf`, audience `ironleaf-desktop`. Claims: `org`, `seats`, `edition`
   (`teams` | `enterprise`), `features` (ids such as `sso`, `team-vaults`, `audit-export`), `exp`, `iat`, `jti`.
 - Read from the machine-wide file first (`%ProgramData%\Ironleaf\licence.jwt`, `/etc/ironleaf/licence.jwt`,
