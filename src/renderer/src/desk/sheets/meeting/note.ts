@@ -16,6 +16,7 @@ import { readMeeting, splitTranscript, type MeetingRec } from '../../../../../sh
 import { resolveFile } from '../../../lib/resolve';
 import { docs } from '../../../state/docs';
 import { moduleChanged } from '../../../state/modules';
+import { useNotebookAt } from '../../../state/notebooks';
 import { usePerson } from '../../../state/person';
 import { showError, toast, useApp } from '../../../state/store';
 import { hearOnly } from './only';
@@ -50,12 +51,18 @@ export interface MeetingNote {
 /** How many words somebody typed in a note: not its fields, headings, or a list's empty lines. */
 export const typedWords = (text: string): number => text.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '').split('\n').filter((l) => !/^\s*(?:#|>|!\[)/.test(l)).join(' ').split(/[^\p{L}\p{N}’']+/u).filter(Boolean).length;
 
+/** A page of a notebook is plain until it says it is a meeting's: by its type or a tag, by its day or who was there, or by
+ *  a recording in it. Its name alone, or its section's, only puts it on the Meetings page. */
+const saysMeeting = (text: string, props: Record<string, unknown>): boolean =>
+  isMeetingNote('', props) || ['date', 'when', 'day', 'held', 'people', 'attendees', 'with'].some((k) => props[k] !== undefined && props[k] !== null && props[k] !== '') || !!splitTranscript(text).section;
+
 export function useMeetingNote(path: string, text: string | null, canEdit: boolean): MeetingNote | null {
   const props = useApp((s) => s.byPath.get(path)?.props);
   const files = useApp((s) => s.files);
   const revision = useApp((s) => s.revision);
   const me = usePerson() ?? undefined;
-  const meeting = text !== null && !isPrivatePath(path) && isMeetingNote(path, props ?? {});
+  const inBook = !!useNotebookAt(path);
+  const meeting = text !== null && !isPrivatePath(path) && isMeetingNote(path, props ?? {}) && (!inBook || saysMeeting(text, props ?? {}));
   const [about, setAbout] = useState<MeetingContext | null>(null);
   useEffect(() => {
     if (!meeting) return setAbout(null);

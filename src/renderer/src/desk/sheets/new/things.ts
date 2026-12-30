@@ -34,6 +34,7 @@ export const NEW_THINGS: readonly NewThing[] = [
 
 /** What came last, by what it is for: each is said by the Index's own entry, so it reads the same in both and opens the same. */
 export const NEW_NOW: readonly { id: string; label: string; of: readonly string[] }[] = [
+  { id: 'notebooks', label: 'Notebooks', of: ['notebook-binder', 'free-page', 'import-apps'] },
   { id: 'day', label: 'Your day', of: ['enough', 'tomorrow-walk', 'good-hours', 'alike', 'door', 'before-leaving', 'read-week', 'moving'] },
   { id: 'projects', label: 'Projects', of: ['first-plan', 'last-day', 'cut-down', 'pull-thread', 'how-sure', 'took', 'bad-sign', 'delay-cost', 'lesson', 'reason-changed', 'weather', 'done-when', 'hand-over', 'watch-built'] },
   { id: 'people', label: 'People', of: ['quiet', 'their-week', 'they-like', 'thanks', 'not-asked', 'two-of-one', 'everyones-week'] },

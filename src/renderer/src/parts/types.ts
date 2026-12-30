@@ -24,6 +24,8 @@ export interface NotePlace {
   isPrivate: boolean;
   /** Shown on paper, page by page. */
   onPaper: boolean;
+  /** Laid out freely, its words in boxes: it has no lines down one page to fold, mark or rule. */
+  free: boolean;
   /** The box the page scrolls in, and what lies over it is placed against. */
   within: RefObject<HTMLDivElement | null>;
   /** To a line (counted from 0). */

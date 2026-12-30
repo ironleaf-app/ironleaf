@@ -6,6 +6,7 @@ import { BLOCKS_FOLDER, blockWords, type BlockFound } from '../../../../shared/b
 import { READY_NAMES, startsNow } from '../../../../shared/blocks-ready/names';
 import { pick, pickFile } from '../../components/Pickers';
 import { insertBlock } from '../../editor/commands';
+import { toType } from '../../editor/onPage';
 import * as A from '../../state/actions';
 import { editorFor, getWorkspace } from '../../state/layout';
 import { getState, showError, toast } from '../../state/store';
@@ -56,8 +57,9 @@ export async function putInANote(block: Putting): Promise<void> {
   for (let i = 0; i < 40; i++) {
     await new Promise((r) => setTimeout(r, 100));
     const tab = W.activeTab(getWorkspace());
-    const view = tab.path === path ? editorFor(tab.id)?.view() : null;
-    if (!view) continue;
+    const whole = tab.path === path ? editorFor(tab.id)?.view() : null;
+    if (!whole) continue;
+    const view = toType(whole);
     if (!view.state.selection.main.head) view.dispatch({ selection: { anchor: view.state.doc.length } });
     putBlock(view, block);
     view.dispatch({ scrollIntoView: true });

@@ -5,6 +5,9 @@
 import { lookColours, lookShape, partsOf, type LookPrefs } from '../../../shared/looks';
 import { fillPage, pageStarts, paperBox, wordsOn, type Paper, type PaperBox, type Unit } from '../../../shared/paper';
 import type { PaperLines } from '../../../shared/paper-lines';
+import { readProps } from '../../../shared/frontmatter';
+import { isFreePage } from '../../../shared/notebooks';
+import { stripOf } from './freeSheet';
 import { hydrate } from './hydrate';
 import { renderMarkdown } from './markdownRender';
 
@@ -250,14 +253,14 @@ function steadyTables(flow: HTMLElement): void {
 }
 
 /** The note drawn once, as wide as its paper's words, beside the window and out of sight. */
-export async function drawFlow(o: PageOf): Promise<HTMLElement> {
+export async function drawFlow(o: PageOf, free = false): Promise<HTMLElement> {
   const box = paperBox(o.paper);
   const flow = document.createElement('div');
   flow.className = 'markdown paper-words paper-bench';
   dressPaper(flow, o);
   flow.style.width = `${box.w - 2 * box.x}px`;
   flow.style.setProperty('--room', `${box.h - 2 * box.y}px`);
-  flow.innerHTML = renderMarkdown(o.text, { from: o.path });
+  flow.innerHTML = renderMarkdown(o.text, { from: o.path, free });
   if (o.title) {
     const h = document.createElement('h1');
     h.className = 'paper-title';
@@ -305,10 +308,44 @@ export function edgeWords(where: 'top' | 'bottom', words: readonly string[], pag
   return el;
 }
 
+/** One sheet, with what is said along its top and its foot. */
+function sheetOf(o: PageOf, box: PaperBox, i: number, count: number, body: HTMLElement): HTMLElement {
+  const sheet = document.createElement('section');
+  sheet.className = 'paper-sheet';
+  sheet.setAttribute('aria-label', `Page ${i + 1} of ${count}`);
+  for (const [k, v] of [['w', box.w], ['h', box.h], ['x', box.x], ['y', box.y]]) sheet.style.setProperty(`--paper-${k}`, `${v}px`);
+  if (o.ink) dressPaper(sheet, o);
+  body.className = 'markdown paper-words paper-body';
+  dressPaper(body, o);
+  const said = wordsOn(o.paper, i + 1);
+  if (said.top) sheet.append(edgeWords('top', said.top, i + 1, count, o.title ?? ''));
+  sheet.append(body);
+  if (said.bottom) sheet.append(edgeWords('bottom', said.bottom, i + 1, count, o.title ?? ''));
+  return sheet;
+}
+
+/** A page laid out freely, on sheets of its paper. */
+async function layFree(o: PageOf, box: PaperBox): Promise<Laid> {
+  const flow = await drawFlow(o, true);
+  try {
+    const { inkOver } = await import('../parts/pen/onSheets');
+    const strip = stripOf(flow, box, (b) => piecesOf(b).map((p) => ({ top: p.top + b.getBoundingClientRect().top, bottom: p.bottom + b.getBoundingClientRect().top })), await inkOver(flow, o.path, o.text));
+    const pages = strip.cuts.map((_, i) => {
+      const body = document.createElement('div');
+      body.append(strip.sheet(i));
+      return sheetOf(o, box, i, strip.cuts.length, body);
+    });
+    return { box, pages, count: pages.length, starts: [], above: [], rest: 0 };
+  } finally {
+    flow.remove();
+  }
+}
+
 /** The note as its pages; `only` where they start, for the page being written on. */
 export async function layPages(o: PageOf, only?: 'starts'): Promise<Laid> {
   const box = paperBox(o.paper);
   const room = box.h - 2 * box.y;
+  if (isFreePage(readProps(o.text) as Record<string, unknown>)) return layFree(o, box);
   const flow = await drawFlow(o);
   const rules = o.lines ? await ruled() : null;
   try {
@@ -322,22 +359,11 @@ export async function layPages(o: PageOf, only?: 'starts'): Promise<Laid> {
     const at = pageStarts(pieces, room);
     const spots = at.map((i) => (i ? pieces[i].at() : { node: flow, offset: 0 }));
     const count = Math.max(1, at.length);
-    const name = o.title ?? '';
     const pages = Array.from({ length: only ? 0 : count }, (_, i) => {
-      const sheet = document.createElement('section');
-      sheet.className = 'paper-sheet';
-      sheet.setAttribute('aria-label', `Page ${i + 1} of ${count}`);
-      for (const [k, v] of [['w', box.w], ['h', box.h], ['x', box.x], ['y', box.y]]) sheet.style.setProperty(`--paper-${k}`, `${v}px`);
-      if (o.ink) dressPaper(sheet, o);
-      const said = wordsOn(o.paper, i + 1);
       const body = document.createElement('div');
-      body.className = 'markdown paper-words paper-body';
-      dressPaper(body, o);
-      rules?.sameRules(flow, body);
       if (spots.length) body.append(between(flow, spots[i], spots[i + 1] ?? null));
-      if (said.top) sheet.append(edgeWords('top', said.top, i + 1, count, name));
-      sheet.append(body);
-      if (said.bottom) sheet.append(edgeWords('bottom', said.bottom, i + 1, count, name));
+      const sheet = sheetOf(o, box, i, count, body);
+      rules?.sameRules(flow, body);
       return sheet;
     });
     const rests = at.map((i, p) => room - (pieces[(at[p + 1] ?? pieces.length) - 1].bottom - pieces[i].top));

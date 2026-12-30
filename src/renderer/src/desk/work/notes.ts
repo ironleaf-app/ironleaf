@@ -11,13 +11,15 @@ import { resolveNote } from '../../lib/resolve';
 import { areaOfPath, getAreas } from '../../state/areas';
 import type { NoteMeta } from '../../../../shared/types';
 import { getNoteTypes } from '../../state/noteTypes';
+import { notebooks, useNotebooks } from '../../state/notebooks';
 import { getState, useApp, usePrefs } from '../../state/store';
 import { dayWords } from '../words';
 import { useMemo } from 'react';
 
 let kept: { key: unknown[]; rows: NoteListRow[] } | null = null;
 
-function machinery(): MachineryCtx {
+/** What the app and the person keep out of sight, before the notebooks are known. */
+export function setAside(): MachineryCtx {
   const s = getState();
   const prefs = s.settings!.prefs;
   const areas = getAreas()?.areas ?? [];
@@ -31,6 +33,7 @@ function machinery(): MachineryCtx {
     quietFolders: prefs.quietFolders ?? [],
   };
 }
+export const machinery = (): MachineryCtx => ({ ...setAside(), notebookFolders: notebooks() });
 
 /** Every note that lists, newest change first. `quiet` marks the ones kept out of the way unless asked for. */
 export function noteRows(): (NoteListRow & { quiet?: boolean })[] {
@@ -39,7 +42,7 @@ export function noteRows(): (NoteListRow & { quiet?: boolean })[] {
   if (!prefs) return [];
   const types = getNoteTypes();
   const areas = getAreas();
-  const key = [s.notes, s.files, prefs, types, areas];
+  const key = [s.notes, s.files, prefs, types, areas, notebooks()];
   if (kept && kept.key.every((k, i) => k === key[i])) return kept.rows;
   const projects = s.notes.filter((n) => isProjectProps(n.props));
   const folders = projects.map((p) => ({ path: p.path, name: p.label || p.title, folder: p.path.includes('/') ? p.path.slice(0, p.path.lastIndexOf('/')) : '' })).filter((p) => p.folder).sort((a, b) => b.folder.length - a.folder.length);
@@ -70,8 +73,9 @@ export function noteRows(): (NoteListRow & { quiet?: boolean })[] {
 export function useNoteRows() {
   const notes = useApp((s) => s.notes);
   const prefs = usePrefs();
+  const books = useNotebooks();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => noteRows(), [notes, prefs]);
+  return useMemo(() => noteRows(), [notes, prefs, books]);
 }
 
 /** The notes a pack's page is made from, newest change first: every note of a kind the pack keeps. */

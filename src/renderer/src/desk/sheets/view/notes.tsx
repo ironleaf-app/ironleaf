@@ -22,7 +22,7 @@ import { getNoteTypes } from '../../../state/noteTypes';
 import { getState, loadFiles, prefs, showError, useApp } from '../../../state/store';
 import { choicesOfKind, getPropBook, usePropBook } from '../../../state/propBook';
 import { DRAG_MIME } from '../../../views/saved/common';
-import { PATHS } from '../../Sheets';
+import { PATHS } from '../../paths';
 import type { Book, Kind } from './book';
 import { Choices, fileOfLink, Files, filesFromPc, Reach } from './Choice';
 import { inMoney } from './totals';

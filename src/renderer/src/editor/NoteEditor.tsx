@@ -20,10 +20,12 @@ import { onReveal, registerEditor, takeReveal, type NoteEditor as NoteEditorHand
 import { getState, useApp, usePrefs } from '../state/store';
 import { refreshPreview } from './live-preview';
 import { flash } from './flash';
+import { freeOn } from './freeDesk';
+import { toType } from './onPage';
 import { changesBetween, wordsFrom } from './propsGuard';
 import { docHeadFor } from './docHead';
 import { noteFootFor } from './noteFoot';
-import { buildExtensions, editableExtension, foldExtension, gutterExtension, indentExtension, modeExtension, newCompartments, pairsExtension, previewContext, spellExtension, type Compartments, type EditorHost } from './setup';
+import { buildExtensions, editableExtension, foldExtension, gutterExtension, indentExtension, modeExtension, newCompartments, pairsExtension, previewContext, spellExtension, type Compartments, type EditorHost, type WriteMode } from './setup';
 import { quietScroll } from '../lib/quietScroll';
 import { focusWritingExtension } from './focusWriting';
 import { quietWritingExtension } from './quietWriting';
@@ -51,7 +53,7 @@ export interface NoteEditorProps {
   path: string;
   /** The page it writes on, the same while the note is only renamed or moved. Left out, every path is a page of its own. */
   page?: string;
-  mode: 'live' | 'source';
+  mode: WriteMode;
   header: HTMLElement;
   /** The page's mounting (t146): a kept state from another mounting is a return, and starts fresh. */
   mount: object;
@@ -174,7 +176,7 @@ export function NoteEditor({ tabId, path, page = path, mode, header, mount, canE
         ...callbacksRef.current,
         onChange: (t: string) => docs.update(path, keepLineEnds(t, docs.text(path)), view),
       };
-      view.dispatch({ effects: [entry.compartments.mode.reconfigure(modeExtension(mode, previewContext(entry.host))), entry.compartments.editable.reconfigure(editableExtension(canEdit))] });
+      view.dispatch({ effects: [entry.compartments.mode.reconfigure(modeExtension(mode, previewContext(entry.host), entry.host)), entry.compartments.editable.reconfigure(editableExtension(canEdit))] });
       unsubscribe = docs.subscribe(path, (next, origin) => {
         if (origin === view) return;
         if (origin === liveOrigin) {
@@ -226,16 +228,19 @@ export function NoteEditor({ tabId, path, page = path, mode, header, mount, canE
           return made;
         },
         insertAtCursor(textToInsert) {
-          view.dispatch(view.state.replaceSelection(textToInsert));
-          view.focus();
+          const into = toType(view);
+          into.dispatch(into.state.replaceSelection(textToInsert));
+          into.focus();
         },
         scrollToLine(line, span) {
+          const free = freeOn(view);
+          if (free) return free.show(line, span, true);
           const l = view.state.doc.line(Math.min(Math.max(line + 1, 1), view.state.doc.lines));
           view.dispatch({ selection: EditorSelection.cursor(l.from), effects: EditorView.scrollIntoView(l.from, { y: 'center' }) });
           if (span !== undefined) flash(view, line, line + span);
           view.focus();
         },
-        focus: () => view.focus(),
+        focus: () => (freeOn(view) ?? view).focus(),
       };
       registerEditor(tabId, handle);
       handleRef.current = handle;
@@ -258,7 +263,7 @@ export function NoteEditor({ tabId, path, page = path, mode, header, mount, canE
       if (focusOnOpen && !reveal)
         requestAnimationFrame(() => {
           const active = document.activeElement as HTMLElement | null;
-          if (!active || active === document.body || active.closest('.d-desk, .d-ahead')) view.focus();
+          if (!active || active === document.body || active.closest('.d-desk, .d-ahead')) handle.focus();
         });
       // The whole note parsed while idle (t146, 9 Nov 2026): the first keystroke paid for finishing the
       // background parse of a long note. The same tree, ready before the person types — only while truly
@@ -329,7 +334,7 @@ export function NoteEditor({ tabId, path, page = path, mode, header, mount, canE
     const view = viewRef.current;
     const entry = entryRef.current;
     if (!view || !entry) return;
-    view.dispatch({ effects: entry.compartments.mode.reconfigure(modeExtension(mode, previewContext(entry.host))) });
+    view.dispatch({ effects: entry.compartments.mode.reconfigure(modeExtension(mode, previewContext(entry.host), entry.host)) });
   }, [mode]);
 
   useEffect(() => {
@@ -356,9 +361,14 @@ export function NoteEditor({ tabId, path, page = path, mode, header, mount, canE
     const view = viewRef.current;
     const entry = entryRef.current;
     if (!view || !entry) return;
-    view.dispatch({ effects: entry.compartments.mode.reconfigure(modeExtension(mode, previewContext(entry.host))) });
+    view.dispatch({ effects: entry.compartments.mode.reconfigure(modeExtension(mode, previewContext(entry.host), entry.host)) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the setting changes
   }, [prefs.propertiesShow, prefs.showMarks, prefs.vimMode]);
+
+  // A free page's boxes are editors of their own, made with the settings as they are.
+  useEffect(() => {
+    freeOn(viewRef.current)?.again();
+  }, [prefs.lineNumbers, prefs.autoPair, prefs.spellcheck, prefs.foldHeadings, prefs.focusWriting, prefs.quietWriting, prefs.indentWithTabs, prefs.tabSize, prefs.vimMode, prefs.showMarks]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refreshPreview.of(null) });

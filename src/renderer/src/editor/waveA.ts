@@ -16,8 +16,9 @@ export { citeCompletions } from './citations';
 
 const titleOf = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '');
 
-export function waveAExtensions(path: string): Extension {
-  return [outliner(path, () => titleOf(path)), ...(isPrivatePath(path) ? [] : [commentMarks(path)]), mediaEmbeds(path), citations()];
+/** @param inBox one box of a free page. */
+export function waveAExtensions(path: string, inBox = false): Extension {
+  return [outliner(path, () => titleOf(path)), ...(isPrivatePath(path) ? [] : [commentMarks(path, inBox)]), mediaEmbeds(path), citations()];
 }
 
 /** The formatting bar's Comment and Write (left out of private notes, whose words go nowhere). */

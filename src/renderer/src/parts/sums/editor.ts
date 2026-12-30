@@ -8,6 +8,7 @@ import { Trouble } from '../../../../shared/expression';
 import { napkin } from '../../../../shared/napkin';
 import { followUp, keyOf, withoutNotes, type Mark } from '../../../../shared/sums';
 import { quietMarks } from '../../editor/quiet';
+import { within } from '../../editor/within';
 import { prefs } from '../../state/store';
 import type { EditorPlace } from '../types';
 import { book, find, follow, join, lastIn, reached, sheetIn, viewHolding, worked } from './book';
@@ -18,7 +19,7 @@ const wake = () => void import('./hands').then((m) => m.hands());
 // ── Drawn on the page ──
 
 class NumberWidget extends WidgetType {
-  /** `i` is its place among the note's numbers; in a table's cell the cell says which one it is. */
+  /** `i` is its place among the note's numbers; in a table's cell, or a box on a free page, where it stands says which one it is. */
   constructor(readonly mark: Mark, readonly path: string, readonly i: number | null) {
     super();
   }
@@ -51,7 +52,7 @@ function draw(view: EditorView, path: string): { all: DecorationSet; atoms: Deco
   const { marks } = sheetIn(state.doc);
   if (!marks.length) return { all: Decoration.none, atoms: Decoration.none };
   const quiet = state.facet(quietMarks);
-  const inCell = !!view.dom.closest('.cm-nv-table') || !viewHolding(view.contentDOM);
+  const inCell = !!state.facet(within) || !!view.dom.closest('.cm-nv-table') || !viewHolding(view.contentDOM);
   const out = marks.flatMap((m, i) => {
     if (!view.visibleRanges.some((r) => m.from <= r.to && m.end >= r.from)) return [];
     // With the marks shown, a number the caret is in is its own words.

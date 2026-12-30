@@ -4,6 +4,8 @@ import { RangeSet, StateEffect, StateField, type Extension, type Range, type Tex
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import type { Against } from '../../../../shared/meets/against';
 import { takenBack } from '../../../../shared/meets/undone';
+import { lineOn } from '../../editor/onPage';
+import { alsoInBoxes } from '../../editor/within';
 import { editorFor } from '../../state/layout';
 import { toast } from '../../state/store';
 import { wordsOf } from '../story/where';
@@ -98,7 +100,7 @@ export function markClock(view: EditorView, of: readonly ClockLine[]): void {
   if (now && (now.of.length || of.length)) view.dispatch({ effects: setClock.of(of) });
 }
 
-export const meetsEditor = (_at: EditorPlace): Extension => [field, clockField];
+export const meetsEditor = (_at: EditorPlace): Extension => [field, clockField, alsoInBoxes.of((s) => s.field(field)), alsoInBoxes.of((s) => s.field(clockField).at)];
 export function markAgainst(view: EditorView, of: readonly Against[]): void {
   const now = view.state.field(field, false);
   if (now && (now.size || of.length)) view.dispatch({ effects: set.of(of) });
@@ -111,7 +113,7 @@ const SETTLES = 1500;
 export function holding(view: EditorView | null | undefined, line: number, change: () => void): void {
   if (!view || line >= view.state.doc.lines) return change();
   const words = view.state.doc.line(line + 1).text;
-  const topOf = (n: number): number => view.documentTop + view.lineBlockAt(view.state.doc.line(n + 1).from).top;
+  const topOf = (n: number): number => lineOn(view, view.state.doc.line(n + 1).from).top;
   const was = topOf(line);
   change();
   let doc = null as typeof view.state.doc | null;

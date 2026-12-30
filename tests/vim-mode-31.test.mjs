@@ -37,7 +37,7 @@ test('Vim answers first, reconfigures in place, and an editor without it is unch
   const setup = read('src/renderer/src/editor/setup.ts');
   const at = setup.indexOf('export function buildExtensions(');
   const firstExt = setup.indexOf('c.vim.of(vimExtension(prefs.vimMode))', at);
-  assert.ok(firstExt > at && firstExt < setup.indexOf('c.hist.of(history())', at), 'first among the extensions');
+  assert.ok(firstExt > at && firstExt < setup.indexOf('c.hist.of(', at), 'first among the extensions');
   assert.ok(setup.includes('vim: new Compartment()'), 'in its own compartment');
   const editor = read('src/renderer/src/editor/NoteEditor.tsx');
   assert.ok(editor.includes('entry.compartments.vim.reconfigure(vimExtension(prefs.vimMode))') && /prefs\.tabSize, prefs\.vimMode, canEdit\]/.test(editor), 'switching it reconfigures open notes');

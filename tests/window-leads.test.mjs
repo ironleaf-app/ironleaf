@@ -7,7 +7,7 @@ import { messyWindow } from './messy-window.mjs';
 import { wait } from './window-kit.mjs';
 
 const PROJECT = 'Island and Coastal Lighthouse Refit Programme (Kelson)';
-const PAGES = ['Today', 'Tasks', 'Projects', 'People', 'Meetings', 'Notes', 'Inbox', PROJECT, 'Dana Whitcombe-Okonkwo', 'Dana 1-2-1', 'Lighthouse refit plan', 'Tide desk move'];
+const PAGES = ['Today', 'Tasks', 'Projects', 'People', 'Meetings', 'All notes', 'Inbox', PROJECT, 'Dana Whitcombe-Okonkwo', 'Dana 1-2-1', 'Lighthouse refit plan', 'Tide desk move'];
 const SIZES = [[1280, 800], [1740, 1015], [2000, 1169], [3440, 1400]];
 
 /** What a person sees: how much of the desk each thing has, what runs off sideways, and words with no room to be read in. */

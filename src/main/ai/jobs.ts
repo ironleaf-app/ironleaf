@@ -18,8 +18,8 @@ import { cleanName, cleanWords, FENCE_RULES, fenced, fenceTag, type FenceKind } 
 
 /** Every job: what the privacy trail calls it, and whether the smaller helper model will do. */
 const JOBS = {
-  notebook: { what: 'a notebook’s answer', small: false },
-  studio: { what: 'a page made from a notebook', small: false },
+  notebook: { what: 'an answer from your sources', small: false },
+  studio: { what: 'a page made from your sources', small: false },
   review: { what: 'the weekly look-over', small: false },
   actions: { what: 'finding a meeting’s other actions', small: false },
   template: { what: 'a note made from a template', small: true },

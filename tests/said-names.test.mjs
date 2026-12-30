@@ -7,6 +7,7 @@ const N = await load('src/renderer/src/desk/work/notes.ts', {
   '../../lib/resolve': 'export const resolveNote = () => null;',
   '../../state/areas': 'export const areaOfPath = () => null, getAreas = () => null;',
   '../../state/noteTypes': 'export const getNoteTypes = () => [];',
+  '../../state/notebooks': 'export const notebooks = () => [], useNotebooks = () => [];',
   '../../state/store': 'export const getState = () => ({}), useApp = () => [], usePrefs = () => ({});',
 });
 const year = new Date().getFullYear();

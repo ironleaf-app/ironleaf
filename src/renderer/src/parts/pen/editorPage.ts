@@ -4,7 +4,8 @@ import { BlockType, type BlockInfo, type EditorView } from '@codemirror/view';
 import type { Box, Stand } from '../../../../shared/ink-layout';
 import { tieTo } from '../../../../shared/ink-tie';
 import type { InkOn, Tie } from '../../../../shared/note-ink';
-import { DAY, rowsOf, wordsIn, type Page, type PageWord, type Place } from './page';
+import { wordsFrom } from '../../editor/propsGuard';
+import { DAY, oldCorner, rowsOf, wordsIn, type Page, type PageWord, type Place } from './page';
 
 /** Pictures ink can lie on, whole. */
 const PICTURES = '.x-pen-pdf, .cm-content img, .cm-content canvas';
@@ -83,6 +84,7 @@ export class EditorPage implements Page {
 
   stand(tie: Tie): Stand | null {
     const { doc } = this.view.state;
+    if (tie.on === 'page') return oldCorner(this.frame().column, this.view.documentTop + this.view.lineBlockAt(wordsFrom(this.view.state)).top);
     if (tie.line >= doc.lines) return null;
     const line = doc.line(tie.line + 1);
     const { viewport } = this.view;

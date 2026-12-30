@@ -7,7 +7,7 @@
 <p align="center">
   <b>Write it once. Find it everywhere it matters.</b><br>
   Notes, tasks, meetings and projects for Windows and Linux, kept as plain files on your own PC.<br>
-  Version 10.5.2. Free, open source, and every update is free.
+  Version 10.6.0. Free, open source, and every update is free.
 </p>
 
 <p align="center">
@@ -59,6 +59,21 @@ Tick it in one place and it is ticked in all of them, because there is only one 
 Notes are sheets of paper. Open one and it comes to the front, lay another beside it, and close what you have finished
 with. The page in front always has the most of the window. What a note is linked to waits in one column beside it, with
 why in plain words, and a press hides the column.
+
+### Notebooks, with tabs along the top
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/notebook-dark.webp"><img alt="A notebook in Ironleaf: its sections as coloured tabs along the top, its pages down the left with some set under others, and one page open" src="docs/images/notebook-light.webp" width="100%"></picture>
+
+Each section is a coloured tab, with its pages down the left and pages under pages. Drag a tab or a page to where you want it,
+or drop a page on another tab. A notebook is a folder and a page is a plain note, so other apps open them too. Notebooks
+brought in from OneNote open this way.
+
+### A page you can write on anywhere
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/free-page-dark.webp"><img alt="A free page: boxes of words, a table and a list of ticks each standing where they were put, with handwriting and an arrow drawn over the top" src="docs/images/free-page-light.webp" width="100%"></picture>
+
+Click anywhere on a free page and type. Words, pictures, tables and ticks each stand where you put them, and a pen writes over
+the top. Its ticks are still in Tasks, search still finds its words, and it can go back to an ordinary page from its menu.
 
 ### The weeks ahead, as they will really go
 
@@ -421,6 +436,9 @@ where it came from. We couldn't find another notes app that does those four.
 - **Blocks of your own**, tabs in a note, and a filter on any table.
 - **Long tables print whole.** Every row is there on paper and in a PDF, with the headings again on each page.
 
+**In 10.6:** notebooks with coloured tabs and pages down the side, and free pages you can type on anywhere and draw over. Pages
+from OneNote open as notebooks, with what stood side by side still side by side.
+
 **In 10.5:** what you need to know, in time. Tomorrow walked through tonight, a first plan from how you did it before, a page read
 over before it goes, and a back to every page. An email comes apart into jobs, a photo of a receipt is read on your PC, and one
 place says everything the AI has seen.
@@ -479,7 +497,7 @@ On paid Sync and Teams plans, an installable end-to-end encrypted phone web app 
 
 ## Bring your notes
 
-Open any folder of Markdown, or bring an export in: Markdown folders, HTML and Markdown archives, XML notebook exports, JSON exports from note and outliner apps, and CSV highlight exports. Bringing the same export in twice makes no copies.
+Open any folder of Markdown, or bring an export in: Markdown folders, HTML and Markdown archives, OneNote sections, Logseq folders, XML notebook exports, JSON exports from note and outliner apps, and CSV highlight exports. Bringing the same export in twice makes no copies.
 
 ## Download
 
@@ -487,8 +505,8 @@ Ironleaf is free, and so is every update.
 
 | Get it | What to do |
 | --- | --- |
-| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.5.2.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
-| Linux | The 64-bit AppImage, `Ironleaf-10.5.2.AppImage`, from the same place. Make it executable, then open it. |
+| Windows 10 and 11 | The 64-bit installer, `Ironleaf-Setup-10.6.0.exe`, from the [latest release](https://github.com/ironleaf-app/ironleaf/releases/latest). |
+| Linux | The 64-bit AppImage, `Ironleaf-10.6.0.AppImage`, from the same place. Make it executable, then open it. |
 
 On first start, pick an empty folder for your notes, or open a folder of Markdown you already have. Installed copies update themselves inside the app, and your notes are never moved or changed by an update.
 

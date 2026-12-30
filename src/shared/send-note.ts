@@ -2,6 +2,7 @@
 // stays behind. Every part knows which line it came from. Pure; the page that is sent (send-page.ts) and what comes back
 // (send-lay.ts) both work from this, so an answer always finds the place it was asked.
 
+import { isBoxLine } from './free-page';
 import { frontOf } from './page-back';
 import { trackFence } from './markdown';
 import { isContents, isPageBreak } from './page-parts';
@@ -308,7 +309,7 @@ export function readNote(source: string, o: ReadOpts = {}): SentNote {
     offer({ kind: 'words', choices: [], how: 'colon', line: u.line, from: u.from + s.length, to: u.from + s.length, unit: u.id });
   }
 
-  left.hidden = hidden.filter(([a, b]) => !isTableNote(text.slice(a, b)) && !/^<!--\s*(?:columns|column|end columns)\b/i.test(text.slice(a, Math.min(b, a + 40)))).length;
+  left.hidden = hidden.filter(([a, b]) => !isTableNote(text.slice(a, b)) && !isBoxLine(text.slice(a, b)) && !/^<!--\s*(?:columns|column|end columns)\b/i.test(text.slice(a, Math.min(b, a + 40)))).length;
   const note: SentNote = { text, blocks, gaps: [], units, hidden, left, could };
   note.gaps = named(note, found);
   return note;

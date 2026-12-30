@@ -1,13 +1,14 @@
 // The one list of tasks. Every tick box in the notes is read once here and shared: Today, Tasks, a project and a person
 // show parts of the same list, so no two of them can disagree. What can be done to a task is here too, each with Undo.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as Pressed } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as Pressed } from 'react';
 import type { TasksView } from '../../../../main/tasks';
 import { dayInWords } from '../../../../shared/day-in-words';
 import { addDays, dueDayWords, isIsoDay, isoOf, midDay, plainDay, weekOf } from '../../../../shared/hub';
 import { ensureTaskId, keepDepMarks, setTaskIds, setWaitsOn, stripDepMarks, taskIdsOf, waitChain, waitingOn, waitsOnIds } from '../../../../shared/task-deps';
 import { whoAndWait } from '../../../../shared/task-days';
 import { plannedBy } from '../../../../shared/task-plan';
+import type { Ticks } from '../../../../shared/notebooks';
 import { boardStatus, DEFAULT_FILTER, doneWords, filterTasks, setTaskPriority, taskEditableRest, type Priority, type TaskFilter, type VaultTask } from '../../../../shared/tasks';
 import { personLabel, teamPerson } from '../../../../shared/team-people';
 import { givenLine } from '../../../../shared/team-week';
@@ -70,6 +71,30 @@ export function readJobs(force = false): Promise<void> {
     }
   })();
   return reading;
+}
+
+let ticks: { of: TasksView; on: ReadonlyMap<string, Ticks> } | null = null;
+const NO_TICKS: ReadonlyMap<string, Ticks> = new Map();
+function ticksNow(): ReadonlyMap<string, Ticks> {
+  if (!kept) return NO_TICKS;
+  if (ticks?.of === kept.data) return ticks.on;
+  const on = new Map<string, Ticks>();
+  for (const t of kept.data.tasks) {
+    const at = on.get(t.path) ?? { open: 0, done: 0 };
+    at[t.done ? 'done' : 'open']++;
+    on.set(t.path, at);
+  }
+  ticks = { of: kept.data, on };
+  return on;
+}
+/** How many boxes on each note are ticked and how many are not. */
+export function useTicks(): ReadonlyMap<string, Ticks> {
+  const revision = useApp((s) => s.revision);
+  useEffect(() => {
+    const wait = setTimeout(() => void readJobs(), kept ? 200 : 0);
+    return () => clearTimeout(wait);
+  }, [revision]);
+  return useSyncExternalStore((fn) => (listeners.add(fn), () => void listeners.delete(fn)), ticksNow);
 }
 
 // ── Changing a task's line ──

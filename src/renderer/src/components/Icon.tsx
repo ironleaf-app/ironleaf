@@ -24,6 +24,7 @@ const PATHS = {
   doc: 'M6.5 3h11A1.5 1.5 0 0 1 19 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM8.5 7.5h5M8.5 11h7M8.5 14h7M8.5 17h4.5',
   audio: 'M9 18V6.5l10-2V16M9 18a2.5 2.5 0 1 1-2.5-2.5H9zM19 16a2.5 2.5 0 1 1-2.5-2.5H19z',
   video: 'M4.5 6h9A1.5 1.5 0 0 1 15 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6zM15 10.5l6-3.5v10l-6-3.5',
+  freePage: 'M4 5h7v5H4zM13 14h7v5h-7zM15 5h5M15 8.5h3M4 15.5h5M4 19h3',
   canvas: 'M4 4.5h6.5v6H4zM13.5 13.5H20v6h-6.5zM10.5 7.5h4a1.5 1.5 0 0 1 1.5 1.5v4.5',
   // A view over notes (src/shared/views.ts): a sheet with a heading row and a name column; a board's three lanes.
   views: 'M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5zM3 9.5h18M9 9.5v10',

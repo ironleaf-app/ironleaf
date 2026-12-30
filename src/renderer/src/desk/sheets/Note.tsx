@@ -17,6 +17,7 @@ import { setTableLineCell, tableLineCell } from '../../../../shared/layouts';
 import { displayTitle } from '../../../../shared/markdown';
 import { withSpeakerNames } from '../../../../shared/meeting-speakers';
 import { isMeetingNote } from '../../../../shared/meetings';
+import { isFreePage } from '../../../../shared/notebooks';
 import { fieldRows, isMeetingNote as isMeetingPageNote, meetingPeople, mentionedPeople, personPages, readType, stripTitleHeading } from '../../../../shared/note-page';
 import { typeOfNote } from '../../../../shared/note-types';
 import { dailyPageTitle, dailyTitleWords, hidesFirstLine, noteKindOf, retitleRepeatLine, stripRepeatHeading } from '../../../../shared/notes-list';
@@ -45,6 +46,8 @@ import { TemplateLegend } from '../../components/TemplateLegend';
 import { Comments } from './note/Comments';
 import { MindMap } from './note/MindMap';
 import { headerFor } from '../../editor/tabCache';
+import { freeOn } from '../../editor/freeDesk';
+import { typingIn } from '../../editor/onPage';
 import { refreshPreview } from '../../editor/live-preview';
 import { NoteEditor } from '../../editor/NoteEditor';
 import { setNoteProp as setPropInEditor } from '../../editor/formatBar';
@@ -78,6 +81,8 @@ import { ViewHeader } from '../../views/ViewHeader';
 import { VoiceStrip } from './note/Voice';
 import { Doors } from '../kit/doors';
 import { Btn, None, Tool, Wait } from '../kit/parts';
+import { useNotebookAt } from '../../state/notebooks';
+import { Day } from '../notebook/Day';
 import { MeetingHead } from './meeting/Head';
 import { useMeetingNote } from './meeting/note';
 import { asRead } from './meeting/say';
@@ -88,6 +93,8 @@ import { Past } from './note/Past';
 import { LeftOut } from './notebook/LeftOut';
 import { Project } from './projects/Project';
 import { saidTitle } from '../work/notes';
+
+const SAID = ['created', 'parent'];
 
 /** A dated head without its stamp ("2026-11-05 Supplier call" → "Supplier call"): the file keeps its date,
  *  the head shows the words (5 Nov 2026, the plan: no raw ISO anywhere). Daily notes keep DailyHead. */
@@ -250,11 +257,13 @@ function Title({ path, full, canEdit, autoFocus, onDone }: { path: string; full:
 }
 
 
+let again = 0;
 /** The page a note is on: the same page while the note is only renamed or moved, so what is on it stays. */
 function usePage(tabId: string, path: string) {
   const [page, setPage] = useState(() => ({ path, id: path, header: headerFor(tabId, path) }));
   if (page.path === path) return page;
-  const next = isMovedTo(page.path, path) ? { ...page, path } : { path, id: path, header: headerFor(tabId, path) };
+  // A page made under the name another had until now is not that one: two new pages in a row are both "Untitled" at first.
+  const next = isMovedTo(page.path, path) ? { ...page, path } : { path, id: page.id === path ? `${path}\n${++again}` : path, header: headerFor(tabId, path) };
   setPage(next);
   return next;
 }
@@ -307,6 +316,7 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
   }, [page.id]);
   const meeting = useMeetingNote(path, mode === 'source' ? null : text, canEdit);
   const { header } = page;
+  const inBook = !!useNotebookAt(path);
   // One mounting of this note's page: the kept editor state is shared across mountings, and a return starts fresh.
   const mount = useMemo(() => ({}), []);
   // Read on render, used up only when the title has the keys: a new note's page can be drawn more than once as it opens.
@@ -506,6 +516,8 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
   const jumpLive = (line: number) => {
     const view = editorFor(tab.id)?.view();
     if (!view) return;
+    const laid = freeOn(view);
+    if (laid) return laid.show(line);
     const l = view.state.doc.line(Math.min(Math.max(line + 1, 1), view.state.doc.lines));
     view.dispatch({ effects: EditorView.scrollIntoView(l.from, { y: 'start', yMargin: 28 }) });
     // Lines not drawn yet are guessed at: once they are measured, once more so it lands exactly.
@@ -579,10 +591,12 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
   const hideFirst = text !== null && (hidesFirstLine(text, A.titleOf(path)) || hidesFirstLine(text, headShown));
   // Properties that can't be read are always said, whether or not they are shown: their lines stand in the note.
   const legible = useMemo(() => text === null || propsReadable(text), [text]);
+  // The day it was begun stands under a notebook page's name, and what it is under in the list beside it.
+  const said = inBook && !meeting ? SAID : undefined;
   const hasFacts = useMemo(() => {
     if (text === null) return false;
-    return fieldRows(readProps(text), []).some((r) => r.show !== 'add') || factsInWords(text).length > 0;
-  }, [text]);
+    return fieldRows(readProps(text), [], { said }).some((r) => r.show !== 'add') || factsInWords(text).length > 0;
+  }, [text, said]);
   const hasPageConnections = useMemo(() => {
     if (isPrivate || !noteEntry) return false;
     const kind = readType(noteEntry.props);
@@ -609,8 +623,9 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
   const docKind = docType === 'contract' ? 'Contract' : docType === 'quote' ? 'Quote' : docType === 'order' ? 'Order' : 'Note';
   const editable = canEdit && mode !== 'reading';
   const plain = mode !== 'source' && !isProject;
+  const free = useMemo(() => plain && text !== null && isFreePage(readProps(text) as Record<string, unknown>), [plain, text]);
   const access = accessRemoved ? 'Your access to this shared space was removed. Live editing has closed.' : !writable ? 'This shared space is read only on this PC. Ask a team admin for edit access.' : '';
-  const paper = useMemo(() => (text === null || mode === 'source' || isProject ? null : paperOf(readProps(text) as Record<string, unknown>)), [text, mode, isProject, prefsNow.paper]);
+  const paper = useMemo(() => (text === null || mode === 'source' || isProject || free ? null : paperOf(readProps(text) as Record<string, unknown>)), [text, mode, isProject, free, prefsNow.paper]);
   const size = typeof noteSize === 'number' && noteSize >= 10 && noteSize <= 40 ? noteSize : prefsNow.fontSize;
   const face = noteFontCss(noteFont);
   // The pages are found again when what they are drawn in changes.
@@ -623,15 +638,17 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
   ) : (
     (prefsNow.inlineTitle || !!paper) && !(isDoc && mode === 'source') && <Title path={path} full={displayTitle(path, (noteEntry?.props ?? {}) as Record<string, unknown>)} canEdit={canEdit} autoFocus={titleFocus && focused} onDone={() => focusBodyStart(tab.id)} />
   );
+  const day = inBook && !dailyWords && !meeting && !isDoc && mode !== 'source' && <Day path={path} />;
   const facing = text !== null && (
     <div className="n-head" data-doc={isDoc || undefined}>
       {access && <p className="n-access" role="status">{access}</p>}
       {mode !== 'source' && <NotePageTop path={path} text={text} canEdit={editable} onChange={applyText} />}
       {!paper && name}
+      {!paper && day}
       {isDoc && mode !== 'source' && <DocHead path={path} text={text} canEdit={editable} withTitle={false} railOpen onChangeText={applyText} onJump={(line) => jumpTo(line)} onTag={openTag} />}
       <Here path={path} />
       {mode !== 'source' && (addKey > 0 || !legible || (meeting ? facts : prefsNow.propertiesShow === 'shown' && hasFacts)) && (
-        <NoteFields path={path} text={text} readOnly={!editable} onChange={applyText} onOpenTag={openTag} onOpenLink={openLink} addKey={addKey} onSource={() => setWorkspace((ws) => W.updateTab(ws, tab.id, { mode: 'source' }))} />
+        <NoteFields path={path} text={text} readOnly={!editable} onChange={applyText} onOpenTag={openTag} onOpenLink={openLink} addKey={addKey} said={said} onSource={() => setWorkspace((ws) => W.updateTab(ws, tab.id, { mode: 'source' }))} />
       )}
       {plain && !isDoc && <DocFactsLine path={path} text={text} kind={docKind} canEdit={editable} showWhenPlain={docKind !== 'Note'} onChangeText={applyText} />}
       {mode !== 'source' && hasPageConnections && <PageConnections path={path} onOpen={(p, newTab) => A.openPath(p, { where: newTab ? 'tab' : 'current' })} onOpenLink={openLink} />}
@@ -646,7 +663,7 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
     <>
       <div className="paper-over">{facing}</div>
       <FirstTop paper={paper} count={pageCount} title={pageTitle} />
-      <div className="n-head paper-on">{name}</div>
+      <div className="n-head paper-on">{name}{day}</div>
     </>
   );
   const me = usePerson();
@@ -670,14 +687,14 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
 
   const speak = () => {
     const editor = editorFor(tab.id);
-    if (editor) void dictate(editorTarget(() => editor.view(), () => editor.focus()), setDictateSaid, undefined, isPrivate ? { windowsOnly: true } : undefined);
+    if (editor) void dictate(editorTarget(typingIn(() => editor.view()), () => editor.focus()), setDictateSaid, undefined, isPrivate ? { windowsOnly: true } : undefined);
   };
   const toggleRead = () => setWorkspace((ws) => W.updateTab(ws, tab.id, { mode: mode === 'reading' ? (prefs().defaultMode === 'reading' ? 'live' : prefs().defaultMode) : 'reading' }));
   const publish: MenuItem = { label: 'Publish as a website…', icon: 'globe', run: () => openModal({ kind: 'publish', source: { kind: 'page', path } }) };
   const writing = mode !== 'reading' && canEdit && !past && text !== null;
 
   // The parts of version 10 (src/renderer/src/parts): each draws only what it has for this note.
-  const place: NotePlace | null = text === null || isProject || mode === 'page' ? null : { path, tabId: tab.id, title: pageTitle, text, mode, canEdit, isPrivate, onPaper: !!paper, within: noteMainRef, jump: jumpTo, change: applyText };
+  const place: NotePlace | null = text === null || isProject || mode === 'page' ? null : { path, tabId: tab.id, title: pageTitle, text, mode, canEdit, isPrivate, onPaper: !!paper, free, within: noteMainRef, jump: jumpTo, change: applyText };
   if (mode === 'page')
     return (
       <>
@@ -687,7 +704,7 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
     );
   return (
     <article className="n-sheet" data-mode={mode} style={{ ['--note-size' as string]: `${size}px`, ...(face ? { ['--prose' as string]: face } : {}) }}>
-      <ViewHeader tab={tab} menu={() => [...(writing ? [{ label: prefsNow.toolbar ? 'Hide the toolbar' : 'Show the toolbar', icon: 'text' as const, run: () => void savePrefs({ toolbar: !prefsNow.toolbar }) }] : []), { label: 'Earlier versions', icon: 'history', run: () => setPast(true) }, { separator: true }, ...noteMenu(tab)]} title={pageTitle} hideName={mode !== 'source' && (!!dailyWords || prefsNow.inlineTitle)}>
+      <ViewHeader tab={tab} hideCrumb={inBook} menu={() => [...(writing ? [{ label: prefsNow.toolbar ? 'Hide the toolbar' : 'Show the toolbar', icon: 'text' as const, run: () => void savePrefs({ toolbar: !prefsNow.toolbar }) }] : []), { label: 'Earlier versions', icon: 'history', run: () => setPast(true) }, { separator: true }, ...noteMenu(tab)]} title={pageTitle} hideName={mode !== 'source' && (!!dailyWords || prefsNow.inlineTitle)}>
         {isPrivate && <span className="n-private" title="Encrypted, and opened only here: not by search, the map, the assistant or any other app">Private</span>}
         {dictateSaid && (
           <button type="button" className="d-news" data-live data-tone="late" title="Press to stop" onClick={speak}>
@@ -701,14 +718,14 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
         <Tool icon={mode === 'reading' ? 'pencil' : 'book'} name={mode === 'reading' ? 'Write (Ctrl+E)' : 'Read (Ctrl+E)'} onClick={toggleRead} />
         {!isPrivate && <Tool icon="share" name="Share" onClick={(e) => openMenu(e.currentTarget, unifiedShareMenuItems(path, { publish, onShareLink: () => setShareLinkOpen(true) }))} />}
       </ViewHeader>
-      {writing && prefsNow.toolbar && <Toolbar tab={tab.id} onPaper={!!paper} setNote={(key, value) => { const at = editorFor(tab.id)?.view(); if (at) setPropInEditor(at, key, value); }} />}
+      {writing && prefsNow.toolbar && <Toolbar tab={tab.id} free={free} onPaper={!!paper} setNote={(key, value) => { const at = editorFor(tab.id)?.view(); if (at) setPropInEditor(at, key, value); }} />}
       {!isPrivate && <SuggestionBar path={path} reading={mode === 'reading'} canEdit={canEdit} onReview={() => void reviewSuggestions(path)} />}
       <SaveNoticeBar path={path} tabId={tab.id} />
       {!isPrivate && <PublishedMark path={path} />}
       {place && !past && <NoteParts slot="Above" at={place} />}
       {place && !past && <NoteSays at={place} />}
       <div className="n-body">
-        <div ref={noteMainRef} className="n-page" data-wide={!prefsNow.readableWidth || undefined} data-hide-first={hideFirst || undefined} data-paper={paper && !past ? (paperBox(paper).w > 900 ? 'wide' : 'tall') : undefined} style={past ? undefined : paperStyle(paper)}>
+        <div ref={noteMainRef} className="n-page" data-wide={!prefsNow.readableWidth || undefined} data-free={(free && !past) || undefined} data-hide-first={hideFirst || undefined} data-paper={paper && !past ? (paperBox(paper).w > 900 ? 'wide' : 'tall') : undefined} style={past ? undefined : paperStyle(paper)}>
           {past && text !== null ? (
             <Past path={path} title={pageTitle} now={text} canEdit={canEdit} onPut={applyText} onClose={() => setPast(false)} />
           ) : (
@@ -722,10 +739,10 @@ export function NoteSheet({ tab, focused }: { tab: W.TabState; focused: boolean 
                   <Wait lines={6} />
                 )
               ) : mode === 'reading' ? (
-                <ReadingView text={readingText} path={path} header={head} footer={foot} onOpenLink={openLink} onOpenTag={openTag} onToggleTask={canEdit ? toggleTask : undefined} onEditTableCell={canEdit ? readTableCell : undefined} onSaveTableCell={canEdit ? saveTableCell : undefined} scrollRef={readingScroll} className="d-scroll" pages={paper ? { of: { ...pageOf(path, text, paper), text: readingText }, dress } : null} />
+                <ReadingView text={readingText} path={path} header={head} footer={foot} onOpenLink={openLink} onOpenTag={openTag} onToggleTask={canEdit ? toggleTask : undefined} onEditTableCell={canEdit ? readTableCell : undefined} onSaveTableCell={canEdit ? saveTableCell : undefined} scrollRef={readingScroll} className="d-scroll" free={free} pages={paper ? { of: { ...pageOf(path, text, paper), text: readingText }, dress } : null} />
               ) : (
                 <>
-                  <NoteEditor key={page.id} tabId={tab.id} path={path} page={page.id} mode={mode === 'source' ? 'source' : 'live'} header={header} mount={mount} canEdit={canEdit} focusOnOpen={focused && !titleFocus} callbacks={callbacks} />
+                  <NoteEditor key={page.id} tabId={tab.id} path={path} page={page.id} mode={mode === 'source' ? 'source' : free ? 'free' : 'live'} header={header} mount={mount} canEdit={canEdit} focusOnOpen={focused && !titleFocus} callbacks={callbacks} />
                   {head && createPortal(head, header)}
                   {foot && createPortal(foot, noteFootFor(tab.id))}
                 </>

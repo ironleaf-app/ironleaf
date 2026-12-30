@@ -3,6 +3,7 @@
 // read and a slip all behave the same. Loaded the first time a note with working numbers is shown.
 
 import { redo, undo } from '@codemirror/commands';
+import { stepBack } from '../../editor/within';
 import { stepFor, toStep } from '../../../../shared/number-look';
 import { sameRef, type Ref } from '../../../../shared/sums';
 import { openMenu } from '../../components/Menu';
@@ -139,7 +140,7 @@ function key(e: KeyboardEvent): void {
   }
   // Undo and Redo are the note's, though the keys are on the number.
   const view = viewHolding(el);
-  if ((e.ctrlKey || e.metaKey) && view && /^[zy]$/i.test(e.key)) return stop(e, () => (settle(), (e.key.toLowerCase() === 'y' || e.shiftKey ? redo : undo)(view)));
+  if ((e.ctrlKey || e.metaKey) && view && /^[zy]$/i.test(e.key)) return stop(e, () => (settle(), stepBack(view, e.key.toLowerCase() === 'y' || e.shiftKey ? redo : undo)));
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Enter' || e.key === 'F2') return stop(e, () => (settle(), openType(el, ref)));
   if (/^[\d.$£€-]$/.test(e.key)) return stop(e, () => (settle(), openType(el, ref, e.key)));

@@ -8,18 +8,18 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { beside, blank, bold, heading, item, line, link, list, page, picture, png, quote, saved, SIGNS, table, tag, tagged, todo, toPage, words } from './onenote-made.mjs';
+import { beside, blank, bold, heading, item, line, link, list, page, picture, placed, png, quote, saved, SIGNS, table, tag, tagged, todo, toPage, words } from './onenote-made.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = mkdtempSync(path.join(tmpdir(), 'nv-onenote-'));
-let E, FM, D, S;
+let E, FM, D, S, FP, B, N;
 before(async () => {
   const { build } = await import(pathToFileURL(path.join(root, 'node_modules', 'rolldown', 'dist', 'index.mjs')).href);
   const entry = path.join(work, 'entry.ts');
-  const from = { E: 'main/pairing/engine', FM: 'shared/frontmatter', D: 'main/pairing/onenote/day', S: 'main/pairing/onenote/signs' };
+  const from = { E: 'main/pairing/engine', FM: 'shared/frontmatter', D: 'main/pairing/onenote/day', S: 'main/pairing/onenote/signs', FP: 'shared/free-page', B: 'shared/binder', N: 'shared/notebooks' };
   writeFileSync(entry, Object.entries(from).map(([k, f]) => `export * as ${k} from ${JSON.stringify(path.join(root, 'src', `${f}.ts`))};`).join('\n'));
   await build({ input: entry, platform: 'node', external: [/^node:/], output: { file: path.join(work, 'built.mjs'), format: 'esm' }, logLevel: 'silent' });
-  ({ E, FM, D, S } = await import(pathToFileURL(path.join(work, 'built.mjs')).href));
+  ({ E, FM, D, S, FP, B, N } = await import(pathToFileURL(path.join(work, 'built.mjs')).href));
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -59,7 +59,7 @@ test('a section becomes a folder: every page a note with its title, its day and 
   const from = folder('Bakery move', { 'Meetings.mht': saved([page('Weekly catch-up', ...DAY, line('Lease is signed.')), page('Oven: gas or electric?', 'Friday, 4 December 2026', '16:40', line('Gas needs a new line.'))]) });
   const done = await bring(v, from);
   assert.deepEqual([done.kind, done.added], ['onenote', 2]);
-  assert.deepEqual(seen(v), ['From OneNote/Bakery move/Meetings/.section.json', 'From OneNote/Bakery move/Meetings/Oven gas or electric.md', 'From OneNote/Bakery move/Meetings/Weekly catch-up.md']);
+  assert.deepEqual(seen(v), ['From OneNote/Bakery move/.section.json', 'From OneNote/Bakery move/Meetings/.section.json', 'From OneNote/Bakery move/Meetings/Oven gas or electric.md', 'From OneNote/Bakery move/Meetings/Weekly catch-up.md']);
   const first = FM.readProps(read(v, 'From OneNote/Bakery move/Meetings/Weekly catch-up.md'));
   assert.equal(first.created, '2026-12-07T09:15');
   assert.equal(first.date, '2026-12-07', 'notes from a meeting have the day it was on');
@@ -138,10 +138,77 @@ test('tables stay tables, with their colours and ticks; the tables OneNote only 
     table([bold('What'), bold('Cost')], ['Oven', ['$12,000', 'background:#FFE699;']], ['Bench | sink', `${line('$2,400')}${line('delivered')}`], [todo('Paid', true), '']),
     beside(line('On the left.'), `${line('On the right.')}${table(['a', 'b'])}`),
   );
-  assert.equal(said, [
+  assert.equal(said.replace(/^<!-- box .*\n/gm, ''), [
     '| What | Cost |', '| --- | --- |', '| Oven | <span style="background:#ffe699">$12,000</span> |', '| Bench \\| sink | $2,400<br>delivered |', '| [x] Paid |  |', '',
     'On the left.', '', 'On the right.', '', '|  |  |', '| --- | --- |', '| a | b |',
   ].join('\n'));
+});
+
+test('a page with parts put beside each other comes in as a free page, each where it stood; the rest stay as they were', async () => {
+  const v = folder('vault');
+  const plan = png(40, 30, (x) => [x * 6, 90, 60, 255]);
+  const spots = placed(
+    [0, 0, 3.6, 1.2, `${line(bold('To measure'))}${todo('Front door', true)}${todo('Window ledge')}`],
+    [4.5, 0.4, 4.5, 2.2, `<p style='margin:0in'>${picture('image001.png', 430, 210, 'The plan')}</p>`],
+    [0, 1.5, 3, 0.5, line('Ring about the sign.')],
+    [4.5, 3, 2, 0.3, line('Door is 90 cm.')],
+  );
+  const from = folder('Bakery move', { 'The new shop.mht': saved([page('Shop front', ...DAY, spots), page('Set in a little', ...DAY, placed([0, 0, 3, 0.5, line('First.')], [0.4, 0.6, 3, 0.5, line('Second.')]))], { 'image001.png': plan }) });
+  await bring(v, from);
+  const text = read(v, 'From OneNote/Bakery move/The new shop/Shop front.md');
+  assert.equal(FM.readProps(text).page, 'free');
+  const boxes = FP.openFree(text).boxes;
+  assert.deepEqual(boxes.map((b) => b.text.split('\n')[0].replace(/\[\[.*/, '')), ['**To measure**', '!', 'Ring about the sign.', 'Door is 90 cm.'], 'read as a person would');
+  const [measure, picture1, ring, door] = boxes;
+  assert.equal(measure.left, ring.left);
+  assert.equal(picture1.left, door.left);
+  assert.ok(picture1.left > measure.left + measure.width, 'side by side, nothing over anything');
+  assert.ok(picture1.top > measure.top && picture1.top < ring.top, 'as far down as it was');
+  assert.ok(ring.top > measure.top + 80 && door.top > picture1.top + 200, 'and what was under a part is under it');
+  assert.match(measure.text, /^- \[x\] Front door$/m);
+  const plain = read(v, 'From OneNote/Bakery move/The new shop/Set in a little.md');
+  assert.equal(FM.readProps(plain).page, undefined);
+  assert.equal(body(plain), 'First.\n\nSecond.');
+});
+
+test('a page laid out freely, brought in again: untouched it follows OneNote, changed it is left alone', async () => {
+  const v = folder('vault');
+  const made = (...more) => saved([page('Shop front', ...DAY, placed([0, 0, 3, 1, line('On the left.')], [4, 0, 3, 1, `${line('On the right.')}${more.join('')}`])), page('Other', ...DAY, line('Words'))]);
+  const from = folder('Move', { 'Shop.mht': made() });
+  await bring(v, from);
+  const at = 'From OneNote/Move/Shop/Shop front.md';
+  const first = read(v, at);
+  assert.equal((await bring(v, from)).same, 2);
+  assert.equal(read(v, at), first);
+  writeFileSync(path.join(from, 'Shop.mht'), made(line('One more.')));
+  assert.equal((await bring(v, from)).updated, 1);
+  assert.match(read(v, at), /^<!-- box \d+ \d+ \d+ -->\nOn the right\.\nOne more\.$/m);
+  assert.equal(FM.readProps(read(v, at)).page, 'free');
+  // A box moved in the app is the person's change.
+  const moved = read(v, at).replace(/<!-- box (\d+) (\d+)/, (_, l, t) => `<!-- box ${Number(l) + 40} ${t}`);
+  writeFileSync(path.join(v, ...at.split('/')), moved);
+  assert.equal((await bring(v, from)).keptYours, 1);
+  assert.equal(read(v, at), moved);
+});
+
+test('what was brought in is a notebook, or one for each folder of sections; an Undo takes the marks away too', async () => {
+  const mark = (v, at) => B.parseSectionMeta(JSON.parse(read(v, `${at}/.section.json`)));
+  const v = folder('vault');
+  await bring(v, folder('Bakery move', { 'Meetings.mht': saved([page('One', ...DAY, line('A')), page('Two', ...DAY, line('B'))]), 'Kitchen/Ovens.mht': saved([page('Three', ...DAY, line('C')), page('Four', ...DAY, line('D'))]) }));
+  assert.equal(mark(v, 'From OneNote/Bakery move').notebook, true);
+  assert.deepEqual(mark(v, 'From OneNote/Bakery move/Meetings').order, ['One.md', 'Two.md']);
+  assert.equal(mark(v, 'From OneNote/Bakery move/Meetings').notebook, undefined);
+
+  const two = folder('vault');
+  await bring(two, folder('Saved from OneNote', { 'Work/Meetings.mht': saved([page('One', ...DAY, line('A'))]), 'Home/Garden.mht': saved([page('Two', ...DAY, line('B'))]) }));
+  const top = 'From OneNote/Saved from OneNote';
+  assert.deepEqual([top, `${top}/Work`, `${top}/Home`].map((f) => mark(two, f).notebook), [false, true, true]);
+  const folders = [top, `${top}/Work`, `${top}/Work/Meetings`, `${top}/Home`, `${top}/Home/Garden`, 'From OneNote'];
+  assert.deepEqual(N.notebookFolders(folders, Object.fromEntries([top, `${top}/Work`, `${top}/Home`].map((f) => [f, mark(two, f)]))), [`${top}/Home`, `${top}/Work`], 'each its own, never one book of everything');
+
+  const pairs = readdirSync(path.join(two, '.neuralvault', 'pairs'));
+  await E.undoImport(two, pairs[0].replace(/\.json$/, ''), { trash: async (rel) => rmSync(path.join(two, ...rel.split('/')), { recursive: true }) });
+  assert.deepEqual(files(two).filter((f) => f.includes('From OneNote')), []);
 });
 
 test('pictures come in with a name that says which page they were on, once each, at the size they had', async () => {

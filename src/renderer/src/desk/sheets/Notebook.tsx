@@ -43,7 +43,7 @@ export function NotebookSheet(p: SheetProps) {
   const folder = folderOfNotebookTab(p.tab.path) ?? '';
   return (
     <>
-      <ViewHeader tab={{ ...p.tab, path: folder ? `${folder}/${NOTEBOOK_FOLDER}` : NOTEBOOK_FOLDER }} title="Research notebook" />
+      <ViewHeader tab={{ ...p.tab, path: folder ? `${folder}/${NOTEBOOK_FOLDER}` : NOTEBOOK_FOLDER }} title="Study" />
       <NotebookColumns key={folder} folder={folder} top={(nb, thread) => <Top nb={nb} thread={thread} />} />
     </>
   );

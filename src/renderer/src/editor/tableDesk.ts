@@ -29,6 +29,7 @@ import { lookAttrs } from '../lib/look';
 import { renderInline, sayCell } from '../lib/markdownRender';
 import { cellGone } from './nowEditing';
 import { settled } from './quiet';
+import { stepBack, within } from './within';
 import { CheckboxWidget } from './widgets';
 
 /** What a table needs from the note it is in. */
@@ -539,6 +540,8 @@ export class TableDesk {
   /** Undone or put back in the note: the caret goes where that was. */
   private back(what: typeof undo): boolean {
     const { note } = this;
+    // On a free page the note says where the caret goes, which may be another box.
+    if (note.state.facet(within)) return stepBack(note, what);
     if (!what(note)) return true;
     const at = tableOver(note.state, note.state.selection.main.head);
     if (at) enterAt(note);

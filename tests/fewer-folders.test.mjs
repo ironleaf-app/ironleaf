@@ -144,3 +144,13 @@ test('finished projects sit under one quiet Finished line, never among active on
   assert.equal(Fin.isFinished('cancelled'), true);
   const { notes, files, folders } = vault();
 });
+
+test('a notebook is the person’s own, whatever it is called and wherever it is', () => {
+  const ctx = { ...ctxWith(), notebookFolders: ['Bakery move', 'Me/Finance'] };
+  assert.equal(F.isMachineryTop('Bakery move', ctxWith()), true, 'a folder outside the areas is under Show everything');
+  assert.equal(F.isMachineryTop('Bakery move', ctx), false, 'a notebook is not');
+  assert.equal(F.isMachineryPath('Bakery move/The new shop/Floor plan.md', ctx), false);
+  assert.equal(F.isMachineryPath('Me/Finance/Rent.md', ctx), false, 'nor one in a folder a pack keeps');
+  assert.equal(F.isMachineryPath('Bakery moved/Plan.md', ctx), true, 'by its whole name');
+  assert.equal(F.isMachineryPath('Bakery move/Plan.md', { ...ctx, quietFolders: ['Bakery move'] }), true, 'unless the person put it out of view');
+});

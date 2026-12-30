@@ -166,6 +166,33 @@ export function pageStarts(units: readonly Unit[], room: number): number[] {
 }
 
 /**
+ * Where a page laid out freely is cut into sheets `room` tall: between two things on it (a box, a drawing) where that leaves
+ * the sheet at least half full, else between two lines of a box, else straight across. A sheet begins just above the next
+ * thing there is, so none is empty. The first begins at the top.
+ */
+export function cutsOf(whole: readonly Span[], lines: readonly Span[], tall: number, room: number): number[] {
+  const cuts = [0];
+  const clear = (over: readonly Span[], y: number): number => {
+    const cut = over.filter((s) => s.top < y - 0.5 && s.bottom > y + 0.5);
+    return cut.length ? clear(over, Math.min(...cut.map((s) => s.top))) : y;
+  };
+  for (let at = 0; tall - at > room + 0.5; ) {
+    const end = at + room;
+    const [box, line] = [clear(whole, end), clear(lines, end)];
+    const cut = box > at + room / 2 ? box : line > at + room / 4 ? line : end;
+    const next = Math.min(...[...whole, ...lines].filter((s) => s.bottom > cut + 0.5).map((s) => s.top));
+    if (!Number.isFinite(next)) break;
+    at = Math.max(cut, next - 24);
+    cuts.push(at);
+  }
+  return cuts;
+}
+export interface Span {
+  top: number;
+  bottom: number;
+}
+
+/**
  * Where in the words as written the page's own words have got to: `said` is what stands on the page before it. Every mark and
  * tag between is stepped over, by finding the page's letters one after another in the line.
  */

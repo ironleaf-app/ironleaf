@@ -1,7 +1,7 @@
 // The desk: every sheet in its place (lay.ts works out where), the ones that don't fit folded to a spine, and what lies
 // near the one in front where there is desk to spare.
 
-import { memo, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type HTMLAttributes, type MouseEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type HTMLAttributes, type MouseEvent } from 'react';
 import { Icon } from '../components/Icon';
 import { openMenu } from '../components/Menu';
 import * as A from '../state/actions';
@@ -12,15 +12,20 @@ import { usePaper } from '../parts/life-paper/worn';
 import { savePrefs, useApp, usePrefs } from '../state/store';
 import * as W from '../state/workspace';
 import { useBare, useWhole } from './glance';
-import { layDesk, roomFor, SPINE, type Lying, type Pile, WHOLE } from './lay';
+import { showBookBeside, useBookBeside, useLastNotebook, useNoList, useNotebook, useNotebooks, wasAt } from '../state/notebooks';
+import { IN_BOOK, layDesk, roomFor, SPINE, type Lying, type Pile, WHOLE } from './lay';
 import { sheetName } from './names';
 import { besideOf, Nearby } from './Nearby';
+import { type Frame, frameOf, LIST_FROM } from './notebook/frame';
+import { INK } from './notebook/ink';
+import { Pages } from './notebook/Pages';
+import { Strip } from './notebook/Strip';
 import { Page } from './Page';
+import { PATHS } from './paths';
 import { useStands } from './stand';
 
 /** Sheets this far folded from the one in front are put down: their place is kept, their page is drawn again on return. */
 const KEEP = 5;
-export const PATHS = 'application/x-nv-paths';
 
 let pressing = false;
 /** A press in a sheet that isn't in front brings it forward once the press has done its work: coming forward makes room
@@ -53,7 +58,29 @@ function useForward(bring: () => void): HTMLAttributes<HTMLElement> {
   };
 }
 
-const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab: W.TabState; lying: Lying; front: boolean; live: boolean; only: boolean; away: boolean }) {
+/** The pages of the section it is on, down the side of a sheet or, where it is too narrow for them, over it when asked. */
+function useSide(frame: Frame | null, lying: Lying) {
+  const book = useNotebook(frame?.section ? frame.book : null);
+  const hidden = useNoList();
+  const section = book?.sections.find((s) => s.folder === frame?.section) ?? null;
+  const listed = !!section && !hidden && !frame?.whole && lying.width >= LIST_FROM;
+  const [over, setOver] = useState(false);
+  useEffect(() => setOver(false), [listed, frame?.page]);
+  useEffect(() => {
+    if (!over) return;
+    const away = (e: Event) => (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest('.nb-list, .nb-pages, .d-menu, dialog')) && setOver(false);
+    for (const on of ['pointerdown', 'keydown'] as const) window.addEventListener(on, away, true);
+    return () => { for (const on of ['pointerdown', 'keydown'] as const) window.removeEventListener(on, away, true); };
+  }, [over]);
+  return { book, section, listed, over: over && !listed, setOver };
+}
+
+const Sheet = memo(function Sheet({ tab, lying, front, live, only, away, books, last }: { tab: W.TabState; lying: Lying; front: boolean; live: boolean; only: boolean; away: boolean; books: readonly string[]; last: string | null }) {
+  const frame = useMemo(() => (lying.folded ? null : frameOf(tab, books, last)), [tab, books, last, lying.folded]);
+  const { book, section, listed, over, setOver } = useSide(frame, lying);
+  // Where the person is, so the notebook opens there again.
+  const at = frame?.page ?? frame?.section;
+  useEffect(() => { if (front && at) wasAt(at); }, [front, at]);
   // Its name follows the note's own title.
   useApp((s) => (tab.path ? s.byPath.get(tab.path)?.title : undefined));
   const name = sheetName(tab);
@@ -69,7 +96,10 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab
   const [laid, setLaid] = useState(false);
   useLayoutEffect(() => setLaid(true), []);
   useLayoutEffect(() => { if (laid) wornAgain(); }, [paper]);
+  const press = front || lying.folded ? {} : forward;
   return (
+    <>
+    {frame && <Strip tab={tab} frame={frame} x={lying.x} width={lying.width} listed={listed} over={over} onOver={setOver} press={press} />}
     <article
       className="d-sheet"
       data-sheet={tab.id}
@@ -80,9 +110,10 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab
       data-piled={lying.piled || undefined}
       data-paper={paper}
       data-laid={laid ? undefined : ''}
+      data-book={frame ? (listed ? 'listed' : 'plain') : undefined}
       aria-label={name}
-      style={{ '--x': `${lying.x}px`, '--w': `${lying.width}px` } as React.CSSProperties}
-      {...(front || lying.folded ? {} : forward)}
+      style={{ '--x': `${lying.x}px`, '--w': `${lying.width}px`, ...(section && { '--sec': INK[section.colour] }) } as React.CSSProperties}
+      {...press}
     >
       {lying.folded ? (
         <button type="button" className="d-spine" title={name} onClick={bring} onAuxClick={(e) => e.button === 1 && close()} onContextMenu={menu}>
@@ -91,7 +122,7 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab
         </button>
       ) : (
         <div className="d-sheet-tools">
-          {away && <button type="button" title="Show what is beside this page" aria-label="Show what is beside this page" onClick={() => void savePrefs({ beside: true })}><Icon name="sidebarRight" size={15} /></button>}
+          {away && <button type="button" title="Show what is beside this page" aria-label="Show what is beside this page" onClick={() => (frame?.section ? showBookBeside(true) : void savePrefs({ beside: true }))}><Icon name="sidebarRight" size={15} /></button>}
           {tab.pinned && (
             <button type="button" title="Unpin" aria-label="Unpin this sheet" onClick={() => setWorkspace((ws) => W.setPinned(ws, tab.id, false))}>
               <Icon name="pin" size={14} />
@@ -104,8 +135,10 @@ const Sheet = memo(function Sheet({ tab, lying, front, live, only, away }: { tab
           )}
         </div>
       )}
+      {book && section && (listed || over) && <Pages book={book} section={section} open={frame!.page} over={over} onChosen={() => setOver(false)} />}
       {live && <Page tab={tab} focused={front} />}
     </article>
+    </>
   );
 });
 
@@ -160,12 +193,18 @@ export function Sheets() {
   const bare = useBare(front.id);
   const whole = useWhole();
   const near = bare || whole.has(front.id) ? null : besideOf(front);
-  const shown = usePrefs().beside;
+  const books = useNotebooks();
+  const last = useLastNotebook();
+  // The pages are down the side of a notebook's page already: what else is near it waits to be asked for.
+  const inBook = !!frameOf(front, books, last)?.section;
+  const prefs = usePrefs();
+  const besideBook = useBookBeside();
+  const shown = inBook ? besideBook : prefs.beside;
   const { lay, away } = useMemo(() => {
-    const sheets = tabs.map((t) => ({ id: t.id, room: whole.has(t.id) ? WHOLE : roomFor(t) }));
+    const sheets = tabs.map((t) => ({ id: t.id, room: whole.has(t.id) ? WHOLE : t.type !== 'canvas' && frameOf(t, books, last)?.section ? IN_BOOK : roomFor(t) }));
     const all = layDesk(sheets, front.id, width, near);
     return shown || !all.spare ? { lay: all, away: false } : { lay: layDesk(sheets, front.id, width, null), away: true };
-  }, [tabs, front.id, width, near, whole, shown]);
+  }, [tabs, front.id, width, near, whole, shown, books, last]);
   const at = tabs.indexOf(front);
 
   // A note dragged from the contents or a list, dropped on the desk, is laid down here.
@@ -190,7 +229,7 @@ export function Sheets() {
       {width > 0 &&
         tabs.map((tab, i) => {
           const lying = lay.sheets.find((s) => s.id === tab.id);
-          return lying && <Sheet key={tab.id} tab={tab} lying={lying} front={tab.id === front.id} live={!lying.folded || Math.abs(i - at) <= KEEP} only={tabs.length === 1 && (tab.type === 'today' || group.tabs[0].type === 'empty')} away={away && tab.id === front.id} />;
+          return lying && <Sheet key={tab.id} tab={tab} lying={lying} front={tab.id === front.id} live={!lying.folded || Math.abs(i - at) <= KEEP} only={tabs.length === 1 && (tab.type === 'today' || group.tabs[0].type === 'empty')} away={away && tab.id === front.id} books={books} last={last} />;
         })}
       {lay.piles.map((p) => <PileOf key={p.side} pile={p} tabs={tabs} />)}
       {lay.spare && near && <Nearby tab={front} x={lay.spare.x} width={lay.spare.width} />}

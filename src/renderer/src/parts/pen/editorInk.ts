@@ -2,9 +2,10 @@
 
 import { EditorView, type ViewUpdate } from '@codemirror/view';
 import type { InkGroup } from '../../../../shared/note-ink';
+import { BOXES, freeOn } from '../../editor/freeDesk';
 import type { EditorPlace } from '../types';
 import { Easel } from './easel';
-import { EditorPage } from './editorPage';
+import { WritingPage } from './freePage';
 import { holdInk, letInkGo, type Ink } from './ink';
 
 export class EditorInk {
@@ -16,7 +17,7 @@ export class EditorInk {
     private view: EditorView,
     at: EditorPlace,
   ) {
-    const page = new EditorPage(view);
+    const page = new WritingPage(view);
     void holdInk(at.path, view.state.doc.toString())?.then((ink) => {
       if (this.gone) return letInkGo(ink.path);
       this.ink = ink;
@@ -31,11 +32,20 @@ export class EditorInk {
         canDraw: () => !view.state.readOnly && !ink.later,
         chosen: () => page.chosen(),
       });
+      // The boxes of a free page move and grow without the note's own editor being any different.
+      view.dom.addEventListener(BOXES, this.again);
     });
   }
 
   private async show(g: InkGroup): Promise<void> {
     const tie = this.ink?.found.get(g.id)?.tie;
+    const free = freeOn(this.view);
+    if (tie && free) {
+      const [one] = this.easel?.board.svgs(g.id) ?? [];
+      if (tie.on === 'page') one?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      else free.show(tie.line);
+      return void (await new Promise((go) => setTimeout(go, 120)));
+    }
     if (!tie || tie.line >= this.view.state.doc.lines) return;
     const line = this.view.state.doc.line(tie.line + 1);
     const at = this.view.coordsAtPos(Math.min(line.to, line.from + tie.from));
@@ -50,8 +60,11 @@ export class EditorInk {
     if (u.docChanged || u.geometryChanged || u.viewportChanged) this.easel?.refresh();
   }
 
+  private again = (): void => this.easel?.refresh();
+
   destroy(): void {
     this.gone = true;
+    this.view.dom.removeEventListener(BOXES, this.again);
     this.easel?.destroy();
     if (this.ink) letInkGo(this.ink.path);
   }

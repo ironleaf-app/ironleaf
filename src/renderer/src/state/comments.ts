@@ -6,6 +6,7 @@
 import { liveDocs, onLiveComments } from './biz-live';
 import { useSyncExternalStore } from 'react';
 import type { EditorView } from '@codemirror/view';
+import { inWhole } from '../editor/within';
 import { anchorFor, placeThreads, type CommentThread, type NoteComments } from '../../../shared/comments';
 import { isPrivatePath } from '../../../shared/private';
 import { getPerson } from './person';
@@ -211,7 +212,7 @@ export function commentOnSelection(view: EditorView, path: string): void {
     toast('Select the words to comment on.');
     return;
   }
-  panel = { ...panel, path, focus: null, draft: { path, from, to, quote: view.state.sliceDoc(from, to) } };
+  panel = { ...panel, path, focus: null, draft: { path, from: inWhole(view, from), to: inWhole(view, to), quote: view.state.sliceDoc(from, to) } };
   void loadComments(path);
   emit();
 }

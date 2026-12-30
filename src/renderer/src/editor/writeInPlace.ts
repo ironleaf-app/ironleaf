@@ -5,8 +5,8 @@
 import type { EditorView } from '@codemirror/view';
 import { WRITE_ACTIONS, type WriteActionId } from '../../../shared/write-in-place';
 import { prompt } from '../components/Dialogs';
-import { docs } from '../state/docs';
 import { toast } from '../state/store';
+import { inWhole, wholeOf } from './within';
 
 let busy = false;
 const LANG_KEY = 'nv-write-language';
@@ -56,13 +56,12 @@ export async function writeInPlace(view: EditorView, path: string, action: Write
         return;
       }
     }
-    const text = docs.text(path) ?? view.state.doc.toString();
     // The editor's words are what the change is placed on (typing not saved yet included).
-    const current = view.state.doc.toString() === text ? text : view.state.doc.toString();
+    const current = wholeOf(view).state.doc.toString();
     view.dom.classList.add('cm-nv-writing');
     toast(`${choice.label}…`);
     try {
-      const out = await window.nv.writeInPlace(path, current, from, to, choice.id, language);
+      const out = await window.nv.writeInPlace(path, current, inWhole(view, from), inWhole(view, to), choice.id, language);
       if (out.error) toast(out.error);
       else if (!out.count) toast('The words came back the same.');
     } catch (e) {

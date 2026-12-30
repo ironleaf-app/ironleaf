@@ -8,6 +8,7 @@ import { shownInPlace, writeLink } from '../../lib/links';
 import { chooseNote } from '../../components/FilesMove';
 import * as A from '../../state/actions';
 import { docs } from '../../state/docs';
+import { toType } from '../../editor/onPage';
 import { editorFor, getWorkspace } from '../../state/layout';
 import { getState, showError, toast } from '../../state/store';
 import * as W from '../../state/workspace';
@@ -45,7 +46,7 @@ export async function insertIntoNote(a: AssetEntry): Promise<void> {
   const title = A.titleOf(target.path);
   try {
     if (target.view) {
-      const view = target.view;
+      const view = toType(target.view);
       const sel = view.state.selection.main;
       const before = sel.from > 0 ? view.state.sliceDoc(sel.from - 1, sel.from) : '\n';
       const insert = `${before === '\n' ? '' : '\n'}${words}\n`;

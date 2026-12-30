@@ -23,6 +23,7 @@ import { docs } from './docs';
 import { exportPdf } from './commands';
 import { editorFor, setWorkspace } from './layout';
 import { openModal } from './modals';
+import { canBeNotebook, notebooks } from './notebooks';
 import { getNoteTypes } from './noteTypes';
 import { getState, prefs, savePrefs, showError, toast } from './store';
 import * as W from './workspace';
@@ -90,8 +91,9 @@ export function fileMenu(path: string, options: { isFolder?: boolean; onRename?(
       { label: 'New canvas', icon: 'canvas', disabled: !canEdit, run: options.onNewCanvas },
       ...(canEdit && !isPrivatePath(path) ? [dashboardAbout(`folder:${path}`)] : []),
       { label: 'New view of this folder', icon: 'views', disabled: !canEdit, run: () => void import('./savedViews').then((v) => v.newView({ source: { kind: 'folder', value: path } })) },
-      // Its notes and PDFs as a notebook: ask them, with cited answers, and make study material (desk/sheets/Notebook.tsx).
-      { label: 'Open as a notebook', icon: 'book', run: () => void import('./notebook').then((n) => n.openNotebook(path)) },
+      ...(canEdit && canBeNotebook(path) && !notebooks().includes(path) ? [{ label: 'Make it a notebook', icon: 'book' as const, run: () => void import('../desk/notebook/acts').then((n) => n.isNotebook(path, true)) }] : []),
+      // Its notes and PDFs as sources: ask them, with cited answers, and make study material (desk/sheets/Notebook.tsx).
+      { label: 'Study it with AI', icon: 'chat', ai: true, run: () => void import('./notebook').then((n) => n.openNotebook(path)) },
       { separator: true },
       { label: 'Rename', icon: 'edit', disabled: !canEdit, run: options.onRename ?? (() => void A.askRename(path)) },
       { label: 'Move to…', icon: 'folder', disabled: !canEdit, run: () => void A.askMove(path) },
@@ -269,7 +271,7 @@ function notebookFlat(path: string): MenuItem[] {
   const items: MenuItem[] = [];
   if (kind === 'flashcards') items.push({ label: 'Review flashcards', icon: 'layers', run: () => openModal({ kind: 'review-cards', path }) });
   if (kind === 'audio') items.push({ label: 'Read aloud (or stop)', icon: 'play', run: () => void import('./notebook').then((n) => n.readAloud(path)) });
-  if (folder !== null && kind) items.push({ label: 'Open its notebook', icon: 'book', run: () => void import('./notebook').then((n) => n.openNotebook(folder, 'tab')) });
+  if (folder !== null && kind) items.push({ label: 'Open its sources', icon: 'book', run: () => void import('./notebook').then((n) => n.openNotebook(folder, 'tab')) });
   return items;
 }
 

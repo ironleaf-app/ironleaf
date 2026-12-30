@@ -21,6 +21,7 @@ import type { Prefs } from '../../../shared/prefs';
 import { isMac } from '../lib/hotkeys';
 import { linkTarget, shownInPlace, writeLink } from '../lib/links';
 import { resolveNote } from '../lib/resolve';
+import { isFree } from '../state/notebooks';
 import { getState, prefs } from '../state/store';
 import { docs } from '../state/docs';
 import { blockPlaces, withoutBlockId } from '../../../shared/blocks';
@@ -59,7 +60,9 @@ import { pressBeside } from './pressBeside';
 import { placeWords } from '../desk/words';
 import { mentionCompletions, noteOption, tagCompletions, typeLinkOptions } from './typeLinks';
 import { rankNotes } from '../lib/rankedNotes';
-import { partsEditor } from '../parts/editor';
+import { wholeOf, within, type Outer } from './within';
+import { freePage } from './freeDesk';
+import { boxEditor, partsEditor } from '../parts/editor';
 import { drawnNumbers } from '../parts/sums/editor';
 /* wave A */ import { citeCompletions, waveAExtensions, waveAFormatBar } from './waveA';
 
@@ -86,6 +89,8 @@ export interface EditorHost {
   /** Words beside the page that are only the person's (its back), by what an empty one says: no AI is asked about them,
    *  and nothing said or suggested about the page is marked on them. */
   aside?: string;
+  /** One box of a free page: the note it is a part of, whose Undo is its own (editor/within.ts). */
+  within?: Outer;
   /** A doc's head element for this tab (views/DocHead.tsx draws into it). */
   docHead?(): HTMLElement | null;
   /** The note's foot element for this tab (components/NoteFoot.tsx draws into it). */
@@ -130,13 +135,19 @@ const highlight = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-  '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--ink)' },
+  // The height is the editor's own: the place its lists open in has these colours too, and takes no room.
+  '&.cm-editor': { height: '100%' },
+  '&': { backgroundColor: 'transparent', color: 'var(--ink)' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--prose)', lineHeight: '1.6', overflowX: 'hidden' },
   // A wide picture gives way to the sheet; the words never widen to hold it and run off the edge.
   '.cm-content': { caretColor: 'var(--leaf)', padding: '0 0 34vh', minWidth: '0' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--leaf)', borderLeftWidth: '2px' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--pick) !important' },
+  // A box of a free page and a table's cell draw their own caret and chosen words, as the note does; the library
+  // would have the system's there.
+  '.cm-content .cm-content:focus': { caretColor: 'transparent !important' },
+  '.cm-content .cm-content:focus::selection, .cm-content .cm-content:focus ::selection': { backgroundColor: 'transparent !important' },
   '.cm-gutters': { backgroundColor: 'transparent', border: 'none', color: 'var(--ink-4)' },
   '.cm-placeholder': { color: 'var(--ink-4)' },
 });
@@ -206,13 +217,15 @@ function linkCompletions(host: EditorHost) {
     const hash = typed.indexOf('#');
     if (hash >= 0) {
       const target = typed.slice(0, hash);
+      /** This note's words, all of them, when only a box of them is being written in. */
+      const own = () => (context.view ? wholeOf(context.view).state : context.state).doc.toString();
       // A caret after the hash asks for block ids (5 Nov 2026, the audit: headings only, never blocks). Another
       // note's blocks read through its open document, so an id typed but not yet saved still completes.
       if (typed[hash + 1] === '^') {
         const query = typed.slice(hash + 2).toLowerCase();
         const path = target ? resolveNote(target, host.path) : host.path;
         let text = '';
-        if (!target || path === host.path) text = context.state.doc.toString();
+        if (!target || path === host.path) text = own();
         else if (path) {
           try {
             text = await docs.acquire(path);
@@ -239,7 +252,7 @@ function linkCompletions(host: EditorHost) {
       }
       const query = typed.slice(hash + 1).toLowerCase();
       const path = target ? resolveNote(target, host.path) : host.path;
-      const headings = target ? (path ? getState().byPath.get(path)?.headings ?? [] : []) : [...context.state.doc.toString().matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)].map((m) => m[1]);
+      const headings = target ? (path ? getState().byPath.get(path)?.headings ?? [] : []) : [...own().matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)].map((m) => m[1]);
       return {
         from: from + hash + 1,
         // Only the heading: the typed `Target#` before `from` stays (t136, 9 Nov 2026: writing the whole
@@ -489,7 +502,9 @@ export const indentExtension = (p: Pick<Prefs, 'indentWithTabs' | 'tabSize'>) =>
 /** Markdown marks stay out of sight unless asked for; Vim's keys count characters, so they see every one. */
 export const marksHidden = (p: Pick<Prefs, 'showMarks' | 'vimMode'>) => !p.showMarks && !p.vimMode;
 // Live Preview hides the properties' YAML (unless shown as text): a suggested change to them is drawn as a block instead.
-export const modeExtension = (mode: 'live' | 'source', ctx: PreviewContext) => (mode === 'live' ? [rawTables.of(prefs().vimMode), ...(marksHidden(prefs()) ? [quietWriting] : []), livePreview(ctx), drawnNumbers(ctx.path), propertiesHidden.of(!ctx.propertiesAsText()), Prec.lowest(propsGuard), reminderPills(), taskChipPills(), dayOffer(() => prefs().offerTasks)] : [rawTables.of(true), sourceDecorations(ctx)]);
+/** The page as it is written with its marks out of sight, laid out freely when it is a free page, or as its lines. */
+export type WriteMode = 'live' | 'free' | 'source';
+export const modeExtension = (mode: WriteMode, ctx: PreviewContext, host?: EditorHost): Extension => (mode === 'free' && host ? freely(host) : mode !== 'source' ? [rawTables.of(prefs().vimMode), ...(marksHidden(prefs()) ? [quietWriting] : []), livePreview(ctx), drawnNumbers(ctx.path), propertiesHidden.of(!ctx.propertiesAsText()), Prec.lowest(propsGuard), reminderPills(), taskChipPills(), dayOffer(() => prefs().offerTasks)] : [rawTables.of(true), sourceDecorations(ctx)]);
 export const gutterExtension = (on: boolean) => (on ? lineNumbers() : []);
 export const pairsExtension = (on: boolean) => (on ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : []);
 export const spellExtension = (on: boolean) => EditorView.contentAttributes.of({ spellcheck: on ? 'true' : 'false', autocorrect: 'off', autocapitalize: 'sentences' });
@@ -508,12 +523,25 @@ export const editableExtension = (on: boolean) => [EditorView.editable.of(on), E
 
 const prefsNow = () => prefs();
 
-export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compartments, mode: 'live' | 'source', prefs: Prefs, canEdit: boolean): Extension[] {
+const free = new WeakMap<EditorHost, Extension>();
+/** One for each note's editor, so its boxes stay when only the settings round them change. */
+function freely(host: EditorHost): Extension {
+  let has = free.get(host);
+  if (!has) free.set(host, (has = [freePage({ host, inBox: (box, canEdit) => buildExtensions(box, document.createElement('div'), newCompartments(), 'live', prefsNow(), canEdit) }), Prec.lowest(propsGuard)]));
+  return has;
+}
+
+export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compartments, mode: WriteMode, prefs: Prefs, canEdit: boolean): Extension[] {
   const ctx = previewContext(host);
+  // On a free page the words are written in its boxes, each with its own lists and bar: the note's stay away.
+  const inBoxes = () => !host.within && isFree(host.path);
+  const words = markdown({ base: markdownLanguage, codeLanguages: languages, extensions: ironleafMarkdown, addKeymap: false });
   return [
     // Vim keys first among the keymaps when on (3.1, off by default).
     c.vim.of(vimExtension(prefs.vimMode)),
-    c.hist.of(history()),
+    c.hist.of(host.within ? within.of(host.within) : history()),
+    // What opens beside a box's words stands on the page, over its neighbours and the handwriting.
+    host.within ? tooltips({ parent: host.within.note.dom }) : [],
     drawSelection(),
     dropCursor(),
     rectangularSelection(),
@@ -521,7 +549,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     EditorView.lineWrapping,
     c.indent.of(indentExtension(prefs)),
     EditorState.allowMultipleSelections.of(true),
-    yamlFrontmatter({ content: markdown({ base: markdownLanguage, codeLanguages: languages, extensions: ironleafMarkdown, addKeymap: false }) }),
+    host.within ? words : yamlFrontmatter({ content: words }),
     syntaxHighlighting(highlight),
     highlightSelectionMatches(),
     // The installed editor's own polish (5 Nov 2026, the audit): matching brackets light, Enter keeps the indent,
@@ -531,7 +559,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     highlightActiveLine(),
     caretLineAfterTouch,
     findExtension(),
-    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), tagCompletions, calloutCompletions, slashCompletions({ off: () => !!host.aside || !prefsNow().slashMenu, dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote }), /* wave A */ citeCompletions], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
+    autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), tagCompletions, calloutCompletions, slashCompletions({ off: () => !!host.aside || !prefsNow().slashMenu, dateFormat: host.dateFormat, timeFormat: host.timeFormat, insertTemplate: host.insertTemplate, linkToNote: host.linkToNote }), /* wave A */ citeCompletions].map((list) => (c: CompletionContext) => (inBoxes() ? null : list(c))), icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
     keymap.of([
       // Tab takes the highlighted suggestion first (t136, 9 Nov 2026: it indented instead, leaving the suggestions
       // open), then moves in tables, then indents the list item itself — a plain indent only when none applies.
@@ -555,7 +583,7 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     carriesLooks,
     keepsFiles.of(host.saveFile),
     host.tab ? tellsTools(host.tab) : [],
-    c.mode.of(modeExtension(mode, ctx)),
+    c.mode.of(modeExtension(mode, ctx, host)),
     c.gutter.of(gutterExtension(prefs.lineNumbers)),
     blockHandlesExtension(),
     c.pairs.of(pairsExtension(prefs.autoPair)),
@@ -564,15 +592,15 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     c.focus.of(focusWritingExtension(prefs.focusWriting)),
     c.quiet.of(quietWritingExtension(prefs.quietWriting)),
     c.editable.of(editableExtension(canEdit)),
-    headerField(header),
+    host.within ? [] : headerField(header),
     drawnWhereItIs,
     // A cited passage lit for a moment (editor/flash.ts).
     flashField,
     revealField,
-    footField(host),
+    host.within ? [] : footField(host),
     pressBeside,
     onPaperField,
-    placeholder(host.aside ?? 'Start writing…  Type [[ to link a note, / for more.'),
+    host.within ? [] : placeholder(host.aside ?? 'Start writing…  Type [[ to link a note, / for more.'),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && u.transactions.some((tr) => !tr.annotation(Transaction.remote))) host.onChange(u.state.doc.toString());
     }),
@@ -583,11 +611,11 @@ export function buildExtensions(host: EditorHost, header: HTMLElement, c: Compar
     host.aside
       ? formatBar({ off: () => !prefsNow().wordBar, wikilinks: host.wikilinks })
       : [
-          formatBar({ off: () => !prefsNow().wordBar, wikilinks: host.wikilinks, askAbout: askAboutFor(host.path), selectionAction: selectionActionFor(host.path), /* wave A */ ...waveAFormatBar(host.path) }),
+          formatBar({ off: () => !prefsNow().wordBar || inBoxes(), wikilinks: host.wikilinks, askAbout: askAboutFor(host.path), selectionAction: selectionActionFor(host.path), /* wave A */ ...waveAFormatBar(host.path) }),
           // The assistant's suggested changes waiting in this note (state/suggestions.ts).
-          suggestionsExtension(host.path),
-          /* wave A */ waveAExtensions(host.path),
-          partsEditor({ path: host.path, tab: host.tab ?? '' }),
+          host.within ? [] : suggestionsExtension(host.path),
+          /* wave A */ waveAExtensions(host.path, !!host.within),
+          (host.within ? boxEditor : partsEditor)({ path: host.path, tab: host.tab ?? '' }),
         ],
     theme,
   ];
@@ -615,7 +643,7 @@ function tablesOf(host: EditorHost): TableHost {
       EditorView.lineWrapping,
       markdown({ base: markdownLanguage, extensions: [...ironleafMarkdown, { remove: CELL_ONLY_WORDS }], addKeymap: false }),
       syntaxHighlighting(highlight),
-      tooltips({ parent: note.dom }),
+      tooltips({ parent: wholeOf(note).dom }),
       autocompletion({ override: [linkCompletions(host), mentionCompletions(() => host.path), tagCompletions], icons: false, closeOnBlur: true, maxRenderedOptions: 80 }),
       keymap.of(defaultKeymap),
       pendingField,

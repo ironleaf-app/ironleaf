@@ -27,7 +27,7 @@ import { setBare, setGlance } from '../glance';
 import { Shelf, type Sum, Tally } from '../kit/figures';
 import { Btn, Find, Keys, None, Part, Row, Rows, SheetPage, Wait, Word } from '../kit/parts';
 import type { SheetProps } from '../sheet';
-import { PATHS } from '../Sheets';
+import { PATHS } from '../paths';
 import { Jobs } from '../work/JobRows';
 import { useJobs } from '../work/jobs';
 import { saidName, useNoteRows } from '../work/notes';

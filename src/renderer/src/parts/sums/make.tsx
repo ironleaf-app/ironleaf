@@ -11,6 +11,7 @@ import { Book, isName, keyOf, newAnswer, readNote, readSheet, writeNote, type Ma
 import type { NamedNumber } from '../../../../shared/sums-api';
 import { Btn, Field, PickOne } from '../../desk/kit/parts';
 import { deskOf } from '../../editor/tableDesk';
+import { inWhole, wholeOf } from '../../editor/within';
 import { resolveNote } from '../../lib/resolve';
 import { showError, toast } from '../../state/store';
 import { book, renote, reshape, sheetIn, viewHolding } from './book';
@@ -134,8 +135,9 @@ const open = (at: HTMLElement | DOMRect, of: Of, kind: Kind, after?: () => void)
 export function openForm(at: HTMLElement, ref: Ref): void {
   const view = viewHolding(at);
   if (!view) return;
-  const mark = sheetIn(view.state.doc).marks[ref.i];
-  if (mark) open(at, { path: ref.path, text: view.state.doc.toString(), from: mark.from, to: mark.to, mark, ref }, mark.sum === undefined ? 'number' : 'sum');
+  const { doc } = wholeOf(view).state;
+  const mark = sheetIn(doc).marks[ref.i];
+  if (mark) open(at, { path: ref.path, text: doc.toString(), from: mark.from, to: mark.to, mark, ref }, mark.sum === undefined ? 'number' : 'sum');
 }
 
 /** The note a caret is in, and where: a table's cell has an editor of its own. */
@@ -147,14 +149,14 @@ function placeOf(view: EditorView, path: string): Of {
   const td = view.dom.closest<HTMLElement>('[data-row][data-col]');
   const place = td && deskOf(td)?.place();
   const note = td && viewHolding(td);
-  if (!td || !place || !note) return { path, text: view.state.doc.toString(), from, to };
-  const text = note.state.doc.toString();
-  const source = text.slice(place.from, place.to);
+  if (!td || !place || !note) return { path, text: wholeOf(view).state.doc.toString(), from: inWhole(view, from), to: inWhole(view, to) };
+  const text = wholeOf(note).state.doc.toString();
+  const source = note.state.sliceDoc(place.from, place.to);
   const [row, col] = [Number(td.dataset.row), Number(td.dataset.col)];
   const cell = cellPlace(source, row, col);
   const said = readGrid(source)?.rows[row]?.[col] ?? '';
   // A cell written with marks of its own doesn't line up letter for letter: its number is looked for instead.
-  const shift = place.from + (cell?.from ?? 0);
+  const shift = inWhole(note, place.from) + (cell?.from ?? 0);
   const same = cellWords(said) === said;
   const at = same ? from : Math.max(0, said.indexOf(view.state.sliceDoc(from, to)));
   return { path, text, from: shift + at, to: shift + at + (to - from) };

@@ -6,6 +6,7 @@
 
 import { usePrefs } from '../state/store';
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { fitFree } from '../lib/freeSheet';
 import { hydrate } from '../lib/hydrate';
 import { renderMarkdown, wikilinkFromClick } from '../lib/markdownRender';
 import { editTableCell, markEditableCells, pencilCells, resetTableCell } from '../lib/readingTables';
@@ -32,13 +33,15 @@ interface ReadingViewProps {
   scrollRef?: React.Ref<HTMLDivElement>;
   /** Read as pages of its paper, and what the window wears, so they are drawn again when that changes. */
   pages?: { of: PageOf; dress: string } | null;
+  /** It is laid out freely, and read as it is laid out. */
+  free?: boolean;
 }
 
-export function ReadingView({ text, path, header, footer, className, interactive = true, onOpenLink, onOpenTag, onToggleTask, onEditTableCell, onSaveTableCell, scrollRef, pages = null }: ReadingViewProps) {
+export function ReadingView({ text, path, header, footer, className, interactive = true, onOpenLink, onOpenTag, onToggleTask, onEditTableCell, onSaveTableCell, scrollRef, pages = null, free = false }: ReadingViewProps) {
   const { strictBreaks, propertiesShow } = usePrefs();
   const propertiesAsText = propertiesShow === 'source' && interactive;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- line breaks change how the same text renders
-  const html = useMemo(() => renderMarkdown(text, { from: path, interactive, live: interactive && !pages, propertiesAsText }), [text, path, interactive, !pages, propertiesAsText, strictBreaks]);
+  const html = useMemo(() => renderMarkdown(text, { from: path, interactive, live: interactive && !pages, propertiesAsText, free }), [text, path, interactive, !pages, propertiesAsText, strictBreaks, free]);
   const body = useRef<HTMLDivElement>(null);
 
   usePagesIn(body, pages?.of ?? null, pages?.dress ?? '');
@@ -46,6 +49,8 @@ export function ReadingView({ text, path, header, footer, className, interactive
   useEffect(() => {
     if (body.current && !paged) void hydrate(body.current);
   }, [html, paged]);
+
+  useEffect(() => (free && body.current ? fitFree(body.current) : undefined), [html, free]);
 
   // Table cells that map to a source line offer the field (lib/readingTables.ts: a row is one source line).
   useEffect(() => {

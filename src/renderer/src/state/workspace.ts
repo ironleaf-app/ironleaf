@@ -117,9 +117,10 @@ export const CALM = 2;
 /**
  * Where something opens: `current` lays it right of the sheet in front, in place of what was opened from there before;
  * `fresh` starts a new trail (the pinned sheets stay); the others lay it beside and keep everything. Three words for
- * one thing, because pages from before the desk still say `tab`, `right`, `down` and `beside`.
+ * one thing, because pages from before the desk still say `tab`, `right`, `down` and `beside`. `turn` turns the sheet in
+ * front to it, as the pages of a notebook turn; `instead` does so with no way back, for a place that only led there.
  */
-export type Where = 'current' | 'fresh' | 'tab' | 'right' | 'down' | 'beside';
+export type Where = 'current' | 'fresh' | 'tab' | 'right' | 'down' | 'beside' | 'turn' | 'instead';
 
 let counter = 0;
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -317,13 +318,14 @@ export function open(ws: Workspace, place: Place, where: Where = 'current', mode
   const same = group.tabs.find((t) => t.id !== here?.id && shows(t, place));
   if (same) return bringForward(ws, group, same, place, mode);
 
-  // The page in front turning to another part of itself.
-  if (here && (shows(here, place) || (where === 'current' && !here.pinned && turnsInPlace(here, place)))) {
+  // The page in front turning to another part of itself, or to the next page of its notebook.
+  const turns = where === 'turn' || where === 'instead';
+  if (here && (shows(here, place) || (!here.pinned && (turns || (where === 'current' && turnsInPlace(here, place)))))) {
     const next = showIn(here, place, mode);
     if (next === here) return ws;
     if (next.path !== here.path || next.type !== here.type) disarmRestore(here.id);
     const turned = setGroup(ws, { ...group, tabs: group.tabs.map((t) => (t.id === here.id ? next : t)) });
-    return next.path !== here.path || next.type !== here.type || next.section !== here.section ? moved(turned) : turned;
+    return where !== 'instead' && (next.path !== here.path || next.type !== here.type || next.section !== here.section) ? moved(turned) : turned;
   }
 
   // The next sheet, laid to the right of this one.

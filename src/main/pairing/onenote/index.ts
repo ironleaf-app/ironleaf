@@ -11,7 +11,7 @@ import { writePicture } from '../../../shared/picture';
 import { joinNames, plural } from '../../../shared/words';
 import { bytesHash, fileSafe, linkToken, TOKEN, type SourceFile, type SourceItem, type SourceRead } from '../source';
 import { readArchive, wordsOf } from './archive';
-import { pagesIn, writePage, type OnePage } from './page';
+import { pagesIn, writePage, writePlaced, type OnePage, type PageHelp } from './page';
 import { signIn, type Sign } from './signs';
 import { readTree } from './tree';
 
@@ -171,7 +171,7 @@ export async function readOneNote(source: string, isFile: boolean): Promise<Sour
     const ready = new Map<string, { data: Buffer; ext: string } | null>();
     const signs = new Map<string, Sign>();
     for (const src of picturesOn(page)) ready.set(src, await section.file(src));
-    const body = writePage(page, {
+    const help: PageHelp = {
       picture: (src, look) => {
         const f = ready.get(src);
         if (!f?.data.length) {
@@ -203,7 +203,12 @@ export async function readOneNote(source: string, isFile: boolean): Promise<Sour
         left.attached.push({ name, on: page.title });
         return `${name} (attached in OneNote)`;
       },
-    });
+    };
+    const body = writePage(page, help);
+    // Written a second time for where each part stood: what it leaves out was counted the first time.
+    const counted = { ...left, attached: [...left.attached] };
+    const laid = writePlaced(page, help);
+    Object.assign(left, counted);
     if (!body && page.untitled) {
       left.empty++;
       continue;
@@ -214,7 +219,7 @@ export async function readOneNote(source: string, isFile: boolean): Promise<Sour
     if (page.day) props.created = page.time ? `${page.day}T${page.time}` : page.day;
     // The day OneNote puts under a title is the day of the meeting, when it is notes from one.
     if (page.day && isMeetingNote(`${name}/${section.folder}/${title}.md`)) props.date = page.day;
-    items.push({ id, title, folder: section.folder, props, body: body ? `${body}\n` : '', files });
+    items.push({ id, title, folder: section.folder, props, body: body ? `${body}\n` : '', ...(laid ? { laid } : {}), files });
   }
 
   const say = (n: number, one: string, why: string, many?: string) => n && skipped.push({ what: plural(n, one, many), why });
@@ -230,7 +235,14 @@ export async function readOneNote(source: string, isFile: boolean): Promise<Sour
   say(left.links, 'link to a page', left.links === 1 ? 'the page isn’t in what you chose, so its words stay without the link' : 'the pages aren’t in what you chose, so their words stay without the links', 'links to pages');
   if (found.own.length) skipped.push({ what: joinNames(found.own.slice(0, 3).map((o) => nodePath.posix.basename(o))) + (found.own.length > 3 ? ` and ${found.own.length - 3} more` : ''), why: 'only OneNote can open its own files. Save each section as a Single File Web Page (.mht) instead' });
   const orders = sections.filter((s) => s.pages.length > 1).map((s) => ({ folder: s.folder, ids: known.filter((k) => k.section === s).map((k) => k.id) }));
-  return { kind: 'onenote', name, items, views: [], skipped, orders };
+  return { kind: 'onenote', name, items, views: [], skipped, orders, notebooks: notebooksIn(items.map((i) => i.folder)) };
+}
+
+/** A folder with sections or pages of its own is a notebook. One with only folders in it holds a notebook in each. */
+function notebooksIn(folders: string[]): { folder: string; is: boolean }[] {
+  const tops = [...new Set(folders.map((f) => f.split('/')[0]))];
+  const several = folders.length > 0 && folders.every((f) => f.includes('/'));
+  return [{ folder: '', is: !several }, ...(several ? tops.map((folder) => ({ folder, is: true })) : [])];
 }
 
 /** Every picture a page asks for, tags and all. */

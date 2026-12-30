@@ -93,11 +93,11 @@ export function Sources({ nb, onChange }: { nb: NotebookState; onChange: Change 
           <Rows name="Sources">
             {shown.map((s) => (
               <Row
-                key={s.path} name={s.title} data={{ 'data-out': on(s) ? undefined : '' }} title={s.missing ? 'It isn’t in your notes any more' : 'Open it beside the notebook'}
+                key={s.path} name={s.title} data={{ 'data-out': on(s) ? undefined : '' }} title={s.missing ? 'It isn’t in your notes any more' : 'Open it beside this'}
                 lead={<Tick on={on(s)} name={`Read ${s.title}`} disabled={!canEdit || s.missing} onChange={(next) => save(nb.sources.map((x) => (x.path === s.path ? { ...x, ticked: next } : x)))} />}
                 facts={s.missing ? 'Gone from your notes' : s.added ? 'Added' : undefined}
                 onOpen={s.missing ? undefined : (e) => openFrom(s.path, e)}
-                menu={s.added && canEdit ? () => [{ label: 'Take it off this notebook', run: () => save(nb.sources.filter((x) => x.path !== s.path)) }] : undefined}
+                menu={s.added && canEdit ? () => [{ label: 'Take it out of the sources', run: () => save(nb.sources.filter((x) => x.path !== s.path)) }] : undefined}
               />
             ))}
           </Rows>

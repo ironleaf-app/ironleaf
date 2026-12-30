@@ -17,6 +17,7 @@ import {
 } from '../../../editor/looks';
 import { setToolbar, useEditing } from '../../../editor/nowEditing';
 import { deskIn } from '../../../editor/tableDesk';
+import { stepBack, wholeOf } from '../../../editor/within';
 import { HIGHLIGHT_COLOURS } from '../../../lib/highlights';
 import { formatHotkey } from '../../../lib/hotkeys';
 import { NOTE_FONTS } from '../../../lib/noteFont';
@@ -199,7 +200,7 @@ export function toolChoices(off: readonly string[]): MenuItem[] {
   ];
 }
 
-export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boolean; setNote(key: 'font' | 'text size', value: string | number | null): void }) {
+export function Toolbar({ tab, free, onPaper, setNote }: { tab: string; free: boolean; onPaper: boolean; setNote(key: 'font' | 'text size', value: string | number | null): void }) {
   const desk = useEditing(tab);
   const { toolbarOff: off } = usePrefs();
   const bar = useRef<HTMLDivElement>(null);
@@ -272,8 +273,8 @@ export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boole
   const runs = (id: string) => () => (note.focus(), runCommand(id));
 
   const tools: Record<string, ReactNode> = {
-    undo: <T key="undo" icon="undo" name="Undo" disabled={!undoDepth(note.state)} onPress={() => void undo(note)} />,
-    redo: <T key="redo" icon="redo" name="Redo" disabled={!redoDepth(note.state)} onPress={() => void redo(note)} />,
+    undo: <T key="undo" icon="undo" name="Undo" disabled={!undoDepth(wholeOf(note).state)} onPress={() => void stepBack(note, undo)} />,
+    redo: <T key="redo" icon="redo" name="Redo" disabled={!redoDepth(wholeOf(note).state)} onPress={() => void stepBack(note, redo)} />,
     style: (
       <Drop key="style" name="Styles" disabled={inCell} words={<b>{LINE_KINDS.find((k) => k.id === kind)?.name ?? `Heading ${now.heading}`}</b>}>
         {(close) => LINE_KINDS.map((k) => (
@@ -359,7 +360,7 @@ export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boole
     clear: <T key="clear" icon="clearA" name="Clear formatting" command="clear-looks" onPress={() => clearLooks(view)} />,
   };
 
-  const groups = TOOLS.map((g, i) => ({ i, shown: g.filter((t) => has(t.id)) })).filter((g) => g.shown.length);
+  const groups = TOOLS.map((g, i) => ({ i, shown: g.filter((t) => has(t.id) && !(free && t.id === 'pages')) })).filter((g) => g.shown.length);
   const draw = (g: (typeof groups)[number]) => <div key={g.i} className="n-tool-group" data-group={g.i}>{g.shown.map((t) => tools[t.id])}</div>;
   const [first, all] = rows;
   const under = groups.filter((g) => g.i >= all);
@@ -404,7 +405,7 @@ export function Toolbar({ tab, onPaper, setNote }: { tab: string; onPaper: boole
 export function Words({ tab }: { tab: string }) {
   const desk = useEditing(tab);
   if (!desk) return null;
-  const state = desk.note.state;
+  const { state } = wholeOf(desk.note);
   const count = wordsIn(state.doc.toString());
   const sel = desk.view.state.selection.main;
   const chosen = sel.empty ? 0 : wordsIn(desk.view.state.sliceDoc(sel.from, sel.to));

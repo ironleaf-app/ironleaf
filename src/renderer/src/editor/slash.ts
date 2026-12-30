@@ -18,6 +18,7 @@ import { TEXT_COLOURS } from '../../../shared/text-style';
 import { insertReminder } from './reminders';
 import { cycleTask, insertBlock, insertCodeBlock, insertDate, insertFootnote, insertMathBlock, insertRule, insertText, setHeading, toggleBullet, toggleNumbered, toggleQuote } from './commands';
 import { newTable, putTable } from './tableDesk';
+import { within } from './within';
 import { syntaxTree } from '@codemirror/language';
 import { EditorSelection } from '@codemirror/state';
 
@@ -197,6 +198,8 @@ function previewPanel(opts: { markdown?: string; html?: string; about: string; k
   return box;
 }
 
+/** What only a page of lines can have, so not a box on a free page. */
+const LINED = new Set(['page-break', 'paper-look']);
 export function slashCompletions(ctx: SlashContext) {
   return (context: CompletionContext): CompletionResult | null => {
     if (ctx.off?.()) return null;
@@ -210,6 +213,7 @@ export function slashCompletions(ctx: SlashContext) {
     const query = context.state.sliceDoc(slash + 1, context.pos).toLowerCase();
     if (query.length > 24) return null;
     const options: Completion[] = items(ctx)
+      .filter((i) => !(i.command && LINED.has(i.command) && context.state.facet(within)))
       .filter((i) => !query || wordsMatch(query, `${i.label} ${i.keywords}`))
       // The one called exactly what was typed comes before those that only mention it.
       .sort((a, b) => Number(b.label.toLowerCase() === query) - Number(a.label.toLowerCase() === query))

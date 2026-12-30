@@ -29,6 +29,7 @@ before(async () => {
     entry,
     [
       `export * as Binder from ${src('src/shared/binder.ts')};`,
+      `export * as Notebooks from ${src('src/shared/notebooks.ts')};`,
       `export * as BinderIpc from ${src('src/main/ipc/binder.ts')};`,
       `export * as LifeModules from ${src('src/shared/life-modules.ts')};`,
       `export * as Abilities from ${src('src/shared/abilities.ts')};`,
@@ -70,7 +71,7 @@ test('2. Binder .section.json: path validation, empty-section colour persistence
     ['B.md', 'A.md', 'C.md'],
   );
 
-  // buildBinderTree honours .section.json colour even on empty sections, overrides legacy frontmatter,
+  // openNotebook honours .section.json colour even on empty sections, overrides legacy frontmatter,
   // falls back to legacy section_color when .section.json omits colour, and orders pages by .section.json order.
   const notes = [
     { path: 'Work/Sprint/Alpha.md', title: 'Alpha', props: { section_color: 'amber', binder_order: 1 } },
@@ -83,12 +84,10 @@ test('2. Binder .section.json: path validation, empty-section colour persistence
     'Work/Sprint': { version: 1, color: 'teal', order: ['Gamma.md', 'Alpha.md', 'Beta.md'] },
     'Work/EmptyTab': { version: 1, color: 'indigo' },
   };
-  const tree = M.Binder.buildBinderTree(notes, folders, metaMap);
-  const workNb = tree.notebooks.find((n) => n.name === 'Work');
-  assert.ok(workNb);
+  const workNb = M.Notebooks.openNotebook('Work', { notes, folders, metas: metaMap });
 
   const sprintSec = workNb.sections.find((s) => s.name === 'Sprint');
-  assert.equal(sprintSec.color, 'teal', '.section.json colour takes precedence over legacy frontmatter');
+  assert.equal(sprintSec.colour, 'teal', '.section.json colour takes precedence over legacy frontmatter');
   assert.deepEqual(
     sprintSec.pages.map((p) => p.title),
     ['Gamma', 'Alpha', 'Beta'],
@@ -96,18 +95,15 @@ test('2. Binder .section.json: path validation, empty-section colour persistence
   );
 
   const emptySec = workNb.sections.find((s) => s.name === 'EmptyTab');
-  assert.equal(emptySec.color, 'indigo', 'empty section keeps its .section.json colour with 0 notes');
-  assert.equal(emptySec.pageCount, 0);
+  assert.equal(emptySec.colour, 'indigo', 'empty section keeps its .section.json colour with 0 notes');
+  assert.equal(emptySec.count, 0);
 
   const legacySec = workNb.sections.find((s) => s.name === 'Legacy');
-  assert.equal(legacySec.color, 'rose', 'falls back to legacy section_color frontmatter when .section.json is absent');
+  assert.equal(legacySec.colour, 'rose', 'falls back to legacy section_color frontmatter when .section.json is absent');
 
   // Deleting the first note in Sprint NEVER wipes its teal colour from .section.json!
-  const afterDelete = M.Binder.buildBinderTree(notes.filter((n) => n.title !== 'Alpha'), folders, metaMap);
-  assert.equal(
-    afterDelete.notebooks.find((n) => n.name === 'Work').sections.find((s) => s.name === 'Sprint').color,
-    'teal',
-  );
+  const afterDelete = M.Notebooks.openNotebook('Work', { notes: notes.filter((n) => n.title !== 'Alpha'), folders, metas: metaMap });
+  assert.equal(afterDelete.sections.find((s) => s.name === 'Sprint').colour, 'teal');
 
   // Real filesystem + registerBinderIpc end-to-end check.
   const vaultDir = mkdtempSync(path.join(work, 'binder-vault-'));
@@ -144,12 +140,12 @@ test('2. Binder .section.json: path validation, empty-section colour persistence
   await assert.rejects(() => handlers.get('binder:writeSectionMeta')('Work/EmptySection', { color: 'leaf' }), /read-only/i);
 });
 
-test('2. Notes written as a book: chapters and pages in an order that is kept, moved by hand or by key', () => {
-  const book = read('src/renderer/src/desk/sheets/binder/book.ts');
-  assert.ok(book.includes('window.nv.binder.writeSectionMeta') && book.includes('reorderPageList'), 'the order is kept in .section.json');
-  assert.ok(book.includes('A.movePath'), 'a page put in another chapter moves folder');
-  const page = read('src/renderer/src/desk/sheets/Binder.tsx');
-  assert.ok(page.includes('onDrop') && page.includes('altKey'), 'pages move by dragging and by key');
+test('2. Notebooks: sections and pages in an order that is kept, moved by hand or by key', () => {
+  const acts = read('src/renderer/src/desk/notebook/acts.ts');
+  assert.ok(acts.includes('window.nv.binder.writeSectionMeta') && acts.includes('reorderPageList'), 'the order is kept in .section.json');
+  assert.ok(acts.includes('A.movePath'), 'a page put in another section moves folder');
+  const pages = read('src/renderer/src/desk/notebook/Pages.tsx');
+  assert.ok(pages.includes('onDrop') && pages.includes('altKey'), 'pages move by dragging and by key');
 });
 
 // ── 3. Eliminate Duplicate Buttons & Bars Across the Shell ──────────────────────────────────────────────────────────
@@ -173,15 +169,15 @@ test('3. Single New button, single unified Share menu, single Breadcrumb bar, an
 
 // ── 5. Resolve the "Notebook" Naming Collision ──────────────────────────────────────────────────────────────────────
 
-test('5. Research Notebook vs Binder naming told apart in commands, abilities, and abilities.json', () => {
-
+test('5. Notebooks and studying a folder with AI are told apart in commands, abilities and abilities.json', () => {
   const cmds = read('src/renderer/src/state/commands.ts');
-  assert.ok(cmds.includes("id: 'notebook', ai: true, name: 'Open this folder as a notebook'"), 'notebook command clearly named Research Notebook');
-  assert.ok(cmds.includes("id: 'binder', name: 'Write as a book'"), 'the book is named for what it is for');
+  assert.ok(cmds.includes("id: 'notebook', ai: true, name: 'Study this folder with AI'"), 'reading a folder with AI is not called a notebook');
+  assert.ok(read('src/renderer/src/parts/notebooks/commands.ts').includes("id: 'binder', name: 'Open your notebooks'"), 'notebooks are called what they are');
 
   const exported = JSON.parse(read('docs/abilities.json'));
-  assert.equal(exported.abilities.find((a) => a.id === 'notebooks')?.title, 'Research Notebook');
-  assert.equal(exported.abilities.find((a) => a.id === 'notebook-binder')?.title, 'Write as a book');
+  assert.equal(exported.abilities.find((a) => a.id === 'notebooks')?.title, 'Study a folder');
+  assert.equal(exported.abilities.find((a) => a.id === 'notebook-binder')?.title, 'Notebooks');
+  assert.doesNotMatch(JSON.stringify(exported.abilities), /Binder|Research Notebook|as a book/);
 });
 
 // ── 6. House Rules Guard ────────────────────────────────────────────────────────────────────────────────────────────

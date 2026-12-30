@@ -178,7 +178,11 @@ export function isMachineProp(key: string): boolean {
   return MACHINE_PROP_KEYS.includes(key.trim().toLowerCase());
 }
 
-/** Which file and which page of it a note was brought in from. Only bringing it in again needs them: `source` and
- *  `imported` say it to the person. */
-export const isImportKeeping = (key: string, props: Record<string, unknown>): boolean => /^source-(file|id)$/i.test(key) && 'source-id' in props && 'imported' in props;
+/** A note laid out freely says so in its properties. */
+export const isFreePage = (props: Readonly<Record<string, unknown>> | undefined): boolean => typeof props?.page === 'string' && props.page.trim().toLowerCase() === 'free';
+
+/** Says how the note is kept, not what is in it. Which file and which page of it a note was brought in from: only
+ *  bringing it in again needs them (`source` and `imported` say it to the person). `page: free`: the page shows it. */
+export const isOwnKeeping = (key: string, props: Record<string, unknown>): boolean =>
+  /^source-(file|id)$/i.test(key) ? 'source-id' in props && 'imported' in props : key.trim().toLowerCase() === 'page' && isFreePage(props);
 

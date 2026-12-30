@@ -8,6 +8,8 @@
 // passwords, keys and the licence are never reachable: no tool reads them, and note paths in the Private notes folder are
 // refused. Kept in Ironleaf's own data (agents.json for Connect an AI's choice, agent-activity.json), never in the notes.
 
+import { FREE_PAGE_WORDS } from '../shared/free-page';
+import { isFreePage } from '../shared/notebooks';
 import { arranged } from '../shared/mould/told';
 import { brief } from './ai/day';
 import { moduleToolDef, type ModuleToolResult } from '../shared/module-tools';
@@ -1551,7 +1553,7 @@ export class AgentAccess {
         const body = index.content(rel) ?? (await this.host.notes.read(rel));
         const { text: piece } = partOf(body || EMPTY_NOTE, num(a.part, 1, 500, 1));
         this.noteReadBy(rec.id, rel);
-        return { text: `${rel}\n\n${piece}` };
+        return { text: `${rel}\n\n${isFreePage(index.get(rel)?.props) ? `(${FREE_PAGE_WORDS})\n\n` : ''}${piece}` };
       }
       case 'projects_list': {
         const all = this.host.projects();

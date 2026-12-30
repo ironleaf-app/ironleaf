@@ -75,6 +75,27 @@ export const table = (...rows) => `<div style='direction:ltr'>\r\n<table border=
 const thin = "<td valign=top style='vertical-align:top;margin:0in;padding:0pt;width:1px;\r\n  height:1px;font-size:1pt'>\r\n  <p style='font-size:1pt'></p>\r\n  </td>";
 /** The table with no lines that holds two parts of a page side by side. */
 export const beside = (...parts) => `<table border=0 cellpadding=0 cellspacing=0 cols=${parts.length + 1} valign=top style='direction:\r\n ltr;border-collapse:collapse;border-width:0pt;margin-top:.2756in;margin-left:\r\n 0in;width:10.3854in'>\r\n <tr>\r\n  ${thin.repeat(parts.length + 1)}\r\n </tr>\r\n <tr>\r\n  ${thin}\r\n  ${parts.map((p) => `<td rowspan=2 valign=top style='vertical-align:top;margin:0in;padding:0pt;\r\n  width:4.9479in;height:.7729in'>${p}</td>`).join('\r\n  ')}\r\n </tr>\r\n</table>`;
+/** Parts of a page put anywhere, in inches ([left, top, width, height, html]): OneNote writes them as a table with no
+ *  lines, whose empty rows and columns are exactly as big as the room between them. */
+export const placed = (...parts) => {
+  const round = (n) => Math.round(n * 1e4) / 1e4;
+  const edges = (from, to) => [...new Set([0, ...parts.flatMap((p) => [round(p[from]), round(p[from] + p[to])])])].sort((a, b) => a - b);
+  const [xs, ys] = [edges(0, 2), edges(1, 3)];
+  const size = (w, h) => `vertical-align:top;margin:0in;padding:0pt;width:${w};\r\n  height:${h}`;
+  const rows = ys.slice(1).map((below, r) => {
+    const cells = xs.slice(1).map((right, c) => {
+      const part = parts.find((p) => round(p[0]) <= xs[c] && right <= round(p[0] + p[2]) && round(p[1]) <= ys[r] && below <= round(p[1] + p[3]));
+      if (!part) return `<td valign=top style='${size(`${round(right - xs[c])}in`, `${round(below - ys[r])}in`)}'>\r\n  <p style='font-size:1pt'></p>\r\n  </td>`;
+      if (round(part[0]) !== xs[c] || round(part[1]) !== ys[r]) return '';
+      const over = xs.filter((x) => x > round(part[0]) && x <= round(part[0] + part[2])).length;
+      const down = ys.filter((y) => y > round(part[1]) && y <= round(part[1] + part[3])).length;
+      return `<td${over > 1 ? ` colspan=${over}` : ''}${down > 1 ? ` rowspan=${down}` : ''} valign=top style='${size(`${part[2]}in`, `${part[3]}in`)}'>${part[4]}</td>`;
+    });
+    return `<tr>\r\n  ${`<td valign=top style='${size('1px', `${round(below - ys[r])}in`)}'>\r\n  <p style='font-size:1pt'></p>\r\n  </td>`}${cells.join('')}\r\n </tr>`;
+  });
+  const top = `<tr>\r\n  <td valign=top style='${size('1px', '1px')}'></td>${xs.slice(1).map((x, c) => `<td valign=top style='${size(`${round(x - xs[c])}in`, '1px')}'></td>`).join('')}\r\n </tr>`;
+  return `<table border=0 cellpadding=0 cellspacing=0 cols=${xs.length - 1} valign=top style='direction:\r\n ltr;border-collapse:collapse;border-width:0pt;margin-top:.1826in;margin-left:\r\n 0in;width:${xs.at(-1)}in'>\r\n ${top}\r\n ${rows.join('\r\n ')}\r\n</table>`;
+};
 export const link = (href, html) => `<a\r\nhref="${href}">${html}</a>`;
 export const toPage = (title, section = '') => `onenote:${section ? `${section}.one` : ''}#${encodeURIComponent(title)}&amp;section-id={11111111-2222-4333-8444-555555555555}&amp;page-id={66666666-7777-4888-9999-000000000000}&amp;end`;
 

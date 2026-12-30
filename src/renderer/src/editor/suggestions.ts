@@ -8,8 +8,10 @@ import { Facet, StateEffect, StateField, type EditorState, type Extension, type 
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
 import { frontMatterRange, propsReadable } from '../../../shared/frontmatter';
 import { hunkLook, rebaseHunks, wordParts, type Hunk } from '../../../shared/note-diff';
+import { isBoxLine } from '../../../shared/free-page';
 import { withoutNotes } from '../../../shared/sums';
 import { discardSuggestion, keepSuggestion, onSuggestions, suggestionsOf } from '../state/suggestions';
+import { alsoInBoxes } from './within';
 
 /** Whether the properties are hidden above the note here (Live Preview with them in their panel). */
 export const propertiesHidden = Facet.define<boolean, boolean>({ combine: (v) => v.some(Boolean) });
@@ -120,7 +122,7 @@ class Block extends WidgetType {
       }
     }
     if (this.shown) {
-      for (const line of withoutNotes(this.shown).split('\n')) {
+      for (const line of withoutNotes(this.shown).split('\n').filter((l) => !isBoxLine(l))) {
         const row = document.createElement('div');
         row.className = 'cm-nv-sg-line-add';
         row.textContent = line || ' ';
@@ -232,5 +234,5 @@ export function suggestionsExtension(path: string): Extension {
       },
     };
   });
-  return [field, follow];
+  return [field, alsoInBoxes.of((s) => s.field(field)), follow];
 }

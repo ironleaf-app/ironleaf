@@ -7,6 +7,7 @@ import { Annotation, StateField, type EditorState, type Extension, type Range, t
 import { Decoration, EditorView, hoverTooltip, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { bibliography, bibParts, CITATION, libraryFrom, parseCitation, shortCite, type Reference } from '../../../shared/citations';
 import { inRoom } from './room';
+import { within } from './within';
 
 let library: Map<string, Reference> = new Map();
 /** Goes up whenever a work is added, dropped or edited, so a drawn bibliography knows to draw again. */
@@ -236,7 +237,7 @@ function bibBlocks(state: EditorState): DecorationSet {
   const doc = state.doc;
   if (!hasBibliography(doc)) return Decoration.none;
   const out: Range<Decoration>[] = [];
-  const text = doc.toString();
+  const text = (state.facet(within)?.note.state.doc ?? doc).toString();
   const sel = state.selection.main;
   for (let n = 1; n <= doc.lines; n++) {
     const line = doc.line(n);

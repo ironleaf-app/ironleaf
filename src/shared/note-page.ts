@@ -10,7 +10,8 @@
 // Plus which fields show as rows (empty ones hide), links written in a field, and the light additions for a person's
 // page (their meetings and projects) and a meeting's page (its people). No window code here, so it is tested on its own.
 
-import { isImportKeeping, isMachineProp } from './frontmatter';
+import { isBoxLine } from './free-page';
+import { isOwnKeeping, isMachineProp } from './frontmatter';
 import { isPaperKey } from './paper';
 import { aiNever } from './sensitivity';
 import { isKindKey, kindKeyFor } from './relation-links';
@@ -159,6 +160,8 @@ export interface FieldState {
   active?: boolean;
   /** A field the person has just added: shown, empty, for them to fill in, wherever the focus goes. */
   keep?: string | null;
+  /** What is said elsewhere on the page already: the day a notebook's page was made, the page it is under. */
+  said?: readonly string[];
 }
 
 /**
@@ -176,14 +179,14 @@ export function fieldRows(props: Record<string, unknown>, typeFields: readonly P
   const linked = new Set(Object.keys(props).map((k) => kindKeyFor(k).toLowerCase()));
   for (const [key, value] of Object.entries(props)) {
     const lower = key.toLowerCase();
-    if (PAGE_KEYS.includes(lower)) continue;
+    if (PAGE_KEYS.includes(lower) || state.said?.includes(lower)) continue;
     // A document's own head says what it is and what it is about.
     if ((lower === 'about' || lower === 'type') && String(props.type ?? '').trim().toLowerCase() === 'doc') continue;
     // Said at the top of the note, beside who may read it.
     if (lower === 'ai' && aiNever(value)) continue;
     // The app's own keeping (its speaker-names map; a person's own "speakers" is theirs and shows) is never a
     // field row (6 Nov 2026, o3-meeting-page item 1; o6 moved the map to neuralvault-speaker-names, same hiding).
-    if (isMachineProp(key) || isImportKeeping(key, props)) continue;
+    if (isMachineProp(key) || isOwnKeeping(key, props)) continue;
     // The paper it is on is changed in Page set-up, and seen on the page itself.
     if (isPaperKey(key)) continue;
     if (isKindKey(key) && linked.has(lower)) continue;
@@ -315,8 +318,9 @@ export const headingWords = (s: string) =>
 
 /**
  * The text as reading view shows it (Polish round 4, 29 Oct 2026): when the body's first heading is the
- * note's title, that heading line is left out (the page head already says it). The file keeps its heading;
- * only this copy for reading is changed. A heading inside a code fence, or after other words, stays.
+ * note's title, that heading line is left out (the page head already says it), in the first box of a free
+ * page too. The file keeps its heading; only this copy for reading is changed. A heading inside a code fence,
+ * or after other words, stays.
  */
 export function stripTitleHeading(text: string, title: string, keepLineNumbers = false): string {
   const want = headingWords(title);
@@ -331,7 +335,7 @@ export function stripTitleHeading(text: string, title: string, keepLineNumbers =
   for (; i < lines.length; i++) {
     const line = lines[i];
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
-    if (fence || !line.trim()) continue;
+    if (fence || !line.trim() || isBoxLine(line)) continue;
     const h = /^#[ \t]+(.+?)[ \t]*#*[ \t]*\r?$/.exec(line);
     if (!h) return text;
     if (headingWords(h[1]) !== want) return text;

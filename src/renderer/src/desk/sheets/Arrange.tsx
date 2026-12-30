@@ -321,6 +321,7 @@ function Bench({ tab, path, name, onNote }: { tab: W.TabState; path: string; nam
                     {plural(kept.steps.length, 'change')}{jobSays(job, links) ? `, ${jobSays(job, links)}` : ''}. {lost.length ? <><Pick name="What is gone" menu={() => [{ heading: 'No longer said anywhere' }, ...lost.slice(0, 20).map((l) => ({ label: l.slice(0, 120), run: () => void 0 }))]}>{plural(lost.length, 'line')}</Pick> {lost.length === 1 ? 'says' : 'say'} something else now.</> : 'Every word is still here.'}
                   </>
                 )}
+                {job.unfree && ' This is a free page: kept like this it becomes an ordinary one, its boxes one under the other.'}
                 {kept.missed > 0 && ` The note changed while this was open, and ${kept.missed === 1 ? 'one step no longer fits it' : `${kept.missed} steps no longer fit it`}.`}
               </p>
             )}

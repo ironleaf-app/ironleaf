@@ -9,6 +9,7 @@ import { midDay, plainDay } from '../../../../shared/hub';
 import { joinNames, plural } from '../../../../shared/words';
 import { Btn, Tool } from '../../desk/kit/parts';
 import { bare } from '../../desk/sheets/meeting/say';
+import { hasKeys } from '../../editor/onPage';
 import * as A from '../../state/actions';
 import { editorFor } from '../../state/layout';
 import { showError, toast } from '../../state/store';
@@ -20,7 +21,7 @@ const STILL = 900;
 /** The paragraph the caret is in, as it is written. */
 function written(at: NotePlace): { words: string; end: number } | null {
   const view = editorFor(at.tabId)?.view();
-  if (!view?.hasFocus) return null;
+  if (!view || !hasKeys(view)) return null;
   const line = view.state.doc.lineAt(view.state.selection.main.head);
   return /^\s*(?:$|#|```|\||---)/.test(line.text) ? null : { words: line.text, end: line.to };
 }

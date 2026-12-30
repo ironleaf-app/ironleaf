@@ -19,6 +19,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, scrypt as scryptCb, type ScryptOptions } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { SECTION_META_FILE } from '../shared/binder';
 import { runDue, whenWords, type SyncFolderPrefs } from '../shared/backup';
 
 export const SYNC_DIR = 'Ironleaf sync';
@@ -490,6 +491,9 @@ export class SyncFolder {
         if (await receive(rel, R[rel])) agreed[rel] = r!;
       } else if (r === undefined) {
         // Deleted there, changed here: it stays, and goes back.
+        if (await send(rel, l)) agreed[rel] = l;
+      } else if (rel.split('/').pop() === SECTION_META_FILE) {
+        // A notebook's tabs put in another order on both: this PC's stands. A second one beside it would mean nothing.
         if (await send(rel, l)) agreed[rel] = l;
       } else {
         // Changed on both: this PC's stays, the other's is kept beside it.

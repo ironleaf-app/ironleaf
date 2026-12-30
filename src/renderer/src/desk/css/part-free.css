@@ -1,0 +1,63 @@
+/* A page laid out freely: dotted paper, and boxes of words anywhere on it, written on and read. */
+.n-page[data-free] { --free: 72px; container-type: size; }
+.n-page[data-free] :is(.note-editor > .cm-editor > .cm-scroller, .reading) { padding: 0; overflow: auto; background: radial-gradient(circle, color-mix(in oklab, var(--sheet) 78%, var(--tx-blue)) 1.1px, transparent 1.4px) 6px 4px / 28px 28px local; }
+.n-page[data-free] .note-editor > .cm-editor > .cm-scroller > .cm-content { width: auto; max-width: none; min-height: 100%; padding: 0; }
+.n-page[data-free] .reading-page { width: max-content; min-width: 100%; max-width: none; margin: 0; padding: 0; }
+.n-page[data-free] .n-head { min-height: 130px; padding: var(--s-5) var(--free) 0; }
+/* The caret and the chosen words are drawn in the boxes. */
+.n-page[data-free] .note-editor > .cm-editor > .cm-scroller > :is(.cm-selectionLayer, .cm-cursorLayer) { display: none; }
+/* What can be added stands over the name, and takes no room from the page. */
+.n-page[data-free] .n-top { position: absolute; inset-block-start: var(--s-2); }
+.n-page[data-free] .n-title { padding-block: 0; font-size: var(--f-7); line-height: 1.42; margin-block-end: 0; }
+.n-page[data-free] .note-foot-host { background: var(--sheet); }
+.n-page[data-free] .reading .n-foot { max-width: none; background: var(--sheet); }
+.n-page[data-free] .reading .n-foot > * { max-width: calc(1000px - 2 * var(--free)); }
+.n-page[data-free] .n-foot { max-width: 1000px; margin: 0; padding: var(--s-4) var(--free) var(--s-6); }
+.n-page[data-free] > .n-edge { display: none; }
+
+/* A box is over the ones beside it, never over what is drawn on the page. */
+.fp-paper { position: relative; isolation: isolate; cursor: text; font-size: var(--body); outline: none; }
+.fp-hint { position: absolute; left: var(--free); top: 20px; font: 400 var(--f-4)/1.58 var(--prose); color: var(--ink-3); }
+
+/* ── A box ── */
+/* Its words stand where it is put; the frame is drawn outside them, so going into it moves nothing. */
+.fp-box { position: absolute; left: var(--left); top: calc(var(--top) - 130px); width: var(--wide); font: 400 var(--body)/1.58 var(--prose); color: var(--ink); cursor: text; }
+.fp-box::before { content: ''; position: absolute; inset: -14px -16px -12px; border: 1.5px solid transparent; border-radius: var(--r-s); }
+.fp-box > .cm-editor { position: relative; }
+.fp-box:is([data-on], [data-held], :focus-within) { z-index: 2; }
+.fp-box:is([data-on], [data-held], :focus-within)::before { border-color: var(--leaf); background: var(--sheet); }
+.fp-box:not([data-on], [data-held], :focus-within):hover::before { border-color: var(--rule); }
+/* A picture is in hand only while its box is. */
+.fp-box:not([data-on]) :is(.nv-pic-hand, .nv-pic-bar) { display: none; }
+.fp-box:not([data-on]) .nv-pic[data-chosen] .nv-pic-frame { outline: 0; }
+.note-editor .fp-box .cm-editor { height: auto; font: inherit; color: inherit; background: none; }
+.note-editor .fp-box .cm-scroller { overflow: visible; padding: 0; background: none; font: inherit; line-height: inherit; }
+.note-editor .fp-box .cm-content { flex: 1 1 0; width: auto; min-width: 0; max-width: none; min-height: 0; padding: 0; }
+.n-page[data-free] .note-editor .cm-gutters { display: none; }
+.fp-box .cm-content > :first-child { margin-block-start: 0; padding-block-start: 0; }
+
+/* Taken by its bar, and made wider by its grip. Each is easier to press than it is large. */
+.fp-bar { position: absolute; z-index: 1; inset: -28px -16px auto; height: 26px; display: flex; align-items: center; justify-content: stretch; padding: 0; background: none; opacity: 0; cursor: grab; touch-action: none; }
+.fp-bar::before { content: ''; flex: 1; height: 11px; margin-block-start: var(--s-0); border-radius: var(--r) var(--r) 0 0; background: radial-gradient(circle, var(--sheet) 1.2px, transparent 1.5px) center / 7px 7px repeat-x, var(--ink-4); }
+.fp-grip { position: absolute; z-index: 1; inset: 0 -28px -12px auto; width: 24px; display: grid; place-items: center; opacity: 0; cursor: ew-resize; touch-action: none; }
+.fp-grip::before { content: ''; width: 8px; height: 18px; border: 1.5px solid var(--ink-4); border-radius: var(--r); background: var(--sheet); }
+.fp-box:is(:hover, [data-on], [data-held], :focus-within) > :is(.fp-bar, .fp-grip) { opacity: 1; }
+.fp-box:is([data-on], [data-held], :focus-within) > .fp-bar::before { background: radial-gradient(circle, var(--on-leaf) 1.2px, transparent 1.5px) center / 7px 7px repeat-x, var(--leaf); }
+.fp-box:is([data-on], [data-held], :focus-within) > .fp-grip::before { border-color: var(--leaf); }
+.fp-bar:focus-visible { outline: none; }
+.fp-box:has(> .fp-bar:focus-visible)::before { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.fp-box[data-held], .fp-box[data-held] .fp-bar { cursor: grabbing; user-select: none; }
+
+/* ── Read, and on paper ── */
+/* As far down its box as it was where it was written, so what is drawn beside it is still beside it. */
+:is(.reading, .paper-words) :is(.fp-paper, .fp-box) { cursor: auto; }
+:is(.reading, .paper-words) .fp-box::before { content: none; }
+:is(.reading, .paper-words) .fp-box :is(p, li) { text-wrap: wrap; margin-block: 0; }
+:is(.reading, .paper-words) .fp-box > :is(p, ul, ol) { margin-block: 0; }
+:is(.reading, .paper-words) .fp-box > p + p { margin-block-start: 1.58em; }
+:is(.reading, .paper-words) .fp-box > p + :is(ul, ol), :is(.reading, .paper-words) .fp-box > :is(ul, ol) + p { margin-block-start: .5em; }
+:is(.reading, .paper-words) .fp-box > :first-child, :is(.reading, .paper-words) .fp-box > p:first-child > img:first-child { margin-block-start: 0; }
+:is(.reading, .paper-words) .fp-box > :last-child { margin-block-end: 0; }
+:is(.reading, .paper-words) .fp-box > :is(.nv-wordy, .nv-wide) > table { margin-block: 0; }
+.fp-cut { position: relative; overflow: hidden; }
+.fp-strip > .paper-title { box-sizing: border-box; height: 130px; margin: 0; padding: var(--s-5) 0 0 var(--s-7); font-size: var(--f-7); line-height: 1.42; }

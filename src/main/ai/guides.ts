@@ -4,6 +4,7 @@
 
 import { READY_PARTS } from '../../shared/mould/catalog';
 import { WHOLES } from '../../shared/mould/whole';
+import { FREE_PAGE_WORDS } from '../../shared/free-page';
 import { layoutsGuide } from '../../shared/layout-writes';
 
 export interface Guide {
@@ -108,7 +109,13 @@ const REVIEW = `- review_draft gathers a weekly or project review from the notes
 const PRODUCT = `- Where something is in Ironleaf, or what it can do: search ironleaf_guide, then say where to click.
 - Connecting another AI app to these notes (Claude, ChatGPT, Copilot, Cursor, VS Code): Settings, Connect an AI. Switch it on, choose whether apps may only look or may also make changes, and copy the set-up shown there for their app. An app that starts a command runs "ironleaf mcp". An app that connects by address uses the address and token shown in that setting: never make up a token, ask for it or put it in a note. Private notes and Secrets can't be reached that way, and each change an app makes is listed there with Undo. The Copilot built into Windows and Microsoft 365 can only reach servers on the internet, so it can't connect.`;
 
+const NOTEBOOKS = `- A notebook is a folder, each folder in it is a section (a coloured tab), and the notes in those are its pages. Find the notebook with list or find before you make anything in it.
+- A new page is a note made in the section's folder. A new section is a folder made in the notebook. A page under another has that page's name in its parent property.
+- The pages keep the order the person put them in; a new one goes at the end.
+- ${FREE_PAGE_WORDS}. To make one, write page: free in the note's properties and a mark before each box: 72 150 640 is where the first one usually stands, and a page is about 1100 wide.`;
+
 export const GUIDES: Guide[] = [
+  { id: 'notebooks', about: 'a notebook, its sections and pages; a free page', meant: /\b(?:notebooks?|free page)\b/i, how: NOTEBOOKS, actions: ['create_folder'] },
   {
     id: 'boards',
     about: 'dashboards, canvases, saved views',

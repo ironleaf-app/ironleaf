@@ -21,6 +21,7 @@ import { changeProps, readProps } from '../../../shared/frontmatter';
 import { SELECTION_ACTIONS, taskLineFor } from '../../../shared/note-task';
 import { NOTE_FONTS, NOTE_SIZES } from '../lib/noteFont';
 import { minPopupTop } from '../lib/windowButtons';
+import { wholeOf } from './within';
 
 export interface FormatBarHost {
   /** Switched off in Settings › Writing: it comes only when its keys ask for it. */
@@ -471,8 +472,10 @@ function createBar(view: EditorView): TooltipView {
       if (!a || !b) return { top: -1e4, bottom: -1e4, left: 0, right: 0 };
       const oneLine = Math.abs(a.top - b.top) < 4;
       const width = dom.offsetWidth || 0;
-      // Kept inside the note's own sheet.
-      const pane = view.scrollDOM.getBoundingClientRect();
+      // Kept inside the note's own sheet, which is wider than a table's cell or a box of a free page.
+      let sheet = view.scrollDOM;
+      for (let up = sheet.parentElement?.closest<HTMLElement>('.cm-scroller'); up; up = up.parentElement?.closest<HTMLElement>('.cm-scroller')) sheet = up;
+      const pane = sheet.getBoundingClientRect();
       dom.style.maxWidth = `${pane.width - 16}px`;
       const centred = oneLine ? (a.left + b.right) / 2 - width / 2 : a.left;
       const left = Math.max(pane.left + 8, Math.min(centred, pane.right - width - 8));
@@ -498,12 +501,12 @@ function backToWords(view: EditorView, dismiss = true): void {
 export function focusFormatBar(view: EditorView): boolean {
   if (view.state.readOnly) return false;
   view.dispatch({ effects: setBar.of({ forced: true, dismissed: false, focused: true, dragging: false }) });
-  requestAnimationFrame(() => view.dom.querySelector<HTMLButtonElement>('.nv-format-bar .nv-fb-btn')?.focus());
+  requestAnimationFrame(() => wholeOf(view).dom.querySelector<HTMLButtonElement>('.nv-format-bar .nv-fb-btn')?.focus());
   return true;
 }
 
 /** The keys are in the words or on the bar itself, not in the find box above them. */
-const holdsKeys = (view: EditorView, el: EventTarget | null): boolean => el instanceof Element && (view.contentDOM.contains(el) || (view.dom.contains(el) && !!el.closest('.nv-format-bar')));
+const holdsKeys = (view: EditorView, el: EventTarget | null): boolean => el instanceof Element && (view.contentDOM.contains(el) || (wholeOf(view).dom.contains(el) && !!el.closest('.nv-format-bar')));
 
 /** Tracks the mouse (the bar waits until it is let go) and where the keys are (the bar goes when they leave the note). */
 const watcher = ViewPlugin.fromClass(
@@ -555,8 +558,8 @@ const watcher = ViewPlugin.fromClass(
 /** Escape puts the bar away while it shows (else Escape does what it always did). */
 const escape = EditorView.domEventHandlers({
   keydown(event, view) {
-    if (event.key !== 'Escape' || !view.dom.querySelector('.nv-format-bar')) return false;
-    if (view.dom.querySelector('.cm-tooltip-autocomplete')) return false;
+    if (event.key !== 'Escape' || !wholeOf(view).dom.querySelector('.nv-format-bar')) return false;
+    if (wholeOf(view).dom.querySelector('.cm-tooltip-autocomplete')) return false;
     view.dispatch({ effects: setBar.of({ dismissed: true, forced: false }) });
     return true;
   },

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { createPortal } from 'react-dom';
 import { placeAnchor } from '../../../../shared/comments';
 import { marginWords } from '../../../../shared/margins';
+import { lineOn } from '../../editor/onPage';
 import { Icon } from '../../components/Icon';
 import { openMenu } from '../../components/Menu';
 import { Btn, Tool } from '../../desk/kit/parts';
@@ -48,7 +49,7 @@ function Write({ words, onKeep }: { words: string; onKeep(words: string): void }
 }
 
 export default function Beside(at: NotePlace) {
-  const { path, mode, text, within, onPaper, canEdit } = at;
+  const { path, mode, text, within, onPaper, free, canEdit } = at;
   const { version } = usePanel();
   const eds = useEditorsVersion();
   const now = useMarginNow();
@@ -97,7 +98,7 @@ export default function Beside(at: NotePlace) {
     // answer mustn't change because of what it did.
     const most = parseFloat(getComputedStyle(reading ? host : view!.contentDOM).maxWidth);
     const col = Math.min(Number.isFinite(most) ? most : words.width, wide - 2 * pad);
-    const spare = onPaper ? 0 : Math.floor(Math.max((wide - col) / 2, wide - pad - col) - EDGE - GAP);
+    const spare = onPaper || free ? 0 : Math.floor(Math.max((wide - col) / 2, wide - pad - col) - EDGE - GAP);
     // A scroll bar that comes or goes with the change is allowed for.
     const next = spare >= (room ? LEAST - 20 : LEAST) ? Math.min(spare, MOST) : 0;
     if (next !== room) setRoom(next);
@@ -107,28 +108,32 @@ export default function Beside(at: NotePlace) {
       const where = placeAnchor(doc, m.anchor)?.from ?? Math.min(m.anchor.start, doc.length);
       let y = 0;
       let tall = 0;
+      // On a free page, beside the box its line is in.
+      let right = x;
       if (view) {
-        const block = view.lineBlockAt(Math.min(where, view.state.doc.length));
-        y = view.documentTop + block.top - from.top + host.scrollTop;
-        tall = block.height;
+        const line = lineOn(view, Math.min(where, view.state.doc.length));
+        y = line.top - from.top + host.scrollTop;
+        tall = line.height;
+        if (free) right = line.right - from.left + host.scrollLeft;
       } else {
         const line = doc.slice(0, where).split('\n').length - 1;
         const el = rows.findLast((r) => Number(r.dataset.line) <= line);
         const at = el?.getBoundingClientRect();
         if (at) (y = at.top - from.top, tall = at.height);
+        if (at && free) right = at.right - from.left;
       }
-      return { id: m.id, y, tall };
+      return { id: m.id, y, tall, right };
     }).toSorted((a, b) => a.y - b.y);
     let below = -Infinity;
-    for (const { id, y, tall } of tops) {
+    for (const { id, y, tall, right } of tops) {
       const card = cards.current.get(id);
       const mark = layer.querySelector<HTMLElement>(`[data-mark="${id}"]`);
-      if (mark) (mark.style.left = `${x}px`, mark.style.top = `${y}px`);
+      if (mark) (mark.style.left = `${right}px`, mark.style.top = `${y}px`);
       if (!card) continue;
       // Under the whole of its line, so it never lies over the words it is about.
       const top = next ? Math.max(y, below) : y + Math.max(28, tall) + 4;
       card.style.top = `${top}px`;
-      card.style.left = next ? `${x + GAP}px` : `${Math.max(0, x - Math.min(300, words.width))}px`;
+      card.style.left = next ? `${x + GAP}px` : `${Math.max(0, right - Math.min(300, words.width))}px`;
       card.style.width = `${next || Math.min(300, words.width)}px`;
       card.dataset.placed = '';
       below = top + card.offsetHeight + BETWEEN;

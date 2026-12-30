@@ -251,8 +251,8 @@ export function readLine(typed: string, ctx: LineContext): Intent[] {
 
   if (ctx.talking && !marked) return [...ask, ...open.slice(0, 3), ...find, ...add, ...jot];
   if (marked) return [...add, ...jot, ...ask, ...find];
-  // A place or a command said by its whole name is what is meant, whatever else it sounds like ("Write as a book",
-  // "Plan my day", "Finish the day").
+  // A place or a command said by its whole name is what is meant, whatever else it sounds like ("Plan my day",
+  // "Finish the day").
   /** A question that is, word for word, what a page goes by ("Where was I?"). */
   const goesBy = asked && firsts[0]?.p.aliases?.some((name) => fold(name) === bareWords);
   const said = goesBy ? go.slice(0, 1) : (firsts[0]?.s ?? 0) >= (opening ? 84 : firsts[0]?.p.of ? 97 : 100) ? go.slice(0, 1) : dos[0]?.s === 100 ? run.slice(0, 1) : opening && best >= 88 ? open.slice(0, 1) : [];

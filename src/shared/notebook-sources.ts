@@ -316,7 +316,7 @@ export function formatWebSourceMarkdown(o: {
     body || 'No readable text was found on this page.',
   ];
   if (o.cut) {
-    lines.push('', '> [!note] This page was shortened to fit the Notebook source limit.');
+    lines.push('', '> [!note] This page was shortened to fit what one source can hold.');
   }
   lines.push('');
   return lines.join('\n');
@@ -358,7 +358,7 @@ export function formatYouTubeTranscriptMarkdown(o: {
     }
     lines.push('');
   } else {
-    lines.push('No public captions were available for this video. Paste a transcript below to include it in Notebook answers.', '');
+    lines.push('No public captions were available for this video. Paste a transcript below to include it in the answers.', '');
   }
   return lines.join('\n');
 }

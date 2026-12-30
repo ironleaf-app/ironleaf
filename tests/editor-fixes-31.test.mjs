@@ -197,9 +197,9 @@ function commentSetup(doc) {
     const at = text.indexOf('target');
     return [{ at: at < 0 ? null : { from: at, to: at + 6 }, thread: { id: 't1', resolved: false, messages: [{}] } }];
   };
-  const ext = CMT.commentMarks('a.md');
-  const v = fakeView(CM.EditorState.create({ doc, extensions: ext[0] }));
-  const inst = ext[1].create(v);
+  const [[marks, , sync]] = CMT.commentMarks('a.md');
+  const v = fakeView(CM.EditorState.create({ doc, extensions: marks }));
+  const inst = sync.create(v);
   const ranges = () => {
     const out = [];
     for (const d of v.state.facet(CM.EditorView.decorations)) {

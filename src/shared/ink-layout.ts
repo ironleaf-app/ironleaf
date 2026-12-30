@@ -14,7 +14,7 @@ export interface Box {
 
 /** What a page says about the letters some ink is tied to, in its own pixels. */
 export interface Stand {
-  /** The letters under the ink, a box for each row they stand on. For a picture, the picture. */
+  /** The letters under the ink, a box for each row they stand on. For a picture, the picture; for a free page, its corner. */
   rows: Box[];
   /** The size of the line's letters. */
   em: number;
@@ -42,7 +42,7 @@ const middle = (b: Box): number => (b.top + b.bottom) / 2;
 /** Where ink on these letters is measured from, before anything is moved to fit. */
 export function origin(on: InkOn, stand: Stand): { left: number; top: number } {
   const row = stand.rows[0];
-  if (on === 'picture') return { left: row.left, top: row.top };
+  if (on === 'picture' || on === 'page') return { left: row.left, top: row.top };
   if (on === 'left' || on === 'lines') return { left: stand.column.left, top: middle(row) };
   if (on === 'right') return { left: stand.column.right, top: middle(row) };
   return { left: row.left, top: middle(row) };
@@ -139,7 +139,7 @@ export function piecesOf(group: InkGroup, on: InkOn, stand: Stand): Piece[] {
 
 /** Ink beside the words, or over many lines, brought in from past the edge of a narrower page; made smaller when a margin is too thin for it. */
 function fitted(piece: Piece, stand: Stand, on: InkOn): Piece {
-  if (on === 'picture' || on === 'words') return piece;
+  if (on === 'picture' || on === 'words' || on === 'page') return piece;
   const f = frameOf(piece.strokes);
   const wide = (f.right - f.left) * piece.across;
   const room = on === 'left' ? stand.column.left - stand.edge.left : on === 'right' ? stand.edge.right - stand.column.right : stand.edge.right - stand.edge.left;

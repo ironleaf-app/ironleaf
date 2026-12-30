@@ -49,6 +49,8 @@ interface Props {
   onOpenLink(target: string, newTab: boolean): void;
   /** Bumped by "Add property" from elsewhere (the note's menu). */
   addKey?: number;
+  /** What the page says elsewhere already (fieldRows' `said`). */
+  said?: readonly string[];
   /** Shows the note as plain Markdown, for properties only a person can mend. */
   onSource(): void;
 }
@@ -163,7 +165,7 @@ function TextOrLinks({ value, readOnly, from, onChange, onOpen, kinds, onKind, o
   );
 }
 
-export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLink, addKey, onSource }: Props) {
+export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLink, addKey, said, onSource }: Props) {
   const props = useMemo(() => readProps(text), [text]);
   const readable = useMemo(() => propsReadable(text), [text]);
   // "Key:: value" written in the note's words (V12, 28 Oct 2026): shown under its fields. Written once, it
@@ -358,7 +360,7 @@ export function NoteFields({ path, text, readOnly, onChange, onOpenTag, onOpenLi
   }
 
   // Reading shows only what has a value; editing offers the rest (the shared rules, tests/note-page.test.mjs).
-  const rows = fieldRows(props, type?.fields ?? [], readOnly ? {} : { editing: focusIn || adding, active: focusIn || adding, keep });
+  const rows = fieldRows(props, type?.fields ?? [], readOnly ? { said } : { editing: focusIn || adding, active: focusIn || adding, keep, said });
   if (readOnly && !rows.length && !inline.length) return null;
   // A long card shows its first eight and says how many more; anything being worked on is always shown.
   const long = rows.length > FIRST + 1 && !open && !adding && !focusIn;

@@ -49,9 +49,10 @@ export function setState(patch: Partial<AppState> | ((s: AppState) => Partial<Ap
   for (const fn of listeners) fn();
 }
 
-function subscribe(fn: () => void): () => void {
+/** Told of every change to the shared state (for what keeps something worked out from it). */
+export function subscribe(fn: () => void): () => void {
   listeners.add(fn);
-  return () => listeners.delete(fn);
+  return () => void listeners.delete(fn);
 }
 
 /** A slice of the shared state; the selector must return something already in the state (not a new object). */

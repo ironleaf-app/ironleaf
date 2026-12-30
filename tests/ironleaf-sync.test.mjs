@@ -137,6 +137,32 @@ test('two PCs: notes, attachments and config arrive; the server holds no names o
   assert.equal((await b.engine.sync()).pushed, 0);
 });
 
+test('a notebook’s tabs, colours and order go with its pages; put in another order on both PCs, no copy is made', async () => {
+  const server = new S.MemoryServer();
+  const keys = await newVault(server);
+  const rules = readFileSync(path.join(root, 'src/main/sync/service.ts'), 'utf8');
+  assert.match(rules, /=== SECTION_META_FILE\) return 'theirs'/);
+  const resolve = async (rel) => (rel.endsWith('/.section.json') ? 'theirs' : null);
+  const a = pc(server, keys, 'DESK', { resolve });
+  const b = pc(server, keys, 'LAPTOP', { resolve });
+  const mark = (order) => `${JSON.stringify({ version: 1, color: 'teal', order })}\n`;
+  write(a.file('Allotment/.section.json'), '{"version":1,"notebook":true}\n');
+  write(a.file('Allotment/Beds/.section.json'), mark(['North.md', 'South.md']));
+  write(a.file('Allotment/Beds/North.md'), 'Garlic\n');
+  write(a.file('Allotment/.other'), 'not ours');
+  assert.equal((await a.engine.sync()).pushed, 3);
+  await b.engine.sync();
+  assert.equal(readFileSync(b.file('Allotment/Beds/.section.json'), 'utf8'), mark(['North.md', 'South.md']));
+  assert.equal(existsSync(b.file('Allotment/.other')), false);
+  write(a.file('Allotment/Beds/.section.json'), mark(['South.md', 'North.md']));
+  write(b.file('Allotment/Beds/.section.json'), mark(['North.md']));
+  await a.engine.sync();
+  assert.equal((await b.engine.sync()).conflicts, 0);
+  await a.engine.sync();
+  assert.deepEqual(tree(b.dir), Object.fromEntries(Object.entries(tree(a.dir)).filter(([k]) => k !== 'Allotment/.other')));
+  assert.equal(walk(b.dir).filter((f) => /conflict/.test(f)).length, 0);
+});
+
 test('edits at once: different files merge; the same file converges with a conflict copy, nothing lost', async () => {
   const server = new S.MemoryServer();
   const keys = await newVault(server);

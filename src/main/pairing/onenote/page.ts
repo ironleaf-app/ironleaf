@@ -4,9 +4,11 @@
 // only bigger words and the day it was made in grey under it. This reads what each of those means. Built from exports,
 // not from OneNote.
 
+import { writeBoxes } from '../../../shared/free-page';
 import { firstWords } from '../source';
 import { dayIn, timeIn } from './day';
 import { writeBlocks, type Block } from './lines';
+import { boxesOf, inches, spotsOn } from './places';
 import type { Sign } from './signs';
 import { find, lineOf, type Part } from './tree';
 import { colourOf, lookIn, points, runsOf, said, writeRuns, type Look, type Run } from './words';
@@ -34,10 +36,6 @@ export interface PageHelp {
 }
 
 const STEP = 0.375;
-const inches = (s: string | undefined): number => {
-  const m = /^(-?[\d.]+)(in|pt|px|cm|mm)?$/.exec(s ?? '');
-  return m ? Number(m[1]) / { in: 1, pt: 72, px: 96, cm: 2.54, mm: 25.4 }[(m[2] ?? 'px') as 'in'] : 0;
-};
 const LINE = new Set(['', 'span', 'a', 'b', 'i', 'u', 's', 'strong', 'em', 'del', 'ins', 'strike', 'img', 'br', 'code', 'font', 'sub', 'sup', 'mark', 'input', 'cite', 'nobr', 'small', 'big', 'label', 'abbr', 'q', 'kbd', 'samp', 'var', 'time']);
 const isLine = (p: Part) => LINE.has(p.tag) || p.tag.includes(':');
 const GREY = /^#?(767676|595959|808080|7f7f7f|666666|gray|grey)$/i;
@@ -99,6 +97,14 @@ const PLAIN = /^to[- ]?do\b/i;
 /** A page's words as Markdown. */
 export function writePage(page: OnePage, help: PageHelp): string {
   return writeBlocks(blocksOf(page.part, { x: 0, cell: false, usual: usualSize(page.part) }, help));
+}
+
+/** A page whose parts stood beside each other, each in its place; null for one written from top to bottom. */
+export function writePlaced(page: OnePage, help: PageHelp): string | null {
+  const bands = spotsOn(page.part);
+  const usual = usualSize(page.part);
+  const boxes = bands && boxesOf(bands, (part) => writeBlocks(blocksOf(part, { x: 0, cell: false, usual }, help)));
+  return boxes && boxes.length > 1 ? writeBoxes(boxes) : null;
 }
 
 interface Where {

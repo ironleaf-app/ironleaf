@@ -5,6 +5,7 @@
 import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
 import type { Pencil, Remark } from '../../../../shared/send-lay';
+import { alsoInBoxes } from '../../editor/within';
 import { editorsOf } from '../../state/layout';
 import { getState } from '../../state/store';
 import { byFile, keep, keepRemarks, redraw, rubOut, waitingOn, type Waiting } from './laid';
@@ -170,7 +171,7 @@ export function pencils(path: string): Extension {
       },
     };
   });
-  return [field, follow];
+  return [field, alsoInBoxes.of((s) => s.field(field)), follow];
 }
 
 /** The next answer in pencil, after the last one gone to; the first again after the end. */

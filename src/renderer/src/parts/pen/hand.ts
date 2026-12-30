@@ -91,6 +91,7 @@ export class Hand {
     const all = [...this.scroller.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c !== this.over && !c.classList.contains('x-pen-layer'));
     const top = this.scroller.getBoundingClientRect().top - this.scroller.scrollTop;
     this.over.style.height = `${Math.max(this.scroller.clientHeight, ...all.map((c) => c.getBoundingClientRect().bottom - top))}px`;
+    this.over.style.width = this.board.page.wide ? `${Math.max(this.scroller.clientWidth, ...all.map((c) => c.getBoundingClientRect().right - this.scroller.getBoundingClientRect().left + this.scroller.scrollLeft))}px` : '';
     this.over.dataset.tool = penNow().tool;
     this.over.dataset.touch = this.penNear || !penSeen ? 'draws' : 'scrolls';
   }

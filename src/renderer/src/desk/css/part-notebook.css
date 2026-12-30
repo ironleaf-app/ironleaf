@@ -1,0 +1,76 @@
+/* Notebooks: the sections as tabs along the top of the sheet, the pages down its side, and pages laid out freely. */
+:root { --nb-teal: oklch(from var(--draw-green) l c 205); }
+
+/* ── The tabs ── */
+.nb-strip { position: absolute; z-index: 2; inset-block-start: 0; left: 0; width: var(--w); height: 43px; transform: translate3d(var(--x), 0, 0); display: flex; align-items: end; gap: var(--s-1); transition: transform var(--slow) var(--settle); }
+.d-desk[data-still] .nb-strip { transition: none; }
+.d-sheet[data-book] { top: 43px; }
+.d-sheet[data-book][style*='--sec'] { border-block-start: 4px solid var(--sec); border-start-start-radius: 0; border-start-end-radius: 0; }
+.nb-name { flex: 0 1 auto; align-self: center; display: flex; align-items: center; gap: var(--s-2); min-width: 0; max-width: 340px; min-height: 36px; padding-inline: var(--s-3); border-radius: var(--r-l); font: 650 var(--f-5)/1.15 var(--head); letter-spacing: -.018em; color: var(--desk-ink); text-align: start; }
+.nb-strip[data-listed] > .nb-name { flex: 0 0 calc(var(--nb-list) - var(--s-3)); max-width: none; padding-inline-start: var(--s-4); margin-inline-end: var(--s-2); }
+.nb-name > span { min-width: 0; overflow-wrap: anywhere; }
+.nb-name > span:not(:only-child) { font-size: clamp(var(--f-3), 1em, var(--f-5)); }
+.nb-name > svg { flex: none; margin-block-start: var(--s-0); color: var(--desk-ink-3); }
+.nb-tabs { flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; align-items: end; gap: var(--s-1); }
+.nb-tab { position: relative; flex: none; display: flex; align-items: center; height: 37px; max-width: 250px; padding: 0 var(--s-4); border: 1px solid color-mix(in oklab, transparent 72%, var(--c)); border-block-end: 0; border-radius: var(--r-l) var(--r-l) 0 0; background: color-mix(in oklab, var(--sheet) 70%, var(--c)); color: var(--ink); font: 550 var(--f-3)/1.1 var(--head); letter-spacing: -.01em; white-space: nowrap; text-align: start; }
+.nb-tab:hover { background: color-mix(in oklab, var(--sheet) 58%, var(--c)); }
+.nb-tab[aria-current] { height: 41px; border-color: var(--c); background: var(--c); color: var(--sheet); font-weight: 650; }
+.nb-tab:focus-visible { outline-offset: -3px; }
+.nb-tab[aria-current]:focus-visible { outline-color: var(--sheet); }
+.nb-tab[data-long] { white-space: normal; text-wrap: balance; font-size: var(--f-1); letter-spacing: 0; line-height: 1.15; }
+.nb-tab[data-drop] { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.nb-measure { position: absolute; inset: 0 auto auto 0; display: flex; visibility: hidden; pointer-events: none; }
+.nb-door { flex: none; align-self: center; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 30px; padding-inline: var(--s-2); border-radius: var(--r-l); font: 550 var(--f-2)/1.2 var(--head); letter-spacing: -.006em; color: var(--desk-leaf); white-space: nowrap; }
+.nb-plus { flex: none; align-self: center; display: grid; place-items: center; width: 34px; height: 30px; border-radius: var(--r-l); color: var(--desk-ink-3); }
+.nb-all { flex: none; align-self: center; display: flex; align-items: baseline; gap: var(--s-2); min-height: 30px; padding: var(--s-2) var(--s-3); border-radius: var(--r-l); font: 550 var(--f-2)/1 var(--head); color: var(--desk-leaf); white-space: nowrap; }
+.nb-all > small { font: 400 var(--f-1)/1 var(--fact); color: var(--desk-ink-3); }
+.nb-all[aria-current] { color: var(--desk-ink); font-weight: 650; }
+:is(.nb-name, .nb-door, .nb-plus, .nb-all):is(:hover, .menu-open, [aria-expanded='true']) { background: var(--desk-hover); }
+.nb-first { align-self: center; display: flex; gap: var(--s-1); }
+.nb-naming { flex: none; align-self: center; width: 210px; min-height: 32px; padding-inline: var(--s-2); border: 1.5px solid var(--leaf); border-radius: var(--r); background: var(--sheet); color: var(--ink); font: 500 var(--f-3)/1.3 var(--prose); caret-color: var(--leaf); outline: none; }
+
+/* ── The pages ── */
+.d-sheet[data-book='listed'] { grid-template-columns: 279px minmax(0, 1fr); container-type: normal; }
+.d-sheet[data-book='listed'] > .d-sheet-body { grid-area: 1 / 2; container: sheet / inline-size; }
+.d-sheet[data-book] > .d-spine { grid-column: 1 / -1; }
+.nb-list { grid-area: 1 / 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: var(--s-3) 0 var(--s-2); border-inline-end: 1px solid var(--rule); background: var(--sheet); }
+.nb-list[data-over] { z-index: 7; width: min(300px, 86%); border-start-end-radius: 0; box-shadow: var(--lift-2); }
+.nb-new { flex: none; display: flex; margin: 0 var(--s-3) var(--s-3); border: 1px solid var(--rule); border-radius: var(--r); }
+.nb-new > button { display: flex; align-items: center; gap: var(--s-2); min-height: 36px; font: 550 var(--f-2)/1.2 var(--head); letter-spacing: -.006em; color: var(--ink); }
+.nb-new > button:first-child { flex: 1; padding-inline: var(--s-3); }
+.nb-new > button:last-child { flex: none; width: 36px; justify-content: center; border-inline-start: 1px solid var(--rule); color: var(--ink-3); }
+.nb-new > button:is(:hover, .menu-open):not(:disabled) { background: var(--sheet-2); }
+.nb-new > button:disabled { opacity: .45; }
+.nb-pages-in { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding-inline: var(--s-3); list-style: none; }
+.nb-pages-in > li { position: relative; margin-inline-start: calc(var(--deep) * var(--s-4)); }
+.nb-pg { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-0) var(--s-2); width: 100%; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); border-inline-start: 4px solid transparent; border-radius: var(--r); text-align: start; }
+.nb-pg > b { font: 500 var(--f-3)/1.35 var(--prose); color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; }
+.nb-pg > small { grid-column: 1; font: 400 var(--f-0)/1.45 var(--fact); color: var(--ink-3); }
+.nb-pg > svg { grid-area: 1 / 2; color: var(--ink-3); }
+.nb-pg[data-more] { padding-inline-end: calc(var(--s-5) + var(--s-2)); }
+.nb-pg:hover { background: var(--sheet-2); }
+.nb-pg[aria-current] { border-color: var(--sec); background: color-mix(in oklab, var(--sheet) 80%, var(--sec)); }
+.nb-pg[aria-current] > b { font-weight: 650; }
+.nb-pg[aria-current] > :is(small, svg) { color: var(--ink-2); }
+.nb-pg:focus-visible { outline-offset: -2px; }
+.nb-fold { position: absolute; inset: var(--s-1) var(--s-1) auto auto; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-l); color: var(--ink-3); }
+.nb-fold > svg { transition: rotate var(--fast); rotate: -90deg; }
+.nb-fold[data-open] > svg { rotate: 0deg; }
+.nb-fold:hover:not(:disabled) { background: var(--sheet-3); color: var(--ink); }
+.nb-pages-in > li[data-drop]::after { content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--leaf); }
+.nb-pages-in > li[data-drop='before']::after { top: -1px; }
+.nb-pages-in > li[data-drop='after']::after { bottom: -1px; }
+.nb-list .nb-naming { width: 100%; margin-block: var(--s-1); }
+.nb-empty { padding: var(--s-2) var(--s-4); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
+.nb-files { align-self: start; margin: var(--s-2) var(--s-3) 0; color: var(--ink-2); }
+.nb-list .nb-door:is(:hover, .menu-open) { background: var(--sheet-2); }
+
+/* ── A page's day ── */
+.nb-day { margin-block-start: var(--s-1); font: 400 var(--f-3)/1.5 var(--prose); color: var(--ink-3); }
+
+/* A notebook's own colours, in the list of notebooks. */
+.d-menu > button > .d-menu-bars { display: flex; gap: var(--s-0); width: 38px; height: 20px; }
+.d-menu-bars > i { width: 5px; border-radius: 1px; }
+.d-menu > button:has(> .d-menu-bars)[aria-checked='true'] > span { font-weight: 650; }
+.d-menu:has(.d-menu-bars) { min-width: 320px; }
+.d-menu:has(.d-menu-bars) > button > small { font-size: var(--f-1); }

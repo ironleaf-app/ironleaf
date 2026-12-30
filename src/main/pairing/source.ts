@@ -28,6 +28,9 @@ export interface SourceItem {
   props: Record<string, PropValue>;
   /** Markdown, with link tokens (see below). */
   body: string;
+  /** The same words laid out where they stood, for a page that was laid out: the note is written as a free page. `body`
+   *  is still what says whether the page has changed since it last came in. */
+  laid?: string;
   files: SourceFile[];
   /** A journal page's day (YYYY-MM-DD): it goes into the vault's daily notes. */
   day?: string;
@@ -48,8 +51,10 @@ export interface SourceRead {
   items: SourceItem[];
   views: SourceView[];
   skipped: { what: string; why: string }[];
-  /** The order a section's pages had, for the Binder: a folder and its items' ids. */
+  /** The order a section's pages had: a folder and its items' ids. */
   orders?: { folder: string; ids: string[] }[];
+  /** Which folders of it are notebooks ('' is all of it), and which only hold some. */
+  notebooks?: { folder: string; is: boolean }[];
 }
 
 // ── Link tokens ──────────────────────────────────────────────────────────────────────────────────────────────────────

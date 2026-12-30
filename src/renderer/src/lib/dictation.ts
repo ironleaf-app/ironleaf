@@ -23,6 +23,7 @@ import {
   type TidyMode,
 } from '../../../shared/dictate';
 import { downsample, encodeWav, micWords } from '../../../shared/recorder';
+import { typingIn } from '../editor/onPage';
 import { errorMessage } from './errors';
 import { vaultSpeechNames } from './speechNames';
 import { editorFor, getWorkspace } from '../state/layout';
@@ -275,7 +276,7 @@ export function activeDictationTarget(): { target: DictateTarget; notePath: stri
   const tab = activeTab(getWorkspace());
   if (tab?.type === 'note' && tab.path) {
     const editor = editorFor(tab.id);
-    if (editor) return { target: editorTarget(() => editor.view(), () => editor.focus(), tab.path), notePath: tab.path };
+    if (editor) return { target: editorTarget(typingIn(() => editor.view()), () => editor.focus(), tab.path), notePath: tab.path };
   }
   return null;
 }

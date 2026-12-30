@@ -122,6 +122,51 @@ Rock pools before the tide turns.
 
 Another app shows every part, one under another, each under its name. A name inside the marker (`<!-- tab: Thursday -->`) is read as well. Which tab is open is not in the file. Tabs that are not finished, or have words outside any tab, are left as plain words.
 
+## Free pages
+
+A page laid out freely is still one note with one set of words. Its details say `page: free`, and each box on it starts with a line that
+says where it stands: from the left, from the top, and how wide.
+
+```markdown
+---
+page: free
+---
+
+<!-- box 72 150 378 -->
+### What people see first
+
+- The bread, not the till
+
+<!-- box 528 150 578 -->
+![[Shop front.png|499]]
+```
+
+- What follows a mark is in that box, up to the next one. The numbers are pixels at the usual size of the letters. How tall a box is comes
+  from what is in it.
+- The boxes are written in the order they are read: from the top down, and from left to right where two are level. Any other program shows
+  them one under another and hides the marks.
+- Ticks, links, tags and headings in a box are the note's own, so tasks, search and links work as on any page.
+- Words with no mark before them are put in a box of their own. A mark shown inside code has a second space after `<!--`, so it is only words.
+- **Make it an ordinary page** takes the marks and `page: free` away and leaves the words in the order they are read.
+
+## Notebooks
+
+A notebook is a folder. Each folder in it is a section, drawn as a coloured tab, and the notes and canvases in a section are its pages. A
+page under another names it: `parent: "[[Floor plan]]"`. Nothing is written in a page for being in a notebook.
+
+What the app has to remember is beside the pages, in a small file called `.section.json`:
+
+```json
+{ "version": 1, "color": "blue", "sectionOrder": 1, "order": ["Floor plan.md", "Paint and tiles.md"] }
+```
+
+- `notebook` is `true` on the folder that is the notebook, and `false` on one you said is only a folder.
+- `color` is `blue`, `leaf`, `amber`, `indigo`, `rose`, `teal`, `red` or `slate`. Without it a section gets a colour its neighbours haven't.
+- `sectionOrder` is the tab's place, and `order` the pages in theirs. A page that isn't named there comes after those that are.
+
+Take the file away and the notebook has its pages by name again. Nothing else is lost. It goes with the folder when it is moved, copied or
+kept in step with another computer.
+
 ## Paper
 
 A note laid out as pages says so in its details:
@@ -232,6 +277,8 @@ when folders are kept in step. A private note can't be drawn on, so none of its 
   note is changed in another app, Ironleaf looks for the words again, and leaves the ink by its old neighbours when they are gone.
 - `on` is what the ink is measured from: `words`, `left` or `right` (the edge of the words, for the margins), `lines` (ink across many
   lines) or `picture`. A bracket stands beside `lines` lines.
+- On a free page ink can be on the paper itself. `on` is then `page`, none of the rest is there, and the points are told from the page's top
+  left corner. A file with ink like that says `"version":2`.
 - A **stroke** is `pen` or `highlighter` with its ink (`ink`, `grey`, `red`, `orange`, `green`, `blue`, `purple`, `pink`; a highlighter is
   `yellow`, `green`, `blue`, `pink`, `purple`, `orange` or `grey`), how `wide` it is, how long after the group began it was drawn and how
   long it `took`, in thousandths of a second.

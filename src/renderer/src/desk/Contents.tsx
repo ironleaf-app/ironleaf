@@ -26,7 +26,8 @@ import { openInbox, openMeetings, openPeople } from '../state/life';
 import { moduleOfTab, openModule, useModules } from '../state/modules';
 import { fileMenu } from '../state/menus';
 import { requestSearch } from '../state/modals';
-import { newNoteOfType, openNotesFolder, folderOfTab, typeOfTab } from '../state/noteTypes';
+import { useNotebooks } from '../state/notebooks';
+import { newNoteOfType, openNotesFolder } from '../state/noteTypes';
 import { setPerson } from '../state/person';
 import { loadFiles, loadNotes, savePrefs, showError, useApp, usePrefs } from '../state/store';
 import { readJobs, useJobs } from './work/jobs';
@@ -36,7 +37,8 @@ import { isProjectProps } from '../../../shared/project-file';
 import { prompt } from '../components/Dialogs';
 import { openDesign } from './sheets/design/tab';
 import { openArrange } from './sheets/arrange/tab';
-import { PATHS } from './Sheets';
+import { frameOf } from './notebook/frame';
+import { PATHS } from './paths';
 import { datedOf } from './sheets/tasks/along';
 import { useStands } from './stand';
 import { readTree, treeRows, type TreeRow } from './tree';
@@ -85,6 +87,7 @@ function Row({ name, n, late, here, small, onGo, onMenu, title }: { name: string
 function Places({ front }: { front: W.TabState }) {
   const notes = useApp((s) => s.notes);
   const rows = useNoteRows();
+  const books = useNotebooks();
   const due = useDue();
   const inbox = useInboxCount();
   const ai = useAi();
@@ -112,7 +115,7 @@ function Places({ front }: { front: W.TabState }) {
       {ai && <Row name="Ask AI" n={asks} title={asks ? `${plural(asks, 'thing')} waiting for your yes` : `Ask your notes anything (${formatHotkey('Mod+J')})`} here={at('ask')} onGo={go(() => openAsk())} />}
       <Row name="Inbox" n={inbox} here={at('inbox')} onGo={go((w) => openInbox(w))} />
       <Row name="Tasks" n={due?.n} late={due?.late} title={due?.n ? `${due.n} due by today` : undefined} here={at('tasks')} onGo={go(A.openTasks)} />
-      <Row name="Notes" n={counts.notes} here={front.type === 'type' && !folderOfTab(front) && ['note', undefined].includes(typeOfTab(front))} onGo={go((w) => openNotesFolder('', w))} />
+      <Row name="Notebooks" n={books.length || counts.notes} title={books.length ? `${plural(books.length, 'notebook')}, and all ${counts.notes.toLocaleString('en-AU')} of your notes` : 'Your notes, in notebooks or not'} here={!!frameOf(front, books, null)} onGo={go((w) => A.openBinder(w))} />
       <Row name="Projects" n={counts.projects} here={at('projects')} onGo={go(A.openProjects)} />
       <Row name="People" n={counts.people} here={at('people')} onGo={go((w) => openPeople(w))} />
       <Row name="Meetings" here={at('meetings')} onGo={go((w) => openMeetings(w))} />
@@ -214,6 +217,7 @@ function Folders({ front }: { front: W.TabState }) {
   const folders = useApp((s) => s.folders);
   const canEdit = useApp((s) => s.canEdit);
   const prefs = usePrefs();
+  const books = useNotebooks();
   const [memory, read] = useExplorerMemory();
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -225,10 +229,10 @@ function Folders({ front }: { front: W.TabState }) {
   // Templates, attachments, the packs' own folders: kept out of sight until everything is asked for.
   const hide = useMemo(() => {
     const areas = getAreas()?.areas ?? [];
-    return { templatesFolder: prefs.templatesFolder, assetsFolder: prefs.assetsFolder, attachmentsFolder: prefs.attachmentsFolder, dailyFolder: daily, areas, moduleFolders: MODULES.filter((m) => moduleOn(prefs.modules, m.id)).map((m) => moduleFolder(m.id, areas.length ? areas : null)).filter(Boolean), quietFolders: prefs.quietFolders ?? [] };
+    return { notebookFolders: books, templatesFolder: prefs.templatesFolder, assetsFolder: prefs.assetsFolder, attachmentsFolder: prefs.attachmentsFolder, dailyFolder: daily, areas, moduleFolders: MODULES.filter((m) => moduleOn(prefs.modules, m.id)).map((m) => moduleFolder(m.id, areas.length ? areas : null)).filter(Boolean), quietFolders: prefs.quietFolders ?? [] };
     // The areas are read outside React: the files changing is the sign to read them again.
-  }, [files, prefs, daily]);
-  const tree = useMemo(() => readTree(files, folders, { all: prefs.showAllFiles, hide: memory.everything ? undefined : hide }), [files, folders, prefs.showAllFiles, memory.everything, hide]);
+  }, [files, prefs, daily, books]);
+  const tree = useMemo(() => readTree(files, folders, { all: prefs.showAllFiles, books, hide: memory.everything ? undefined : hide }), [files, folders, prefs.showAllFiles, memory.everything, hide, books]);
   const open = useMemo(() => new Set(memory.expanded ?? []), [memory.expanded]);
   const rows = useMemo(() => (shut ? [] : treeRows(tree, open)), [tree, open, shut]);
   const setOpen = useCallback((path: string, on: boolean) => rememberExplorer((m) => ({ expanded: on ? [...new Set([...(m.expanded ?? []), path])] : (m.expanded ?? []).filter((p) => p !== path) })), []);
