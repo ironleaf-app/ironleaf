@@ -21,7 +21,7 @@
 
 import { readDay, calendarDayOf, isoDay } from './days';
 import { remember } from './remember';
-import { isMachineProp } from './frontmatter';
+import { isImportKeeping, isMachineProp } from './frontmatter';
 import { findActions, isMeetingNote, notePeople, readAction, sameSubject, sameWhat, FILED_MARK } from './meetings';
 import { isProjectProps, parseProject, projectOwnsFolder, type Project } from './project-file';
 import { stripQuietMarks } from './hub';
@@ -1791,7 +1791,7 @@ export function propFacts(props: Record<string, unknown>): RecordFact[] {
   for (const [key, raw] of Object.entries(props)) {
     if (raw === null || raw === undefined) continue;
     // The app's own keeping is never a fact (frontmatter.ts's one list, 6 Nov 2026, o3-meeting-page item 1).
-    if (isMachineProp(key)) continue;
+    if (isMachineProp(key) || isImportKeeping(key, props)) continue;
     // Tags are facts too; one level of a nested map flattens (“autopay: {day: 8}”) (9.2).
     if (key.toLowerCase() === 'tags' || key.toLowerCase() === 'tag') {
       const v = (Array.isArray(raw) ? raw : [raw]).map(String).filter(Boolean).join(', ');

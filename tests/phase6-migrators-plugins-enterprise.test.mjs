@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node --test tests/phase6-migrators-plugins-enterprise.test.mjs
 // Verifies Pillars #5 & #6 for Ironleaf 5.2.0:
-//   1. 1-Click Notion (.zip nested export & folder) and OneNote (.mht / .html / folder) & Markdown vault migrators.
+//   1. 1-Click Notion (.zip nested export & folder) and Markdown vault migrators.
 //   2. Curated 8-plugin offline first-party Plugin Gallery (Plugin API v2 schema, real PluginManager sandbox run, IPC install/uninstall).
 //   3. Native Capacitor 7 mobile bridge (browser-safe fallbacks, deep-link parser, Share Sheet, biometric resume gate, wake lock).
 //   4. Enterprise Windows code-signing hooks, Flathub AppStream XML/YAML, WinGet 5.2.0 manifests, and CSS token guards.
@@ -32,7 +32,6 @@ before(async () => {
       `export * as Gallery from ${JSON.stringify(path.join(root, 'src/shared/plugin-gallery.ts'))};`,
       `export * as PluginsShared from ${JSON.stringify(path.join(root, 'src/shared/plugins.ts'))};`,
       `export * as PluginsMain from ${JSON.stringify(path.join(root, 'src/main/plugins.ts'))};`,
-      `export * as Binder from ${JSON.stringify(path.join(root, 'src/shared/binder.ts'))};`,
       `export * as NativeBridge from ${JSON.stringify(path.join(root, 'phone/src/native-bridge.ts'))};`,
     ].join('\n'),
   );
@@ -167,103 +166,7 @@ test('Notion migrator unwraps double-zipped exports, strips 32-hex IDs, converts
   assert.equal(secondRun.duplicateSkipped, 6);
 });
 
-// ── 2. OneNote MHTML / HTML Migrator + Binder `.section.json` Tabs ─────────────────────────────────────────────
-
-test('OneNote migrator decodes MHTML multipart archives, extracts base64 images into Attachments, converts checklists/tables/callouts, and creates Binder .section.json tabs', async () => {
-  const { Binder, MigrateMain } = M;
-
-  const oneNoteFolder = mkdtempSync(path.join(work, 'onenote-src-'));
-  mkdirSync(path.join(oneNoteFolder, 'Product Specs'), { recursive: true });
-  mkdirSync(path.join(oneNoteFolder, 'Client Notes'), { recursive: true });
-
-  const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-  const mhtContent = [
-    'MIME-Version: 1.0',
-    'Content-Type: multipart/related; type="text/html"; boundary="----=_NextPart_01"',
-    '',
-    '------=_NextPart_01',
-    'Content-Type: text/html; charset="utf-8"',
-    'Content-Transfer-Encoding: quoted-printable',
-    'Content-Location: file:///C:/notebook/architecture.htm',
-    '',
-    '<html><head><title>Architecture Overview</title></head><body>',
-    '<h1>Architecture Overview</h1>',
-    '<p>This covers <strong>offline</strong> sync and <em>Binder</em> tabs=E2=80=99 layout.</p>',
-    '<div data-tag="important"><p>All notes remain plain Markdown.</p></div>',
-    '<p data-tag="to-do">Verify encryption key rotation</p>',
-    '<p data-tag="to-do:completed">Ship desktop release</p>',
-    '<table><tr><th>Component</th><th>State</th></tr><tr><td>Binder</td><td>Ready</td></tr></table>',
-    '<p><img src="cid:diagram01@onenote" alt="Sync Flow" /></p>',
-    '</body></html>',
-    '',
-    '------=_NextPart_01',
-    'Content-Type: image/png',
-    'Content-Transfer-Encoding: base64',
-    'Content-ID: <diagram01@onenote>',
-    'Content-Location: file:///C:/notebook/sync-flow.png',
-    '',
-    pngBase64,
-    '------=_NextPart_01--',
-  ].join('\r\n');
-
-  writeFileSync(path.join(oneNoteFolder, 'Product Specs', 'Architecture.mht'), mhtContent, 'utf8');
-  writeFileSync(
-    path.join(oneNoteFolder, 'Client Notes', 'Kickoff.html'),
-    '<html><head><title>Client Kickoff</title></head><body><h1>Client Kickoff</h1><ul><li><input type="checkbox" checked /> Confirm scope</li><li><input type="checkbox" /> Send timeline</li></ul></body></html>',
-    'utf8',
-  );
-
-  const vaultRoot = mkdtempSync(path.join(work, 'vault-onenote-'));
-  const result = await MigrateMain.runAppMigration({
-    kind: 'onenote',
-    sourcePath: oneNoteFolder,
-    vaultRoot,
-    targetFolder: 'Work Notebook',
-  });
-
-  assert.equal(result.noteCount, 2);
-  assert.equal(result.sectionCount, 2);
-  assert.equal(result.attachmentCount, 1);
-  assert.equal(result.createdSections.length, 2);
-
-  // Verify MHTML HTML -> Markdown conversion + extracted base64 PNG in Attachments/
-  const archNote = readFileSync(path.join(vaultRoot, 'Work Notebook', 'Product Specs', 'Architecture Overview.md'), 'utf8');
-  assert.match(archNote, /^# Architecture Overview/m);
-  assert.ok(archNote.includes('**offline**'));
-  assert.ok(archNote.includes('*Binder*'));
-  assert.ok(archNote.includes('> [!important]'));
-  assert.ok(archNote.includes('- [ ] Verify encryption key rotation'));
-  assert.ok(archNote.includes('- [x] Ship desktop release'));
-  assert.ok(archNote.includes('| Component | State |'));
-  assert.ok(archNote.includes('![Sync Flow](Attachments/sync-flow.png)'), `image ref rewritten: ${archNote}`);
-  assert.ok(existsSync(path.join(vaultRoot, 'Work Notebook', 'Product Specs', 'Attachments', 'sync-flow.png')));
-
-  const kickoffNote = readFileSync(path.join(vaultRoot, 'Work Notebook', 'Client Notes', 'Client Kickoff.md'), 'utf8');
-  assert.ok(kickoffNote.includes('- [x] Confirm scope'));
-  assert.ok(kickoffNote.includes('- [ ] Send timeline'));
-
-  // Verify Binder `.section.json` metadata files are valid and load into `buildBinderTree` with distinct colours!
-  const specMeta = Binder.parseSectionMeta(readFileSync(path.join(vaultRoot, 'Work Notebook', 'Product Specs', '.section.json'), 'utf8'));
-  const clientMeta = Binder.parseSectionMeta(readFileSync(path.join(vaultRoot, 'Work Notebook', 'Client Notes', '.section.json'), 'utf8'));
-  assert.ok(specMeta?.color && clientMeta?.color);
-  assert.notEqual(specMeta.color, clientMeta.color, 'adjacent OneNote sections receive distinct Binder colours');
-
-  const tree = Binder.buildBinderTree(
-    [
-      { path: 'Work Notebook/Product Specs/Architecture Overview.md', title: 'Architecture Overview' },
-      { path: 'Work Notebook/Client Notes/Client Kickoff.md', title: 'Client Kickoff' },
-    ],
-    ['Work Notebook/Product Specs', 'Work Notebook/Client Notes'],
-    {
-      'Work Notebook/Product Specs': specMeta,
-      'Work Notebook/Client Notes': clientMeta,
-    },
-  );
-  assert.equal(tree.notebooks.length, 1);
-  assert.equal(tree.notebooks[0].sections.length, 2);
-});
-
-// ── 3. Curated 8-Plugin Offline Gallery: Schema, Syntax, Sandbox Execution & IPC Round-Trip ────────────────────
+// ── 2. Curated 8-Plugin Offline Gallery: Schema, Syntax, Sandbox Execution & IPC Round-Trip ────────────────────
 
 test('All 8 Plugin Gallery entries pass Plugin API v2 validation, execute inside PluginManager sandbox, and support install/uninstall IPC round-trip', async () => {
   const { Gallery, MigrateIpc, PluginsMain, PluginsShared } = M;
@@ -377,7 +280,7 @@ test('All 8 Plugin Gallery entries pass Plugin API v2 validation, execute inside
   await manager.flush();
 });
 
-// ── 4. Native Capacitor 7 Mobile Bridge (Browser Fallback + Deep Links + Mock Native) ──────────────────────────
+// ── 3. Native Capacitor 7 Mobile Bridge (Browser Fallback + Deep Links + Mock Native) ──────────────────────────
 
 test('native-bridge provides safe browser PWA fallbacks, parses deep links & Share Sheet payloads, and wires Capacitor native hooks', async () => {
   const { NativeBridge } = M;
@@ -494,7 +397,7 @@ test('native-bridge provides safe browser PWA fallbacks, parses deep links & Sha
   bridge.destroy();
 });
 
-// ── 5. Enterprise Packaging, Windows Signing Hooks & Strict CSS Token Guards ───────────────────────────────────
+// ── 4. Enterprise Packaging, Windows Signing Hooks & Strict CSS Token Guards ───────────────────────────────────
 
 test('Flathub AppStream XML/YAML, WinGet manifests, Capacitor mobile config, Windows signing hooks, and CSS token guards are valid', () => {
   const pkgVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;

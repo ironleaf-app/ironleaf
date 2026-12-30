@@ -77,6 +77,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="10.5.2" date="2026-12-30">
+      <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.5.2</url>
+      <description>
+        <p>Notes from OneNote come in properly, and Undo of an import takes everything out:</p>
+        <ul>
+          <li>Each section becomes a folder and each page a note, with its ticks, tables, pictures and links, in the order it had</li>
+          <li>What the export leaves out is listed before anything is written</li>
+          <li>Undo an import from any app, now or later from the Import page, and it can be brought in again</li>
+          <li>Sub-tasks stay under their task</li>
+        </ul>
+      </description>
+    </release>
     <release version="10.5.1" date="2026-12-30">
       <url type="details">https://github.com/ironleaf-app/ironleaf/releases/tag/v10.5.1</url>
       <description>

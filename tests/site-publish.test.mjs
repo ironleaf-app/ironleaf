@@ -82,6 +82,7 @@ test('hidden properties publish none; shown ones never carry the private four', 
   const shown = S.propsHtml(props);
   assert.ok(shown.includes('Serves') && shown.includes('8'), 'a visible property shows');
   assert.ok(!shown.includes('Sensitivity') && !shown.includes('Publish') && !shown.includes('Private') && !shown.includes('Visibility'), 'the private four never publish');
+  assert.equal(S.propsHtml({ source: 'OneNote', 'source-file': 'Move', 'source-id': 'shop|x', imported: '2026-12-30' }).match(/<b>/g).length, 2, 'where a note was brought in from, never which file');
   assert.equal(S.propsHtml({ sensitivity: 'open' }), '', 'nothing but hidden ones shows nothing');
   const people = S.propsHtml({ people: ['[[Mia Tran]]', '[[People/Leo Marsh|Leo]]'] });
   assert.ok(people.includes('Mia Tran, Leo') && !people.includes('[['), `a link reads as its words: ${people}`);

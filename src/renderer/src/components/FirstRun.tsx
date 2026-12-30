@@ -3,7 +3,7 @@
 import type { FileKind } from '../../../shared/pairing/types';
 import * as A from '../state/actions';
 
-export type ImportAppId = 'vault' | FileKind | 'apple' | 'onenote';
+export type ImportAppId = 'vault' | FileKind | 'apple';
 export interface ImportApp {
   id: ImportAppId;
   name: string;

@@ -6,6 +6,18 @@ the website. `tools/release.mjs` takes a release's notes from here when `--notes
 
 Format: one `## <version> — <YYYY-MM-DD>` heading a release, then one `- ` line a change.
 
+## 10.5.2 — 2026-12-30
+
+- Sub-tasks stay under their task. The second one and those after it were drawn as if they stood on their own.
+- OneNote comes in properly: each section is a folder, and each page a note with its title, day, ticks, lists, tables, colours, highlights, pictures and links to other pages, in the order it had.
+- Before anything is written, a OneNote import names what the export leaves out, such as attached files. Bringing a newer export in later keeps what you changed.
+- Undo an import from any app and you can bring it in again. It used to say you had removed the notes, and leave them out.
+- The Import page now offers to undo the last import from Evernote, Logseq, OneNote, Google Keep, Roam, Readwise or a folder after you have closed its box and had a look. The empty folders it made go too.
+- Undoing a Notion or Markdown folder takes its pictures out with its notes.
+- Notes from a OneNote meeting have the day the page was made as the day of the meeting.
+- The Binder no longer lists a folder of pictures as a chapter with no pages.
+- Ironleaf is not affiliated with or endorsed by the makers of other notes apps.
+
 ## 10.5.1 — 2026-12-30
 
 - Bring your Logseq folder in as it was: tasks with their days, times, repeats and time spent, links to a page or a single line, pictures at their size, PDF highlights, quotes, tips, tables and numbered lists. Pages inside pages become folders, and journals become your daily notes.

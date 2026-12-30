@@ -35,3 +35,11 @@ export function passage(words: string, most = 260): string {
   const at = ends.findLast((n) => n >= most * 0.3 && !/(?:^|[\s(])(?:\p{L}|Mr|Ms|Dr|St|No|vs|etc|approx|e\.g|i\.e)\.$/u.test(words.slice(0, n)));
   return at ? words.slice(0, at) : briefly(words, most);
 }
+
+/** What one Undo of an import did: what went, and what was put back. */
+export function takenBack(notes: number, files: number, restored: number): string {
+  const bit = (n: number, one: string) => `${n.toLocaleString('en-AU')} ${n === 1 ? one : `${one}s`}`;
+  const went = joinNames([notes ? bit(notes, 'note') : '', files ? bit(files, 'file') : ''].filter(Boolean));
+  const back = restored ? `${bit(restored, 'note')} ${restored === 1 ? 'is as it was' : 'are as they were'} before.` : '';
+  return [went ? `Took back ${went}, now in Recently deleted.` : '', back].filter(Boolean).join(' ') || 'There was nothing left to take back.';
+}

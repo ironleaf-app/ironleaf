@@ -7150,9 +7150,7 @@ reminders. */
         const filters =
           kind === 'notion'
             ? [{ name: 'Notion export (.zip)', extensions: ['zip'] }]
-            : kind === 'onenote'
-              ? [{ name: 'OneNote pages (.mht, .mhtml, .html)', extensions: ['mht', 'mhtml', 'html', 'htm'] }]
-              : undefined;
+            : undefined;
         const props: ('openFile' | 'openDirectory')[] = mode === 'file' ? ['openFile'] : ['openDirectory'];
         const res = await showOpen({
           properties: props,

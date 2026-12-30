@@ -2,21 +2,16 @@
 // Main-process 1-click zero-loss workspace migrators:
 //   1. Notion (.zip double-zipped exports OR extracted folder): UUID stripping, CSV database -> Markdown
 //      with frontmatter & linked subpages, percent-encoded relative link/image rewriting, SHA-256 deduplication.
-//   2. OneNote (.mht / .mhtml / .html OR exported notebook/section folder): MHTML MIME decoding,
-//      base64/quoted-printable image extraction into Attachments/, HTML -> Markdown, Binder `.section.json` tabs.
-//   3. Markdown vault folder: preserves folders, wikilinks, attachments, and deduplicates cleanly on re-run.
+//   2. Markdown vault folder: preserves folders, wikilinks, attachments, and deduplicates cleanly on re-run.
 
 import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
-import { BINDER_COLORS, type BinderColorToken } from '../shared/binder';
+import { BINDER_COLORS } from '../shared/binder';
 import {
   dedupeTargetPath,
-  encodeMarkdownRelPath,
   notionCsvToMarkdown,
-  oneNoteHtmlToMarkdown,
-  parseMhtmlArchive,
   posixRelativePath,
   rewriteNotionLinks,
   safeDecodeUri,
@@ -29,7 +24,6 @@ import {
   type MigratorKind,
 } from '../shared/migrate-apps';
 import { isPrivatePath } from '../shared/private';
-import { writeSectionMetaFile } from './ipc/binder';
 import { writeFileAtomic } from './save-guard';
 
 const MAX_FILES = 20_000;
@@ -52,7 +46,6 @@ interface PlannedWrite {
 interface MigrationPlan {
   report: MigrateDryRunReport;
   writes: PlannedWrite[];
-  sections: { folder: string; color: BinderColorToken; order: string[]; sectionOrder: number }[];
 }
 
 function sha256Of(data: string | Uint8Array): string {
@@ -403,240 +396,10 @@ async function planNotionMigration(
     sections: sectionsPreview,
   };
 
-  return { report, writes: dedupedVault.finalWrites, sections: [] };
+  return { report, writes: dedupedVault.finalWrites };
 }
 
-// ── 2. OneNote Notebook Migrator ─────────────────────────────────────────────────────────────────────────────────
-
-async function planOneNoteMigration(
-  sourcePath: string,
-  vaultRoot: string,
-  targetFolderInput?: string,
-): Promise<MigrationPlan> {
-  const stat = await fsp.stat(sourcePath);
-  const warnings: string[] = [];
-  const sourceName = path.basename(sourcePath);
-  const defaultFolder = sanitizeSegment(sourceName.replace(/\.(?:mht|mhtml|html|htm)$/i, ''), 'OneNote notebook') || 'OneNote notebook';
-  const targetFolder = normalizeTargetFolder(targetFolderInput, defaultFolder);
-
-  let entries: SourceEntry[] = [];
-  if (stat.isFile()) {
-    entries = [
-      {
-        rel: sourceName,
-        readBytes: async () => new Uint8Array(await fsp.readFile(sourcePath)),
-      },
-    ];
-  } else if (stat.isDirectory()) {
-    entries = await readFolderEntries(sourcePath);
-  } else {
-    throw new Error('Choose a OneNote .mht, .mhtml, .html file, or an exported notebook folder.');
-  }
-
-  const usedPaths = new Set<string>();
-  const plannedWrites: PlannedWrite[] = [];
-  const sectionPages = new Map<string, string[]>(); // vault-relative section folder -> ordered note filenames
-  let noteCount = 0;
-  let attachmentCount = 0;
-  let rewrittenLinks = 0;
-  let renamedCollisions = 0;
-
-  // Map companion assets (e.g. `Page_files/image001.png`) so HTML pages can rewrite them into `Attachments/`.
-  const companionAssets = new Map<string, SourceEntry>();
-  for (const e of entries) {
-    if (!/\.(?:mht|mhtml|html|htm|md|markdown)$/i.test(e.rel)) {
-      companionAssets.set(e.rel.toLowerCase(), e);
-      companionAssets.set(path.posix.basename(e.rel).toLowerCase(), e);
-    }
-  }
-  const copiedCompanions = new Set<string>();
-
-  for (const entry of entries) {
-    const ext = path.posix.extname(entry.rel).toLowerCase();
-    const origDir = path.posix.dirname(entry.rel) === '.' ? '' : path.posix.dirname(entry.rel);
-    const cleanDirSegments = origDir
-      .split('/')
-      .filter(Boolean)
-      .map((s) => sanitizeSegment(s, 'Section'));
-    // If migrating a single file at root, place it under `<targetFolder>/General` so Binder shows a section tab cleanly.
-    const sectionRel = cleanDirSegments.length > 0 ? `${targetFolder}/${cleanDirSegments.join('/')}` : `${targetFolder}/General`;
-    const attachmentsDir = `${sectionRel}/Attachments`;
-
-    if (ext === '.mht' || ext === '.mhtml') {
-      const rawBytes = await entry.readBytes();
-      const rawText = new TextDecoder('utf-8', { fatal: false }).decode(rawBytes);
-      const parsed = parseMhtmlArchive(rawText);
-      if (!parsed.htmlPart?.text) {
-        warnings.push(`Skipped ${entry.rel}: no HTML body found in archive.`);
-        continue;
-      }
-
-      // Extract embedded MHTML attachments into `<sectionRel>/Attachments/`.
-      const partResourceMap = new Map<string, string>();
-      for (const att of parsed.attachments) {
-        if (!att.bytes || att.bytes.byteLength > MAX_SINGLE_BYTES) continue;
-        const desiredAtt = `${attachmentsDir}/${att.filename}`;
-        const dedupedAtt = dedupeTargetPath(desiredAtt, usedPaths);
-        if (dedupedAtt.renamed) renamedCollisions++;
-        plannedWrites.push({ relPath: dedupedAtt.path, kind: 'attachment', content: att.bytes });
-        attachmentCount++;
-
-        const relFromSection = posixRelativePath(sectionRel, dedupedAtt.path);
-        if (att.contentId) {
-          partResourceMap.set(`cid:${att.contentId.toLowerCase()}`, relFromSection);
-          partResourceMap.set(att.contentId.toLowerCase(), relFromSection);
-        }
-        if (att.contentLocation) {
-          partResourceMap.set(att.contentLocation.toLowerCase(), relFromSection);
-          const base = safeDecodeUri(att.contentLocation.split(/[\\/]/).pop() ?? '').toLowerCase();
-          if (base) partResourceMap.set(base, relFromSection);
-        }
-        partResourceMap.set(att.filename.toLowerCase(), relFromSection);
-      }
-
-      const fallbackTitle = sanitizeSegment(path.posix.basename(entry.rel, ext), 'Imported page');
-      const converted = oneNoteHtmlToMarkdown(parsed.htmlPart.text, {
-        defaultTitle: fallbackTitle,
-        resolveResource: (src) => {
-          const low = src.trim().toLowerCase();
-          const base = safeDecodeUri(src.split(/[?#]/)[0].split(/[\\/]/).pop() ?? '').toLowerCase();
-          return partResourceMap.get(low) ?? partResourceMap.get(low.replace(/^cid:/, '')) ?? partResourceMap.get(base) ?? null;
-        },
-      });
-
-      let finalMd = converted.markdown;
-      for (let i = 0; i < converted.inlineDataImages.length; i++) {
-        const img = converted.inlineDataImages[i];
-        const desiredImg = `${attachmentsDir}/${sanitizeSegment(converted.title, 'page')}-img-${i + 1}${img.ext}`;
-        const dedupedImg = dedupeTargetPath(desiredImg, usedPaths);
-        plannedWrites.push({ relPath: dedupedImg.path, kind: 'attachment', content: img.bytes });
-        attachmentCount++;
-        const relFromSection = posixRelativePath(sectionRel, dedupedImg.path);
-        finalMd = finalMd.split(img.placeholder).join(encodeMarkdownRelPath(relFromSection));
-      }
-
-      const desiredNote = `${sectionRel}/${sanitizeSegment(converted.title || fallbackTitle, 'Imported page')}.md`;
-      const dedupedNote = dedupeTargetPath(desiredNote, usedPaths);
-      if (dedupedNote.renamed) renamedCollisions++;
-
-      plannedWrites.push({ relPath: dedupedNote.path, kind: 'note', content: finalMd });
-      noteCount++;
-      rewrittenLinks += converted.imagesRewritten;
-      const list = sectionPages.get(sectionRel) ?? [];
-      list.push(path.posix.basename(dedupedNote.path));
-      sectionPages.set(sectionRel, list);
-    } else if (ext === '.html' || ext === '.htm') {
-      const rawText = new TextDecoder('utf-8', { fatal: false }).decode(await entry.readBytes());
-      const fallbackTitle = sanitizeSegment(path.posix.basename(entry.rel, ext), 'Imported page');
-      const pendingCompanions: { src: string; entry: SourceEntry; relFromSection: string }[] = [];
-
-      const converted = oneNoteHtmlToMarkdown(rawText, {
-        defaultTitle: fallbackTitle,
-        resolveResource: (src) => {
-          const decoded = safeDecodeUri(src).replace(/\\/g, '/');
-          const joined = path.posix.normalize(origDir ? `${origDir}/${decoded}` : decoded).replace(/^\/+/, '');
-          const base = path.posix.basename(joined).toLowerCase();
-          const match = companionAssets.get(joined.toLowerCase()) ?? companionAssets.get(base);
-          if (!match) return null;
-          const desiredAtt = `${attachmentsDir}/${sanitizeSegment(path.posix.basename(match.rel), 'attachment')}`;
-          const dedupedAtt = dedupeTargetPath(desiredAtt, usedPaths);
-          const relFromSection = posixRelativePath(sectionRel, dedupedAtt.path);
-          pendingCompanions.push({ src: dedupedAtt.path, entry: match, relFromSection });
-          copiedCompanions.add(match.rel.toLowerCase());
-          return relFromSection;
-        },
-      });
-
-      for (const comp of pendingCompanions) {
-        const bytes = await comp.entry.readBytes();
-        if (bytes.byteLength <= MAX_SINGLE_BYTES) {
-          plannedWrites.push({ relPath: comp.src, kind: 'attachment', content: bytes });
-          attachmentCount++;
-        }
-      }
-
-      let finalMd = converted.markdown;
-      for (let i = 0; i < converted.inlineDataImages.length; i++) {
-        const img = converted.inlineDataImages[i];
-        const desiredImg = `${attachmentsDir}/${sanitizeSegment(converted.title, 'page')}-img-${i + 1}${img.ext}`;
-        const dedupedImg = dedupeTargetPath(desiredImg, usedPaths);
-        plannedWrites.push({ relPath: dedupedImg.path, kind: 'attachment', content: img.bytes });
-        attachmentCount++;
-        const relFromSection = posixRelativePath(sectionRel, dedupedImg.path);
-        finalMd = finalMd.split(img.placeholder).join(encodeMarkdownRelPath(relFromSection));
-      }
-
-      const desiredNote = `${sectionRel}/${sanitizeSegment(converted.title || fallbackTitle, 'Imported page')}.md`;
-      const dedupedNote = dedupeTargetPath(desiredNote, usedPaths);
-      if (dedupedNote.renamed) renamedCollisions++;
-
-      plannedWrites.push({ relPath: dedupedNote.path, kind: 'note', content: finalMd });
-      noteCount++;
-      rewrittenLinks += converted.imagesRewritten;
-      const list = sectionPages.get(sectionRel) ?? [];
-      list.push(path.posix.basename(dedupedNote.path));
-      sectionPages.set(sectionRel, list);
-    } else if (ext === '.md' || ext === '.markdown') {
-      const rawText = new TextDecoder('utf-8', { fatal: false }).decode(await entry.readBytes());
-      const desiredNote = `${sectionRel}/${sanitizeSegment(path.posix.basename(entry.rel), 'Imported page')}`;
-      const dedupedNote = dedupeTargetPath(desiredNote, usedPaths);
-      if (dedupedNote.renamed) renamedCollisions++;
-      plannedWrites.push({ relPath: dedupedNote.path, kind: 'note', content: rawText });
-      noteCount++;
-      const list = sectionPages.get(sectionRel) ?? [];
-      list.push(path.posix.basename(dedupedNote.path));
-      sectionPages.set(sectionRel, list);
-    }
-  }
-
-  // Copy any standalone attachments inside exported OneNote folders that were not already embedded.
-  for (const entry of entries) {
-    const ext = path.posix.extname(entry.rel).toLowerCase();
-    if (/\.(?:mht|mhtml|html|htm|md|markdown)$/i.test(ext)) continue;
-    if (copiedCompanions.has(entry.rel.toLowerCase())) continue;
-    const origDir = path.posix.dirname(entry.rel) === '.' ? '' : path.posix.dirname(entry.rel);
-    const cleanDirSegments = origDir.split('/').filter(Boolean).map((s) => sanitizeSegment(s, 'Section'));
-    const destDir = cleanDirSegments.length > 0 ? `${targetFolder}/${cleanDirSegments.join('/')}` : `${targetFolder}/Attachments`;
-    const desired = `${destDir}/${sanitizeSegment(path.posix.basename(entry.rel), 'file')}`;
-    const deduped = dedupeTargetPath(desired, usedPaths);
-    const bytes = await entry.readBytes();
-    if (bytes.byteLength <= MAX_SINGLE_BYTES) {
-      plannedWrites.push({ relPath: deduped.path, kind: 'attachment', content: bytes });
-      attachmentCount++;
-    }
-  }
-
-  const dedupedVault = await resolveVaultDedupe(vaultRoot, plannedWrites);
-  const sections: MigrationPlan['sections'] = [...sectionPages.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([folder, order], idx) => ({
-      folder,
-      color: BINDER_COLORS[idx % BINDER_COLORS.length],
-      order,
-      sectionOrder: idx + 1,
-    }));
-
-  const report: MigrateDryRunReport = {
-    kind: 'onenote',
-    sourcePath,
-    sourceName,
-    targetFolder,
-    noteCount,
-    databaseCount: 0,
-    sectionCount: sections.length,
-    attachmentCount,
-    rewrittenLinks,
-    duplicateSkipped: dedupedVault.duplicateSkipped,
-    renamedCollisions: renamedCollisions + dedupedVault.renamedCollisions,
-    warnings,
-    samplePaths: dedupedVault.finalWrites.filter((w) => w.kind === 'note').slice(0, 12).map((w) => w.relPath),
-    sections: sections.map((s) => ({ folder: s.folder, color: s.color, pageCount: s.order.length })),
-  };
-
-  return { report, writes: dedupedVault.finalWrites, sections };
-}
-
-// ── 3. Markdown Vault Migrator ───────────────────────────────────────────────────────────────────────────────────
+// ── 2. Markdown Vault Migrator ───────────────────────────────────────────────────────────────────────────────────
 
 async function planMarkdownVaultMigration(
   sourcePath: string,
@@ -712,7 +475,7 @@ async function planMarkdownVaultMigration(
     sections: sectionsPreview,
   };
 
-  return { report, writes: dedupedVault.finalWrites, sections: [] };
+  return { report, writes: dedupedVault.finalWrites };
 }
 
 // ── Public Entry Points ──────────────────────────────────────────────────────────────────────────────────────────
@@ -727,7 +490,6 @@ async function buildPlan(opts: {
     throw new Error('Choose a file or folder to migrate.');
   }
   if (opts.kind === 'notion') return planNotionMigration(opts.sourcePath, opts.vaultRoot, opts.targetFolder);
-  if (opts.kind === 'onenote') return planOneNoteMigration(opts.sourcePath, opts.vaultRoot, opts.targetFolder);
   if (opts.kind === 'markdown-vault') return planMarkdownVaultMigration(opts.sourcePath, opts.vaultRoot, opts.targetFolder);
   throw new Error('Unknown migration source.');
 }
@@ -755,7 +517,6 @@ export async function runAppMigration(opts: {
   const plan = await buildPlan(opts);
   const importedPaths: string[] = [];
   const createdAttachments: string[] = [];
-  const createdSections: string[] = [];
 
   for (const w of plan.writes) {
     const absDest = path.resolve(absRoot, w.relPath);
@@ -766,20 +527,10 @@ export async function runAppMigration(opts: {
     else importedPaths.push(w.relPath);
   }
 
-  for (const sec of plan.sections) {
-    await writeSectionMetaFile(absRoot, sec.folder, {
-      color: sec.color,
-      order: sec.order,
-      sectionOrder: sec.sectionOrder,
-    });
-    createdSections.push(sec.folder);
-  }
-
   return {
     ...plan.report,
     importedPaths,
     createdAttachments,
-    createdSections,
     elapsedMs: Date.now() - started,
   };
 }

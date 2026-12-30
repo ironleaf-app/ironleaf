@@ -4,6 +4,7 @@
 
 import { needsChoice, previewByName, previewWords } from '../../../shared/import-preview';
 import { sameText } from '../../../shared/vault-merge';
+import { takenBack } from '../../../shared/words';
 import { choose, prompt } from '../components/Dialogs';
 import * as A from './actions';
 import { docs } from './docs';
@@ -14,12 +15,16 @@ export interface LastImport {
   source: string;
   /** Where it went: the folder in the vault. */
   where: string;
-  /** The notes made, as vault paths (for Undo). */
+  /** The notes made and the files that came with them, as vault paths (for Undo). */
   paths: string[];
   /** When, as Date.now(). */
   at: number;
   /** Undone already (its notes went to the Bin). */
   undone?: boolean;
+  /** How many of those are notes, when files came too. */
+  notes?: number;
+  /** The import keeps its own list of what it made, and also puts back what it changed. */
+  keeper?: { pair: string } | { home: string };
 }
 
 const keyOf = (vault: string): string => `nv:last-import:${vault}`;
@@ -43,8 +48,21 @@ export function saveLastImport(vault: string | undefined, v: LastImport): void {
   } catch {}
 }
 
+/** Its notes went to the Bin: the record says so from now on. */
+export function markUndone(vault: string | undefined, v: LastImport): LastImport {
+  const next = { ...v, undone: true };
+  saveLastImport(vault, next);
+  return next;
+}
+
 /** Undo: the notes the import made go to the Bin (restorable there for 30 days). Returns what is left on record. */
 export async function undoLastImport(vault: string | undefined, v: LastImport): Promise<LastImport> {
+  if (v.keeper) {
+    const back = await ('pair' in v.keeper ? window.nv.pairing.undoPair(v.keeper.pair) : window.nv.home.undoImport(v.keeper.home));
+    toast(back.words);
+    await loadFiles().catch(() => undefined);
+    return markUndone(vault, v);
+  }
   const n = await A.trashPaths(v.paths);
   // Undone said only when something moved (9.2 uplift F145): with nothing left to move, the record stays so the
   // undo can be tried again.
@@ -52,11 +70,10 @@ export async function undoLastImport(vault: string | undefined, v: LastImport): 
     toast('Those notes are already gone, so nothing was undone. The import stays on record.');
     return v;
   }
-  toast(`The import is undone: ${n} ${n === 1 ? 'note went' : 'notes went'} to Recently deleted.`);
-  const next = { ...v, undone: true };
-  saveLastImport(vault, next);
+  const notes = v.notes ?? v.paths.length;
+  toast(n === v.paths.length ? takenBack(notes, n - notes, 0) : `Took back ${n} of ${v.paths.length}, now in Recently deleted. The others were already gone.`);
   await loadFiles().catch(() => undefined);
-  return next;
+  return markUndone(vault, v);
 }
 
 const baseOf = (name: string): string => name.replace(/\.[a-z0-9]+$/i, '').trim() || 'Untitled';

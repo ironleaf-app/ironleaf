@@ -48,6 +48,8 @@ export interface SourceRead {
   items: SourceItem[];
   views: SourceView[];
   skipped: { what: string; why: string }[];
+  /** The order a section's pages had, for the Binder: a folder and its items' ids. */
+  orders?: { folder: string; ids: string[] }[];
 }
 
 // ── Link tokens ──────────────────────────────────────────────────────────────────────────────────────────────────────

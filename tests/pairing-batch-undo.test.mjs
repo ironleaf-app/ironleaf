@@ -79,7 +79,7 @@ test('confirmed, it comes in; one Undo takes it all back', async () => {
   assert.equal(back.notes, 14, 'all 14 to Recently deleted');
   assert.deepEqual(notesIn(v, 'From Evernote/Recipes'), [], 'the folder stands empty');
   assert.deepEqual(notesIn(v, 'Bin/From Evernote/Recipes').length, 14, 'recoverable from Recently deleted');
-  assert.match(back.words, /14 notes to Recently deleted/, 'said in words');
+  assert.match(back.words, /^Took back 14 notes, now in Recently deleted\.$/, 'said in words');
   const again = await E.undoImport(v, done.pairId, { trash: testBin(v) });
   assert.equal(again.notes, 0, 'one Undo: a second takes back nothing');
 });

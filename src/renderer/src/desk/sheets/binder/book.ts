@@ -2,7 +2,7 @@
 // order kept beside them (src/shared/binder.ts).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { buildBinderTree, flattenBinderPages, pageFileName, reorderPageList, setPageParentFrontmatter, type BinderPageNode, type BinderSection, type BinderSectionMeta } from '../../../../../shared/binder';
+import { buildBinderTree, emptyChapters, flattenBinderPages, pageFileName, reorderPageList, setPageParentFrontmatter, type BinderPageNode, type BinderSection, type BinderSectionMeta } from '../../../../../shared/binder';
 import { cleanFileName } from '../../../../../shared/paths';
 import { isPrivatePath } from '../../../../../shared/private';
 import * as A from '../../../state/actions';
@@ -15,6 +15,7 @@ export const pagesOf = (c: Chapter): Page[] => flattenBinderPages(c.pages);
 export function useBooks() {
   const notes = useApp((s) => s.notes);
   const folders = useApp((s) => s.folders);
+  const files = useApp((s) => s.files);
   const revision = useApp((s) => s.revision);
   const [kept, setKept] = useState<Record<string, BinderSectionMeta>>({});
   const places = useMemo(() => {
@@ -28,7 +29,7 @@ export function useBooks() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when a place comes or goes, not on every word
   }, [places.join('\n'), revision]);
   const { templatesFolder } = usePrefs();
-  const books = useMemo(() => buildBinderTree(notes, folders, kept).notebooks.filter((b) => b.id !== templatesFolder), [notes, folders, kept, templatesFolder]);
+  const books = useMemo(() => buildBinderTree(notes, emptyChapters(folders, files.map((f) => f.rel), kept), kept).notebooks.filter((b) => b.id !== templatesFolder), [notes, folders, files, kept, templatesFolder]);
 
   const keep = useCallback(async (folder: string, patch: Partial<BinderSectionMeta>) => {
     setKept((was) => ({ ...was, [folder]: { ...was[folder], ...patch, version: 1 } }));

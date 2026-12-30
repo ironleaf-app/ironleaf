@@ -1306,7 +1306,7 @@ PC). */
     install: (id: string) => invoke<{ ok: true; plugin: GalleryPluginStatus; plugins: PluginView[] }>('gallery:install', id),
     uninstall: (id: string) => invoke<{ ok: true; plugins: PluginView[] }>('gallery:uninstall', id),
   },
-  /** 1-Click Zero-Loss Workspace Migrators for Notion, OneNote, and Markdown vaults. */
+  /** 1-Click Zero-Loss Workspace Migrators for Notion and Markdown vaults. */
   migrateApps: {
     pickSource: (kind: MigratorKind, mode: 'file' | 'folder') => invoke<string | null>('migrate-apps:pick-source', kind, mode),
     preview: (req: { kind: MigratorKind; sourcePath: string; targetFolder?: string }) => invoke<MigrateDryRunReport>('migrate-apps:preview', req),

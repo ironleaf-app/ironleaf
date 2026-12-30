@@ -27,7 +27,7 @@ before(async () => {
   C = await bundle('callouts', `export * from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/callouts.ts'))};\n`);
   H = await bundle('highlights', `export * from ${JSON.stringify(path.join(root, 'src/renderer/src/lib/highlights.ts'))};\n`);
   // The editor's parser with Ironleaf's extensions (what Live Preview draws from).
-  P = await bundle('parser', `import { parser } from ${JSON.stringify(path.join(root, 'node_modules/@lezer/markdown/dist/index.js'))};\nimport { ironleafMarkdown } from ${JSON.stringify(path.join(root, 'src/renderer/src/editor/markdown-ext.ts'))};\nexport const md = parser.configure(ironleafMarkdown);\n`);
+  P = await bundle('parser', `import { GFM, parser } from ${JSON.stringify(path.join(root, 'node_modules/@lezer/markdown/dist/index.js'))};\nimport { ironleafMarkdown } from ${JSON.stringify(path.join(root, 'src/renderer/src/editor/markdown-ext.ts'))};\nexport const md = parser.configure([GFM, ...ironleafMarkdown]);\n`);
   // The page renderer, with the window's link lookups stood in for (no notes here: every link is unresolved).
   const stub = path.join(work, 'resolve-stub.ts');
   writeFileSync(stub, 'export const fileUrl = (p: string) => p;\nexport const isAudio = () => false;\nexport const isImage = () => false;\nexport const isPdf = () => false;\nexport const isVideo = () => false;\nexport const resolveAny = () => null;\nexport const resolveFile = () => null;\n');
@@ -192,4 +192,33 @@ test('words set under a task’s words are its words, in the editor and on the p
   assert.match(html, /<p[^>]*>say <strong>yes<\/strong> to it<\/p>/);
   assert.equal(html.match(/<pre/g)?.length, 2, html);
   assert.match(html, /<li[^>]*>one<\/li>\s*<li[^>]*>two<\/li>/, html);
+});
+
+test('tasks under a task stand as deep as they were typed, every one of them, in the editor and on the page', () => {
+  /** How deep each line's item is, by its words. */
+  const inEditor = (doc) => {
+    const out = {};
+    P.md.parse(doc).iterate({ enter: (n) => {
+      if (n.name !== 'ListMark') return;
+      let deep = -1;
+      for (let p = n.node.parent; p; p = p.parent) if (p.name === 'ListItem') deep++;
+      out[/\w+$/.exec(doc.slice(n.from).split('\n')[0])[0]] = deep;
+    } });
+    return out;
+  };
+  const onPage = (doc) => {
+    const out = {};
+    let deep = -1;
+    for (const m of R.renderMarkdown(doc).matchAll(/<(\/?)[uo]l\b|(L\d+)/g)) if (m[2]) out[m[2]] = deep; else deep += m[1] ? -1 : 1;
+    return out;
+  };
+  const SHAPE = [0, 1, 1, 1, 2, 2, 1, 0, 1, 1];
+  const marks = [['- [ ] '], ['- [x] '], ['- [ ] ', '- [x] ', '- '], ['- [/] ', '- [ ] '], ['1. [ ] ', '- [ ] ']];
+  for (const step of ['  ', '   ', '    ', '\t']) for (const kinds of marks) {
+    if (kinds[0].startsWith('1.') && step === '  ') continue; // A number is three wide, so two in is not under it.
+    const doc = SHAPE.map((deep, i) => `${step.repeat(deep)}${kinds[deep % kinds.length]}L${i}`).join('\n');
+    const want = Object.fromEntries(SHAPE.map((d, i) => [`L${i}`, d]));
+    assert.deepEqual(inEditor(doc), want, `editor: ${JSON.stringify(doc)}`);
+    assert.deepEqual(onPage(doc), want, `page: ${JSON.stringify(doc)}`);
+  }
 });

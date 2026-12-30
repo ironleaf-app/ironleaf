@@ -38,8 +38,8 @@ function asObj(raw: unknown): Record<string, unknown> {
 }
 
 function parseMigratorKind(raw: unknown): MigratorKind {
-  if (raw === 'notion' || raw === 'onenote' || raw === 'markdown-vault') return raw;
-  throw new Error('Choose Notion, OneNote, or Markdown vault.');
+  if (raw === 'notion' || raw === 'markdown-vault') return raw;
+  throw new Error('Choose Notion or a folder of Markdown notes.');
 }
 
 function requireEditable(canEdit?: () => boolean): void {

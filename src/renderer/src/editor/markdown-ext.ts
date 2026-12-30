@@ -313,7 +313,8 @@ const UnderTask: MarkdownConfig = {
     {
       name: CODE_BY_ROOM,
       parse(cx, line) {
-        if (line.indent >= line.baseIndent + 8) return codeByRoom(cx, line);
+        // A step or two in is an ordinary list under it, which the list's own rule reads.
+        if (line.indent < line.baseIndent + 4 || line.indent >= line.baseIndent + 8) return codeByRoom(cx, line);
         const { block, input } = cx as unknown as { block?: { from: number; value: number }; input?: { read(from: number, to: number): string } };
         if (!block || !input || cx.parentType().name !== 'ListItem' || !TASK_ITEM.test(input.read(block.from, block.from + 24))) return codeByRoom(cx, line);
         // A list down there is read from the task's words too, or its second line would run on from its first.

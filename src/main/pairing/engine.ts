@@ -27,12 +27,15 @@ import { changeProps, readProps, type PropValue } from '../../shared/frontmatter
 import { filesFolderFor } from '../../shared/file-records';
 import { mergeNote } from '../../shared/vault-merge';
 import { SOURCE_APPS, sourceHow, pairDay, planWords, summaryWords, type PairListed, type PairPlan, type PairProgress, type PairRunUndo, type PairSummary, type SourceKind, type FileKind } from '../../shared/pairing/types';
+import { SECTION_META_FILE, serializeSectionMeta } from '../../shared/binder';
 import { writeView } from '../../shared/views';
 import { cleanFileName } from '../../shared/paths';
+import { takenBack } from '../../shared/words';
 import { extractZip, zipItems } from '../zip';
 import { readEnex } from './enex';
 import { isKeepNote, keepFolder, readKeep } from './keep';
 import { looksLikeNotion, readNotion } from './notion';
+import { isOneNotePage, isOwnFile, OWN_FILE, readOneNote } from './onenote';
 import { isLogseqDatabase, isLogseqGraph, readLogseq } from './logseq';
 import { isRoamExport, readRoam } from './outliner';
 import { isReadwiseCsv, readReadwise } from './readwise';
@@ -189,8 +192,10 @@ async function unpack(file: string, tempDir: string): Promise<{ folder: string; 
 const stemOf = (p: string) => nodePath.basename(p).replace(/\.[^.]+$/, '');
 
 /** What a file or folder holds, and its items. */
-async function readAny(path: string, isFile: boolean, sourceFile: string): Promise<SourceRead | null> {
+async function readAny(path: string, isFile: boolean, sourceFile: string, want?: SourceKind): Promise<SourceRead | null> {
+  if (want === 'onenote') return readOneNote(path, isFile);
   if (isFile) {
+    if (await isOneNotePage(path)) return readOneNote(path, true);
     if (/\.enex$/i.test(path)) {
       const { items, skipped } = readEnex(await fsp.readFile(path, 'utf8'), stemOf(path));
       return { kind: 'evernote', name: stemOf(path), items, views: [], skipped };
@@ -233,12 +238,14 @@ async function readAny(path: string, isFile: boolean, sourceFile: string): Promi
   };
   await walk('', 0);
   if (looksLikeNotion(deep)) return readNotion(path);
+  for (const r of deep.filter((f) => /\.mht(ml)?$/i.test(f)).slice(0, 5)) if (await isOneNotePage(absOf(path, r))) return readOneNote(path, false);
   for (const n of names) {
     if (/\.json$/i.test(n) || /\.csv$/i.test(n)) {
       const r = await readAny(nodePath.join(path, n), true, sourceFile);
       if (r) return r;
     }
   }
+  if (deep.some(isOwnFile)) throw new Error(OWN_FILE);
   return null;
 }
 
@@ -254,6 +261,7 @@ export async function readSource(source: string, vaultRoot: string, o: ReadOptio
   let cleanup = async () => {};
   let unpackSkipped: { what: string; why: string }[] = [];
   const sourceFile = nodePath.basename(source);
+  if (isFile && isOwnFile(source)) throw new Error(OWN_FILE);
   if (isFile && /\.zip$/i.test(source)) {
     const u = await unpack(source, o.tempDir);
     path = u.folder;
@@ -262,13 +270,13 @@ export async function readSource(source: string, vaultRoot: string, o: ReadOptio
     unpackSkipped = u.skipped;
   }
   try {
-    const read = await readAny(path, isFile, stemOf(source));
+    const read = await readAny(path, isFile, stemOf(source), o.kind);
     if (read && unpackSkipped.length) read.skipped.unshift(...unpackSkipped);
     const want = o.kind;
     if (!read || (want && read.kind !== want)) {
       if (!isFile && (await isLogseqDatabase(path))) throw new Error('That folder is from Logseq’s database version, which keeps every note in one file Ironleaf can’t read yet. Choose the folder of Markdown files you had before it: the one with pages and journals in it.');
       const how = want ? ` ${sourceHow(want).how}` : '';
-      throw new Error(want ? `That doesn’t look like ${/^[aeiou]/i.test(SOURCE_APPS[want]) ? 'an' : 'a'} ${SOURCE_APPS[want]} export.${how}` : 'Ironleaf can’t tell which app that came from. It reads exports from Evernote (.enex), Notion (.zip), Google Keep (Takeout), Readwise (.csv), Logseq (a graph folder) and Roam (.json).');
+      throw new Error(want ? `That doesn’t look like ${/^(?!one)[aeiou]/i.test(SOURCE_APPS[want]) ? 'an' : 'a'} ${SOURCE_APPS[want]} export.${how}` : 'Ironleaf can’t tell which app that came from. It reads exports from Evernote (.enex), Notion (.zip), OneNote (.mht), Google Keep (Takeout), Readwise (.csv), Logseq (a graph folder) and Roam (.json).');
     }
     const name = read.kind === 'notion' ? (stemOf(source).startsWith('Export-') ? '' : read.name) : read.name;
     return { plan: await planOf(vaultRoot, read, { sourceFile, name }), read, done: cleanup };
@@ -436,7 +444,7 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
     const content = run.added.length + run.beside.length + run.updated.length + run.files.length + run.filesBack.length + run.views.length + run.viewsBack.length;
     if (!content) return;
     state.runs = [...(state.runs ?? []), run].slice(-10);
-    summary.undoable = { notes: run.added.length + run.beside.length + run.updated.length, files: run.files.length + run.views.length };
+    summary.undoable = { notes: run.added.length + run.beside.length + run.updated.length, files: run.files.length + run.views.filter((r) => !r.endsWith(`/${SECTION_META_FILE}`)).length };
   };
   /** Stopped halfway (F1): what was agreed is saved, so bringing it in again continues instead of duplicating; what
    *  came in is still taken back whole. */
@@ -872,6 +880,22 @@ export async function importSource(root: string, src: PairSource, o: ImportOptio
     state.views[v.name] = { rel, hash };
   }
 
+  // 5. A section's pages keep the order they had, which the Binder reads. An order the person made stays theirs.
+  for (const order of read.orders ?? []) {
+    const folder = [plan.into, order.folder].filter(Boolean).join('/');
+    const names = order.ids.map((i) => relOf.get(i)).filter((r): r is string => !!r && r.slice(0, r.lastIndexOf('/')) === folder).map((r) => r.slice(folder.length + 1));
+    if (names.length < 2) continue;
+    const rel = `${folder}/${SECTION_META_FILE}`;
+    const text = serializeSectionMeta({ version: 1, order: names });
+    const there = await fsp.readFile(absOf(root, rel), 'utf8').catch(() => null);
+    const had = state.views[`order:${order.folder}`];
+    if (there === null ? !!had : there === text || !had || textHash(there) !== had.hash) continue;
+    await put(absOf(root, rel), text);
+    if (there === null) run.views.push(rel);
+    else run.viewsBack.push({ rel, before: there, after: textHash(text) });
+    state.views[`order:${order.folder}`] = { rel, hash: textHash(text) };
+  }
+
   finishRun();
   await put(absOf(root, `${PAIRS_DIR}/${id}.json`), `${JSON.stringify(state, null, 1)}\n`);
   return { ...summary, words: summaryWords(summary) };
@@ -895,18 +919,45 @@ export async function undoImport(root: string, pairId: string, o: { trash(rel: s
   let restored = 0;
   const left: string[] = [];
   let tooBig = 0;
+  // A note's own files go to the Bin with it, so what is there is looked at first.
+  const filesHere: string[] = [];
+  for (const rel of run.files) {
+    const at = clean(rel);
+    if (at && (await exists(absOf(root, at)))) filesHere.push(at);
+  }
   for (const rel of [...run.added, ...run.beside]) {
     const at = clean(rel);
     if (!at || !(await exists(absOf(root, at)))) continue;
     await o.trash(at);
     notes++;
+    // Taken back with an Undo isn't thrown away: brought in again, it comes. A live source asks by itself, so there it stays out.
+    if (!state.live) for (const [itemId, it] of Object.entries(state.items)) if (it.rel === at) delete state.items[itemId];
   }
-  for (const rel of [...run.files, ...run.views]) {
+  for (const at of filesHere) {
+    if (await exists(absOf(root, at))) await o.trash(at);
+    files++;
+    if (!state.live) for (const [key, f] of Object.entries(state.files)) if (f.rel === at) delete state.files[key];
+  }
+  for (const rel of run.views) {
     const at = clean(rel);
     if (!at || !(await exists(absOf(root, at)))) continue;
-    await o.trash(at);
-    files++;
+    const kept = Object.entries(state.views).find(([, v]) => v.rel === at);
+    if (at.endsWith(`/${SECTION_META_FILE}`)) {
+      // The order pages stood in is the app's own keeping, which the Bin has no name for. One changed since is theirs.
+      const now = await fsp.readFile(absOf(root, at), 'utf8').catch(() => '');
+      if (kept && textHash(now) !== kept[1].hash) continue;
+      await fsp.rm(absOf(root, at), { force: true });
+    } else {
+      await o.trash(at);
+      files++;
+    }
+    if (kept && !state.live) delete state.views[kept[0]];
   }
+  // The folders it made go too, once nothing is in them.
+  const inOurs = (d: string) => d === state.into || d.startsWith(`${state.into}/`) || state.into.startsWith(`${d}/`);
+  const made = new Set<string>();
+  for (const rel of [...run.added, ...run.beside, ...run.files, ...run.views]) for (let d = nodePath.posix.dirname(clean(rel) ?? ''); d !== '.' && d !== '/' && inOurs(d); d = nodePath.posix.dirname(d)) made.add(d);
+  for (const d of [...made].sort((x, y) => y.length - x.length)) await fsp.rmdir(absOf(root, d)).catch(() => undefined);
   /** The item an updated note belongs to, for putting its record back (a fresh one's record goes). */
   const itemOf = (rel: string): string | null => {
     const lower = rel.toLowerCase();
@@ -971,10 +1022,7 @@ export async function undoImport(root: string, pairId: string, o: { trash(rel: s
   run.undone = true;
   await writeAtomic(absOf(root, `${PAIRS_DIR}/${state.id}.json`), `${JSON.stringify(state, null, 1)}\n`);
   const bit = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString('en-AU')} ${one}s`);
-  const parts = [`${bit(notes, 'note')} to Recently deleted`];
-  if (restored) parts.push(`${bit(restored, 'note')} restored`);
-  if (files) parts.push(bit(files, 'file'));
-  let words = `Took back ${parts.join(', ')}.`;
+  let words = takenBack(notes, files, restored);
   if (left.length) words += ` ${bit(left.length, 'note')} changed since stayed as you left ${left.length === 1 ? 'it' : 'them'}.`;
   if (tooBig) words += ` ${bit(tooBig, 'note')} ${tooBig === 1 ? 'was' : 'were'} too big to keep: ${o.recoveryWords ?? 'their words before are in Earlier versions'}.`;
   return { words, notes, files, restored, left };
