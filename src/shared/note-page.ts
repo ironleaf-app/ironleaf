@@ -10,7 +10,7 @@
 // Plus which fields show as rows (empty ones hide), links written in a field, and the light additions for a person's
 // page (their meetings and projects) and a meeting's page (its people). No window code here, so it is tested on its own.
 
-import { isMachineProp } from './frontmatter';
+import { isImportKeeping, isMachineProp } from './frontmatter';
 import { isPaperKey } from './paper';
 import { aiNever } from './sensitivity';
 import { isKindKey, kindKeyFor } from './relation-links';
@@ -174,8 +174,6 @@ export function fieldRows(props: Record<string, unknown>, typeFields: readonly P
   // A link kind's sibling ("people kind") shows with its links, never as its own row; orphaned (no links beside it),
   // it still shows, so the person's words are never hidden from them.
   const linked = new Set(Object.keys(props).map((k) => kindKeyFor(k).toLowerCase()));
-  // A note brought in says the app it came from and the day; which file and which page is only for bringing it in again.
-  const broughtIn = 'source-id' in props && 'imported' in props;
   for (const [key, value] of Object.entries(props)) {
     const lower = key.toLowerCase();
     if (PAGE_KEYS.includes(lower)) continue;
@@ -185,8 +183,7 @@ export function fieldRows(props: Record<string, unknown>, typeFields: readonly P
     if (lower === 'ai' && aiNever(value)) continue;
     // The app's own keeping (its speaker-names map; a person's own "speakers" is theirs and shows) is never a
     // field row (6 Nov 2026, o3-meeting-page item 1; o6 moved the map to neuralvault-speaker-names, same hiding).
-    if (isMachineProp(key)) continue;
-    if (broughtIn && (lower === 'source-file' || lower === 'source-id')) continue;
+    if (isMachineProp(key) || isImportKeeping(key, props)) continue;
     // The paper it is on is changed in Page set-up, and seen on the page itself.
     if (isPaperKey(key)) continue;
     if (isKindKey(key) && linked.has(lower)) continue;

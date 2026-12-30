@@ -15,7 +15,8 @@ test('Recently deleted goes by one name: its page, its tab, its spine and the li
   assert.ok(read('src/renderer/src/desk/sheets/Bin.tsx').includes('title="Recently deleted"'), 'the page');
   assert.ok(read('src/renderer/src/desk/names.ts').includes('Recently deleted'), 'the spine');
   assert.ok(read('src/renderer/src/state/commands.ts').includes("name: 'Open Recently deleted'"), 'the line');
-  assert.ok(read('src/renderer/src/state/imports.ts').includes('to Recently deleted.`'), 'an import undone lands there');
+  const [undo, words] = [read('src/renderer/src/state/imports.ts'), read('src/shared/words.ts')];
+  assert.ok(undo.includes('takenBack(') && undo.includes('now in Recently deleted.') && words.includes('now in Recently deleted.`'), 'an import undone lands there, all of it or some');
 });
 
 test('one thing deleted for good is asked about by its name, and nothing comes back from it', () => {

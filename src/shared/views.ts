@@ -7,7 +7,7 @@
 // src/main/indexer.ts) and never touches a file, so a view over thousands of notes stays quick, and the tests run it
 // directly. Writing a changed property back into a note is setNoteProp below, on top of src/shared/frontmatter.ts.
 
-import { changeProps, isMachineProp, isMap, isSeq, propKind, type PropKind, type PropValue } from './frontmatter';
+import { changeProps, isImportKeeping, isMachineProp, isMap, isSeq, propKind, type PropKind, type PropValue } from './frontmatter';
 import { dayWords, isoDay, readDay } from './days';
 import { formulaTruthy, FormulaFault, isFault, runFormula } from './formula';
 import { isKindKey, isStructuralProp, looksLikeRelation, relationTargets, resolveRelation } from './relation-links';
@@ -840,7 +840,7 @@ export function knownProps(rows: readonly ViewRow[]): KnownProp[] {
     for (const [key, value] of Object.entries(r.props)) {
       const lower = key.toLowerCase();
       // The app's own keeping is never a column, filter or group either (frontmatter.ts's one list, 6 Nov 2026).
-      if (QUIET.has(lower) || isMachineProp(key)) continue;
+      if (QUIET.has(lower) || isMachineProp(key) || isImportKeeping(key, r.props)) continue;
       let p = found.get(lower);
       if (!p) found.set(lower, (p = { key, count: 0, kinds: new Map(), list: false, values: new Set() }));
       p.count++;

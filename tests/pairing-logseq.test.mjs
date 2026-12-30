@@ -206,6 +206,8 @@ test('the folder is never changed; twice makes no copies; what was changed here 
   await E.undoImport(v2, summary.pairId, { trash: async (rel) => rmSync(path.join(v2, ...rel.split('/')), { recursive: true, force: true }) });
   assert.deepEqual(readdirSync(v2, { recursive: true }).map(String).filter((f) => f.endsWith('.md')), ['Mine.md']);
   assert.equal(mine.length, 1);
+  const back = (await bring(v2, from)).summary;
+  assert.deepEqual([back.added, back.files, back.removedHere], [summary.added, summary.files, 0], 'after an Undo it can all come in again');
 });
 
 test('a folder from the database version is refused in plain words', async () => {

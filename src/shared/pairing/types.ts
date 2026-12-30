@@ -11,15 +11,16 @@
 // kept; a note both changed is kept and the source's words are put beside it as a copy, with the difference shown.
 
 /** Apps whose export file or folder is brought in (Import… › From another app). */
-export type FileKind = 'evernote' | 'notion' | 'keep' | 'readwise' | 'logseq' | 'roam';
+export type FileKind = 'evernote' | 'notion' | 'onenote' | 'keep' | 'readwise' | 'logseq' | 'roam';
 /** Every source a pair can have: the file exports, and Todoist, which is only ever kept in step live (V11). */
 export type SourceKind = FileKind | 'todoist';
 
-export const SOURCE_KINDS: FileKind[] = ['evernote', 'notion', 'keep', 'readwise', 'logseq', 'roam'];
+export const SOURCE_KINDS: FileKind[] = ['evernote', 'notion', 'onenote', 'keep', 'readwise', 'logseq', 'roam'];
 
 export const SOURCE_APPS: Record<SourceKind, string> = {
   evernote: 'Evernote',
   notion: 'Notion',
+  onenote: 'OneNote',
   keep: 'Google Keep',
   readwise: 'Readwise',
   logseq: 'Logseq',
@@ -31,6 +32,7 @@ export const SOURCE_APPS: Record<SourceKind, string> = {
 export const SOURCE_HOW: Record<FileKind, { pick: 'file' | 'folder' | 'either'; what: string; how: string; extensions: string[] }> = {
   evernote: { pick: 'file', what: 'A notebook export (.enex)', how: 'In Evernote, right-click a notebook › Export notebook…, and choose ENEX. Pick one file, or a folder of them.', extensions: ['enex'] },
   notion: { pick: 'file', what: 'A workspace or page export (.zip)', how: 'In Notion: Settings › Export all workspace content (or ··· › Export on a page), Markdown & CSV, with subpages. If you have HTML pages instead, bring the folder as A folder of notes.', extensions: ['zip'] },
+  onenote: { pick: 'either', what: 'Sections or pages saved as .mht', how: 'In OneNote on Windows choose File, then Export, then Section, and save it as a Single File Web Page (.mht). Save each section into one folder and choose that folder.', extensions: ['mht', 'mhtml', 'htm', 'html'] },
   keep: { pick: 'either', what: 'A Google Takeout export (.zip)', how: 'At takeout.google.com choose only Keep, then pick the zip it sends you, or its unpacked folder.', extensions: ['zip'] },
   readwise: { pick: 'file', what: 'Your highlights (.csv)', how: 'In Readwise: Export › CSV. Every book and article comes in as a note with its highlights.', extensions: ['csv'] },
   logseq: { pick: 'folder', what: 'A graph folder', how: 'Pick the folder Logseq keeps your graph in (it holds pages and journals).', extensions: [] },

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../../lib/errors';
 import * as A from '../../../state/actions';
 import { Btn, Field, Meter, Slip, Wait } from '../../kit/parts';
-import type { Came, Found, Way } from './ways';
+import type { Came, Found, Made, Way } from './ways';
 
 type Step = { at: 'how' | 'looking' } | { at: 'found'; found: Found } | { at: 'coming'; found: Found; say: string; part: number } | { at: 'done'; came: Came; undone?: string } | { at: 'wrong'; why: string };
 
@@ -17,7 +17,7 @@ const Lists = ({ of }: { of: Came['lists'] }) => of.filter((l) => l.of.length).m
   </details>
 ));
 
-export function Bring({ way, onClose, onMade }: { way: Way; onClose(): void; onMade(made: { paths: string[]; where: string }): void }) {
+export function Bring({ way, onClose, onMade, onUndone }: { way: Way; onClose(): void; onMade(made: Made): void; onUndone(): void }) {
   const [step, setStep] = useState<Step>({ at: 'how' });
   const [into, setInto] = useState('');
   const slip = useRef<HTMLDivElement>(null);
@@ -100,7 +100,7 @@ export function Bring({ way, onClose, onMade }: { way: Way; onClose(): void; onM
             )}
             {!step.undone && <Lists of={step.came.lists} />}
             <div className="d-slip-acts">
-              {step.came.undo && !step.undone && <Btn kind="quiet" onClick={() => attempt(step.came.undo!().then((undone) => ({ ...step, undone })))}>Undo</Btn>}
+              {step.came.undo && !step.undone && <Btn kind="quiet" onClick={() => attempt(step.came.undo!().then((undone) => (onUndone(), { ...step, undone })))}>Undo</Btn>}
               {step.came.first && !step.undone && <Btn onClick={() => open(step.came.first!)}>Open the first</Btn>}
               <Btn kind="main" data-first onClick={close}>Done</Btn>
             </div>

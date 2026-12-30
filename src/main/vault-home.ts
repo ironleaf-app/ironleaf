@@ -20,7 +20,9 @@ import os from 'node:os';
 import nodePath from 'node:path';
 import { docText, mergeDocs, readDoc, sameDoc } from '../shared/vault-settings';
 import { isPrivatePath } from '../shared/private';
+import { takenBack } from '../shared/words';
 import { HOME_FOLDER, HOME_FOLDERS, ID_DIR, ID_FILE, importWords, type ExportDone, type HomeUndoBatch, type ImportPlan, type ImportProgress, type ImportSummary, type PcEntry, type PcVaultInfo, type VaultIdentity } from '../shared/vault-home';
+import { isOneNotePage, oneNoteAsNote } from './pairing/onenote';
 import { csvToMarkdown, htmlToMarkdown, mergeNote, mhtToMarkdown, sameText } from '../shared/vault-merge';
 import { rehomeWorkspace, workspaceFile } from './import-workspace';
 import { docxToMarkdown } from './word-import';
@@ -637,8 +639,11 @@ export async function importInto(root: string, src: ImportSource, o: ImportOptio
       // Another app's page: made into a note beside it (unless a note of that name came with it), the original kept.
       const noteRel = rel.replace(/\.(html?|csv|mht(?:ml)?|docx)$/i, '.md');
       const companion = files.some((x) => x.rel.toLowerCase() === f.rel.replace(/\.(html?|csv|mht(?:ml)?|docx)$/i, '.md').toLowerCase());
-      if (!companion && f.size >= 8 * 1024 * 1024) summary.skipped.push({ rel: f.rel, why: 'It is over 8 MB, too big to make into a note. The original is kept.' });
-      if (!companion && f.size < 8 * 1024 * 1024) {
+      // A section saved from OneNote has all its pictures inside it, so it is big and still only a few pages of words.
+      const oneNote = MHT.test(f.rel) && (await isOneNotePage(f.abs));
+      const most = (oneNote ? 512 : 8) * 1024 * 1024;
+      if (!companion && f.size >= most) summary.skipped.push({ rel: f.rel, why: `It is over ${oneNote ? 512 : 8} MB, too big to make into a note. The original is kept.` });
+      if (!companion && f.size < most) {
         const stem = nodePath.basename(f.rel).replace(/\.(html?|csv|mht(?:ml)?|docx)$/i, '');
         const noteDir = noteRel.includes('/') ? noteRel.slice(0, noteRel.lastIndexOf('/')) : '';
         const filesDir = `${stem}_files`;
@@ -670,8 +675,7 @@ export async function importInto(root: string, src: ImportSource, o: ImportOptio
             if (summary.added + summary.merged.length > before) summary.converted++;
             for (const m of media) await bring(mediaRel(m.name), { data: m.data, size: m.data.length }).catch(() => summary.skipped.push({ rel: f.rel, why: `A picture (${m.name}) couldn’t be written.` }));
           } else {
-            const raw = await fsp.readFile(f.abs, 'utf8');
-            const { markdown, files: media, skipped } = mhtToMarkdown(raw, stem, filesDir);
+            const { markdown, files: media, skipped } = oneNote ? await oneNoteAsNote(f.abs, filesDir) : mhtToMarkdown(await fsp.readFile(f.abs, 'utf8'), stem, filesDir);
             for (const s of skipped) summary.skipped.push({ rel: f.rel, why: `${s.what}: ${s.why}.` });
             const before = summary.added + summary.merged.length;
             await bring(noteRel, { text: markdown, size: Buffer.byteLength(markdown) });
@@ -684,7 +688,7 @@ export async function importInto(root: string, src: ImportSource, o: ImportOptio
       }
     }
     if (plan.kind === 'notes' && WORD_OLD.test(f.rel)) summary.skipped.push({ rel: f.rel, why: 'An older Word file: save it as .docx and bring it again to make it a note. The original is kept.' });
-    if (plan.kind === 'notes' && ONENOTE.test(f.rel)) summary.skipped.push({ rel: f.rel, why: 'A OneNote notebook file: export its pages as Web Archive (.mht) or Word and bring those to make notes. The original is kept.' });
+    if (plan.kind === 'notes' && ONENOTE.test(f.rel)) summary.skipped.push({ rel: f.rel, why: 'OneNote’s own kind of file, which only OneNote can open. Save its sections as Single File Web Pages (.mht) and bring those. The original is kept.' });
     let text: string | undefined;
     if (rehome && workspaceFile(f.rel)) {
       if (f.size < 8 * 1024 * 1024) {
@@ -757,10 +761,7 @@ export async function undoHomeImport(root: string, batchId: string, o: { trash(r
   batch.undone = true;
   await writeAtomic(file, `${JSON.stringify(batch, null, 1)}\n`);
   const bit = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString('en-AU')} ${one}s`);
-  const parts = [`${bit(notes, 'note')} to Recently deleted`];
-  if (restored) parts.push(`${bit(restored, 'note')} restored`);
-  if (files) parts.push(bit(files, 'file'));
-  let words = `Took back ${parts.join(', ')}.`;
+  let words = takenBack(notes, files, restored);
   if (left.length) words += ` ${bit(left.length, 'note')} changed since stayed as you left ${left.length === 1 ? 'it' : 'them'}.`;
   if (tooBig) words += ` ${bit(tooBig, 'note')} ${tooBig === 1 ? 'was' : 'were'} too big to keep: their words before are in Earlier versions.`;
   return { words, notes, files, restored, left };

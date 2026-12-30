@@ -389,6 +389,16 @@ function buildSectionPages(
 }
 
 /**
+ * The folders that can stand as a chapter with no pages in it: one just made, or one that was given a colour or a place.
+ * A folder of pictures is not one, and a folder with chapters in it is already the start of their names.
+ */
+export function emptyChapters(folders: readonly string[], files: readonly string[], kept: Readonly<Record<string, unknown>> = {}): string[] {
+  const full = new Set<string>();
+  for (const path of [...files, ...folders]) for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) full.add(path.slice(0, at));
+  return folders.filter((f) => !full.has(f) || kept[f]);
+}
+
+/**
  * Builds the 4-level binder hierarchy (Notebook -> Coloured Section Tabs -> Pages -> Subpages)
  * from plain vault notes, folders, and optional `.section.json` metadata per folder.
  */

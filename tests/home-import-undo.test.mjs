@@ -69,7 +69,7 @@ test('the plan says what comes; one Undo takes it all back', async () => {
     assert.equal(back.notes, 14, 'all 14 to Recently deleted');
     assert.deepEqual(notesIn(v, src.plan.into), [], 'the folder stands empty');
     assert.deepEqual(notesIn(v, `Bin/${src.plan.into}`).length, 14, 'recoverable from Recently deleted');
-    assert.match(back.words, /14 notes to Recently deleted/, 'said in words');
+    assert.match(back.words, /^Took back 14 notes, now in Recently deleted\.$/, 'said in words');
     const again = await H.undoHomeImport(v, done.batchId, { trash: testBin(v) });
     assert.equal(again.notes, 0, 'one Undo: a second takes back nothing');
   } finally {

@@ -126,6 +126,15 @@ test('Binder: cycle safety handles self-parent, 2-cycle, 3-cycle, and missing pa
   assert.equal(flat.find((p) => p.title === 'Orphan').depth, 0);
 });
 
+test('Binder: a folder of pictures, or one with only chapters in it, is not an empty chapter; a new one is', () => {
+  const folders = ['Move', 'Move/Shop', 'Move/Shop/Files', 'Move/Shop/Files/Plan', 'Move/Ideas', 'Move/Old', 'Photos', 'New book'];
+  const files = ['Move/Shop/Plan.md', 'Move/Shop/Files/Plan/Plan 1.png', 'Move/Old/scan.pdf', 'Photos/a.png'];
+  assert.deepEqual(M.emptyChapters(folders, files), ['Move/Ideas', 'New book']);
+  assert.deepEqual(M.emptyChapters(folders, files, { 'Move/Old': { color: 'teal' } }), ['Move/Ideas', 'Move/Old', 'New book'], 'one given a colour stays');
+  const book = M.buildBinderTree([{ path: 'Move/Shop/Plan.md', title: 'Plan' }], M.emptyChapters(folders, files)).notebooks.find((b) => b.id === 'Move');
+  assert.deepEqual(book.sections.map((s) => [s.name, s.pageCount]).sort(), [['Ideas', 0], ['Shop', 1]]);
+});
+
 test('Binder: setPageParentFrontmatter, setSectionColorMeta, and setBinderOrderMeta round-trip cleanly', () => {
   const start = '# Spec\n\nBody text stays intact.\n';
   const withParent = M.setPageParentFrontmatter(start, 'Architecture');
