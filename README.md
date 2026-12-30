@@ -27,6 +27,10 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.webp"><img alt="Today in Ironleaf: the one thing to do now and why, what comes after it, then the day drawn hour by hour with its meetings and tasks" src="docs/images/today-light.webp" width="100%"></picture>
 
+<a href="https://ironleaf.kaitiaki-it.com/#film"><img alt="Watch a minute of Ironleaf: a notebook with coloured tabs, and a free page with a word ringed in red" src="docs/images/film.webp" width="100%"></a>
+
+<p align="center"><sub><a href="https://ironleaf.kaitiaki-it.com/#film">Watch a minute of it</a>: notebooks, a page you can write on anywhere, a long note folded down, and a number that moves every sum it is in.</sub></p>
+
 <p align="center"><sub>Every picture here is the real app, with the notes of a made-up coffee roastery and an example answer from its assistant.</sub></p>
 
 ## One line, four places

@@ -90,8 +90,8 @@ of downloading it again (so the index, links and earlier versions follow), then 
 
 **Chunking**: files are split into 4 MiB chunks; each chunk is a blob. Files up to 2 GiB.
 
-**Quota** (server side): the account's stored bytes (every blob in its vaults) against the plan's quota (Sync: 10 GB,
-10 devices). A blob over quota is refused with `413 {error:'quota'}`; the PC keeps the change queued and says
+**Quota** (server side): the account's stored bytes (every blob in its vaults) against the plan's quota
+(Standard 15 GB and 10 devices, Plus 50 GB and 10, Pro 100 GB and 15; Teams 15 GB and Teams Pro 50 GB a person, pooled). A blob over quota is refused with `413 {error:'quota'}`; the PC keeps the change queued and says
 "Storage full" in Settings. Blobs no slot's latest change refers to are cleaned up by the server a day after they stop
 being referred to.
 

@@ -212,7 +212,7 @@
       "id": "drawings",
       "group": "write",
       "title": "Drawings",
-      "words": "Freehand, shapes, arrows and labels on a free page."
+      "words": "A drawing of its own: freehand, shapes, arrows and labels."
     },
     {
       "id": "pdf-read",
@@ -758,7 +758,7 @@
       "id": "chat-notes",
       "group": "find",
       "title": "Chat with notes",
-      "words": "A longer talk with the vault beside you."
+      "words": "A longer talk with the AI about your notes."
     },
     {
       "id": "notebooks",
@@ -956,7 +956,7 @@
       "id": "private-notes",
       "group": "private",
       "title": "Private notes",
-      "words": "Encrypted notes only this vault opens."
+      "words": "Locked notes that open with your password or Windows Hello."
     },
     {
       "id": "lock",
@@ -1034,7 +1034,7 @@
       "id": "shared-spaces",
       "group": "organise",
       "title": "Share a space with your household or team",
-      "words": "A space you share with the people you choose: today’s shared dates, open tasks and who owes what, kept in one folder the bot looks after. Everything else stays private."
+      "words": "A space you share with the people you choose: today’s shared dates, open tasks and who owes what, kept in one folder Ironleaf looks after. Everything else stays private."
     },
     {
       "id": "change-sets",
@@ -1045,7 +1045,7 @@
     {
       "id": "other-ai-apps",
       "group": "spark",
-      "title": "Use the Vault from other AI apps",
+      "title": "Use your notes from other AI apps",
       "words": "Claude Code, Claude Desktop, Cursor and VS Code read your notes, or change them with Undo, as far as you allow."
     },
     {

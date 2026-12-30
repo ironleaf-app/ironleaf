@@ -22,14 +22,14 @@ is free today becomes paid later.
 | **Ironleaf Sync** (end-to-end encrypted cloud sync across devices; server never sees note names or contents) | – | ✓ | ✓ | ✓ |
 | **Built-in Australian AI** (Ironleaf AI hosted on Claude in Australia, monthly allowance and usage meter in Settings) | – | ✓ | ✓ | ✓ |
 | **E2EE Team Spaces & live co-editing** (shared encrypted spaces, real-time co-editing with offline catch-up, viewer/editor/owner roles, Team home) | – | – | ✓ | ✓ |
-| **SSO & organisation controls** (OIDC / SAML sign-in, central team management, organisation policy, opt-in audit upload) | – | – | ✓ | ✓ |
-| **Self-hosted server & deployment** (self-hosted sync/team server, internal update mirror, MSI / Intune / ADMX templates) | – | – | – | ✓ |
-| **Commercial licence** (no AGPL obligations), governance / DLP / SIEM export, named contact and SLA | – | – | – | ✓ |
+| **Company sign-in & organisation controls** (OpenID Connect sign-in, central team management, one team policy, opt-in audit log) | – | – | ✓ | ✓ |
+| **Self-hosted server & rollout** (accounts, Sync and Teams on your own servers, your own update server, a silent installer for Intune or Group Policy; an MSI is being worked on) | – | – | – | ✓ |
+| **Commercial licence** (no AGPL obligations), named contacts, help with the rollout, agreed response times | – | – | – | ✓ |
 
 - **Community (Free):** The full desktop app under AGPL-3.0-or-later, no account required.
 - **Standard / Plus / Pro:** Adds end-to-end encrypted Ironleaf Sync and built-in Australian AI (with increasing monthly allowances and storage) while keeping BYOK and Ollama available.
-- **Teams:** Self-serve collaboration for firms and teams — E2EE Team Spaces, live co-editing, role permissions, SSO, team policy and audit upload, powered by the client in this repository (`src/main/sync/`, `src/main/teams/`) and Ironleaf Cloud.
-- **Enterprise:** Commercial dual licence (made possible by [CLA.md](../CLA.md)), self-hosting options, fleet deployment tooling, extended governance/audit export, and support SLA.
+- **Teams:** Self-serve collaboration for firms and teams: encrypted team spaces, live co-editing, roles, company sign-in, one team policy and an audit log, powered by the client in this repository (`src/main/sync/`, `src/main/teams/`) and Ironleaf Cloud.
+- **Enterprise:** A commercial licence (made possible by [CLA.md](../CLA.md)), the service on your own servers, help rolling it out to every PC, and support with response times we agree with you.
 
 ## How the open-core seams work
 

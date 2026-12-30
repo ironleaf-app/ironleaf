@@ -83,7 +83,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'diagrams', group: 'write', title: 'Diagrams (Mermaid)', words: 'Flowcharts and diagrams from a few typed lines.', target: cmd('insert-mermaid') },
   { id: 'code', group: 'write', title: 'Code blocks', words: 'Code with highlighting, fenced and copyable.', target: cmd('code-block') },
   { id: 'footnotes', group: 'write', title: 'Footnotes', words: 'Asides that gather at the foot of the note.', target: cmd('footnote') },
-  { id: 'drawings', group: 'write', title: 'Drawings', words: 'Freehand, shapes, arrows and labels on a free page.', target: cmd('new-drawing') },
+  { id: 'drawings', group: 'write', title: 'Drawings', words: 'A drawing of its own: freehand, shapes, arrows and labels.', target: cmd('new-drawing') },
   { id: 'pdf-read', group: 'write', title: 'Read and highlight PDFs', words: 'Pages, zoom and find in the document; highlights and clips kept in a note beside the PDF.', target: cmd('open-pdf') },
   { id: 'embeds', group: 'write', title: 'Embeds', words: 'See another note, block or picture inside this one.', target: cmd('insert-asset') },
   { id: 'block-refs', group: 'write', title: 'Block references', words: 'Link to a heading or a block inside any note.', target: cmd('link') },
@@ -181,7 +181,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'jump', group: 'find', title: 'Jump to any note', words: 'Find a note by its name, or start a new one.', target: cmd('switcher') },
   { id: 'graph-page', group: 'find', title: 'Map', words: 'Every note and how they link, drawn as one map: coloured by area or kind, with the way from one note to another.', target: cmd('graph') },
   { id: 'ask-help', group: 'find', title: 'Ask the assistant', words: 'Ask in plain words, with sources for every claim.', target: cmd('ask') },
-  { id: 'chat-notes', group: 'find', title: 'Chat with notes', words: 'A longer talk with the vault beside you.', target: cmd('chat') },
+  { id: 'chat-notes', group: 'find', title: 'Chat with notes', words: 'A longer talk with the AI about your notes.', target: cmd('chat') },
   { id: 'notebooks', group: 'find', title: 'Study a folder', words: 'Ask a whole folder with AI, with cited answers, study guides and audio briefings.', target: cmd('notebook') },
   { id: 'flashcards', group: 'find', title: 'Flashcards', words: 'Cards from a folder you study, back for review when due.', target: cmd('notebook') },
   { id: 'related', group: 'find', title: 'Related notes', words: 'Notes like this one, suggested beside it.', target: cmd('related-notes') },
@@ -221,7 +221,7 @@ const ABILITIES_HEAD: Ability[] = [
   { id: 'scanner', group: 'capture', title: 'Scan a page', words: 'Square up a photo of a page and file it as a PDF or picture.', target: cmd('scan-page') },
   /* end wave D */
   // Private and safe
-  { id: 'private-notes', group: 'private', title: 'Private notes', words: 'Encrypted notes only this vault opens.', target: cmd('private') },
+  { id: 'private-notes', group: 'private', title: 'Private notes', words: 'Locked notes that open with your password or Windows Hello.', target: cmd('private') },
   { id: 'lock', group: 'private', title: 'Lock private notes', words: 'One click locks them until you return.', target: cmd('private-lock') },
   { id: 'secrets-page', group: 'private', title: 'Secrets', words: 'Keys and passwords in a locked store, never in notes.', target: cmd('secrets') },
   { id: 'secrets-scan', group: 'private', title: 'Find secrets in notes', words: 'Secrets pasted by accident, found and moved to safety.', target: cmd('secrets-scan') },
@@ -235,9 +235,9 @@ const ABILITIES_HEAD: Ability[] = [
   // AI and other apps
   { id: 'agents-page', group: 'spark', title: 'Agents', words: 'Your agents, what each may do, and what they ask.', target: cmd('ai-agents') },
   { id: 'locked', group: 'private', title: 'Keep private notes and secrets locked', words: 'One locked place on this PC: unlock once and both open. Nothing else reads them.', target: page('locked') },
-  { id: 'shared-spaces', group: 'organise', title: 'Share a space with your household or team', words: 'A space you share with the people you choose: today’s shared dates, open tasks and who owes what, kept in one folder the bot looks after. Everything else stays private.', target: cmd('shared-spaces') },
+  { id: 'shared-spaces', group: 'organise', title: 'Share a space with your household or team', words: 'A space you share with the people you choose: today’s shared dates, open tasks and who owes what, kept in one folder Ironleaf looks after. Everything else stays private.', target: cmd('shared-spaces') },
   { id: 'change-sets', group: 'spark', title: 'Review changes waiting for you', words: 'Several edits waiting as one set: see each before and after, then keep it or leave it.', target: cmd('changes') },
-  { id: 'other-ai-apps', group: 'spark', title: 'Use the Vault from other AI apps', words: 'Claude Code, Claude Desktop, Cursor and VS Code read your notes, or change them with Undo, as far as you allow.', target: page('settings', 'agents') },
+  { id: 'other-ai-apps', group: 'spark', title: 'Use your notes from other AI apps', words: 'Claude Code, Claude Desktop, Cursor and VS Code read your notes, or change them with Undo, as far as you allow.', target: page('settings', 'agents') },
   { id: 'writing-rules', group: 'spark', title: 'Rules for AI apps in your folder', words: 'A short file that tells them how to write in your notes, made only when you ask.', target: page('settings', 'agents') },
   { id: 'plugins', group: 'spark', title: 'Plugins', words: 'Small add-ons with a command and a Home card each, off until you switch them on.', target: page('settings', 'plugins') },
   { id: 'print', group: 'spark', title: 'Print', words: 'The pages you see are the pages that come out.', target: cmd('print') },
